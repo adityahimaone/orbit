@@ -1,5 +1,18 @@
 import type { Item, Node, Params, SourceState } from './format'
+import type { Slot } from './ui/strip'
 
+export type AppState = 'up' | 'degraded' | 'down' | 'unknown' | 'paused'
+export type Unit = { name: string; active: string; sub: string; since: number | null; restarts: number | null; memory: number | null; state: 'ok' | 'bad' | 'unknown' }
+export type Timer = { name: string; active: string; result: string; last: number | null; next: number | null; state: 'ok' | 'bad' | 'unknown' }
+export type AppMonitor = {
+  id: string; name: string; grp: 'vps' | 'cloudflare' | 'other'; url: string; unit: string | null; slow_ms: number; fail_after: number; enabled: boolean; position: number
+  expect: { field?: string; equals?: string; word?: string; date?: string; days?: number }
+  state: AppState; cause: string; detail: string; since: number; at: number; ms: number | null; fails: number; inside: Unit | null
+  uptime: { pct: number | null; coverage: number }; p95: number | null; days: Slot[]
+}
+export type Apps = { monitors: AppMonitor[]; units: Unit[]; timers: Timer[]; maintenance: { id: number; monitor: string; starts_at: number; ends_at: number; note: string }[]; max_monitors: number; sources: SourceState[] }
+export type AppSeries = { step: number; points: [at: number, ms: number | null, good: number, degraded: number, down: number, maintenance: number][]; avg: number | null; p95: number | null; pct: number | null; coverage: number }
+export type Incident = { id: number; state: 'degraded' | 'down'; cause: string; detail: string; opened_at: number; closed_at: number | null }
 export type Devices = { nodes: Node[]; sources: SourceState[] }
 export type Host = { name: string; status: number; cert_expires: number }
 export type Cloudflare = {
@@ -20,7 +33,7 @@ export type Snoozed = Item & { until: number }
 export type Passkey = { id: string; label: string; created_at: number; used_at: number }
 export type Session = { id: string; agent: string; created_at: number; last_seen_at: number; current: boolean }
 export type Source = SourceState & { module: string; enabled: boolean; interval_seconds: number; push?: boolean }
-export type Agent = { id: string; label: string; created_at: number; used_at: number }
+export type Agent = { id: string; label: string; scopes: string; created_at: number; used_at: number }
 export type Integration = { id: string; name: string; configured: boolean; env: string; scope: string }
 export type Audit = { entries: { seq: number; at: number; actor: string; action: string; target: string }[]; intact: boolean }
 export type Module = { id: string; enabled: boolean }

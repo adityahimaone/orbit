@@ -3,6 +3,7 @@ import type { IconName } from './ui/icons'
 
 export const nav: { to: string; label: Key; icon: IconName; module?: string; group: 'monitor' | 'manage' }[] = [
   { to: '/', label: 'nav.hub', icon: 'home', group: 'monitor' },
+  { to: '/apps', label: 'nav.apps', icon: 'pulse', module: 'apps', group: 'monitor' },
   { to: '/devices', label: 'nav.devices', icon: 'dev', module: 'devices', group: 'monitor' },
   { to: '/cloudflare', label: 'nav.cloudflare', icon: 'cloud', module: 'cloudflare', group: 'monitor' },
   { to: '/github', label: 'nav.github', icon: 'git', module: 'github', group: 'monitor' },

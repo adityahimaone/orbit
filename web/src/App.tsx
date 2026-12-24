@@ -8,6 +8,7 @@ import { ErrorState, Skeleton } from './ui/kit'
 
 const pages = {
   '/': lazy(() => import('./pages/Hub')),
+  '/apps': lazy(() => import('./pages/Apps')),
   '/devices': lazy(() => import('./pages/Devices')),
   '/cloudflare': lazy(() => import('./pages/Cloudflare')),
   '/github': lazy(() => import('./pages/GitHub')),

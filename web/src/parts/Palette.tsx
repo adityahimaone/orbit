@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { useLive } from '../live'
 import { lock } from '../lock'
 import { nav } from '../nav'
-import type { Devices, Renewals, Source } from '../types'
+import type { Apps, Devices, Renewals, Source } from '../types'
 import { Icon, type IconName } from '../ui/icons'
 import { Modal } from '../ui/kit'
 
@@ -14,10 +14,12 @@ type Command = { id: string; name: string; group: string; icon: IconName; run: (
 
 export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: string) => void; close: () => void; hasPin: boolean; reloadAuth: () => void }) {
   const devices = useLive<Devices>('/api/m/devices/list')
+  const apps = useLive<Apps>('/api/m/apps/list')
   const renewals = useLive<Renewals>('/api/m/renewal/list')
 
   const all: Command[] = [
     ...nav.map((n) => ({ id: n.to, name: t('palette.open', { page: t(n.label) }), group: t('palette.pages'), icon: n.icon, run: () => go(n.to) })),
+    ...(apps.data?.monitors ?? []).map((m) => ({ id: `app:${m.id}`, name: m.name, group: moduleName('apps'), icon: 'pulse' as const, run: () => go(`/apps?a=${m.id}`) })),
     ...(devices.data?.nodes ?? []).map((n) => ({ id: `node:${n.name}`, name: n.name, group: t('palette.devices'), icon: 'dev' as const, run: () => go(`/devices?n=${encodeURIComponent(n.name)}`) })),
     ...(renewals.data?.items ?? []).map((i) => ({ id: `renewal:${i.id}`, name: i.name, group: moduleName('renewal'), icon: 'ren' as const, run: () => go('/renewal') })),
     { id: 'theme', name: t('palette.theme'), group: t('palette.appearance'), icon: 'sun', run: () => theme() },

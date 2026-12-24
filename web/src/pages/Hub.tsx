@@ -2,12 +2,12 @@ import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/react/meter'
 import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { actionName, age, attentionDetail, attentionTitle, certDays, dateTime, modulePath, moduleName, number, pct, rank, status, type Item, type Mark, type SourceState } from '../format'
+import { actionName, age, appMark, attentionDetail, attentionTitle, certDays, dateTime, modulePath, moduleName, ms, number, pct, rank, status, type Item, type Mark, type SourceState } from '../format'
 import { t, type Key } from '../i18n'
 import { useLive } from '../live'
 import type { Widget } from '../layout'
 import { Widgets, type Body } from '../parts/Widgets'
-import type { Cloudflare, Devices, Event, GitHub, History, Renewals, Snoozed } from '../types'
+import type { Apps, Cloudflare, Devices, Event, GitHub, History, Renewals, Snoozed } from '../types'
 import { Button } from '../ui/button'
 import { SearchBox } from '../ui/form'
 import { Icon } from '../ui/icons'
@@ -18,11 +18,11 @@ import * as Table from '../ui/table'
 
 const Globe = lazy(() => import('../parts/Globe'))
 
-type View = 'all' | 'devices' | 'cloudflare' | 'github' | 'renewal'
+type View = 'all' | 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal'
 
 const w = (id: string, wide: 1 | 2 = 1, h: 1 | 2 = 1): Widget => ({ id, w: wide, h, hidden: false })
-const DEFAULTS = [w('disk', 2), w('tls'), w('next'), w('bars'), w('github', 2), w('activity', 1, 2), w('memory'), w('deploys', 2)]
-const owner: Record<string, View> = { disk: 'devices', bars: 'devices', memory: 'devices', tls: 'cloudflare', deploys: 'cloudflare', github: 'github', next: 'renewal', activity: 'all' }
+const DEFAULTS = [w('apps', 2), w('disk', 2), w('tls'), w('next'), w('bars'), w('github', 2), w('activity', 1, 2), w('memory'), w('deploys', 2)]
+const owner: Record<string, View> = { apps: 'apps', disk: 'devices', bars: 'devices', memory: 'devices', tls: 'cloudflare', deploys: 'cloudflare', github: 'github', next: 'renewal', activity: 'all' }
 
 type Line = { name: string; module: string; mark: Mark; status: string; at: number; value: string; to: string }
 
@@ -45,6 +45,7 @@ export default function Hub({ go, url }: PageProps) {
   const attentionCard = useRef<HTMLDivElement>(null)
   const attention = useLive<Item[]>('/api/attention')
   const snoozed = useLive<Snoozed[]>('/api/attention/snoozed')
+  const apps = useLive<Apps>('/api/m/apps/list')
   const devices = useLive<Devices>('/api/m/devices/list')
   const cf = useLive<Cloudflare>('/api/m/cloudflare/list')
   const gh = useLive<GitHub>('/api/m/github/list')
@@ -63,6 +64,7 @@ export default function Hub({ go, url }: PageProps) {
   const repos = gh.data?.data?.repos ?? []
   const prs = gh.data?.data?.prs ?? []
   const dues = renewals.data?.items ?? []
+  const watched = (apps.data?.monitors ?? []).filter((m) => m.state !== 'paused').sort((a, b) => rank[appMark[a.state]] - rank[appMark[b.state]] || a.position - b.position)
   const online = nodes.filter((n) => n.online).length
   const up = hosts.filter((x) => x.status > 0 && x.status < 500).length
   const nextDue = dues[0]
@@ -102,6 +104,17 @@ export default function Hub({ go, url }: PageProps) {
     ) : <Empty>{t('widget.noFresh')}</Empty>
 
   const widgets: Record<string, Body> = {
+    apps: {
+      title: t('nav.apps'), source: from(apps.data?.sources, 'probes', now),
+      body: (x) => !watched.length ? <Empty>{t('widget.noApps')}</Empty> : (
+        <div className="split">
+          <div><p className={`big${watched.some((m) => m.state === 'down') ? ' bad' : ''}`}>{watched.some((m) => m.state === 'unknown') && watched.every((m) => m.state === 'unknown') ? '—' : `${number(watched.filter((m) => m.state === 'up').length)}/${number(watched.length)}`}</p><p className="m">{t('widget.appsUp')}</p></div>
+          {list(watched, x.h, (m) => (
+            <li key={m.id}><Button type="button" className="link" onClick={() => go(`/apps?a=${m.id}`)}>{m.name}</Button><Status s={appMark[m.state]} label={m.state === 'up' ? ms(m.ms) : t(`apps.state.${m.state}`)} /></li>
+          ), t('widget.noApps'))}
+        </div>
+      ),
+    },
     disk: {
       title: fullest ? t('widget.diskOf', { name: fullest.name }) : t('widget.disk'), source: from(devices.data?.sources, 'tailmon', now),
       body: () => fullest ? (
@@ -153,6 +166,7 @@ export default function Hub({ go, url }: PageProps) {
 
   const sourceAt = (list: SourceState[] | undefined, id: string) => list?.find((s) => s.source === id)?.ok_at ?? 0
   const lines: Line[] = [
+    ...watched.map((m): Line => ({ name: m.name, module: 'apps', mark: appMark[m.state], status: t(`apps.state.${m.state}`), at: m.at, value: ms(m.ms), to: `/apps?a=${m.id}` })),
     ...nodes.map((n): Line => {
       const s = stale ? 'unknown' : status(n)
       return { name: n.name, module: 'devices', mark: s, status: t(`status.${s}`), at: sourceAt(devices.data?.sources, 'tailscale'), value: n.disk_pct === null ? '—' : t('hub.diskValue', { value: pct(n.disk_pct) }), to: `/devices?n=${encodeURIComponent(n.name)}` }
@@ -188,7 +202,7 @@ export default function Hub({ go, url }: PageProps) {
           </p>
         </div>
         <div className="row">
-          <Segmented label={t('hub.view')} value={view} onChange={setView} options={[['all', t('hub.all')], ['devices', t('nav.devices')], ['cloudflare', t('nav.cloudflare')], ['github', t('nav.github')], ['renewal', t('nav.renewal')]]} />
+          <Segmented label={t('hub.view')} value={view} onChange={setView} options={[['all', t('hub.all')], ['apps', t('nav.apps')], ['devices', t('nav.devices')], ['cloudflare', t('nav.cloudflare')], ['github', t('nav.github')], ['renewal', t('nav.renewal')]]} />
           <Button type="button" className={edit ? 'primary' : 'btn'} aria-pressed={edit} onClick={() => setEdit(!edit)}><Icon name="edit" size={16} />{edit ? t('hub.done') : t('hub.editWidgets')}</Button>
         </div>
       </header>
