@@ -1,6 +1,7 @@
 // MCP connections and the rules for their tools: which server is trusted with which
 // credential, and what an agent may run. hub.ts asks `verdict` before every call.
 import { agentReads, agentWrites, listAgents, pruneCalls } from '../agents.ts'
+import { approvalReads, approvalWrites, pruneApprovals, waiting } from '../approvals.ts'
 import { record } from '../audit.ts'
 import { demoMode, type Env } from '../env.ts'
 import { type Definition, discover, type Found, McpError } from '../mcp.ts'
@@ -44,6 +45,7 @@ const connections: Source = {
     const c = await reg.db.prepare('SELECT * FROM connections WHERE enabled = 1 AND checked_at <= ? ORDER BY checked_at LIMIT 1').bind(reg.now() - HOUR).first<Connection>()
     if (c) await sync(reg, c)
     await pruneCalls(reg)
+    await pruneApprovals(reg)
     return { payload: null, at: reg.now() }
   },
 }
@@ -111,6 +113,7 @@ async function view(reg: Registry) {
 const ID = '([a-z0-9][a-z0-9-]{0,39})'
 const reads: Read[] = [
   ...agentReads,
+  ...approvalReads,
   { path: new RegExp(`^connections/${ID}/tools/([^/]+)$`), run: async (reg, [id, name]) => {
     const t = await reg.db.prepare('SELECT * FROM tools WHERE connection = ? AND name = ?').bind(id, decode(name)).first<ToolRow>()
     if (!t) throw new HttpError(404, 'not_found')
@@ -140,6 +143,7 @@ const ok = () => json({ ok: true })
 
 const writes: Write[] = [
   ...agentWrites,
+  ...approvalWrites,
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {
     const i = await input(reg, req)
     if (i.auth === 'bearer' && !i.token) throw new HttpError(400, 'token_required')
@@ -174,6 +178,7 @@ const writes: Write[] = [
   { method: 'DELETE', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id]) => {
     await one(reg, id)
     await reg.db.batch([reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id),
+      reg.db.prepare('DELETE FROM approvals WHERE connection = ?').bind(id),
       // A new server under the same name must not be visible to agents that could see this one.
       reg.db.prepare('UPDATE agents SET connections = (SELECT json_group_array(value) FROM json_each(connections) WHERE value <> ?1) WHERE EXISTS (SELECT 1 FROM json_each(connections) WHERE value = ?1)').bind(id), reg.db.prepare('DELETE FROM connections WHERE id = ?').bind(id)])
     return ok()
@@ -208,12 +213,13 @@ const writes: Write[] = [
 
 async function attention(reg: Registry) {
   const now = reg.now()
-  const [cs, changed] = await reg.db.batch<any>([
+  const [cs, changed, asked] = await reg.db.batch<any>([
     reg.db.prepare('SELECT id, name, error, expires_at FROM connections WHERE enabled = 1'),
     reg.db.prepare("SELECT connection, COUNT(*) AS n FROM tools WHERE gone = 0 AND policy <> 'block' AND approved IS NOT NULL AND approved <> definition GROUP BY connection"),
+    waiting(reg),
   ])
   const review = new Map((changed.results as { connection: string; n: number }[]).map((r) => [r.connection, r.n]))
-  const out: Item[] = []
+  const out: Item[] = (asked.results as { agent: string; name: string; n: number }[]).map((a) => ({ key: `tools:approval:${a.agent}`, module: 'tools', severity: 'warn', code: 'mcp_approval', params: { name: a.name, count: a.n } }))
   for (const c of cs.results as Connection[]) {
     const item = (kind: string, severity: Item['severity'], code: string, params: Item['params'] = {}, detail?: string) => out.push({ key: `tools:${kind}:${c.id}`, module: 'tools', severity, code, params: { name: c.name, ...params }, detail })
     if (c.error) item('failed', 'warn', 'mcp_failed', {}, c.error)

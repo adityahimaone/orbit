@@ -285,11 +285,18 @@ The agent address is built in `worker/src/hub.ts`, with `agents` (called `profil
 `worker/migrations/0006_agents.sql`. Choices made there:
 
 - An agent has a list of servers. The rule of a tool is the same for every agent; rules per agent can come later.
-- "Ask" and dangerous tools are refused until approvals exist. Blocked and changed tools are not listed.
+- Blocked and changed tools are not listed.
 - A call goes in the audit log unless the server says the tool only reads. Studio says that for none of its tools, so
   all its calls are recorded there.
 - Orbit's own server code is about 200 lines and answers `2026-07-28` and the 2025 versions without a session. Checked with
   Claude Code 2.1.358, the official TypeScript client in both versions, and a locally built Studio.
+- Approvals are in `worker/src/approvals.ts` and `0007_approvals.sql`. Every client uses `resume`; the protocol's
+  `input_required` result is left out, since one way that works everywhere is easier to check than two.
+- An approval pins the agent, the server address, the tool's definition and the arguments. The arguments are sealed with
+  the vault key and wiped after use, refusal or expiry. The audit log keeps the approval id, not a hash of the arguments:
+  short arguments could be guessed from a hash.
+- The 15 minutes start again when you approve, so the agent has time to pick it up. "Fresh passkey" for a dangerous tool
+  means a login from the last 5 minutes.
 - The Access service token is not tied to one agent; the Orbit token is what identifies it.
 
 ```sql
@@ -409,7 +416,7 @@ Each phase ships on its own, behind its module switch, with tests and both langu
 |---|---|---|
 | **1. Apps** | (a) migration, token scopes, probe step, module reads, API. (b) Apps page, hub widget. (c) agent units and timers. (d) detail page with bklit | A stopped app shows as down within 4 minutes with the right cause, a removed Caddy route shows as a route problem, and a silent agent never shows as up |
 | **2. Alerts** | Telegram for down, recovered, stale IDX data and failed backup, with grouping and quiet hours. `orbit-watch` on the VPS for Orbit itself | One outage sends one message and one recovery |
-| **3. MCP hub** | (a) encryption, connections, tool sync, policy, and their page: **built**. (b) `/mcp/<agent>` with `search`, `describe`, `call`, and agents with their call history on the page: **built**. (c) approvals and `resume`, with their page. (d) built-in Orbit tools | Claude lists Studio boards through Orbit, a write waits for you, and revoking works on the next call |
+| **3. MCP hub** | (a) encryption, connections, tool sync, policy, and their page: **built**. (b) `/mcp/<agent>` with `search`, `describe`, `call`, and agents with their call history on the page: **built**. (c) approvals and `resume`, with their page: **built**. (d) built-in Orbit tools | Claude lists Studio boards through Orbit, a write waits for you, and revoking works on the next call |
 | **4. Skills and OAuth** | Skills index and page, `orbit skills sync`, OAuth connections, Social Vault MCP over HTTP (in its repository) | A skill edit reaches two agents after one reviewed sync |
 | **5. Bitwarden and more sources** | `orbit-vault`, links, OpenAPI import, short catalog, 9Router usage charts | Counts appear, and a test proves names cannot be sent |
 | **6. Code mode** | Workers Paid, `execute`, limits | One program uses three tools and an "ask" tool still waits for you |

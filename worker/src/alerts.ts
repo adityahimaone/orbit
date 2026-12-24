@@ -148,7 +148,7 @@ export async function dispatch(reg: Registry) {
 }
 
 /** The same failure every minute is logged once. */
-function outcome(reg: Registry, actor: 'cron' | 'user', error: string, retryAfter: number, before: string, params: Record<string, unknown> = {}) {
+function outcome(reg: Registry, actor: 'agent' | 'cron' | 'user', error: string, retryAfter: number, before: string, params: Record<string, unknown> = {}) {
   const now = reg.now()
   const out = [error
     ? reg.db.prepare('UPDATE alert_config SET error = ?, retry_at = ? WHERE id = 1').bind(error, now + retryAfter)
@@ -156,6 +156,21 @@ function outcome(reg: Registry, actor: 'cron' | 'user', error: string, retryAfte
   if (!error) out.push(insertEvent(reg.db, now, { kind: 'alert', module: '', actor, action: 'alert.sent', level: 'info', status: 'ok', target: 'telegram', params }))
   else if (error !== before || actor === 'user') out.push(insertEvent(reg.db, now, { kind: 'alert', module: '', actor, action: 'alert.failed', level: 'error', status: 'error', target: 'telegram', params: { error } }))
   return out
+}
+
+/** One message right away, for something that can not wait for the next run. The caller goes on when it fails. */
+export async function notify(reg: Registry, code: string, params: Record<string, string | number>, detail: string, path: string) {
+  if (!configured(reg.env)) return
+  const c = await reg.db.prepare(configSQL).first<Config & { retry_at: number; error: string }>()
+  const now = reg.now()
+  if (!c?.enabled || c.retry_at > now) return
+  const lang = toLang((await reg.db.prepare(langSQL).first<{ value: string }>())?.value)
+  try {
+    await send(reg, `🔵 ${title(lang, code, JSON.stringify(params))}\n${detail.slice(0, 200)}\n\n${reg.env.ORBIT_ORIGIN}${path}`, quietNow(c, now))
+    await reg.db.batch(outcome(reg, 'agent', '', 0, c.error))
+  } catch (e) {
+    await reg.db.batch(outcome(reg, 'agent', e instanceof SendError ? e.message : 'failed', e instanceof SendError ? e.retryAfter : 0, c.error))
+  }
 }
 
 export async function readConfig(reg: Registry) {

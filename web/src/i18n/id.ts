@@ -103,6 +103,10 @@ export default {
     removeTitle: 'Hapus {{name}}?', removeText: 'Tanggal ini dihapus dari Orbit. Tidak bisa dibatalkan.', removed: 'Dihapus.',
     prevMonth: 'Bulan sebelumnya', nextMonth: 'Bulan berikutnya',
   },
+  approvals: {
+    title: 'Menunggu kamu', note: 'Menyetujui berarti menjalankan panggilan ini saja, satu kali.', wants: '{{agent}} mau menjalankan {{tool}}', on: 'Di {{server}} · {{age}} · sampai {{time}}', input: 'Input', noInput: 'Tanpa input.', approve: 'Setujui', deny: 'Tolak', approved: 'Disetujui. Agent bisa menjalankannya satu kali.', denied: 'Ditolak.',
+    dangerous: 'Tool ini kamu tandai berbahaya. Menyetujuinya butuh passkey-mu.', changed: 'Server mengubah tool ini setelah pertanyaan dikirim, jadi tidak bisa dijalankan.', unreadable: 'Input tidak bisa dibaca karena kunci vault berganti. Kamu hanya bisa menolak.',
+  },
   agents: {
     title: 'Agent', note: 'Tiap agent punya token sendiri dan hanya melihat server yang kamu pilih.', add: 'Tambah agent', empty: 'Belum ada agent yang terhubung.', setup: 'Agent belum bisa mencapai Orbit. Buat aplikasi Cloudflare Access untuk /mcp dan isi ORBIT_ACCESS_MCP_AUD; langkahnya ada di docs/DEPLOY.md.',
     allowed: 'Diizinkan', neverUsed: 'Belum dipakai', expired: 'Kedaluwarsa', notReady: 'Menunggu setup', noServers: 'Tanpa server', calls_one: '{{count}} panggilan dalam 24 jam', calls_other: '{{count}} panggilan dalam 24 jam', used: 'terakhir {{age}}',
@@ -110,7 +114,7 @@ export default {
     made: 'Token dibuat.', tokenTitle: 'Hubungkan agent', tokenOnce: 'Token ini hanya tampil sekali. Simpan di keychain komputer tempat agent berjalan, bukan di chat atau repository.', accessNote: 'ORBIT_MCP_ACCESS_ID dan ORBIT_MCP_ACCESS_SECRET adalah service token yang kamu buat di Cloudflare Access.', command: 'Claude Code', done: 'Selesai',
     copy: 'Salin', copied: 'Disalin.', copyFailed: 'Browser tidak mengizinkan menyalin. Pilih teksnya secara manual.', newToken: 'Token baru', newTokenTitle: 'Buat token baru untuk {{name}}?', newTokenText: 'Token lama langsung berhenti berlaku.', removeTitle: 'Hapus {{name}}?', removeText: 'Tokennya langsung berhenti berlaku.', removed: 'Agent dihapus.',
     history: 'Panggilan terakhir', historyNote: 'Disimpan 30 hari, tanpa input dan jawabannya.', noCalls: 'Belum ada panggilan.', tool: 'Tool', outcome: 'Hasil', agent: 'Agent', when: 'Kapan', took: 'Lama',
-    outcomes: { ok: 'Selesai', tool_error: 'Tool melaporkan error', refused: 'Ditolak', needs_approval: 'Perlu persetujuan', input_required: 'Minta jawaban dari orang' },
+    outcomes: { ok: 'Selesai', tool_error: 'Tool melaporkan error', refused: 'Ditolak', needs_approval: 'Bertanya ke kamu', input_required: 'Minta jawaban dari orang' },
   },
   tools: {
     title: 'Tool MCP', lead: 'Server yang boleh dipakai agent lewat Orbit, dan aturan untuk tiap tool.', add: 'Hubungkan server', connections: 'Server', connectionsNote: 'Dicek tiap jam.',
@@ -119,12 +123,12 @@ export default {
     addTitle: 'Hubungkan server', editTitle: 'Ubah {{name}}', url: 'Alamat MCP', auth: 'Masuk dengan', bearer: 'Token', noAuth: 'Tanpa token', token: 'Token', newToken: 'Token baru, kosong berarti tetap', expires: 'Habis tanggal, opsional',
     tokenNote: 'Pakai token yang hanya bisa membaca kalau servernya punya. Token disimpan terenkripsi, hanya dikirim ke alamat ini, dan tidak ditampilkan lagi.', use: 'Pakai server ini', on: 'Aktif', off: 'Dimatikan',
     removeTitle: 'Putuskan {{name}}?', removeText: 'Token dan aturan tool-nya dihapus.', removed: 'Diputuskan.',
-    tools: 'Tool', toolsNote: 'Agent hanya menjalankan yang kamu izinkan. Tool yang perlu tanya ditolak sampai Orbit bisa bertanya.', search: 'Cari tool', filter: 'Tampilkan', filters: { all: 'Semua', review: 'Perlu ditinjau', allow: 'Diizinkan', ask: 'Tanya', block: 'Diblokir' },
+    tools: 'Tool', toolsNote: 'Agent hanya menjalankan yang kamu izinkan. Tool yang perlu tanya menunggu persetujuanmu di bagian atas halaman ini.', search: 'Cari tool', filter: 'Tampilkan', filters: { all: 'Semua', review: 'Perlu ditinjau', allow: 'Diizinkan', ask: 'Tanya', block: 'Diblokir' },
     selected_one: '{{count}} dipilih', selected_other: '{{count}} dipilih', selectAll: 'Pilih semua yang tampil', select: 'Pilih {{name}}', ruled_one: 'Aturan disimpan.', ruled_other: 'Aturan disimpan untuk {{count}} tool.', noMatch: 'Tidak ada tool yang cocok.',
     server: 'Server', rule: 'Aturan', does: 'Fungsinya menurut server', dangerous: 'berbahaya', readOnly: 'katanya hanya baca',
     policy: { allow: 'Izinkan', ask: 'Tanya aku', block: 'Blokir' }, verdict: { allow: 'Diizinkan', ask: 'Tanya dulu', block: 'Diblokir', review: 'Berubah, tinjau', new: 'Baru, tanya dulu', gone: 'Sudah tidak ada' },
-    verdictNote: { allow: 'Agent boleh menjalankannya tanpa bertanya.', ask: 'Agent bisa melihat tool ini tapi belum bisa menjalankannya. Orbit belum bisa meminta persetujuanmu.', block: 'Agent tidak bisa menjalankannya.', review: 'Server mengubah tool ini setelah kamu mengatur aturannya. Tool ini tidak jalan sampai kamu memilih lagi.', gone: 'Server tidak lagi menawarkan tool ini.', forbidden: 'Order, lamaran kerja, kirim email, dan brankas password selalu diblokir.' },
-    hintNote: 'Kata servernya, tool ini hanya membaca. Itu klaim server sendiri.', markDangerous: 'Tandai berbahaya', notDangerous: 'Tidak berbahaya', dangerousNote: 'Tiap panggilan akan butuh passkey-mu.', definition: 'Definisi', before: 'Yang kamu setujui', after: 'Kata server sekarang',
+    verdictNote: { allow: 'Agent boleh menjalankannya tanpa bertanya.', ask: 'Tiap panggilan menunggu persetujuanmu.', block: 'Agent tidak bisa menjalankannya.', review: 'Server mengubah tool ini setelah kamu mengatur aturannya. Tool ini tidak jalan sampai kamu memilih lagi.', gone: 'Server tidak lagi menawarkan tool ini.', forbidden: 'Order, lamaran kerja, kirim email, dan brankas password selalu diblokir.' },
+    hintNote: 'Kata servernya, tool ini hanya membaca. Itu klaim server sendiri.', markDangerous: 'Tandai berbahaya', notDangerous: 'Tidak berbahaya', dangerousNote: 'Tiap panggilan menunggu kamu, dan menyetujuinya butuh login passkey dalam 5 menit terakhir.', definition: 'Definisi', before: 'Yang kamu setujui', after: 'Kata server sekarang',
     error: { no_answer: 'Tidak menjawab', unauthorized: 'Token ditolak', redirected: 'Alamatnya dialihkan', refused: 'Permintaan ditolak', not_mcp: 'Bukan server MCP', too_large: 'Jawaban terlalu besar', vault_not_configured: 'Kunci vault belum ada', vault_key_changed: 'Kunci vault berganti, isi token lagi', vault_damaged: 'Token tersimpan rusak, isi lagi', failed: 'Gagal dicek' },
   },
   settings: {
@@ -171,7 +175,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Terbuka', resolved: 'Selesai', snoozed: 'Ditunda' },
   },
   actions: {
-    tools_rule: 'Aturan tool diubah', tools_call: 'Tool dijalankan agent', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',
+    tools_rule: 'Aturan tool diubah', tools_call: 'Tool dijalankan agent', tools_approval_asked: 'Agent minta persetujuan', tools_approved: 'Panggilan tool disetujui', tools_approval_denied: 'Panggilan tool ditolak', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',
     alerts_change: 'Pengaturan notifikasi diubah', alerts_test: 'Pesan tes diminta', alert_sent: 'Pesan Telegram terkirim', alert_failed: 'Pesan Telegram gagal',
     agent_scopes: 'Izin token agent diganti', login: 'Masuk dengan passkey', login_denied: 'Login ditolak', logout: 'Keluar', lock: 'Layar dikunci', unlock: 'Dibuka dengan PIN', unlock_denied: 'PIN salah', pin_set: 'PIN diganti', pin_locked_out: 'PIN salah 5 kali, sesi diakhiri',
     bootstrap_code: 'Kode pendaftaran dibuat', passkey_register: 'Passkey didaftarkan', passkey_register_denied: 'Pendaftaran passkey ditolak', passkey_rename: 'Passkey diganti nama', passkey_delete: 'Passkey dihapus', session_revoke: 'Sesi diputus',
@@ -179,6 +183,7 @@ export default {
     sync_ok: 'Sinkronisasi berhasil', sync_failed: 'Sinkronisasi gagal', attention_opened: 'Peringatan muncul', attention_resolved: 'Peringatan selesai', attention_snoozed: 'Peringatan ditunda', attention_woken: 'Peringatan dibangunkan', dns_added: 'Hostname bertambah', dns_removed: 'Hostname hilang',
   },
   attention: {
+    mcp_approval_one: '{{name}} menunggu persetujuanmu', mcp_approval_other: '{{name}} menunggu {{count}} persetujuan',
     mcp_failed: 'Server MCP {{name}} tidak bisa dibaca', mcp_review_one: '{{count}} tool {{name}} berubah dan perlu ditinjau', mcp_review_other: '{{count}} tool {{name}} berubah dan perlu ditinjau',
     mcp_expiry_one: 'Token {{name}} habis {{count}} hari lagi', mcp_expiry_other: 'Token {{name}} habis {{count}} hari lagi', mcp_expired: 'Token {{name}} sudah habis',
     app_app: '{{name}} berhenti di VPS', app_route: '{{name}} jalan, tapi alamat publiknya tidak sampai', app_no_answer: '{{name}} tidak menjawab', app_http: '{{name}} menjawab dengan error',
@@ -197,7 +202,7 @@ export default {
     vault_not_configured: 'Isi dulu secret Worker ORBIT_VAULT_KEY. Langkahnya ada di docs/DEPLOY.md.', token_required: 'Isi token untuk alamat ini.', forbidden_server: 'Orbit tidak terhubung ke server ini.', too_many_connections: 'Maksimal 12 server.',
     tool_changed: 'Tool ini berubah barusan. Lihat lagi dulu.', tool_forbidden: 'Tool jenis ini selalu diblokir.', connection_off: 'Server ini dimatikan.',
     telegram_not_configured: 'Telegram belum diatur.', telegram_failed: 'Telegram menolak pesannya. Alasannya tampil di halaman ini.',
-    missing_scope: 'Token agent ini tidak boleh mengirim data itu.', too_many_monitors: 'Maksimal 12 aplikasi dicek sekaligus. Jeda salah satu dulu.', name_taken: 'Nama itu sudah dipakai.', too_many_agents: 'Paling banyak 20 agent bisa terhubung.', generic: 'Gagal ({{status}})', network: 'Orbit tidak bisa dihubungi. Cek koneksimu.',
+    missing_scope: 'Token agent ini tidak boleh mengirim data itu.', too_many_monitors: 'Maksimal 12 aplikasi dicek sekaligus. Jeda salah satu dulu.', name_taken: 'Nama itu sudah dipakai.', approval_gone: 'Permintaan ini sudah dijawab atau kedaluwarsa.', too_many_agents: 'Paling banyak 20 agent bisa terhubung.', generic: 'Gagal ({{status}})', network: 'Orbit tidak bisa dihubungi. Cek koneksimu.',
     unauthorized: 'Masuk lagi.', locked: 'Sesi terkunci.', reauth: 'Konfirmasi dengan passkey dulu.', module_off: 'Modul ini dimatikan.', unknown_source: 'Sumber tidak dikenal.', unknown_module: 'Modul tidak dikenal.',
     pushed_source: 'Sumber ini dikirim oleh agent di VPS.', bad_snapshot: 'Snapshot ditolak.', rate_limited: 'Terlalu banyak percobaan. Tunggu sebentar.', bad_code: 'Kode tidak berlaku.',
     register_failed: 'Registrasi gagal.', login_failed: 'Login gagal.', pin_length: 'PIN minimal 6 karakter.', not_locked: 'Tidak ada sesi terkunci.', pin_locked_out: 'Terlalu banyak PIN salah, masuk lagi dengan passkey.',

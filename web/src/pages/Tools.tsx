@@ -5,6 +5,7 @@ import { age, dateTime, type Mark } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Connection, Tool, Tools as Data } from '../types'
+import Approvals from '../parts/Approvals'
 import Agents from '../parts/Agents'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
@@ -105,6 +106,7 @@ export default function Tools(_: PageProps) {
           const { connections, tools, vault } = data
           return (
           <>
+            <Approvals data={data} />
             {!vault && <p className="note">{t('tools.noVault')}</p>}
             <Card title={t('tools.connections')} note={t('tools.connectionsNote')}>
               {!connections.length ? <Empty>{t('tools.empty')}</Empty> : (

@@ -1,0 +1,3 @@
+-- One statement per line: the test harness splits on line ends.
+-- A call that waits for the owner. The arguments are sealed like a credential and wiped once they are no longer needed. `hash` and `url` pin the tool and the server that were shown.
+CREATE TABLE approvals (id TEXT PRIMARY KEY, agent TEXT NOT NULL, connection TEXT NOT NULL, tool TEXT NOT NULL, hash TEXT NOT NULL, url TEXT NOT NULL, args_hash TEXT NOT NULL, secret TEXT NOT NULL, nonce TEXT NOT NULL, key_id TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', dangerous INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
