@@ -2,17 +2,19 @@ import { type FormEvent, useRef, useState } from 'react'
 import { act } from '../actions'
 import { api, ApiError } from '../api'
 import { t, tx } from '../i18n'
-import type { CatalogueApp, Connection, Tools } from '../types'
+import type { Connection, NewApp, Tools } from '../types'
 import { Button } from '../ui/button'
 import { SecretField, TextField } from '../ui/form'
 import { Modal } from '../ui/kit'
+import { Picker } from '../ui/picker'
 import { ExtLink } from '../ui/link'
 import { Copy } from './Copy'
 
 /** Adds an account of an app from the catalogue, or signs in to one that exists. */
-export default function SignIn({ app, connection, data, onClose }: { app?: CatalogueApp; connection?: Connection; data: Tools; onClose: () => void }) {
+export default function SignIn({ app, connection, data, onClose }: { app?: NewApp; connection?: Connection; data: Tools; onClose: () => void }) {
   const [label, setLabel] = useState('')
-  const [token, setToken] = useState('')
+  const [token, setToken] = useState(app?.token ?? '')
+  const [[kind, key], setPlace] = useState((app?.place || ':').split(':'))
   const [client, setClient] = useState({ id: '', secret: '' })
   const [need, setNeed] = useState('')
   // Kept over a failed attempt, so that trying again does not add the account twice.
@@ -28,7 +30,7 @@ export default function SignIn({ app, connection, data, onClose }: { app?: Catal
     let to = ''
     const ok = await act(async () => {
       if (!made.current) {
-        const input = { name: `${name} ${label.trim()}`.trim(), url: app!.url, auth: signs ? 'oauth' : access === 'token' ? 'bearer' : 'none', token, expires_at: null, enabled: true }
+        const input = { name: `${name} ${label.trim()}`.trim(), url: app!.url, auth: signs ? 'oauth' : access === 'token' ? 'bearer' : 'none', token, place: kind && `${kind}:${key.trim()}`, expires_at: null, enabled: true }
         made.current = (await api<{ id: string }>(base, 'POST', input)).id
       }
       if (!signs) return
@@ -48,11 +50,18 @@ export default function SignIn({ app, connection, data, onClose }: { app?: Catal
     <Modal title={t(connection ? 'mcp.signInTo' : 'mcp.addTitle', { name })} onClose={onClose} className="wideform">
       <form onSubmit={submit}>
         <div className="formgrid">
-          {app && <p className="m wide">{tx(`mcp.about.${app.id}`, '')}</p>}
+          {app && <p className="m wide">{tx(`mcp.about.${app.id || 'none'}`, app.url)}</p>}
           {!data.vault && access !== 'none' && <p className="note wide">{t('tools.noVault')}</p>}
           {blocked && <p className="note wide">{t('mcp.documentNote')}</p>}
           {!connection && <div className="wide"><TextField label={t('mcp.account')} placeholder={t('mcp.accountHint')} value={label} onChange={setLabel} maxLength={30} autoFocus /></div>}
-          {access === 'token' && <div className="wide"><SecretField label={t('tools.token')} value={token} onChange={setToken} /></div>}
+          {access === 'token' && (
+            <>
+              <div className="wide"><SecretField label={t('tools.token')} value={token} onChange={setToken} /></div>
+              {!app?.id && <Picker label={t('mcp.place')} value={kind} onChange={(k) => setPlace([k, k === 'header' && !key ? 'X-API-Key' : key])} options={[['', t('mcp.places.usual')], ['header', t('mcp.places.header')], ['query', t('mcp.places.query')]]} />}
+              {kind && <TextField label={t('mcp.placeName')} value={key} onChange={(k) => setPlace([kind, k])} maxLength={64} required autoComplete="off" />}
+              {kind === 'query' && <p className="note wide">{t('mcp.queryNote')}</p>}
+            </>
+          )}
           {need && (
             <>
               <div className="wide"><p>{t(need === 'client_refused' ? 'mcp.refusedNote' : 'mcp.clientNote', { name })}</p><Copy label={t('mcp.redirect')} text={data.callback} /></div>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { connectionStatus, installed } from './mcp'
 import type { Connection } from './types'
 
-const c = (over: Partial<Connection>): Connection => ({ id: 'a', name: 'A', url: 'https://a.example/mcp', machine: null, auth: 'oauth', app: '', created_at: 1, has_secret: true, expires_at: null, enabled: true, protocol: '', server: '', checked_at: 1, ok_at: 1, error: '', ...over })
+const c = (over: Partial<Connection>): Connection => ({ id: 'a', name: 'A', url: 'https://a.example/mcp', machine: null, auth: 'oauth', place: '', app: '', created_at: 1, has_secret: true, expires_at: null, enabled: true, protocol: '', server: '', checked_at: 1, ok_at: 1, error: '', ...over })
 
 describe('apps', () => {
   it('put accounts of one app together and keep own servers apart', () => {

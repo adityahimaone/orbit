@@ -44,7 +44,7 @@ adit showed their own Executor account and asked for almost the same. So signing
 | Executor screen | Orbit |
 |---|---|
 | Apps, with linked accounts | MCP hub > Apps. Several accounts per app |
-| App catalogue | MCP hub > Add app. 20 checked entries to start; search in the official MCP registry is next |
+| App catalogue | MCP hub > Add app. 20 checked entries, and search in the official MCP registry |
 | Connections, one address per agent | MCP hub > Agents |
 | Accounts, OAuth clients | MCP hub > Accounts |
 | Approvals | On top of every hub tab, and in the Hub's Attention list |
@@ -201,25 +201,25 @@ names; it cannot recognise every renamed server, so the last check is yours.
 | Older SSE servers | Copy, read-compatible only. The protocol has deprecated it | 3 |
 | Command (stdio) servers | **Better:** on every machine, not only the one Executor runs on | 1, 2 |
 | Login: none, bearer | Built | |
-| Login: API key in a header or address | Copy. A key in the address comes with a warning | 3 |
-| Login: OAuth with automatic registration | Copy | 3 |
+| Login: API key in a header or address | Built (PR 13). A key in the address comes with a warning | |
+| Login: OAuth with automatic registration | Built (PR 12) | |
 | Company single sign-on | Skip, you are one person | |
-| Paste an address and it detects the type | Copy, and extend: also a command or a JSON settings block | 3 |
-| Several accounts per service | Copy | 4 |
-| Toolkits: a chosen set of tools per agent | Copy | 4 |
-| Rules with patterns such as `linear.*` | Copy. The strictest match wins | 4 |
-| Suggested rules from the server's own hints | Suggestion only. Never applied without you | 4 |
-| Health check, expired login | Copy, and connect it to Telegram alerts | 4 |
+| Paste an address and it detects the type | Built (PR 13). **Better:** also a command, `claude mcp add` or a JSON settings block | |
+| Several accounts per service | Built (PR 12) | |
+| Toolkits: a chosen set of tools per agent | Built (PR 13), as patterns per agent | |
+| Rules with patterns such as `linear/*` | Built (PR 13). The strictest match wins. An allowed new tool that changes asks again | |
+| Suggested rules from the server's own hints | Built (PR 13). It only selects the tools, you decide | |
+| Health check, expired login | Built (PR 12), with Telegram alerts | |
 | Approval in the browser and `resume` | Built (PR 10). **Better:** exact input, passkey, works once | |
 | Approval inside the agent | Copy as a link to Orbit. The agent can never approve its own call | 5 |
-| Direct mode, showing real tools instead of `search` and `call` | Copy, limited to 40 tools per agent | 5 |
-| "Did you mean", short type descriptions, paging | Copy | 5 |
+| Direct mode, showing real tools instead of `search` and `call` | Built (PR 13), up to 40 tools per agent | |
+| "Did you mean", short type descriptions, paging | Built (PR 13) | |
 | Command line: `call`, `tools` | Copy as `orbit call` | 5 |
 | `skills` tool | Copy, plus sync to disk | 6 |
 | Managing Executor through Executor | Read only. An agent may *propose* a change, which waits for you | 6 |
 | OpenAPI, GraphQL | Copy. You pick operations by hand | 7 |
 | Google and Microsoft presets | Calendar and Drive read only; no mail sending | 7 |
-| Catalogue of integrations | Short checked list, plus search in the official MCP registry | 7 |
+| Catalogue of integrations | Built (PR 12, 13): short checked list, plus search in the official MCP registry | |
 | Code mode (`execute`) | Copy, on Cloudflare Dynamic Workers | 8 |
 | Large results kept aside | Copy | 8 |
 | Saved dashboards made by an agent | Copy, as saved views in Orbit | 9 |
@@ -342,7 +342,7 @@ not continue halfway.
 |---|---|---|
 | **0. Approvals** | **Built** | A write waits for your yes |
 | **1. Link on the VPS** | **Built.** (a) machine identity, Durable Object, protocol, tests. (b) `orbit-link` with command, address and socket servers. (c) machine page and setup guide | Claude Code on the Mac searches your notes and Social Vault through Orbit; a write to Vault is refused by the VPS even when Orbit allows it |
-| **1b. Apps** (new, next) | **Built.** Catalogue, browser sign-in with renewal, several accounts, new page layout. Then: registry search | Notion or Gmail works after one sign-in and still works the next day |
+| **1b. Apps** (new, next) | **Built.** Catalogue, browser sign-in with renewal, several accounts, new page layout, registry search | Notion or Gmail works after one sign-in and still works the next day |
 | **2. Mac, Windows, import** | (a) background service and secret storage on both. (b) import with preview, backup and undo | Every server you have is listed, and each agent has one MCP entry |
 | **3. Add anything** | Detection, API keys, SSE | A pasted address, command or JSON block is recognised |
 | **4. Order** | (a) accounts and toolkits. (b) pattern rules and suggestions. (c) health and alerts | Muse and Claude see different tools; an expired login sends one Telegram message |

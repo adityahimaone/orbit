@@ -31,7 +31,7 @@ export default function Agents({ data }: { data: Tools }) {
                 <li key={a.id}>
                   <div>
                     <strong className="status">{a.name}<span className="m"><Status s={status.s} label={status.label} /></span></strong>
-                    <p className="m">{a.connections.map((id) => data.connections.find((c) => c.id === id)?.name ?? id).join(', ') || t('agents.noServers')}</p>
+                    <p className="m">{a.connections.map((id) => data.connections.find((c) => c.id === id)?.name ?? id).join(', ') || t('agents.noServers')}{a.only_tools.length ? ` · ${t('agents.limited', { list: a.only_tools.join(', ') })}` : ''}{a.direct ? ` · ${t('agents.shapes.direct')}` : ''}</p>
                     <p className="m">{t('agents.calls', { count: a.calls })}{a.used_at ? ` · ${t('agents.used', { age: age(a.used_at, now) })}` : ''}{a.expires_at ? ` · ${t('tools.expiresOn', { date: dateTime(a.expires_at) })}` : ''}</p>
                   </div>
                   <Button type="button" className="btn small" onClick={() => setForm(a)}>{t('common.edit')}</Button>
@@ -41,7 +41,7 @@ export default function Agents({ data }: { data: Tools }) {
           </ul>
         )}
       </Card>
-      {form && <Suspense fallback={null}><AgentForm agent={form === 'new' ? null : form} connections={data.connections} onClose={() => setForm(null)} /></Suspense>}
+      {form && <Suspense fallback={null}><AgentForm agent={form === 'new' ? null : form} data={data} onClose={() => setForm(null)} /></Suspense>}
     </>
   )
 }

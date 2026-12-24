@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { useLive } from '../live'
 import { connectionStatus, installed, signedOut } from '../mcp'
 import Approvals from '../parts/Approvals'
-import type { CatalogueApp, Connection, Tools as Data } from '../types'
+import type { Connection, NewApp, Tools as Data } from '../types'
 import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
@@ -19,12 +19,14 @@ const Calls = lazy(() => import('../parts/Calls'))
 const Catalogue = lazy(() => import('../parts/Catalogue'))
 const ConnectionForm = lazy(() => import('../parts/ConnectionForm'))
 const Machines = lazy(() => import('../parts/Machines'))
+const Paste = lazy(() => import('../parts/Paste'))
+const Rules = lazy(() => import('../parts/Rules'))
 const SignIn = lazy(() => import('../parts/SignIn'))
 const ToolTable = lazy(() => import('../parts/ToolTable'))
 
 const TABS = ['apps', 'agents', 'accounts', 'tools', 'activity', 'computers'] as const
 type Tab = (typeof TABS)[number]
-type Open = { edit: Connection | null } | { add: CatalogueApp } | { signIn: Connection }
+type Open = { edit: Connection } | { add: NewApp } | { paste: true } | { signIn: Connection }
 
 /** Every app agents can reach through Orbit, like a shelf of cards. */
 function Shelf({ data, go }: { data: Data; go: (to: string) => void }) {
@@ -114,18 +116,19 @@ export default function Tools({ go, url }: PageProps) {
             {(app || adding) && <div className="row"><Button type="button" className="btn small" onClick={() => go('/tools')}><Icon name="left" size={15} />{t('mcp.tabs.apps')}</Button></div>}
             <Suspense fallback={<Skeleton rows={6} />}>
               {app ? <Detail data={data} wanted={app} open={setOpen} go={go} />
-                : adding ? <Catalogue data={data} full={full} onAdd={(add) => setOpen({ add })} onOpen={(id) => go(`/tools?app=${id}`)} onCustom={() => setOpen({ edit: null })} />
+                : adding ? <Catalogue data={data} full={full} onAdd={(add) => setOpen({ add })} onOpen={(id) => go(`/tools?app=${id}`)} onCustom={() => setOpen({ paste: true })} />
                 : tab === 'apps' ? <Shelf data={data} go={go} />
                 : tab === 'agents' ? <Agents data={data} />
                 : tab === 'accounts' ? <Accounts data={data} onSignIn={(signIn) => setOpen({ signIn })} onEdit={(edit) => setOpen({ edit })} />
-                : tab === 'tools' ? <ToolTable tools={data.tools} />
+                : tab === 'tools' ? <><Rules data={data} /><ToolTable tools={data.tools} /></>
                 : tab === 'activity' ? <Calls data={data} />
                 : <Machines data={data} />}
             </Suspense>
             {open && (
               <Suspense fallback={null}>
-                {'edit' in open ? <ConnectionForm connection={open.edit} vault={data.vault} onClose={close} onSignIn={(c) => setOpen({ signIn: c })} />
-                  : <SignIn key={'add' in open ? open.add.id : open.signIn.id} {...('add' in open ? { app: open.add } : { connection: open.signIn })} data={data} onClose={close} />}
+                {'edit' in open ? <ConnectionForm connection={open.edit} vault={data.vault} onClose={close} />
+                  : 'paste' in open ? <Paste data={data} onClose={close} onAdd={(add) => setOpen({ add })} />
+                  : <SignIn key={'add' in open ? open.add.url : open.signIn.id} {...('add' in open ? { app: open.add } : { connection: open.signIn })} data={data} onClose={close} />}
               </Suspense>
             )}
           </>

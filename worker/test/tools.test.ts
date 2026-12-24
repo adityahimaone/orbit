@@ -112,6 +112,19 @@ describe('credentials', () => {
     expect(second.nonce).not.toBe(first.nonce)
   })
 
+  it('go in the header or the parameter the server wants, in both protocols', async () => {
+    override = (url, init) => {
+      const headers = init.headers as Record<string, string>
+      const ok = !headers.Authorization && (headers['X-Api-Key'] === SECRET || new URL(url).searchParams.get('key') === SECRET)
+      headers.Authorization = `Bearer ${SECRET}`
+      return ok ? null : new Response('no', { status: 401 })
+    }
+    for (const [i, place] of ['header:X-Api-Key', 'query:key'].entries()) for (era of ['modern', 'legacy'] as const) expect((await add({ name: `S${i} ${era}`, place })).status).toBe(200)
+    const { connections } = await list()
+    expect(connections.map((c: any) => [c.place, c.error, c.url])).toEqual([0, 0, 1, 1].map((i) => [['header:X-Api-Key', 'query:key'][i], '', 'https://studio.example.dev/mcp']))
+    for (const place of ['header:Cookie', 'header:Mcp-Session-Id', 'header:Host', 'header:a b', 'query:', 'path:x']) expect((await add({ name: 'Bad', place })).status, place).toBe(400)
+  })
+
   it('do not work in another row, for another host, or with another key', async () => {
     await add()
     await add({ name: 'Other', url: 'https://other.example.dev/mcp' })

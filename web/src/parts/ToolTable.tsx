@@ -14,7 +14,7 @@ const ToolDetail = lazy(() => import('./ToolDetail'))
 const mark: Record<Tool['verdict'], Mark> = { allow: 'ok', ask: 'unknown', review: 'warn', block: 'off' }
 const FILTERS = ['all', 'review', 'allow', 'ask', 'block'] as const
 type Filter = (typeof FILTERS)[number]
-const matches = (x: Tool, f: Filter) => f === 'all' || (f === 'review' ? x.verdict === 'review' || (x.state === 'new' && !x.forbidden) : x.verdict === f)
+const matches = (x: Tool, f: Filter) => f === 'all' || (f === 'review' ? x.verdict === 'review' || (x.state === 'new' && x.verdict === 'ask') : x.verdict === f)
 
 /** The tools of one app or of all, and the rule for each. */
 export default function ToolTable({ tools }: { tools: Tool[] }) {
@@ -38,12 +38,20 @@ export default function ToolTable({ tools }: { tools: Tool[] }) {
     setPicked(new Set())
   }
 
+  const readers = tools.filter((x) => x.state === 'new' && x.read_only && !x.forbidden && !x.rule)
+
   return (
     <Card title={t('tools.tools')} note={t('tools.toolsNote')}>
       <div className="toolbar">
         <SearchBox label={t('tools.search')} placeholder={t('tools.search')} value={text} onChange={setText} />
         <Segmented label={t('tools.filter')} value={filter} onChange={setFilter} options={FILTERS.map((f) => [f, `${t(`tools.filters.${f}`)} ${tools.filter((x) => matches(x, f)).length}`] as const)} />
       </div>
+      {chosen.length === 0 && readers.length > 0 && (
+        <div className="toolbar">
+          <span className="m">{t('tools.readers', { count: readers.length })}</span>
+          <Button type="button" className="btn small" onClick={() => setPicked(new Set(readers.map(key)))}>{t('tools.selectReaders')}</Button>
+        </div>
+      )}
       {chosen.length > 0 && (
         <div className="toolbar" role="group" aria-label={t('tools.selected', { count: chosen.length })}>
           <strong>{t('tools.selected', { count: chosen.length })}</strong>
@@ -68,7 +76,7 @@ export default function ToolTable({ tools }: { tools: Tool[] }) {
                   {x.read_only && <span className="chip">{t('tools.readOnly')}</span>}
                 </Table.RowHead>
                 {many && <Table.Cell className="m">{x.connection}</Table.Cell>}
-                <Table.Cell><Status s={mark[x.verdict]} label={t(`tools.verdict.${x.state === 'gone' ? 'gone' : x.state === 'new' && !x.forbidden ? 'new' : x.verdict}`)} /></Table.Cell>
+                <Table.Cell><Status s={mark[x.verdict]} label={t(`tools.verdict.${x.state === 'gone' ? 'gone' : x.state === 'new' && x.verdict === 'ask' ? 'new' : x.verdict}`)} /></Table.Cell>
                 <Table.Cell className="m does">{x.description}</Table.Cell>
               </Table.Row>
             ))}
