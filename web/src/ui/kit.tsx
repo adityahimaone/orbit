@@ -15,7 +15,7 @@ export const Status = ({ s, label }: { s: Mark; label?: string }) => <span class
 export function Card({ title, note, actions, children, className = '', quiet }: { title?: string; note?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; quiet?: boolean }) {
   return (
     <section className={`card ${className}`} aria-label={title}>
-      {title && <header className="cardhead"><div><h2 className={quiet ? 'sr' : undefined}>{title}</h2>{note && <p className="m">{note}</p>}</div>{actions}</header>}
+      {title && (!quiet || note || actions) && <header className="cardhead"><div><h2 className={quiet ? 'sr' : undefined}>{title}</h2>{note && <p className="m">{note}</p>}</div>{actions}</header>}
       {children && <div className="well">{children}</div>}
     </section>
   )

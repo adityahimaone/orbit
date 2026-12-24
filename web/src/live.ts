@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { api } from './api'
+import { policy } from './guard'
 
 /** `error` set means `data` is old, not live. */
 export type Live<T> = { data: T | null; error: string }
@@ -40,9 +41,10 @@ export const forget = () => cache.clear()
 let rev: number | null = null
 let loaded = 0
 
-async function check() {
+/** Only a visible tab asks. The server takes it as a sign that somebody can see Orbit. */
+export async function check() {
   if (document.hidden) return
-  const next = await api<{ rev: number }>('/api/events').then((e) => e.rev, () => null)
+  const next = await api<{ rev: number } & typeof policy>('/api/events').then(({ rev, idle, away }) => { Object.assign(policy, { idle, away }); return rev }, () => null)
   if ((next !== null && rev !== null && next !== rev) || Date.now() - loaded >= 60_000) {
     loaded = Date.now()
     reload()

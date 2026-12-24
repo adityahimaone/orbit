@@ -20,7 +20,8 @@ import { clientDocument } from './oauth.ts'
 import { Passkeys } from './passkey.ts'
 import { setPin, verifyPin } from './pin.ts'
 import { Registry } from './registry.ts'
-import { LIFETIME, Sessions } from './session.ts'
+import { away, idle, length, Sessions } from './session.ts'
+import { type Change, loosens } from './settings.ts'
 import { body, HttpError, json } from './util.ts'
 import { hasKey } from './vault.ts'
 
@@ -52,7 +53,7 @@ const cookie = (secure: boolean, value: string, maxAge: number) =>
 
 async function start(c: Ctx) {
   const t = await c.sessions.create(c.req.headers.get('User-Agent') ?? '')
-  return json({ ok: true }, 200, { 'Set-Cookie': cookie(c.secure, t, LIFETIME) })
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie(c.secure, t, await c.reg.setting(length)) })
 }
 
 /** One owner, one bucket per group: 30 attempts a minute. */
@@ -67,6 +68,18 @@ async function limit(c: Ctx, bucket: string) {
 /** A new passkey login is required before anything that changes who can sign in. */
 async function fresh(c: Ctx) {
   if (!(await c.sessions.fresh(c.token))) throw new HttpError(403, 'reauth')
+}
+
+/** Safer values are saved at once. A looser one needs a recent passkey login, so an open screen is not enough. */
+async function change(c: Ctx, changes: Change[]) {
+  if (changes.some(loosens)) await fresh(c)
+  for (const { def, from, to } of changes) if (from !== to) await c.audit('setting.change', `${def.key}: ${from} > ${to}`)
+  await c.sessions.settle()
+  await c.reg.settings.save(changes)
+  // Choosing a value is input too. Without this a short lock could close the session that just chose it.
+  await c.sessions.touch(c.token)
+  await c.reg.changed()
+  return ok()
 }
 
 const route = (method: string, path: string, run: Handler, opts: { limited?: boolean; session?: boolean } = {}): Route =>
@@ -128,6 +141,8 @@ const routes: Route[] = [
   route('POST', 'auth/ping', async (c) => { await c.sessions.touch(c.token); return ok() }),
   route('POST', 'auth/pin', async (c) => {
     const pin = String((await body(c.req)).pin ?? '')
+    // Whoever knows the PIN can reopen this session, so an open screen is not enough to set one.
+    await fresh(c)
     await c.audit('pin.set')
     if (pin.length < 6 || pin.length > 64) throw new HttpError(400, 'pin_length')
     await setPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin, c.reg.now())
@@ -153,8 +168,11 @@ const routes: Route[] = [
   }, guarded),
   route('POST', 'auth/lock', async (c) => { await c.audit('lock'); await c.sessions.lock(c.token); return ok() }),
 
-  // Tabs poll this instead of holding a stream open: it only says whether data changed.
-  read('events', async (c) => ({ rev: await c.reg.rev() })),
+  // Visible tabs poll this instead of holding a stream open: whether data changed, and when to lock.
+  read('events', async (c) => {
+    await c.sessions.visible(c.token)
+    return { rev: await c.reg.rev(), idle: await c.reg.setting(idle), away: await c.reg.setting(away) }
+  }),
   read('attention', (c) => c.reg.open()),
   read('attention/snoozed', (c) => c.reg.snoozed()),
   route('POST', 'attention/([^/]+)/(snooze|wake)', async (c) => {
@@ -225,6 +243,10 @@ const routes: Route[] = [
     await c.reg.db.prepare("INSERT INTO prefs VALUES ('lang', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(lang).run()
     return ok()
   }),
+  // Only the owner's session reaches these. Agents have no tool for settings.
+  read('settings', async (c) => c.reg.settings.list(await c.reg.disabled())),
+  route('PUT', 'settings', async (c) => change(c, await c.reg.settings.plan((await body(c.req)).changes))),
+  route('DELETE', 'settings/([a-z0-9._-]+)', async (c) => change(c, await c.reg.settings.planReset(c.params[0]))),
   read('alerts', (c) => readConfig(c.reg)),
   route('PUT', 'alerts', async (c) => {
     const b = await body(c.req)
@@ -293,7 +315,7 @@ export function createApp(deps: Deps = realDeps) {
     const token = req.headers.get('Cookie')?.split(/;\s*/).find((p) => p.startsWith(name + '='))?.slice(name.length + 1) ?? ''
     const c: Ctx = {
       req, url, env, reg, token, secure, params: [],
-      sessions: new Sessions(env.DB, deps),
+      sessions: new Sessions(env.DB, deps, reg.settings),
       passkeys: new Passkeys(env.DB, deps, origin),
       // The entry is written before the action; no entry means no action.
       audit: (action, target = '') => record(env.DB, reg.now(), 'owner', action, target),

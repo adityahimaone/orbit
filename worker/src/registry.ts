@@ -3,6 +3,8 @@
 import { dispatch } from './alerts.ts'
 import { type Deps, type Env, seconds } from './env.ts'
 import { type Actor, type Event, insertEvent, KEEP_EVENTS } from './events.ts'
+import { sessionSettings } from './session.ts'
+import { type Setting, Settings, type Value } from './settings.ts'
 import { HttpError } from './util.ts'
 
 export type Source = {
@@ -44,13 +46,23 @@ export interface Module {
    */
   settled?: (reg: Registry, key: string) => Promise<'ok' | 'gone' | 'unknown'>
   samples?: (reg: Registry) => Promise<Record<string, number>>
+  /** Keys start with `modules.<id>.`. They are hidden, but kept, while the module is off. */
+  settings?: Setting[]
 }
 
 const BUCKET = 600
 const KEEP = 7 * 86400
 
 export class Registry {
-  constructor(readonly env: Env, readonly deps: Deps, readonly modules: Module[]) {}
+  readonly settings: Settings
+  constructor(readonly env: Env, readonly deps: Deps, readonly modules: Module[]) {
+    this.settings = new Settings(env.DB, [...sessionSettings, ...modules.flatMap((m) => m.settings ?? [])])
+  }
+
+  /** The value of a setting: `await reg.setting(idle)`. */
+  setting<T extends Value>(def: Setting<T>) {
+    return this.settings.get(def)
+  }
 
   get db() { return this.env.DB }
   now() { return seconds(this.deps) }
@@ -295,6 +307,7 @@ export class Registry {
     await this.db.batch([
       this.db.prepare("INSERT INTO meta VALUES ('cron', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(this.now()),
       this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - KEEP_EVENTS),
+      ...this.settings.sweep(this.now()),
     ])
     if (best) await this.poll(best.module, best.source, 'cron')
   }

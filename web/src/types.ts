@@ -55,3 +55,5 @@ export type Audit = { entries: { seq: number; at: number; actor: string; action:
 export type Module = { id: string; enabled: boolean }
 export type VaultCheck = { at: number; total: number; reused: number; weak: number; old: number; no_totp: number; plain_http: number; leaked: number | null }
 export type Vault = { checks: VaultCheck[]; sources: SourceState[] }
+/** A setting as the server defines it, with its current value. `ignored`: the stored value is not a choice any more. */
+export type Setting = { key: string; options: (string | number | boolean)[]; default: string | number | boolean; value: string | number | boolean; unit?: 'duration'; safer?: 'first' | 'last'; ignored: boolean }
