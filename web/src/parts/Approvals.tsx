@@ -27,6 +27,7 @@ export default function Approvals({ data, wanted }: { data: Tools; wanted?: stri
               <p className="m">{t('approvals.on', { server: data.connections.find((c) => c.id === a.connection)?.name ?? a.connection, age: age(a.created_at, now), time: dateTime(a.expires_at) })}</p>
             </div>
             {a.dangerous && <p className="note">{t('approvals.dangerous')}</p>}
+            {a.caution && <p className="m">{t('approvals.caution')}</p>}
             {a.changed && <p className="note">{t('approvals.changed')}</p>}
             {/* Never cut short: the buttons come after everything that will be sent. */}
             {a.args === null ? <p className="note">{t('approvals.unreadable')}</p>

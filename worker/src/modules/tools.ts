@@ -20,7 +20,7 @@ import { publicUrl } from './apps.ts'
 import { vaultLink } from '../../../web/src/vault.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
-export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; kind: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number; vault_url: string }
+export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; kind: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number; vault_url: string; outside: number }
 export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number; seen: string }
 
 const MAX_CONNECTIONS = 24
@@ -120,7 +120,7 @@ async function view(reg: Registry) {
     sources: [source],
     rules,
     connections: (cs.results as Connection[]).map((c) => ({
-      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, place: c.place, kind: c.kind, vault_url: c.vault_url, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
+      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, place: c.place, kind: c.kind, vault_url: c.vault_url, outside: !!c.outside, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
       protocol: c.protocol, server: c.server, checked_at: c.checked_at, ok_at: c.ok_at, error: c.error,
     })),
     tools: (ts.results as (ToolRow & { url: string })[]).map((t) => {
@@ -192,8 +192,8 @@ const writes: Write[] = [
     const id = i.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '')
     if (!id) throw new HttpError(400, 'invalid_input')
     const s = i.auth === 'bearer' ? await seal(reg.env, id, i.url, i.token) : null
-    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, place, kind, app, secret, nonce, key_id, expires_at, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-      .bind(id, i.name, i.url, i.auth, i.place, i.operations ? 'api' : '', i.operations ? '' : appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now()).run()
+    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, place, kind, app, secret, nonce, key_id, expires_at, enabled, created_at, outside) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(id, i.name, i.url, i.auth, i.place, i.operations ? 'api' : '', i.operations ? '' : appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now(), i.url === SELF ? 0 : 1).run()
     if (r.meta.changes !== 1) throw new HttpError(409, 'name_taken')
     if (i.operations) await reg.db.prepare('INSERT OR REPLACE INTO apis VALUES (?,?)').bind(id, JSON.stringify(i.operations)).run()
     if (i.enabled) await sync(reg, await one(reg, id))
@@ -228,6 +228,15 @@ const writes: Write[] = [
       ...(i.operations ? [reg.db.prepare('INSERT OR REPLACE INTO apis VALUES (?,?)').bind(id, JSON.stringify(i.operations))] : []),
     ])
     if (i.enabled) await sync(reg, await one(reg, id))
+    return ok()
+  } },
+  // Says whether only the owner writes what this server returns. That makes agents less careful, so it asks for the passkey.
+  { method: 'PUT', path: new RegExp(`^connections/${ID}/outside$`), own: true, fresh: true, run: async (reg, [id], req) => {
+    const { outside } = await body(req)
+    if (typeof outside !== 'boolean') throw new HttpError(400, 'invalid_input')
+    await record(reg.db, reg.now(), 'owner', 'tools.outside', `${id}: ${outside ? 'text of others' : 'own text only'}`)
+    const r = await reg.db.prepare('UPDATE connections SET outside = ? WHERE id = ?').bind(outside ? 1 : 0, id).run()
+    if (r.meta.changes !== 1) throw new HttpError(404, 'not_found')
     return ok()
   } },
   // Where the owner keeps the token of this account. Only a link: Orbit never reads Bitwarden.
