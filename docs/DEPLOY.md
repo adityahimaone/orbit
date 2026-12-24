@@ -165,6 +165,35 @@ id; you approve or refuse on the MCP tools page within 15 minutes, and the agent
 alerts on, Telegram says when something waits. Approvals need `ORBIT_VAULT_KEY`, because the input is stored encrypted. To stop an agent, switch it off or remove it on the same page; the next call already fails. The module
 switch in Settings stops all agents.
 
+### Orbit Link: servers without a public address
+
+`orbit-link` runs on a computer, connects out to Orbit and shares the MCP servers listed in a file on that computer. Orbit
+can only name a server from that file. It cannot send a command, change the file or see more tools than the file shares.
+
+On the VPS, from the unpacked release:
+
+1. `sudo ./install-link.sh ./orbit-link`. It creates the user `orbit-link` and prints this computer's **public key**.
+2. In `/etc/orbit/link.env` set `ORBIT_URL`, the same Access service token as in `agent.env`, and the tokens of the servers.
+3. In `/etc/orbit/link.json` list what to share. The example has Notes and Social Vault with their reading tools only.
+   - Notes: add an `[[agents]]` entry `orbit` to `/etc/braind/braind.toml` with its own token, no `write_prefixes`,
+     `can_propose = false`, and only the `read_prefixes` you want agents to read. Leave out folders with work or private
+     notes. Then `sudo usermod -aG brain orbit-link`, so that it may open the socket.
+   - Social Vault: put the `social-vault-mcp` binary in `/usr/local/bin`. Its key can also write, so keep the writing tools
+     out of `tools`; then this computer refuses them, whatever Orbit says.
+4. Try it here first. This talks to the servers only and shows what would be shared:
+
+```sh
+sudo systemd-run -q --pipe --wait -p User=orbit-link -p EnvironmentFile=/etc/orbit/link.env /usr/local/bin/orbit-link check
+```
+
+5. MCP tools > Add a computer: a name and the public key. This asks for your passkey.
+6. `sudo systemctl enable --now orbit-link`. The page must say "Connected"; if not, see `journalctl -u orbit-link -n 20`.
+7. Choose **Use** next to a server, then set the rules of its tools as usual, and tick the server for your agents.
+
+After a change in `link.json` run `sudo systemctl restart orbit-link`. When a server is run or reached differently, Orbit
+blocks it until you choose **Accept change**. `npx` and similar need an exact version. To stop everything: `sudo systemctl
+stop orbit-link` on the computer, or **Switch off** in Orbit. Do not install it on an office computer.
+
 ## 7. Cut over
 
 Dashboard > your zone > Workers Routes. If an `orbit.example.com/api/*` route with Worker "None"
@@ -216,6 +245,9 @@ Merging to `main` applies new D1 migrations and then deploys; there is nothing t
 2027-12-24 (the agent's Access service token and the GitHub token) unless similar ones exist. Change or
 delete them in Renewal if your dates differ. Attention rows written earlier keep their old Indonesian
 sentence until their source runs again.
+
+Orbit Link adds a Durable Object. Cloudflare cannot roll back to a version from before it with `wrangler rollback`; revert
+the commit and deploy instead, and keep `LinkHub` in the code and in `exports` of `wrangler.jsonc`.
 
 `npx wrangler rollback` returns the code, not the schema. The previous version works with the newer
 schema, but shows message codes for alerts until its sources run again.

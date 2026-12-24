@@ -115,10 +115,17 @@ export default {
     history: 'Recent calls', historyNote: 'Kept for 30 days, without the input or the answer.', noCalls: 'No calls yet.', tool: 'Tool', outcome: 'Result', agent: 'Agent', when: 'When', took: 'Took',
     outcomes: { ok: 'Done', tool_error: 'Tool reported an error', refused: 'Refused', needs_approval: 'Asked you', input_required: 'Wants an answer from a person' },
   },
+  machines: {
+    title: 'Computers', note: 'A computer connects out to Orbit and shares the MCP servers you list on it. Orbit cannot start anything else there.', add: 'Add a computer', empty: 'No computer connected. Use Orbit Link for servers that have no public address; the steps are in docs/DEPLOY.md.',
+    online: 'Connected', offline: 'Offline', waiting: 'Not connected yet', shares_one: 'shares {{count}} server', shares_other: 'shares {{count}} servers', switchOff: 'Switch off', switchOn: 'Switch on',
+    kinds: { command: 'command', http: 'local address', socket: 'local socket' }, use: 'Use', used: '{{name}} connected. Its tools ask you first.', inUse: 'In use', accept: 'Accept change', changedNote: 'This computer now runs or reaches it differently. It stays blocked until you accept, and its tools ask you again.',
+    steps: 'Install orbit-link on that computer, then run this there. It prints the public key.', key: 'Public key', keyNote: 'The private key stays on the computer. Only add a key you just copied from it yourself.', added: 'Computer added. It connects within a minute.',
+    removeTitle: 'Remove {{name}}?', removeText: 'Its connection ends at once and its key stops working. Disconnect its servers first.', removed: 'Computer removed.',
+  },
   tools: {
     title: 'MCP tools', lead: 'The servers your agents may use through Orbit, and a rule for each of their tools.', add: 'Connect a server', connections: 'Servers', connectionsNote: 'Checked every hour.',
     empty: 'No server connected yet. Switchyard Studio works as it is: use its /mcp address and a token with read scope.', noVault: 'Tokens cannot be stored yet. Set the Worker secret ORBIT_VAULT_KEY; the steps are in docs/DEPLOY.md.',
-    connected: 'Connected', count_one: '{{count}} tool', count_other: '{{count}} tools', read: 'read {{age}}', neverRead: 'never read', expiresOn: 'token expires {{date}}', sync: 'Check now', synced: 'Checked.',
+    connected: 'Connected', count_one: '{{count}} tool', count_other: '{{count}} tools', read: 'read {{age}}', neverRead: 'never read', expiresOn: 'token expires {{date}}', through: 'through {{name}}', sync: 'Check now', synced: 'Checked.',
     addTitle: 'Connect a server', editTitle: 'Edit {{name}}', url: 'MCP address', auth: 'Sign in with', bearer: 'Token', noAuth: 'Nothing', token: 'Token', newToken: 'New token, empty keeps the saved one', expires: 'Expires, optional',
     tokenNote: 'Use a read-only token where the server has one. It is stored encrypted, goes only to this address, and is never shown again.', use: 'Use this server', on: 'On', off: 'Switched off',
     removeTitle: 'Disconnect {{name}}?', removeText: 'Its token and the rules for its tools are deleted.', removed: 'Disconnected.',
@@ -128,7 +135,7 @@ export default {
     policy: { allow: 'Allow', ask: 'Ask me', block: 'Block' }, verdict: { allow: 'Allowed', ask: 'Asks you', block: 'Blocked', review: 'Changed, review', new: 'New, asks you', gone: 'No longer offered' },
     verdictNote: { allow: 'Agents may run this without asking.', ask: 'Every call waits for your approval.', block: 'Agents cannot run this.', review: 'The server changed this tool after you set its rule. It cannot run until you choose again.', gone: 'The server no longer offers this tool.', forbidden: 'Orders, job applications, sending mail and password vaults stay blocked.' },
     hintNote: 'The server says this tool only reads. That is its own claim.', markDangerous: 'Mark as dangerous', notDangerous: 'Not dangerous', dangerousNote: 'Every call waits for you, and approving needs a passkey login from the last 5 minutes.', definition: 'Definition', before: 'What you approved', after: 'What the server says now',
-    error: { no_answer: 'No answer', unauthorized: 'Token refused', redirected: 'Address redirects elsewhere', refused: 'Request refused', not_mcp: 'Not an MCP server', too_large: 'Answer too large', vault_not_configured: 'Vault key missing', vault_key_changed: 'Vault key changed, enter the token again', vault_damaged: 'Stored token is damaged, enter it again', failed: 'Check failed' },
+    error: { machine_offline: 'The computer is offline', machine_off: 'The computer is switched off', link_lost: 'The connection broke during the call, so it may have run', not_shared: 'The computer does not share this', server_changed: 'The computer runs this server differently now, accept the change first', server_failed: 'The server on the computer does not start or answer', too_busy: 'Too many calls at once', no_answer: 'No answer', unauthorized: 'Token refused', redirected: 'Address redirects elsewhere', refused: 'Request refused', not_mcp: 'Not an MCP server', too_large: 'Answer too large', vault_not_configured: 'Vault key missing', vault_key_changed: 'Vault key changed, enter the token again', vault_damaged: 'Stored token is damaged, enter it again', failed: 'Check failed' },
   },
   settings: {
     title: 'Settings', lead: 'Access, modules and data sources.', section: 'Section', security: 'Security', modules: 'Modules', sources: 'Sources', alerts: 'Alerts', appearance: 'Appearance',
@@ -174,7 +181,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Open', resolved: 'Resolved', snoozed: 'Snoozed' },
   },
   actions: {
-    tools_rule: 'Tool rule changed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
+    tools_rule: 'Tool rule changed', tools_machine_added: 'Computer added', tools_machine_removed: 'Computer removed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
     alerts_change: 'Alert settings changed', alerts_test: 'Test message requested', alert_sent: 'Telegram message sent', alert_failed: 'Telegram message failed',
     agent_scopes: 'Agent token scopes changed', login: 'Signed in with passkey', login_denied: 'Sign-in rejected', logout: 'Signed out', lock: 'Screen locked', unlock: 'Unlocked with PIN', unlock_denied: 'Wrong PIN', pin_set: 'PIN changed', pin_locked_out: 'Wrong PIN 5 times, session ended',
     bootstrap_code: 'Enrolment code created', passkey_register: 'Passkey registered', passkey_register_denied: 'Passkey registration rejected', passkey_rename: 'Passkey renamed', passkey_delete: 'Passkey deleted', session_revoke: 'Session revoked',
@@ -198,7 +205,7 @@ export default {
     lastSeen: 'Last seen {{date}}', due: 'Due {{date}}',
   },
   errors: {
-    vault_not_configured: 'Set the Worker secret ORBIT_VAULT_KEY first. The steps are in docs/DEPLOY.md.', token_required: 'Enter the token for this address.', forbidden_server: 'Orbit does not connect to this server.', too_many_connections: 'At most 12 servers can be connected.',
+    vault_not_configured: 'Set the Worker secret ORBIT_VAULT_KEY first. The steps are in docs/DEPLOY.md.', token_required: 'Enter the token for this address.', forbidden_server: 'Orbit does not connect to this server.', too_many_connections: 'At most 24 servers can be connected.', too_many_machines: 'At most 8 computers can be added.', machine_known: 'A computer with this key was already added.', machine_in_use: 'Disconnect the servers of this computer first.', machine_off: 'This computer is switched off.',
     tool_changed: 'This tool changed in the meantime. Look at it again.', tool_forbidden: 'This kind of tool stays blocked.', connection_off: 'This server is switched off.',
     telegram_not_configured: 'Telegram is not configured yet.', telegram_failed: 'Telegram did not accept the message. The reason is shown on this page.',
     missing_scope: 'This agent token may not send that data.', too_many_monitors: 'At most 12 apps can be checked at once. Pause one first.', name_taken: 'That name is already used.', approval_gone: 'This request was already answered or has expired.', too_many_agents: 'At most 20 agents can be connected.', generic: 'Request failed ({{status}})', network: 'Cannot reach Orbit. Check your connection.',

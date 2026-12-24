@@ -5,7 +5,7 @@ import { ask, look, take } from './approvals.ts'
 import { record } from './audit.ts'
 import { demoMode } from './env.ts'
 import { callTool, type Definition, McpError, MODERN } from './mcp.ts'
-import { type Connection, credential, type ToolRow, verdict } from './modules/tools.ts'
+import { type Connection, credential, outlet, type ToolRow, verdict } from './modules/tools.ts'
 import type { Registry } from './registry.ts'
 import { body, HttpError, sha256 } from './util.ts'
 
@@ -164,7 +164,7 @@ async function execute(reg: Registry, agent: Agent, t: Row, args: Record<string,
     const c = (await reg.db.prepare('SELECT * FROM connections WHERE id = ?').bind(t.connection).first<Connection>())!
     token = await credential(reg, c)
     const result: Record<string, unknown> = demoMode(reg.env) ? say(`Sample answer of ${t.name}`)
-      : await callTool({ url: c.url, token, protocol: c.protocol }, t.name, args, definition.inputSchema, reg.deps.fetch)
+      : await callTool({ url: c.url, token, protocol: c.protocol }, t.name, args, definition.inputSchema, outlet(reg, c.url))
     const out: Content = { content: Array.isArray(result.content) ? result.content : [] }
     if (result.structuredContent !== undefined) out.structuredContent = result.structuredContent
     if (result.isError === true) out.isError = true

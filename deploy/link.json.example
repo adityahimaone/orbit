@@ -1,0 +1,16 @@
+{
+  "servers": [
+    {
+      "name": "notes",
+      "socket": "/run/braind/brain.sock",
+      "bearer": "NOTES_TOKEN",
+      "tools": ["search_memory", "get_note", "get_tree_branch", "traverse_graph"]
+    },
+    {
+      "name": "social-vault",
+      "command": ["/usr/local/bin/social-vault-mcp"],
+      "secrets": ["VAULT_API_KEY"],
+      "tools": ["search_bookmarks", "list_*", "get_*"]
+    }
+  ]
+}

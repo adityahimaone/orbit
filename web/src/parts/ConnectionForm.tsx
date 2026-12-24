@@ -31,8 +31,8 @@ export default function ConnectionForm({ connection: c, vault, onClose }: { conn
       <form onSubmit={submit}>
         <div className="formgrid">
           <TextField label={t('common.name')} value={name} onChange={setName} maxLength={60} required autoFocus />
-          <Picker label={t('tools.auth')} value={auth} onChange={setAuth} options={[['bearer', t('tools.bearer')], ['none', t('tools.noAuth')]]} />
-          <div className="wide"><TextField label={t('tools.url')} type="url" value={url} onChange={setUrl} maxLength={300} required /></div>
+          {!c?.machine && <Picker label={t('tools.auth')} value={auth} onChange={setAuth} options={[['bearer', t('tools.bearer')], ['none', t('tools.noAuth')]]} />}
+          {!c?.machine && <div className="wide"><TextField label={t('tools.url')} type="url" value={url} onChange={setUrl} maxLength={300} required /></div>}
           {auth === 'bearer' && (
             <>
               <SecretField label={c?.has_secret ? t('tools.newToken') : t('tools.token')} value={token} onChange={setToken} />

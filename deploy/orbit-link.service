@@ -1,0 +1,29 @@
+[Unit]
+Description=Orbit Link: shares the MCP servers of link.json (connects outward, listens on nothing)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# A fixed user, unlike the agent: it may need to join the group of a socket.
+User=orbit-link
+StateDirectory=orbit-link
+StateDirectoryMode=0700
+EnvironmentFile=/etc/orbit/link.env
+ExecStart=/usr/local/bin/orbit-link
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=256M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

@@ -4,6 +4,7 @@ import { agentReads, agentWrites, listAgents, pruneCalls } from '../agents.ts'
 import { approvalReads, approvalWrites, pruneApprovals, waiting } from '../approvals.ts'
 import { record } from '../audit.ts'
 import { demoMode, type Env } from '../env.ts'
+import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
 import { type Definition, discover, type Found, McpError } from '../mcp.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
@@ -14,7 +15,7 @@ export type Policy = 'allow' | 'ask' | 'block'
 export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer'; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string }
 export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number }
 
-const MAX_CONNECTIONS = 12
+const MAX_CONNECTIONS = 24
 const HOUR = 3600
 const DAY = 86400
 const WARN_EXPIRY = 14 * DAY
@@ -58,12 +59,15 @@ async function one(reg: Registry, id: string) {
 
 export const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : unseal(reg.env, c.id, c.url, c as Sealed))
 
+/** How to reach a server: over HTTPS, or through the computer that shares it. */
+export const outlet = (reg: Registry, url: string) => (machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
+
 /** Reads the tool list. A failure is stored with the connection and keeps the last known tools. */
 async function sync(reg: Registry, c: Connection) {
   const now = reg.now()
   let found: Awaited<ReturnType<typeof discover>>
   try {
-    found = demoMode(reg.env) ? demo(c.id) : await discover(c.url, await credential(reg, c), reg.deps.fetch)
+    found = demoMode(reg.env) ? demo(c.id) : await discover(c.url, await credential(reg, c), outlet(reg, c.url))
   } catch (e) {
     const code = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
     await reg.db.prepare('UPDATE connections SET checked_at = ?, error = ? WHERE id = ?').bind(now, code, c.id).run()
@@ -94,9 +98,10 @@ async function view(reg: Registry) {
     max_connections: MAX_CONNECTIONS,
     agents_ready: demoMode(reg.env) || !!reg.env.ORBIT_ACCESS_MCP_AUD,
     agents: await listAgents(reg),
+    machines: await listMachines(reg, cs.results as Connection[]),
     sources: [source],
     connections: (cs.results as Connection[]).map((c) => ({
-      id: c.id, name: c.name, url: c.url, auth: c.auth, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
+      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
       protocol: c.protocol, server: c.server, checked_at: c.checked_at, ok_at: c.ok_at, error: c.error,
     })),
     tools: (ts.results as ToolRow[]).map((t) => {
@@ -144,6 +149,7 @@ const ok = () => json({ ok: true })
 const writes: Write[] = [
   ...agentWrites,
   ...approvalWrites,
+  ...machineWrites(async (reg, id) => sync(reg, await one(reg, id)), MAX_CONNECTIONS),
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {
     const i = await input(reg, req)
     if (i.auth === 'bearer' && !i.token) throw new HttpError(400, 'token_required')
@@ -159,8 +165,15 @@ const writes: Write[] = [
     return json({ ok: true, id })
   } },
   { method: 'PUT', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id], req) => {
-    const i = await input(reg, req)
     const old = await one(reg, id)
+    // The computer says how a shared server is reached, so only its name and switch can change here.
+    if (machineOf(old.url)) {
+      const b = await body(req)
+      if (!str(b.name) || str(b.name).length > 60 || typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid_input')
+      await reg.db.prepare('UPDATE connections SET name = ?, enabled = ? WHERE id = ?').bind(str(b.name), b.enabled ? 1 : 0, id).run()
+      return ok()
+    }
+    const i = await input(reg, req)
     let s: Partial<Sealed> | null = i.auth === 'bearer' ? old : null
     if (i.auth === 'bearer' && i.token) s = await seal(reg.env, id, i.url, i.token)
     // A saved token only ever goes to the host it was entered for.
@@ -169,8 +182,7 @@ const writes: Write[] = [
     await reg.db.batch([
       reg.db.prepare('UPDATE connections SET name = ?, url = ?, auth = ?, secret = ?, nonce = ?, key_id = ?, expires_at = ?, enabled = ? WHERE id = ?')
         .bind(i.name, i.url, i.auth, s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
-      // Another address is another server: approvals start again, blocks stay.
-      ...(moved ? [reg.db.prepare("UPDATE tools SET approved = NULL, policy = CASE policy WHEN 'block' THEN 'block' ELSE 'ask' END WHERE connection = ?").bind(id)] : []),
+      ...(moved ? [startOver(reg, id)] : []),
     ])
     if (i.enabled) await sync(reg, await one(reg, id))
     return ok()

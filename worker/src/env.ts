@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database
   ASSETS: Fetcher
+  /** One object per computer that shares MCP servers, see link.ts. */
+  LINK?: DurableObjectNamespace
   ORBIT_ORIGIN?: string
   ORBIT_ACCESS_TEAM_DOMAIN?: string
   ORBIT_ACCESS_AUD?: string

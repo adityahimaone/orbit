@@ -1,6 +1,8 @@
 import { createApp } from './app.ts'
 import type { Env } from './env.ts'
 
+export { LinkHub } from './link.ts'
+
 const app = createApp()
 
 export default {

@@ -73,8 +73,8 @@ async function post(peer: Peer, method: string, params: Record<string, unknown>,
   try {
     // Never follow a redirect: it could lead the credential to another host.
     res = await peer.fetch(peer.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(peer.timeout ?? TIMEOUT), headers, body: JSON.stringify({ jsonrpc: '2.0', ...(notification ? {} : { id }), method, params }) })
-  } catch {
-    throw new McpError('no_answer')
+  } catch (e) {
+    throw e instanceof McpError ? e : new McpError('no_answer')
   }
   const stop = async (e: McpError) => { await res.body?.cancel().catch(() => {}); return e }
   if (res.status >= 300 && res.status < 400) throw await stop(new McpError('redirected'))
