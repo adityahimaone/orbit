@@ -49,7 +49,19 @@ go vet ./... && go test ./...
 
 ## UI
 
-The Kokpit design system lives in `web/src/theme.css` (tokens and component styles) and `web/src/ui/`.
+The design system lives in `web/src/theme.css` (tokens and component styles, dark and light) and `web/src/ui/`.
+Type is Inter Tight and Geist Mono, served by Orbit itself. Colour carries meaning: blue is healthy or chosen,
+amber and rust are trouble, grey is unknown. A card is a frame (`.card`) around a well (`.well`).
+
+`web/src/nav.ts` is the one list of pages. The sidebar, the phone menu, the breadcrumbs, the window title and
+Cmd+K all read it, so a new page or child page is one entry there. Every child page has its own address, such as
+`/tools/agents` or `/settings/security`; old `?tab=` addresses still work. The sidebar can be collapsed to icons
+(it opens over the page on hover or keyboard focus) and resized by dragging or with the arrow keys.
+
+The planet on the sign-in page and the Hub (`web/src/parts/Scene.tsx`) is plain WebGL without a library. On the Hub
+it has one satellite for each device online and its glow turns rust when something is critical. It stops when hidden and
+stands still with reduced motion.
+
 Behaviour comes from [UI SDK](https://ui-sdk.dev) (`@ui-sdk/react`, headless, pinned beta); the looks are ours.
 
 `web/src/lint.test.ts` fails CI when a component outside `web/src/ui/` writes a native control, table or

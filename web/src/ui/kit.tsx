@@ -1,7 +1,7 @@
 import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@ui-sdk/react/alert-dialog'
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { age, type Mark, type SourceState } from '../format'
 import { t } from '../i18n'
 import { reload, type Live } from '../live'
@@ -11,11 +11,12 @@ import { Button } from './button'
 export const Dot = ({ s }: { s: Mark }) => <i className={`dot ${s}`} aria-hidden="true" />
 export const Status = ({ s, label }: { s: Mark; label?: string }) => <span className="status"><Dot s={s} />{label ?? t(`status.${s}`)}</span>
 
-export function Card({ title, note, actions, children, className = '' }: { title?: string; note?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+/** `quiet`: the page heading already says the title, so only screen readers get it here. */
+export function Card({ title, note, actions, children, className = '', quiet }: { title?: string; note?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; quiet?: boolean }) {
   return (
     <section className={`card ${className}`} aria-label={title}>
-      {title && <header className="cardhead"><div><h2>{title}</h2>{note && <p className="m">{note}</p>}</div>{actions}</header>}
-      {children}
+      {title && <header className="cardhead"><div><h2 className={quiet ? 'sr' : undefined}>{title}</h2>{note && <p className="m">{note}</p>}</div>{actions}</header>}
+      {children && <div className="well">{children}</div>}
     </section>
   )
 }
@@ -28,6 +29,11 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
     </SegmentedControl>
   )
 }
+
+/** Digits come up one after another when the value changes. Screen readers get the plain text. */
+export const Roll = ({ text }: { text: string }) => (
+  <><span className="sr">{text}</span><span className="roll" key={text} aria-hidden="true">{[...text].map((c, k) => <i key={k} style={{ '--k': k } as CSSProperties}>{c}</i>)}</span></>
+)
 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty m">{children}</p>
 export const Skeleton = ({ rows = 3 }: { rows?: number }) => <div className="skeleton" role="status" aria-label={t('app.loading')}>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>
@@ -45,11 +51,11 @@ export function PageHeader({ title, lead, children }: { title: ReactNode; lead?:
   )
 }
 
-export function ErrorState({ message, stale }: { message: string; stale?: boolean }) {
+export function ErrorState({ message, stale, retry = reload }: { message: string; stale?: boolean; retry?: () => unknown }) {
   return (
     <div role="alert" className={stale ? 'banner' : 'errorstate'}>
       <p>{stale ? `${t('source.refreshFailed')} ${message}` : message}</p>
-      <Button type="button" className="btn small" onClick={() => reload()}>{t('app.retry')}</Button>
+      <Button type="button" className="btn small" onClick={() => { retry() }}>{t('app.retry')}</Button>
     </div>
   )
 }

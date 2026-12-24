@@ -18,13 +18,13 @@ export default function SignInDone({ go, url }: PageProps) {
     history.replaceState(null, '', '/tools')
     if (running?.state !== state) running = { state, done: api('/api/m/tools/sign-in/finish', 'POST', { state, code: q.get('code') ?? undefined, iss: q.get('iss') ?? undefined }) }
     let here = true
-    running.done.then(() => { if (here) go('/tools?tab=accounts') }, (e: Error) => { if (here) setError(e.message) })
+    running.done.then(() => { if (here) go('/tools/accounts') }, (e: Error) => { if (here) setError(e.message) })
     return () => { here = false }
   }, [])
   return (
     <>
       <PageHeader title={t(error ? 'mcp.failedTitle' : 'mcp.finishing')} lead={error} />
-      {error ? <div className="row"><Button type="button" className="primary" onClick={() => go('/tools?tab=accounts')}>{t('mcp.back')}</Button></div> : <Skeleton rows={4} />}
+      {error ? <div className="row"><Button type="button" className="primary" onClick={() => go('/tools/accounts')}>{t('mcp.back')}</Button></div> : <Skeleton rows={4} />}
     </>
   )
 }

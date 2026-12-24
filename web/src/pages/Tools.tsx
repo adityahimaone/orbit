@@ -5,13 +5,14 @@ import { age, dateTime } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import { connectionStatus, installed, signedOut } from '../mcp'
+import { locate } from '../nav'
 import Approvals from '../parts/Approvals'
 import { VaultLink } from '../parts/VaultLink'
 import type { Connection, NewApp, Tools as Data } from '../types'
 import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
-import { Card, Empty, Load, PageHeader, Segmented, Skeleton, Status } from '../ui/kit'
+import { Card, Empty, Load, PageHeader, Skeleton, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
 
 const Accounts = lazy(() => import('../parts/Accounts'))
@@ -29,8 +30,6 @@ const Skills = lazy(() => import('../parts/Skills'))
 const ToolTable = lazy(() => import('../parts/ToolTable'))
 const Views = lazy(() => import('../parts/Views'))
 
-const TABS = ['apps', 'agents', 'accounts', 'tools', 'views', 'skills', 'activity', 'computers'] as const
-type Tab = (typeof TABS)[number]
 type Open = { edit: Connection } | { add: NewApp } | { paste: true } | { api: Connection | null } | { signIn: Connection }
 
 /** Every app agents can reach through Orbit, like a shelf of cards. */
@@ -102,19 +101,17 @@ export default function Tools({ go, url }: PageProps) {
   const [open, setOpen] = useState<Open | null>(null)
   const query = new URLSearchParams(url.split('?')[1])
   const app = query.get('app')
-  const asked = query.get('tab')
-  const adding = asked === 'add'
-  const tab: Tab = TABS.find((x) => x === asked) ?? 'apps'
+  const { child } = locate(url)
+  const tab = child!.to.split('/')[2] ?? 'apps'
+  const adding = url.startsWith('/tools/add')
   const full = !!q.data && q.data.connections.length >= q.data.max_connections
-  const show = (to: Tab) => go(to === 'apps' ? '/tools' : `/tools?tab=${to}`)
   const close = () => setOpen(null)
   return (
     <>
-      <PageHeader title={t('tools.title')} lead={t('tools.lead')}>
-        <Button type="button" className="btn" onClick={() => show('agents')}><Icon name="plug" size={16} />{t('mcp.connectAgent')}</Button>
-        <Button type="button" className="primary" onClick={() => go('/tools?tab=add')}><Icon name="plus" size={16} />{t('mcp.addApp')}</Button>
+      <PageHeader title={t(adding ? 'mcp.catalogue' : child!.label)} lead={t(adding ? 'mcp.leads.add' : child!.lead!)}>
+        {tab === 'apps' && <Button type="button" className="btn" onClick={() => go('/tools/agents')}><Icon name="plug" size={16} />{t('mcp.connectAgent')}</Button>}
+        {tab === 'apps' && !adding && <Button type="button" className="primary" onClick={() => go('/tools/add')}><Icon name="plus" size={16} />{t('mcp.addApp')}</Button>}
       </PageHeader>
-      <Segmented label={t('mcp.section')} value={tab} onChange={show} options={TABS.map((x) => [x, t(`mcp.tabs.${x}`)] as const)} />
       <Load q={q} rows={6}>
         {(data) => (
           <>
@@ -128,7 +125,7 @@ export default function Tools({ go, url }: PageProps) {
                 : tab === 'agents' ? <Agents data={data} />
                 : tab === 'accounts' ? <Accounts data={data} onSignIn={(signIn) => setOpen({ signIn })} onEdit={(edit) => setOpen({ edit })} />
                 : tab === 'tools' ? <><Rules data={data} /><ToolTable tools={data.tools} /></>
-                : tab === 'views' ? <Views data={data} onTools={() => show('tools')} />
+                : tab === 'views' ? <Views data={data} onTools={() => go('/tools/tools')} />
                 : tab === 'skills' ? <Skills data={data} />
                 : tab === 'activity' ? <Calls data={data} />
                 : <Machines data={data} />}

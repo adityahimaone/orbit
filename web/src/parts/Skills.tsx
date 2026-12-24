@@ -20,7 +20,7 @@ export default function Skills({ data }: { data: Tools }) {
   const input = { name: 'Orbit', url: 'orbit://self', auth: 'none', token: '', expires_at: null, enabled: true }
   return (
     <>
-      <Card title={t('skills.title')} note={t('skills.note')} actions={<Button type="button" className="btn small" onClick={() => setOpen('')}><Icon name="plus" size={15} />{t('skills.add')}</Button>}>
+      <Card quiet title={t('skills.title')} note={t('skills.note')} actions={<Button type="button" className="btn small" onClick={() => setOpen('')}><Icon name="plus" size={15} />{t('skills.add')}</Button>}>
         {!own && (
           <div className="toolbar">
             <span className="m">{t('skills.needsOrbit')}</span>

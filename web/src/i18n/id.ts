@@ -1,17 +1,18 @@
 import type en from './en'
 
 export default {
-  app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi' },
+  app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi', crashTitle: 'Halaman ini berhenti bekerja', crashText: 'Muat ulang untuk melanjutkan. Datamu di server tidak terpengaruh.', reload: 'Muat ulang' },
   nav: {
     hub: 'Hub', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', logs: 'Log', settings: 'Pengaturan',
-    monitor: 'Pantau', manage: 'Kelola', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
+    monitor: 'Pantau', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
     needsAttention_one: '{{count}} perlu perhatian', needsAttention_other: '{{count}} perlu perhatian',
     session: 'Sesi passkey', autoLock: 'Terkunci otomatis setelah diam 15 menit.', lockNow: 'Kunci sekarang', signOut: 'Keluar',
-    search: 'Cari atau jalankan', theme: 'Ganti tema',
+    search: 'Cari cepat', theme: 'Ganti tema',
   },
   common: { cancel: 'Batal', save: 'Simpan', add: 'Tambah', edit: 'Ubah', delete: 'Hapus', close: 'Tutup', saved: 'Tersimpan.', name: 'Nama', show: 'Lihat', hide: 'Sembunyikan', none: '—' },
   gate: {
     locked: 'Orbit terkunci', signIn: 'Masuk ke Orbit', enroll: 'Daftarkan passkey pertama', pin: 'PIN', unlock: 'Buka kunci', usePasskey: 'Pakai passkey',
+    tag: 'Pusat kendali pribadi', tagLocked: 'Terkunci', lead: 'Semua perangkat, aplikasi, dan agent-mu dalam satu orbit.', leadLocked: 'Sesimu masih terbuka. Masukkan PIN untuk melanjutkan.',
     continue: 'Lanjut dengan passkey', hint: 'Buat kode dengan node scripts/admin.mjs bootstrap, lalu tempel di sini.', code: 'Kode sekali pakai', register: 'Daftarkan passkey', cancelled: 'Passkey dibatalkan.',
   },
   time: { never: 'belum pernah', now: 'baru saja' },
@@ -29,6 +30,7 @@ export default {
     kpiSites: 'Situs menjawab', kpiSitesNote: 'dicek dari Worker Orbit', kpiSitesNone: 'belum ada hasil cek',
     kpiBill: 'Tagihan terdekat', kpiBillNone: 'belum ada tanggal', overdue_one: 'lewat {{count}} hari', overdue_other: 'lewat {{count}} hari',
     days_one: '{{count}} hari', days_other: '{{count}} hari', deltaSame: 'sama dengan kemarin', delta: '{{change}} dari kemarin',
+    surface: 'Semua yang dipantau Orbit', surfaceNote: 'Satu blok untuk tiap item. Pilih kelompok untuk menyaring halaman.', surfaceOf: '{{ok}} dari {{total}} sehat', showAll: 'Tampilkan semua',
     attention: 'Butuh perhatian', attentionNote: 'selalu tampil', attentionEmpty: 'Kosong. Semua yang Orbit pantau aman.',
     open: 'Lihat {{module}}', snooze: 'Tunda', snoozedToast: 'Ditunda 24 jam.', snoozedCount_one: '{{count}} ditunda', snoozedCount_other: '{{count}} ditunda',
     wake: 'Tampilkan', woken: 'Ditampilkan lagi.',
@@ -148,7 +150,11 @@ export default {
     removeTitle: 'Hapus {{name}}?', removeText: 'Koneksinya langsung putus dan kuncinya tidak berlaku lagi. Putuskan dulu server-servernya.', removed: 'Komputer dihapus.',
   },
   mcp: {
-    section: 'Bagian', tabs: { apps: 'Aplikasi', agents: 'Agent', accounts: 'Akun', tools: 'Tool', views: 'Tampilan', skills: 'Skill', activity: 'Aktivitas', computers: 'Komputer' },
+    tabs: { apps: 'Aplikasi terhubung', agents: 'Agent', accounts: 'Akun', tools: 'Tool dan aturan', views: 'Tampilan', skills: 'Skill', activity: 'Aktivitas', computers: 'Komputer' },
+    leads: {
+      add: 'Beri agent-mu sesuatu yang baru untuk dikerjakan.', agents: 'Siapa yang boleh memakai tool-mu.', accounts: 'Akses masuk di balik aplikasimu.', tools: 'Semua tool dari semua aplikasi, dan boleh tidaknya dijalankan agent.', skills: 'Hal yang bisa dikerjakan agent-mu.',
+      views: 'Hasil yang terus diperbarui oleh tool-mu.', activity: 'Apa yang dijalankan agent dan hasilnya.', computers: 'Server yang berjalan di komputermu sendiri.',
+    },
     addApp: 'Tambah aplikasi', connectAgent: 'Hubungkan agent', empty: 'Belum ada aplikasi. Tambah satu, masuk sekali, lalu agent yang kamu pilih bisa memakainya.', noApp: 'Aplikasi tidak ditemukan.', apps_one: '{{count}} aplikasi', apps_other: '{{count}} aplikasi',
     catalogue: 'Katalog aplikasi', catalogueNote: 'Masuk sekali saja. Agent memakai aplikasinya lewat Orbit dan tidak pernah melihat login-nya.', searchCatalogue: 'Cari aplikasi dan registry MCP', byAddress: 'Tempel server', add: 'Tambah', open: 'Buka', openApp: 'Buka {{name}}', addAccount: 'Tambah akun', addAccountTo: 'Tambah akun ke {{name}}', notYet: 'Belum bisa',
     addTitle: 'Tambah {{name}}', signInTo: 'Masuk ke {{name}}', account: 'Nama akun, opsional', accountHint: 'pribadi', signNote: '{{name}} meminta persetujuanmu di browser. Orbit menyimpan login-nya terenkripsi, dan tiap tool bertanya dulu.', openNote: 'Aplikasi ini tidak perlu login.', personal: 'Jangan pakai akun kantor di sini.', continue: 'Lanjut ke {{name}}', opening: 'Membuka {{name}}.', added: '{{name}} ditambahkan. Tool-nya bertanya dulu.',
@@ -190,7 +196,7 @@ export default {
     error: { view_not_allowed: 'Tidak dijalankan, karena tool tidak lagi hanya membaca atau aturanmu tidak mengizinkannya', tool_error: 'Tool mengembalikan error', sign_in_needed: 'Belum masuk', sign_in_again: 'Login berakhir, masuk lagi', machine_offline: 'Komputernya offline', machine_off: 'Komputernya dimatikan di Orbit', link_lost: 'Koneksi putus saat dipanggil, jadi mungkin sempat jalan', not_shared: 'Komputer tidak membagikan ini', server_changed: 'Komputer menjalankan server ini dengan cara lain, terima dulu perubahannya', server_failed: 'Server di komputer tidak mau jalan atau menjawab', too_busy: 'Terlalu banyak panggilan sekaligus', no_answer: 'Tidak menjawab', unauthorized: 'Token ditolak', redirected: 'Alamatnya dialihkan', refused: 'Permintaan ditolak', not_mcp: 'Bukan server MCP', too_large: 'Jawaban terlalu besar', vault_not_configured: 'Kunci vault belum ada', vault_key_changed: 'Kunci vault berganti, isi token lagi', vault_damaged: 'Token tersimpan rusak, isi lagi', failed: 'Gagal dicek' },
   },
   settings: {
-    title: 'Pengaturan', lead: 'Akses, modul, dan sumber data.', section: 'Bagian', security: 'Keamanan', modules: 'Modul', sources: 'Sumber', alerts: 'Notifikasi', appearance: 'Tampilan',
+    title: 'Pengaturan', leads: { security: 'Passkey, sesi, dan PIN untuk membuka layar yang menganggur.', modules: 'Hidupkan atau matikan satu bagian Orbit.', sources: 'Dari mana data berasal dan kapan terakhir tiba.', alerts: 'Yang sampai kepadamu saat Orbit tertutup.', appearance: 'Tampilan dan bahasa Orbit.' }, security: 'Keamanan', modules: 'Modul', sources: 'Sumber', alerts: 'Notifikasi', appearance: 'Tampilan',
     passkeys: 'Passkey terdaftar', passkeysNote: 'Daftarkan minimal dua supaya tidak terkunci di luar.', passkeyAdded: 'Passkey ditambahkan.',
     created: 'Dibuat {{date}}', used: 'dipakai {{date}}', unused: 'belum dipakai login', rename: 'Ubah nama', renameTitle: 'Ubah nama passkey',
     lastPasskey: 'Passkey terakhir tidak bisa dihapus', removeKeyTitle: 'Hapus passkey {{name}}?', removeKeyText: 'Perangkat itu tidak bisa login lagi, dan semua sesi lain ikut diputus.', removeKey: 'Hapus passkey', keyRemoved: 'Passkey dihapus.',
@@ -227,7 +233,7 @@ export default {
     count_one: '{{count}} entri', count_other: '{{count}} entri', empty: 'Tidak ada entri yang cocok dengan filter ini.', emptyAll: 'Belum ada yang tercatat.',
     time: 'Waktu', target: 'Rincian', details: 'Rincian entri', open: 'Buka rincian', pages: 'Halaman', previous: 'Halaman sebelumnya', next: 'Halaman berikutnya',
     seq: 'Nomor audit', hash: 'Hash', prevHash: 'Hash sebelumnya', via: 'Dicatat sebagai', params: 'Data',
-    kinds: { audit: 'Audit', sync: 'Sinkronisasi', attention: 'Perhatian', alert: 'Telegram', dns: 'DNS' },
+    all: 'Semua entri', kinds: { audit: 'Audit', sync: 'Sinkronisasi', attention: 'Perhatian', alert: 'Telegram', dns: 'DNS' },
     levels: { info: 'Info', warn: 'Awas', error: 'Error' },
     actors: { user: 'Pengguna', agent: 'Agent', cron: 'Jadwal', system: 'Sistem' },
     statuses: { ok: 'OK', error: 'Error', open: 'Terbuka', resolved: 'Selesai', snoozed: 'Ditunda' },

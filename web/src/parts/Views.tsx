@@ -56,7 +56,7 @@ export default function Views({ data, onTools }: { data: Tools; onTools: () => v
   return (
     <Load q={q} rows={6}>
       {(d) => (!d.views.length
-        ? <Card title={t('views.title')} note={t('views.note')} actions={<Button type="button" className="btn small" onClick={onTools}>{t('mcp.tabs.tools')}</Button>}><Empty>{t('views.empty')}</Empty></Card>
+        ? <Card quiet title={t('views.title')} note={t('views.note')} actions={<Button type="button" className="btn small" onClick={onTools}>{t('mcp.tabs.tools')}</Button>}><Empty>{t('views.empty')}</Empty></Card>
         : <>{d.views.map((v) => <One key={v.id} view={v} server={server.get(v.connection) ?? v.connection} />)}</>)}
     </Load>
   )

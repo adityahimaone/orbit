@@ -20,6 +20,7 @@ const paths = {
   plus: <path d="M12 5v14M5 12h14" />,
   edit: <><rect x="4" y="4" width="7" height="9" rx="1.500" /><rect x="13" y="4" width="7" height="5" rx="1.500" /><rect x="4" y="15" width="7" height="5" rx="1.500" /><rect x="13" y="11" width="7" height="9" rx="1.500" /></>,
   key: <><circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l3 3" /></>,
+  updown: <path d="M8 9.500l4-4 4 4M8 14.500l4 4 4-4" />,
   sort: <path d="M8 5v14M5 16l3 3 3-3M16 19V5M13 8l3-3 3 3" />,
   sync: <path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="2.600" />,

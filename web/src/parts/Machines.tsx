@@ -22,7 +22,7 @@ export default function Machines({ data }: { data: Tools }) {
   const now = Date.now()
   const base = '/api/m/tools/machines'
   return (
-    <Card title={t('machines.title')} note={t('machines.note')} actions={<Button type="button" className="btn small" onClick={() => setAdding(true)}><Icon name="plus" size={15} />{t('machines.add')}</Button>}>
+    <Card quiet title={t('machines.title')} note={t('machines.note')} actions={<Button type="button" className="btn small" onClick={() => setAdding(true)}><Icon name="plus" size={15} />{t('machines.add')}</Button>}>
       {!data.machines.length ? <Empty>{t('machines.empty')}</Empty> : (
         <ul className="list">
           {data.machines.map((m) => {

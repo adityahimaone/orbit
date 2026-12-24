@@ -256,7 +256,7 @@ It reads names, addresses and *which* secrets are needed. It never prints or sen
 `~/.claude.json`, `.mcp.json`, `~/.cursor/mcp.json`, `~/.gemini/settings.json`, Antigravity's `mcp_config.json` and
 `~/.codex/config.toml`. To confirm on your machines: these paths, and where Muse and DSH keep theirs.
 
-**Screens.** The MCP hub has six tabs: Apps, Agents, Accounts, Tools, Activity and Computers. Approvals wait on top of each and in the
+**Screens.** The MCP hub is a group in the sidebar with its own pages (`/tools`, `/tools/agents` and so on): Connected apps, Agents, Accounts, Tools and rules, Skills, Views, Activity and Computers. Approvals wait on top of each and in the
 Hub's Attention list.
 
 ## 8. How the parts are built

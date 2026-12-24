@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+import { canonical, locate, pages } from './nav'
+
+describe('menu', () => {
+  it('gives every page its own address', () => {
+    expect(new Set(pages.map((p) => p.to)).size).toBe(pages.length)
+    for (const p of pages) expect(locate(p.to).child?.to ?? locate(p.to).entry.to).toBe(p.to)
+  })
+
+  it('finds the section of a detail view and of an unknown address', () => {
+    expect(locate('/tools?app=github').child?.to).toBe('/tools')
+    expect(locate('/tools/add').entry.id).toBe('tools')
+    expect(locate('/devices?n=vps').entry.id).toBe('devices')
+    expect(locate('/logs?log=audit&page=2').child?.to).toBe('/logs?log=audit')
+    expect(locate('/logs?q=a').child?.to).toBe('/logs')
+    expect(locate('/logs?log=nonsense').child?.to).toBe('/logs')
+    expect(locate('/nowhere').entry.id).toBe('hub')
+  })
+
+  it('keeps old addresses working', () => {
+    expect(canonical('/tools?tab=agents')).toBe('/tools/agents')
+    expect(canonical('/tools?tab=apps')).toBe('/tools')
+    expect(canonical('/tools?approval=x1')).toBe('/tools?approval=x1')
+    expect(canonical('/settings?tab=alerts')).toBe('/settings/alerts')
+    expect(canonical('/settings')).toBe('/settings/security')
+    expect(canonical('/pengaturan')).toBe('/settings/security')
+    expect(canonical('/audit')).toBe('/logs?log=audit')
+    expect(canonical('/tools/callback?code=a%2Fb&state=c')).toBe('/tools/callback?code=a%2Fb&state=c')
+    expect(canonical('/logs?log=audit&q=a%20b')).toBe('/logs?log=audit&q=a%20b')
+  })
+})

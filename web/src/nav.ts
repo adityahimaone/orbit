@@ -1,15 +1,73 @@
 import type { Key } from './i18n'
 import type { IconName } from './ui/icons'
 
-export const nav: { to: string; label: Key; icon: IconName; module?: string; group: 'monitor' | 'manage' }[] = [
-  { to: '/', label: 'nav.hub', icon: 'home', group: 'monitor' },
-  { to: '/apps', label: 'nav.apps', icon: 'pulse', module: 'apps', group: 'monitor' },
-  { to: '/devices', label: 'nav.devices', icon: 'dev', module: 'devices', group: 'monitor' },
-  { to: '/cloudflare', label: 'nav.cloudflare', icon: 'cloud', module: 'cloudflare', group: 'monitor' },
-  { to: '/github', label: 'nav.github', icon: 'git', module: 'github', group: 'monitor' },
-  { to: '/renewal', label: 'nav.renewal', icon: 'ren', module: 'renewal', group: 'monitor' },
-  { to: '/passwords', label: 'nav.vault', icon: 'key', module: 'vault', group: 'monitor' },
-  { to: '/tools', label: 'nav.tools', icon: 'plug', module: 'tools', group: 'manage' },
-  { to: '/logs', label: 'nav.logs', icon: 'log', group: 'manage' },
-  { to: '/settings', label: 'nav.settings', icon: 'set', group: 'manage' },
+export type Child = { to: string; label: Key; lead?: Key }
+export type Entry = { id: string; label: Key; icon: IconName; module?: string; to?: string; children?: Child[] }
+export type Group = { label?: Key; entries: Entry[] }
+
+const tool = (id: 'agents' | 'accounts' | 'tools' | 'skills' | 'views' | 'activity' | 'computers'): Child => ({ to: `/tools/${id}`, label: `mcp.tabs.${id}`, lead: `mcp.leads.${id}` })
+const setting = (id: 'security' | 'modules' | 'sources' | 'alerts' | 'appearance'): Child => ({ to: `/settings/${id}`, label: `settings.${id}`, lead: `settings.leads.${id}` })
+const log = (id: 'audit' | 'sync' | 'attention' | 'alert' | 'dns'): Child => ({ to: `/logs?log=${id}`, label: `logs.kinds.${id}` })
+
+/**
+ * The whole menu. An entry is either a page (`to`) or a section that opens to show its pages (`children`).
+ * Every tab of a page is a child here, so there is one place to look for it and it has its own address.
+ */
+export const menu: Group[] = [
+  { entries: [{ id: 'hub', to: '/', label: 'nav.hub', icon: 'home' }] },
+  {
+    label: 'nav.monitor',
+    entries: [
+      { id: 'apps', to: '/apps', label: 'nav.apps', icon: 'pulse', module: 'apps' },
+      { id: 'devices', to: '/devices', label: 'nav.devices', icon: 'dev', module: 'devices' },
+      { id: 'cloudflare', to: '/cloudflare', label: 'nav.cloudflare', icon: 'cloud', module: 'cloudflare' },
+      { id: 'github', to: '/github', label: 'nav.github', icon: 'git', module: 'github' },
+    ],
+  },
+  {
+    label: 'nav.agents',
+    entries: [
+      { id: 'tools', label: 'nav.tools', icon: 'plug', module: 'tools', children: [{ to: '/tools', label: 'mcp.tabs.apps', lead: 'tools.lead' }, tool('agents'), tool('accounts'), tool('tools'), tool('skills'), tool('views'), tool('activity'), tool('computers')] },
+    ],
+  },
+  {
+    label: 'nav.records',
+    entries: [
+      { id: 'renewal', to: '/renewal', label: 'nav.renewal', icon: 'ren', module: 'renewal' },
+      { id: 'vault', to: '/passwords', label: 'nav.vault', icon: 'key', module: 'vault' },
+      { id: 'logs', label: 'nav.logs', icon: 'log', children: [{ to: '/logs', label: 'logs.all' }, log('audit'), log('sync'), log('attention'), log('alert'), log('dns')] },
+    ],
+  },
+  { label: 'nav.manage', entries: [{ id: 'settings', label: 'nav.settings', icon: 'set', children: [setting('security'), setting('modules'), setting('sources'), setting('alerts'), setting('appearance')] }] },
 ]
+
+export const entries = menu.flatMap((g) => g.entries)
+
+/** Every page once, with its section, for the command palette. */
+export const pages = entries.flatMap((e) => (e.children ?? [{ to: e.to!, label: e.label }]).map((c) => ({ ...c, icon: e.icon, section: e.children && e.label })))
+
+/** The entry and child an address belongs to. A detail view belongs to the page it was opened from. */
+export function locate(url: string): { entry: Entry; child?: Child } {
+  const [path, query] = url.split('?')
+  const kind = new URLSearchParams(query).get('log')
+  for (const entry of entries) {
+    const child = entry.children?.find((c) => c.to === (kind && path === '/logs' ? `/logs?log=${kind}` : path))
+    if (child || entry.to === path) return { entry, child }
+  }
+  const entry = entries.find((e) => e.children && path.startsWith(e.children[0].to.replace(/\/security$/, ''))) ?? entries[0]
+  return { entry, child: entry.children?.[0] }
+}
+
+/** Addresses from older versions stay valid as bookmarks. */
+export function canonical(url: string): string {
+  const [path, search] = url.split('?')
+  if (path === '/audit') return '/logs?log=audit'
+  const to = path === '/perangkat' ? '/devices' : path === '/pengaturan' ? '/settings' : path
+  const q = new URLSearchParams(search)
+  const tab = q.get('tab')
+  if (to !== '/settings' && !(to === '/tools' && tab)) return to === path ? url : to + (search ? `?${search}` : '')
+  q.delete('tab')
+  const page = to === '/settings' ? `/settings/${tab ?? 'security'}` : tab === 'apps' ? to : `${to}/${tab}`
+  const rest = q.toString()
+  return page + (rest && `?${rest}`)
+}

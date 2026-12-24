@@ -6,16 +6,19 @@ import { actionName, age, appMark, attentionDetail, attentionTitle, certDays, da
 import { t, type Key } from '../i18n'
 import { useLive } from '../live'
 import type { Widget } from '../layout'
+import { Surface } from '../parts/Surface'
 import { Widgets, type Body } from '../parts/Widgets'
 import type { Apps, Cloudflare, Devices, Event, GitHub, History, Renewals, Snoozed } from '../types'
 import { Button } from '../ui/button'
+import { Chevrons } from '../ui/chevrons'
 import { SearchBox } from '../ui/form'
 import { Icon } from '../ui/icons'
-import { Card, Dot, Empty, ErrorState, Segmented, Skeleton, Spark, Status } from '../ui/kit'
+import { Card, Dot, Empty, ErrorState, Roll, Skeleton, Spark, Status } from '../ui/kit'
 import { ExtLink } from '../ui/link'
 import { Scroll } from '../ui/scroll'
 import * as Table from '../ui/table'
 
+const Scene = lazy(() => import('../parts/Scene'))
 const Globe = lazy(() => import('../parts/Globe'))
 
 type View = 'all' | 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal'
@@ -165,7 +168,7 @@ export default function Hub({ go, url }: PageProps) {
   }
 
   const sourceAt = (list: SourceState[] | undefined, id: string) => list?.find((s) => s.source === id)?.ok_at ?? 0
-  const lines: Line[] = [
+  const all: Line[] = [
     ...watched.map((m): Line => ({ name: m.name, module: 'apps', mark: appMark[m.state], status: t(`apps.state.${m.state}`), at: m.at, value: ms(m.ms), to: `/apps?a=${m.id}` })),
     ...nodes.map((n): Line => {
       const s = stale ? 'unknown' : status(n)
@@ -182,6 +185,7 @@ export default function Hub({ go, url }: PageProps) {
     }),
     ...dues.map((d): Line => ({ name: d.name, module: 'renewal', mark: d.days <= 0 ? 'danger' : d.days <= 7 ? 'warn' : 'ok', status: d.days <= 0 ? t('hub.dueNow') : d.days <= 7 ? t('hub.dueSoon') : t('hub.dueOk'), at: 0, value: dueIn(d.days), to: '/renewal' })),
   ]
+  const lines = all
     .filter((r) => (view === 'all' || r.module === view) && `${r.name} ${moduleName(r.module)}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (byName ? 0 : rank[a.mark] - rank[b.mark]) || a.name.localeCompare(b.name))
 
@@ -192,46 +196,47 @@ export default function Hub({ go, url }: PageProps) {
 
   return (
     <>
-      <header className="headline hero">
-        <div>
-          <p className="eyebrow"><Status s={mood} label={t(`status.${mood}`)} /></p>
-          <h1>{headline}</h1>
-          <p className="m">
-            {items.length > 1 ? `${t('hub.others', { count: items.length - 1 })} ` : ''}
-            {stale ? t('hub.onlineUnknown') : t('hub.online', { online, total: nodes.length })}
-          </p>
-        </div>
+      <header className="hero" data-mood={mood}>
+        <Suspense fallback={null}><Scene view="hub" satellites={stale ? 0 : online} alarm={mood === 'danger'} /></Suspense>
+        <div><span className="tag">{t(`status.${mood}`)}</span></div>
+        <h1>{headline}</h1>
+        <p>
+          {items.length > 1 ? `${t('hub.others', { count: items.length - 1 })} ` : ''}
+          {stale ? t('hub.onlineUnknown') : t('hub.online', { online, total: nodes.length })}
+        </p>
         <div className="row">
-          <Segmented label={t('hub.view')} value={view} onChange={setView} options={[['all', t('hub.all')], ['apps', t('nav.apps')], ['devices', t('nav.devices')], ['cloudflare', t('nav.cloudflare')], ['github', t('nav.github')], ['renewal', t('nav.renewal')]]} />
-          <Button type="button" className={edit ? 'primary' : 'btn'} aria-pressed={edit} onClick={() => setEdit(!edit)}><Icon name="edit" size={16} />{edit ? t('hub.done') : t('hub.editWidgets')}</Button>
+          {items[0] && <Button type="button" className="primary" onClick={() => go(modulePath[items[0].module] ?? '/')}>{t('hub.open', { module: moduleName(items[0].module) })}<Chevrons /></Button>}
+          <Button type="button" className="white" aria-pressed={edit} onClick={() => setEdit(!edit)}><Icon name="edit" size={16} />{edit ? t('hub.done') : t('hub.editWidgets')}</Button>
         </div>
       </header>
       {attention.error && <ErrorState message={attention.error} stale />}
 
-      <section className="card kpi" aria-label={t('hub.summary')}>
+      <section className="card kpi" aria-label={t('hub.summary')}><div className="well">
         {kpis.map((k) => (
           <Button key={k.label} type="button" onClick={() => (k.to ? go(k.to) : toAttention())}>
             <Spark points={h[k.key]} />
             <span className="kpitop"><span className="eyebrow">{t(k.label)}</span><span className="m">{delta(k.key)}</span></span>
-            <strong>{k.value}</strong>
+            <strong><Roll text={k.value} /></strong>
             <span className="m">{k.note}</span>
           </Button>
         ))}
-      </section>
+      </div></section>
+
+      <Surface lines={all} view={view} onView={(v) => setView(v as View)} />
 
       <div className="anchor">
         <div ref={attentionCard} tabIndex={-1} className="attentionwrap">
           <Card title={t('hub.attention')} note={t('hub.attentionNote')} className="attention">
             <Scroll label={t('hub.attention')} className="attentionscroll">
               {!items.length && <Empty>{t('hub.attentionEmpty')}</Empty>}
-              {items.map((it, i) => (
+              {items.map((it) => (
                 <div className="item" key={it.key}>
                   <Dot s={it.severity} />
                   <div>
                     <strong>{attentionTitle(it.code, it.params)}</strong>
                     <p className="m">{attentionDetail(it)}</p>
                     <div className="row">
-                      {i === 0 && <Button type="button" className="primary small" onClick={() => go(modulePath[it.module] ?? '/')}>{t('hub.open', { module: moduleName(it.module) })}</Button>}
+                      <Button type="button" className="btn small" onClick={() => go(modulePath[it.module] ?? '/')}>{t('hub.open', { module: moduleName(it.module) })}</Button>
                       <Button type="button" className="btn small" onClick={() => snooze(it.key)}>{t('hub.snooze')}</Button>
                     </div>
                   </div>
@@ -248,7 +253,7 @@ export default function Hub({ go, url }: PageProps) {
             </Scroll>
           </Card>
         </div>
-        <Suspense fallback={<section className="card globe"><Skeleton /></section>}><Globe nodes={nodes} stale={stale} /></Suspense>
+        <Suspense fallback={<section className="card globe"><div className="well"><Skeleton /></div></section>}><Globe nodes={nodes} stale={stale} /></Suspense>
       </div>
 
       <Widgets defaults={DEFAULTS} edit={edit} items={Object.fromEntries(Object.entries(widgets).filter(([id]) => view === 'all' || owner[id] === view || owner[id] === 'all'))} />

@@ -7,6 +7,7 @@ import { age, dateTime, moduleName } from '../format'
 import { setLang, t, tx, useLang, type Lang } from '../i18n'
 import { useLive } from '../live'
 import { lock } from '../lock'
+import { locate } from '../nav'
 import type { Agent, AlertConfig, Integration, Module, Passkey, Session, Source } from '../types'
 import { SecretField, TextField } from '../ui/form'
 import { Icon } from '../ui/icons'
@@ -14,9 +15,6 @@ import { Card, Confirm, Load, Modal, PageHeader, Segmented, Status } from '../ui
 import { Picker } from '../ui/picker'
 import { Tip } from '../ui/tooltip'
 import { Button } from '../ui/button'
-
-type Tab = 'security' | 'modules' | 'sources' | 'alerts' | 'appearance'
-const tabs: readonly Tab[] = ['security', 'modules', 'sources', 'alerts', 'appearance']
 
 /** "Chrome on macOS" from a user agent string. */
 function browser(ua: string) {
@@ -121,7 +119,7 @@ function Security({ hasPin, reloadAuth }: PageProps) {
 function Modules() {
   const q = useLive<Module[]>('/api/modules')
   return (
-    <Card title={t('settings.modules')} note={t('settings.modulesNote')}>
+    <Card quiet title={t('settings.modules')} note={t('settings.modulesNote')}>
       <Load q={q}>
         {(mods) => (
           <ul className="list">
@@ -268,7 +266,7 @@ function Appearance() {
     await setLang(next)
   }
   return (
-    <Card title={t('settings.appearance')} note={t('settings.appearanceNote')}>
+    <Card quiet title={t('settings.appearance')} note={t('settings.appearanceNote')}>
       <dl>
         <dt>{t('settings.language')}</dt>
         <dd><Segmented label={t('settings.language')} value={language} onChange={choose} options={[['en', 'English'], ['id', 'Bahasa Indonesia']]} /></dd>
@@ -282,13 +280,11 @@ function Appearance() {
 }
 
 export default function Settings(props: PageProps) {
-  const wanted = new URLSearchParams(props.url.split('?')[1]).get('tab') as Tab | null
-  const tab = wanted && tabs.includes(wanted) ? wanted : 'security'
+  const child = locate(props.url).child!
+  const tab = child.to.split('/')[2]
   return (
     <>
-      <PageHeader title={t('settings.title')} lead={t('settings.lead')}>
-        <Segmented label={t('settings.section')} value={tab} onChange={(v) => props.go(`/settings?tab=${v}`)} options={tabs.map((v) => [v, t(`settings.${v}`)] as const)} />
-      </PageHeader>
+      <PageHeader title={t(child.label)} lead={t(child.lead!)} />
       {tab === 'security' ? <Security {...props} /> : tab === 'modules' ? <Modules /> : tab === 'sources' ? <SourceList /> : tab === 'alerts' ? <Alerts /> : <Appearance />}
     </>
   )
