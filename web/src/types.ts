@@ -54,6 +54,13 @@ export type Integration = { id: string; name: string; configured: boolean; env: 
 export type Audit = { entries: { seq: number; at: number; actor: string; action: string; target: string }[]; intact: boolean }
 export type Module = { id: string; enabled: boolean }
 export type VaultCheck = { at: number; total: number; reused: number; weak: number; old: number; no_totp: number; plain_http: number; leaked: number | null }
-export type Vault = { checks: VaultCheck[]; sources: SourceState[] }
 /** A setting as the server defines it, with its current value. `ignored`: the stored value is not a choice any more. */
 export type Setting = { key: string; options: (string | number | boolean)[]; default: string | number | boolean; value: string | number | boolean; unit?: 'duration'; safer?: 'first' | 'last'; ignored: boolean }
+export type Rotation = { id: number; url: string; label: string; due: string; every: number; days: number }
+type ByMetric<T> = Partial<Record<'leaked' | 'reused' | 'weak' | 'old' | 'plain_http' | 'no_totp', T>>
+export type Vault = {
+  checks: VaultCheck[]; sources: SourceState[]
+  leaks: { at: number; value: number } | null
+  first: ByMetric<number | null>; targets: ByMetric<number>; steps: ByMetric<{ done_at: number; count_then: number | null }>
+  rotations: Rotation[]
+}

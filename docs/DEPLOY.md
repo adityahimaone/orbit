@@ -295,8 +295,25 @@ use it with an office account.
    itself, and the vault is locked again at the end, also for other terminals. `--list` names the logins in this terminal only.
    `--leaks` also asks Have I Been Pwned about each password, with the first 5 characters of a hash.
 
-Orbit reminds you after 30 days. **Open in Bitwarden** on a renewal or an MCP account holds only the ID of an item, on
+Orbit cannot run `bw`, so it only reminds: after 30 days without a check, and when `--leaks` has never run or last ran
+more than 30 days ago. A check without `--leaks` keeps the last leak result.
+
+**What the Passwords page adds**
+
+- Every check is kept, with the change since the one before, a trend line, a goal per number and a fix list you tick by hand.
+- **Generator**: runs in the browser. Nothing it makes is sent or stored.
+- **Password reminders**: an item's ID (or its web vault address), a label you type and a date. They join the attention
+  list 7 days ahead. The label also shows in the Log, and agents that use Orbit can read the attention list, so do not
+  put a site or user name in it.
+
+**What Orbit holds:** the counts and when they were made, your goals and ticks, and the reminders above.
+**What it never holds:** passwords, the master password, the Bitwarden session, site names or user names from the vault.
+
+**Open in Bitwarden** on a reminder, a renewal or an MCP account holds only the ID of an item, on
 vault.bitwarden.com or vault.bitwarden.eu.
+
+For the planned browser extension, `GET /api/agent/vault` gives the latest counts to a token of scope `vault-read`.
+See [extension.md](extension.md).
 
 ## 7. Cut over
 
