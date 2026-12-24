@@ -8,10 +8,11 @@ permissions:
   contents: read
 jobs:
   test:
+    # Intel, because GitHub often has no free ARM Mac. The code is the same on both.
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
