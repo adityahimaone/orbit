@@ -1,24 +1,26 @@
 // A small MCP client for Streamable HTTP. It speaks the stateless 2026-07-28 protocol and
-// falls back to the older one that starts with `initialize`. Errors are fixed codes: text
-// from the other server is never repeated, since it could contain the credential.
+// falls back to the older one that starts with `initialize`. Errors are fixed codes, since
+// text from the other server could contain the credential.
 import { sha256 } from './util.ts'
 
 export const MODERN = '2026-07-28'
 const LEGACY = '2025-11-25'
 const TIMEOUT = 15_000
+const CALL_TIMEOUT = 45_000
 const MAX_BYTES = 1024 * 1024
 const MAX_PAGES = 10
 export const MAX_TOOLS = 300
 
-export class McpError extends Error {}
+/** `detail` is the server's own text. It is only for the agent that made the call, with the credential removed. */
+export class McpError extends Error { detail = '' }
 /** The server answered, but not with a result. */
 class Refused extends McpError {}
 
 export type Definition = { title?: string; description: string; inputSchema: unknown; annotations?: Record<string, unknown> }
 export type Found = { name: string; definition: string; hash: string }
 
-type Peer = { url: string; token: string | null; fetch: typeof fetch; version: string; session?: string; next: number }
-type Reply = { id?: unknown; result?: Record<string, unknown>; error?: { code?: number } }
+type Peer = { timeout?: number; url: string; token: string | null; fetch: typeof fetch; version: string; session?: string; next: number }
+type Reply = { id?: unknown; result?: Record<string, unknown>; error?: { code?: number; message?: unknown } }
 
 const client = { name: 'orbit', version: '1' }
 
@@ -54,10 +56,11 @@ async function answer(res: Response, id: number): Promise<Reply | null> {
   return null
 }
 
-async function post(peer: Peer, method: string, params: Record<string, unknown>, notification = false) {
+async function post(peer: Peer, method: string, params: Record<string, unknown>, o: { notification?: boolean; headers?: Record<string, string> } = {}) {
+  const notification = !!o.notification
   const modern = peer.version === MODERN
   const id = peer.next++
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...o.headers }
   if (peer.token) headers.Authorization = `Bearer ${peer.token}`
   if (method !== 'initialize') headers['MCP-Protocol-Version'] = peer.version
   if (peer.session) headers['Mcp-Session-Id'] = peer.session
@@ -69,7 +72,7 @@ async function post(peer: Peer, method: string, params: Record<string, unknown>,
   let res: Response
   try {
     // Never follow a redirect: it could lead the credential to another host.
-    res = await peer.fetch(peer.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT), headers, body: JSON.stringify({ jsonrpc: '2.0', ...(notification ? {} : { id }), method, params }) })
+    res = await peer.fetch(peer.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(peer.timeout ?? TIMEOUT), headers, body: JSON.stringify({ jsonrpc: '2.0', ...(notification ? {} : { id }), method, params }) })
   } catch {
     throw new McpError('no_answer')
   }
@@ -84,7 +87,11 @@ async function post(peer: Peer, method: string, params: Record<string, unknown>,
   } catch (e) {
     throw e instanceof McpError ? e : new McpError('no_answer')
   }
-  if (!res.ok || !reply?.result || typeof reply.result !== 'object') throw new Refused(res.ok || reply?.error ? 'not_mcp' : `http_${res.status}`)
+  if (!res.ok || !reply?.result || typeof reply.result !== 'object') {
+    const e = new Refused(reply?.error ? 'refused' : res.ok ? 'not_mcp' : `http_${res.status}`)
+    if (typeof reply?.error?.message === 'string') e.detail = reply.error.message.slice(0, 500)
+    throw e
+  }
   return { res, result: reply.result }
 }
 
@@ -103,6 +110,7 @@ async function list(peer: Peer): Promise<Found[]> {
     if (!Array.isArray(result.tools)) throw new McpError('not_mcp')
     for (const t of result.tools) {
       if (typeof t?.name !== 'string' || !/^[\w./:-]{1,128}$/.test(t.name)) continue
+      if (peer.version === MODERN && !mirrored(t.inputSchema)) continue
       const d: Definition = { description: typeof t.description === 'string' ? t.description : '', inputSchema: t.inputSchema ?? {} }
       if (typeof t.title === 'string') d.title = t.title
       if (t.annotations && typeof t.annotations === 'object') d.annotations = t.annotations
@@ -122,7 +130,25 @@ const label = (v: unknown) => {
   return typeof i?.name === 'string' ? `${i.name} ${typeof i.version === 'string' ? i.version : ''}`.trim().slice(0, 80) : ''
 }
 
-/** Connects, reads every tool, and leaves no session behind. */
+/** Runs `work` in a session of the older protocol and leaves none behind. */
+async function withSession<T>(peer: Peer, work: (server: string) => Promise<T>): Promise<T> {
+  const { res, result } = await post(peer, 'initialize', { protocolVersion: LEGACY, capabilities: {}, clientInfo: client })
+  if (typeof result.protocolVersion !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(result.protocolVersion)) throw new McpError('not_mcp')
+  peer.version = result.protocolVersion
+  const session = res.headers.get('Mcp-Session-Id')
+  if (session) peer.session = session
+  try {
+    await post(peer, 'notifications/initialized', {}, { notification: true })
+    return await work(label(result.serverInfo))
+  } finally {
+    if (session) {
+      await peer.fetch(peer.url, { method: 'DELETE', redirect: 'manual', signal: AbortSignal.timeout(5000), headers: { 'Mcp-Session-Id': session, 'MCP-Protocol-Version': peer.version, ...(peer.token ? { Authorization: `Bearer ${peer.token}` } : {}) } })
+        .then((r) => r.body?.cancel(), () => {})
+    }
+  }
+}
+
+/** Connects and reads every tool. */
 export async function discover(url: string, token: string | null, fetcher: typeof fetch): Promise<{ protocol: string; server: string; tools: Found[] }> {
   try {
     return { protocol: MODERN, server: '', tools: await list({ url, token, fetch: fetcher, version: MODERN, next: 1 }) }
@@ -130,18 +156,40 @@ export async function discover(url: string, token: string | null, fetcher: typeo
     if (!(e instanceof Refused)) throw e
   }
   const peer: Peer = { url, token, fetch: fetcher, version: LEGACY, next: 1 }
-  const { res, result } = await post(peer, 'initialize', { protocolVersion: LEGACY, capabilities: {}, clientInfo: client })
-  if (typeof result.protocolVersion !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(result.protocolVersion)) throw new McpError('not_mcp')
-  peer.version = result.protocolVersion
-  const session = res.headers.get('Mcp-Session-Id')
-  if (session) peer.session = session
-  try {
-    await post(peer, 'notifications/initialized', {}, true)
-    return { protocol: peer.version, server: label(result.serverInfo), tools: await list(peer) }
-  } finally {
-    if (session) {
-      await fetcher(url, { method: 'DELETE', redirect: 'manual', signal: AbortSignal.timeout(5000), headers: { 'Mcp-Session-Id': session, 'MCP-Protocol-Version': peer.version, ...(token ? { Authorization: `Bearer ${token}` } : {}) } })
-        .then((r) => r.body?.cancel(), () => {})
+  return withSession(peer, async (server) => ({ protocol: peer.version, server, tools: await list(peer) }))
+}
+
+type Mirrored = { path: string[]; header: string }
+
+/** Parameters the server wants repeated as headers. Null when an annotation breaks the protocol's rules. */
+export function mirrored(schema: unknown): Mirrored[] | null {
+  const out: Mirrored[] = []
+  const walk = (s: any, path: string[]) => {
+    for (const [key, p] of Object.entries<any>(s?.properties && typeof s.properties === 'object' ? s.properties : {})) {
+      const header = p?.['x-mcp-header']
+      if (header !== undefined) out.push({ path: [...path, key], header: ['string', 'integer', 'boolean'].includes(p.type) ? header : '' })
+      walk(p, [...path, key])
     }
   }
+  walk(schema, [])
+  const every = JSON.stringify(schema ?? null).split('"x-mcp-header":').length - 1
+  const names = new Set(out.map((m) => String(m.header).toLowerCase()))
+  return every === out.length && names.size === out.length && out.every((m) => typeof m.header === 'string' && /^[\w!#$%&'*+.^`|~-]+$/.test(m.header)) ? out : null
+}
+
+/** Runs one tool and returns the server's result as it is. */
+export async function callTool(c: { url: string; token: string | null; protocol: string }, name: string, args: Record<string, unknown>, schema: unknown, fetcher: typeof fetch) {
+  const modern = c.protocol === MODERN
+  const peer: Peer = { url: c.url, token: c.token, fetch: fetcher, version: modern ? MODERN : LEGACY, next: 1, timeout: CALL_TIMEOUT }
+  const params = { name, arguments: args }
+  if (!modern) return withSession(peer, async () => (await post(peer, 'tools/call', params)).result)
+  const headers: Record<string, string> = {}
+  for (const m of mirrored(schema) ?? []) {
+    const v = m.path.reduce<any>((o, k) => (o && typeof o === 'object' ? o[k] : undefined), args)
+    if (['string', 'number', 'boolean'].includes(typeof v)) headers[`Mcp-Param-${m.header}`] = safe(String(v))
+  }
+  const { result } = await post(peer, 'tools/call', params, { headers })
+  // The server wants an answer from a person, which an agent can not give through Orbit.
+  if (result.resultType === 'input_required') throw new McpError('input_required')
+  return result
 }

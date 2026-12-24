@@ -5,6 +5,7 @@ import { age, dateTime, type Mark } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Connection, Tool, Tools as Data } from '../types'
+import Agents from '../parts/Agents'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { SearchBox } from '../ui/form'
@@ -100,7 +101,9 @@ export default function Tools(_: PageProps) {
         <Button type="button" className="primary" disabled={!q.data || full} onClick={() => setForm('new')}><Icon name="plus" size={16} />{t('tools.add')}</Button>
       </PageHeader>
       <Load q={q} rows={6}>
-        {({ connections, tools, vault }) => (
+        {(data) => {
+          const { connections, tools, vault } = data
+          return (
           <>
             {!vault && <p className="note">{t('tools.noVault')}</p>}
             <Card title={t('tools.connections')} note={t('tools.connectionsNote')}>
@@ -126,10 +129,12 @@ export default function Tools(_: PageProps) {
                 </ul>
               )}
             </Card>
+            {(connections.length > 0 || data.agents.length > 0) && <Agents data={data} />}
             {tools.length > 0 && <ToolTable tools={tools} />}
             {form && <Suspense fallback={null}><ConnectionForm connection={form === 'new' ? null : form} vault={vault} onClose={() => setForm(null)} /></Suspense>}
           </>
-        )}
+          )
+        }}
       </Load>
     </>
   )

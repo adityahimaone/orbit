@@ -6,6 +6,8 @@ export interface Env {
   ORBIT_ACCESS_AUD?: string
   /** AUD of the separate Access application that covers /api/agent/* with a service token. */
   ORBIT_ACCESS_AGENT_AUD?: string
+  /** AUD of the Access application that covers /mcp/* with service tokens, for the owner's agents. */
+  ORBIT_ACCESS_MCP_AUD?: string
   ORBIT_PIN_PEPPER?: string
   ORBIT_CF_TOKEN?: string
   ORBIT_CF_ACCOUNT_ID?: string

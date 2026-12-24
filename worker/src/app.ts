@@ -5,6 +5,7 @@ import { pushDevices, pushServices } from './agent.ts'
 import { configured, readConfig, sendTest, writeConfig } from './alerts.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
+import { serveAgent } from './hub.ts'
 import { exportLog, facets, search } from './log.ts'
 import { apps } from './modules/apps.ts'
 import { cloudflare } from './modules/cloudflare.ts'
@@ -270,6 +271,7 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
   for (const w of module.writes!) {
     const match = w.method === c.req.method && w.path.exec(rest)
     if (!match) continue
+    if (w.fresh) await fresh(c)
     const res = await w.run(c.reg, match.slice(1), c.req)
     if (!w.own) for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s, 'user')
     await c.reg.settle(module, 'user')
@@ -331,14 +333,16 @@ export function createApp(deps: Deps = realDeps) {
     if (!env.ORBIT_ORIGIN || (env.ORBIT_PIN_PEPPER?.length ?? 0) < 32 || (!dev && (!env.ORBIT_ORIGIN.startsWith('https://') || !env.ORBIT_ACCESS_TEAM_DOMAIN || !env.ORBIT_ACCESS_AUD))) {
       return json({ error: 'not_configured' }, 500)
     }
-    const agent = url.pathname.startsWith('/api/agent/')
+    const hub = /^\/mcp(\/|$)/.test(url.pathname)
+    const agent = hub || url.pathname.startsWith('/api/agent/')
     if (!dev) {
       // Agent paths sit behind their own Access application, which only admits a service token.
-      const aud = agent ? env.ORBIT_ACCESS_AGENT_AUD : env.ORBIT_ACCESS_AUD
+      const aud = hub ? env.ORBIT_ACCESS_MCP_AUD : agent ? env.ORBIT_ACCESS_AGENT_AUD : env.ORBIT_ACCESS_AUD
       const claims = await accessClaims(req.headers.get('Cf-Access-Jwt-Assertion'), env.ORBIT_ACCESS_TEAM_DOMAIN!, aud ?? '', deps.accessKey)
       // Service tokens carry common_name; people do not. Neither may use the other's paths.
       if (!claims || !!claims.common_name !== agent) return json({ error: 'access_required' }, 403)
     }
+    if (hub) return serveAgent(new Registry(env, deps, modules), req, url.pathname.slice('/mcp/'.length))
     if (!url.pathname.startsWith('/api/')) {
       const res = await env.ASSETS.fetch(req)
       const out = new Response(res.body, res)
@@ -361,7 +365,7 @@ export function createApp(deps: Deps = realDeps) {
       out.headers.set('Content-Security-Policy', CSP)
       out.headers.set('X-Content-Type-Options', 'nosniff')
       out.headers.set('Referrer-Policy', 'no-referrer')
-      if (new URL(req.url).pathname.startsWith('/api/')) out.headers.set('Cache-Control', 'no-store')
+      if (/^\/(api|mcp)(\/|$)/.test(new URL(req.url).pathname)) out.headers.set('Cache-Control', 'no-store')
       return out
     },
     scheduled: (env: Env) => new Registry(env, deps, modules).tick(),

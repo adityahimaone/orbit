@@ -192,8 +192,9 @@ describe('tool rules', () => {
   })
 
   it('decide in one place', () => {
-    const t = { name: 'x', definition: 'a', approved: 'a', policy: 'allow' as const, gone: 0 }
+    const t = { name: 'x', definition: 'a', approved: 'a', policy: 'allow' as const, dangerous: 0, gone: 0 }
     expect(verdict(t)).toBe('allow')
+    expect(verdict({ ...t, dangerous: 1 })).toBe('ask')
     expect(verdict({ ...t, approved: null })).toBe('ask')
     expect(verdict({ ...t, approved: 'b' })).toBe('review')
     expect(verdict({ ...t, approved: 'b', policy: 'block' })).toBe('block')
