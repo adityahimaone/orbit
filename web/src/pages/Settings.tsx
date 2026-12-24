@@ -7,15 +7,16 @@ import { age, dateTime, moduleName } from '../format'
 import { setLang, t, tx, useLang, type Lang } from '../i18n'
 import { useLive } from '../live'
 import { lock } from '../lock'
-import type { Agent, Integration, Module, Passkey, Session, Source } from '../types'
+import type { Agent, AlertConfig, Integration, Module, Passkey, Session, Source } from '../types'
 import { SecretField, TextField } from '../ui/form'
 import { Icon } from '../ui/icons'
 import { Card, Confirm, Load, Modal, PageHeader, Segmented, Status } from '../ui/kit'
+import { Picker } from '../ui/picker'
 import { Tip } from '../ui/tooltip'
 import { Button } from '../ui/button'
 
-type Tab = 'security' | 'modules' | 'sources' | 'appearance'
-const tabs: readonly Tab[] = ['security', 'modules', 'sources', 'appearance']
+type Tab = 'security' | 'modules' | 'sources' | 'alerts' | 'appearance'
+const tabs: readonly Tab[] = ['security', 'modules', 'sources', 'alerts', 'appearance']
 
 /** "Chrome on macOS" from a user agent string. */
 function browser(ua: string) {
@@ -209,6 +210,54 @@ function Agents() {
   )
 }
 
+const HOURS = Array.from({ length: 24 }, (_, h) => [String(h), `${String(h).padStart(2, '0')}:00`] as const)
+
+function Alerts() {
+  const q = useLive<AlertConfig>('/api/alerts')
+  return (
+    <Card title={t('settings.telegram')} note={t('settings.telegramNote')}>
+      <Load q={q}>
+        {(c) => {
+          const save = (change: Partial<AlertConfig>) => {
+            const { enabled, quiet, quiet_from, quiet_to } = { ...c, ...change }
+            void send('/api/alerts', 'PUT', { enabled, quiet, quiet_from, quiet_to })
+          }
+          // The same hour twice would mean no quiet hours at all; the switch does that.
+          const hours = (other: number) => HOURS.filter(([h]) => Number(h) !== other)
+          return (
+            <ul className="list">
+              <li>
+                <div>
+                  <Status s={!c.configured ? 'off' : c.error ? 'danger' : 'ok'} label={t(c.configured ? 'settings.configured' : 'settings.notConfigured', { name: 'Telegram' })} />
+                  <p className="m">{!c.configured ? t('settings.telegramSetup') : c.sent_at ? t('settings.lastAlert', { age: age(c.sent_at, Date.now()) }) : t('settings.noAlertYet')}</p>
+                  {c.error && <p className="err">{t('settings.alertError', { error: c.error })}</p>}
+                </div>
+                <Button type="button" className="btn small" disabled={!c.configured} onClick={() => send('/api/alerts/test', 'POST', undefined, t('settings.testSent'))}>{t('settings.sendTest')}</Button>
+              </li>
+              <li>
+                <div><strong>{t('settings.alertsOn')}</strong><p className="m">{t('settings.alertsOnNote')}</p></div>
+                <Switch className="toggle" aria-label={t('settings.alertsOn')} checked={c.enabled} onCheckedChange={(on) => save({ enabled: on })}><SwitchThumb /></Switch>
+              </li>
+              <li>
+                <div><strong>{t('settings.quiet')}</strong><p className="m">{t('settings.quietNote')}</p></div>
+                <Switch className="toggle" aria-label={t('settings.quiet')} checked={c.quiet} disabled={!c.enabled} onCheckedChange={(on) => save({ quiet: on })}><SwitchThumb /></Switch>
+              </li>
+              {c.enabled && c.quiet && (
+                <li>
+                  <div className="formgrid">
+                    <Picker label={t('settings.quietFrom')} value={String(c.quiet_from)} options={hours(c.quiet_to)} onChange={(v) => save({ quiet_from: Number(v) })} />
+                    <Picker label={t('settings.quietTo')} value={String(c.quiet_to)} options={hours(c.quiet_from)} onChange={(v) => save({ quiet_to: Number(v) })} />
+                  </div>
+                </li>
+              )}
+            </ul>
+          )
+        }}
+      </Load>
+    </Card>
+  )
+}
+
 function Appearance() {
   const [mode, setMode] = useState<'sistem' | 'siang' | 'malam'>(() => (localStorage.getItem('orbit.theme') as 'siang' | 'malam') ?? 'sistem')
   const [density, setDensity] = useState<'lega' | 'padat'>(() => (localStorage.getItem('orbit.density') === 'padat' ? 'padat' : 'lega'))
@@ -240,7 +289,7 @@ export default function Settings(props: PageProps) {
       <PageHeader title={t('settings.title')} lead={t('settings.lead')}>
         <Segmented label={t('settings.section')} value={tab} onChange={(v) => props.go(`/settings?tab=${v}`)} options={tabs.map((v) => [v, t(`settings.${v}`)] as const)} />
       </PageHeader>
-      {tab === 'security' ? <Security {...props} /> : tab === 'modules' ? <Modules /> : tab === 'sources' ? <SourceList /> : <Appearance />}
+      {tab === 'security' ? <Security {...props} /> : tab === 'modules' ? <Modules /> : tab === 'sources' ? <SourceList /> : tab === 'alerts' ? <Alerts /> : <Appearance />}
     </>
   )
 }

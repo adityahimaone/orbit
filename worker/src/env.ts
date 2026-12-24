@@ -10,6 +10,9 @@ export interface Env {
   ORBIT_CF_TOKEN?: string
   ORBIT_CF_ACCOUNT_ID?: string
   ORBIT_GITHUB_TOKEN?: string
+  /** Bot token and chat for alerts. */
+  ORBIT_TELEGRAM_TOKEN?: string
+  ORBIT_TELEGRAM_CHAT?: string
   ORBIT_EXTRA_HOSTS?: string
   ORBIT_IMPORTANT_NODES?: string
   /** Skips Access validation. Only honoured on localhost. */

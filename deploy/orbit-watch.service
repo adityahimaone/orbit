@@ -1,0 +1,13 @@
+[Unit]
+Description=Tell Telegram when Orbit stops
+ConditionPathExists=/usr/local/bin/vps-notify.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/orbit-watch.sh
+StateDirectory=orbit-watch
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true

@@ -16,7 +16,7 @@ jobs:
       - run: go test ./...
       - run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o out/orbit-agent ./cmd/orbit-agent
-          cp deploy/install-agent.sh deploy/orbit-agent.service deploy/agent.env.example deploy/export_d1.py out/
+          cp deploy/install-agent.sh deploy/orbit-agent.service deploy/orbit-watch.sh deploy/orbit-watch.service deploy/orbit-watch.timer deploy/agent.env.example deploy/export_d1.py out/
           tar -C out -czf orbit-agent-linux-amd64.tar.gz .
           sha256sum orbit-agent-linux-amd64.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v4

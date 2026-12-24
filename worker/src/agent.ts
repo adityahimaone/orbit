@@ -82,7 +82,7 @@ async function push(reg: Registry, req: Request, moduleId: string, scope: string
   }
   await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
   await reg.settle(module, 'agent')
-  return json({ ok: true })
+  return json({ ok: true, cron_at: await reg.cronAt() })
 }
 
 export const pushDevices = (reg: Registry, req: Request) => push(reg, req, 'devices', 'devices', (b) =>

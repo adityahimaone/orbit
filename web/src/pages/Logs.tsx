@@ -16,7 +16,7 @@ import { Picker } from '../ui/picker'
 import { SidePanel } from '../ui/sheet'
 import * as Table from '../ui/table'
 
-const KINDS = ['audit', 'sync', 'attention', 'dns'] as const
+const KINDS = ['audit', 'sync', 'attention', 'alert', 'dns'] as const
 const LEVELS = ['info', 'warn', 'error'] as const
 const ACTORS = ['user', 'agent', 'cron', 'system'] as const
 const STATUSES = ['ok', 'error', 'open', 'resolved', 'snoozed'] as const

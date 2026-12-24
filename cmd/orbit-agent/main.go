@@ -57,15 +57,19 @@ func main() {
 		sources = agent.Demo()
 	}
 	push := func(ctx context.Context) error {
-		err := agent.Push(ctx, cfg, "devices", agent.Snapshot(ctx, sources))
+		cronAt, err := agent.Push(ctx, cfg, "devices", agent.Snapshot(ctx, sources))
+		// Two requests, so a token without the services scope still delivers the devices.
+		var more error
 		if *demo {
-			return errors.Join(err, agent.Push(ctx, cfg, "services", map[string]any{"services": agent.DemoServices()}))
+			_, more = agent.Push(ctx, cfg, "services", map[string]any{"services": agent.DemoServices()})
+		} else if len(units)+len(timers) > 0 {
+			_, more = agent.Push(ctx, cfg, "services", map[string]any{"services": agent.Services(ctx, units, timers)})
 		}
-		if len(units)+len(timers) == 0 {
+		if err = errors.Join(err, more); err != nil {
 			return err
 		}
-		// Two requests, so a token without the services scope still delivers the devices.
-		return errors.Join(err, agent.Push(ctx, cfg, "services", map[string]any{"services": agent.Services(ctx, units, timers)}))
+		// systemd sets this from RuntimeDirectory=.
+		return agent.Mark(os.Getenv("RUNTIME_DIRECTORY"), cronAt, time.Now())
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
