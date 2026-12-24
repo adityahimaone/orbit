@@ -7,6 +7,7 @@ import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
 import { serveAgent } from './hub.ts'
 import { exportLog, facets, search } from './log.ts'
+import { connectMachine } from './machines.ts'
 import { apps } from './modules/apps.ts'
 import { cloudflare } from './modules/cloudflare.ts'
 import { devices } from './modules/devices.ts'
@@ -299,6 +300,7 @@ export function createApp(deps: Deps = realDeps) {
     if (url.pathname.startsWith('/api/agent/')) {
       if (url.pathname === '/api/agent/devices' && req.method === 'POST') return pushDevices(reg, req)
       if (url.pathname === '/api/agent/services' && req.method === 'POST') return pushServices(reg, req)
+      if (url.pathname === '/api/agent/link' && req.method === 'GET') return connectMachine(reg, req)
       throw new HttpError(404, 'not_found')
     }
 
@@ -361,6 +363,8 @@ export function createApp(deps: Deps = realDeps) {
   return {
     async fetch(req: Request, env: Env) {
       const res = await handle(req, env)
+      // A connection that was opened for a computer: there is no page to protect.
+      if (res.status === 101) return res
       const out = new Response(res.body, res)
       out.headers.set('Content-Security-Policy', CSP)
       out.headers.set('X-Content-Type-Options', 'nosniff')
