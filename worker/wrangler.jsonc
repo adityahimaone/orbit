@@ -1,0 +1,26 @@
+// Orbit on Cloudflare: one Worker serves the UI and the API, D1 holds the data.
+// Routes are NOT listed here on purpose: the route is the cutover switch and is added by
+// hand in the dashboard, so that a CI deploy can never undo a rollback. See docs/DEPLOY.md.
+{
+  "name": "orbit",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Uptime checks of hostnames in the same zone must go through the public front door.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Every request, static files included, is checked against Cloudflare Access first.
+    "run_worker_first": true
+  },
+  // CI replaces the database id with the repository variable ORBIT_D1_ID.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "orbit", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "triggers": { "crons": ["* * * * *"] },
+  // A workers.dev or preview URL would bypass Cloudflare Access.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}

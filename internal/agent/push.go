@@ -1,0 +1,95 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Source returns nodes and the time they were collected.
+type Source func(context.Context) (any, time.Time, error)
+
+// Config holds where to push. All secrets come from the environment.
+type Config struct {
+	URL, Token                   string
+	AccessClientID, AccessSecret string
+}
+
+// Validate refuses to send secrets over plain HTTP, except to this machine.
+func (c Config) Validate() error {
+	u, err := url.Parse(c.URL)
+	if err != nil || u.Hostname() == "" {
+		return errors.New("ORBIT_URL is not a URL")
+	}
+	ip := net.ParseIP(u.Hostname())
+	local := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
+	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
+		return errors.New("ORBIT_URL must be https")
+	}
+	if len(c.Token) < 20 {
+		return errors.New("set ORBIT_AGENT_TOKEN")
+	}
+	if !local && (c.AccessClientID == "" || c.AccessSecret == "") {
+		return errors.New("set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET")
+	}
+	return nil
+}
+
+type part struct {
+	CollectedAt string `json:"collected_at,omitempty"`
+	Nodes       any    `json:"nodes,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
+// Snapshot asks every source. A failing source is reported, never filled with old data.
+func Snapshot(ctx context.Context, sources map[string]Source) map[string]part {
+	out := map[string]part{}
+	for name, read := range sources {
+		sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		nodes, at, err := read(sctx)
+		cancel()
+		if err != nil {
+			out[name] = part{Error: err.Error()}
+			continue
+		}
+		out[name] = part{CollectedAt: at.UTC().Format(time.RFC3339Nano), Nodes: nodes}
+	}
+	return out
+}
+
+// Never follow redirects: an Access login redirect must not receive the secrets.
+var client = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// Push sends one snapshot.
+func Push(ctx context.Context, c Config, snapshot any) error {
+	b, err := json.Marshal(snapshot)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(c.URL, "/")+"/api/agent/devices", bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if c.AccessClientID != "" {
+		req.Header.Set("CF-Access-Client-Id", c.AccessClientID)
+		req.Header.Set("CF-Access-Client-Secret", c.AccessSecret)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("push: status %d", res.StatusCode)
+	}
+	return nil
+}

@@ -77,7 +77,7 @@ export default function Hub({ go, url }: PageProps) {
   const kpis = [
     { label: 'Perlu tindakan', value: String(items.length), note: `${items.filter((i) => i.severity === 'danger').length} mendesak`, key: 'attention.open', to: '/' },
     { label: 'Perangkat online', value: stale ? '—' : `${online}/${nodes.length}`, note: stale ? 'tidak diketahui' : `${nodes.length - online} tidak online`, key: 'devices.online', to: '/perangkat' },
-    { label: 'Situs menjawab', value: hosts.length ? `${up}/${hosts.length}` : '—', note: hosts.length ? 'dicek dari server Orbit' : 'belum ada hasil cek', key: 'hosts.up', to: '/cloudflare' },
+    { label: 'Situs menjawab', value: hosts.length ? `${up}/${hosts.length}` : '—', note: hosts.length ? 'dicek dari Worker Orbit' : 'belum ada hasil cek', key: 'hosts.up', to: '/cloudflare' },
     { label: 'Tagihan terdekat', value: nextDue ? (nextDue.days < 0 ? `lewat ${-nextDue.days} hari` : `${nextDue.days} hari`) : '—', note: nextDue?.name ?? 'belum ada tanggal', key: '', to: '/renewal' },
   ]
 

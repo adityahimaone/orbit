@@ -1,9 +1,0 @@
-// UI only. /api/* goes straight to the VPS through Cloudflare Tunnel; see docs/DEPLOY.md.
-{
-  "name": "orbit",
-  "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
-  // A workers.dev or preview URL would bypass Cloudflare Access.
-  "workers_dev": false,
-  "preview_urls": false
-}

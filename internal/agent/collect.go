@@ -1,0 +1,152 @@
+// Package agent reads the devices this host can see and pushes them to Orbit. It is
+// read only towards Tailscale and Tailmon, and it listens on no port.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+type Disk struct {
+	Target string `json:"target"`
+	Total  uint64 `json:"total"`
+	Used   uint64 `json:"used"`
+}
+
+// Node is one device. Unknown values stay nil: the UI shows "—", never 0.
+type Node struct {
+	Name      string   `json:"name"`
+	OS        string   `json:"os"`
+	Online    *bool    `json:"online"`
+	LastSeen  string   `json:"last_seen,omitempty"`
+	KeyExpiry string   `json:"key_expiry,omitempty"`
+	LoadAvg   *string  `json:"load_avg"`
+	MemPct    *float64 `json:"mem_pct"`
+	DiskPct   *float64 `json:"disk_pct"`
+	Self      bool     `json:"self"` // the host the agent runs on
+}
+
+type peer struct {
+	HostName, OS, LastSeen, KeyExpiry string
+	Online                            bool
+}
+
+func parseStatus(b []byte) ([]Node, error) {
+	var s struct {
+		Self *peer
+		Peer map[string]*peer
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, fmt.Errorf("tailscale status: %w", err)
+	}
+	if s.Self == nil {
+		return nil, errors.New("tailscale status: no Self entry")
+	}
+	out := []Node{}
+	add := func(p *peer, self bool) {
+		on := p.Online || self
+		out = append(out, Node{Name: p.HostName, OS: p.OS, Online: &on, LastSeen: p.LastSeen, KeyExpiry: p.KeyExpiry, Self: self})
+	}
+	add(s.Self, true)
+	for _, p := range s.Peer {
+		add(p, false)
+	}
+	return out, nil
+}
+
+func TailscaleStatus(bin string) func(context.Context) (any, time.Time, error) {
+	return func(ctx context.Context) (any, time.Time, error) {
+		b, err := exec.CommandContext(ctx, bin, "status", "--json").Output()
+		if err != nil {
+			return nil, time.Time{}, fmt.Errorf("tailscale status: %w", err)
+		}
+		n, err := parseStatus(b)
+		return n, time.Now(), err
+	}
+}
+
+func parseTailmon(b []byte) ([]Node, time.Time, error) {
+	var s struct {
+		CollectedAt string `json:"collected_at"`
+		Error       string `json:"error"`
+		Devices     []struct {
+			Hostname   string `json:"hostname"`
+			OS         string `json:"os"`
+			Online     bool   `json:"online"`
+			LastSeen   string `json:"last_seen"`
+			KeyExpiry  string `json:"key_expiry"`
+			SpecStatus string `json:"spec_status"`
+			LoadAvg    string `json:"load_avg"`
+			MemTotal   uint64 `json:"mem_total"`
+			MemUsed    uint64 `json:"mem_used"`
+			Disk       []Disk `json:"disk"`
+		} `json:"devices"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, time.Time{}, fmt.Errorf("tailmon: %w", err)
+	}
+	at, err := time.Parse(time.RFC3339Nano, s.CollectedAt)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("tailmon: collected_at %q: %w", s.CollectedAt, err)
+	}
+	out := []Node{}
+	for _, d := range s.Devices {
+		on := d.Online
+		n := Node{Name: d.Hostname, OS: d.OS, Online: &on, LastSeen: d.LastSeen, KeyExpiry: d.KeyExpiry}
+		// Tailmon omits zero values, so spec_status decides whether a
+		// missing number means zero or unknown.
+		if d.SpecStatus == "ok" {
+			if d.LoadAvg != "" {
+				n.LoadAvg = &d.LoadAvg
+			}
+			if d.MemTotal > 0 {
+				v := 100 * float64(d.MemUsed) / float64(d.MemTotal)
+				n.MemPct = &v
+			}
+			for _, k := range d.Disk {
+				if k.Total == 0 {
+					continue
+				}
+				v := 100 * float64(k.Used) / float64(k.Total)
+				if n.DiskPct == nil || v > *n.DiskPct {
+					n.DiskPct = &v
+				}
+			}
+		}
+		out = append(out, n)
+	}
+	return out, at, nil
+}
+
+func Tailmon(url, token string) func(context.Context) (any, time.Time, error) {
+	// Never follow redirects: the bearer must only go to the configured URL.
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return func(ctx context.Context) (any, time.Time, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(url, "/")+"/api/devices.json", nil)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, time.Time{}, errors.New("tailmon: unreachable")
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return nil, time.Time{}, fmt.Errorf("tailmon: status %d", res.StatusCode)
+		}
+		var raw json.RawMessage
+		if err := json.NewDecoder(http.MaxBytesReader(nil, res.Body, 4<<20)).Decode(&raw); err != nil {
+			return nil, time.Time{}, fmt.Errorf("tailmon: %w", err)
+		}
+		return parseTailmon(raw)
+	}
+}

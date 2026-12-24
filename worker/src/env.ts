@@ -1,0 +1,42 @@
+export interface Env {
+  DB: D1Database
+  ASSETS: Fetcher
+  ORBIT_ORIGIN?: string
+  ORBIT_ACCESS_TEAM_DOMAIN?: string
+  ORBIT_ACCESS_AUD?: string
+  /** AUD of the separate Access application that covers /api/agent/* with a service token. */
+  ORBIT_ACCESS_AGENT_AUD?: string
+  ORBIT_PIN_PEPPER?: string
+  ORBIT_CF_TOKEN?: string
+  ORBIT_CF_ACCOUNT_ID?: string
+  ORBIT_GITHUB_TOKEN?: string
+  ORBIT_EXTRA_HOSTS?: string
+  ORBIT_IMPORTANT_NODES?: string
+  /** Skips Access validation. Only honoured on localhost. */
+  ORBIT_DEV?: string
+  /** Sample data for Cloudflare and GitHub. Only honoured together with ORBIT_DEV. */
+  ORBIT_DEMO?: string
+}
+
+/** Everything that tests replace. */
+export interface Deps {
+  now: () => number
+  fetch: typeof fetch
+  /** Replaces the Access JWKS lookup in tests. */
+  accessKey?: import('jose').JWTVerifyGetKey
+}
+
+export const realDeps: Deps = { now: () => Date.now(), fetch: (i, o) => fetch(i, o) }
+
+export const seconds = (d: Deps) => Math.floor(d.now() / 1000)
+
+const local = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
+
+/** Dev mode needs a localhost origin AND a localhost request, so it can not be switched on in production. */
+export function devMode(env: Env, url: URL) {
+  return env.ORBIT_DEV === '1' && local(new URL(env.ORBIT_ORIGIN ?? 'https://unset.invalid').hostname) && local(url.hostname)
+}
+
+export const demoMode = (env: Env) => env.ORBIT_DEV === '1' && env.ORBIT_DEMO === '1' && local(new URL(env.ORBIT_ORIGIN ?? 'https://unset.invalid').hostname)
+
+export const list = (v = '') => v.split(/[,\s]+/).filter(Boolean)
