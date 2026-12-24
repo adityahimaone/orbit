@@ -2,7 +2,9 @@
 import { parse } from 'yaml'
 import { type Operation, operationName, type Param } from './operation'
 
-export type Api = { name: string; base: string; auth: 'none' | 'bearer'; place: string; operations: Operation[] }
+export type SignInAt = { authorize: string; token: string; scope: string }
+/** `scopes` says what each operation needs from a browser sign-in. */
+export type Api = { name: string; base: string; auth: 'none' | 'bearer' | 'oauth'; place: string; operations: Operation[]; sign_in: SignInAt | null; scopes: Record<string, string[]> }
 type Node = Record<string, any>
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
 const object = (v: unknown): v is Node => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -20,9 +22,21 @@ function inline(root: Node, v: unknown, open: string[] = []): unknown {
   return Object.fromEntries(Object.entries(v).filter(([k]) => !/^(x-|example|externalDocs$|xml$)/.test(k)).map(([k, x]) => [k, inline(root, x, open)]))
 }
 
-/** Which key the API wants, and where. Sign-ins through a browser are left to the owner's own token. */
+const schemes = (root: Node) => Object.entries<Node>(root.components?.securitySchemes ?? root.securityDefinitions ?? {}).map(([name, s]) => [name, inline(root, s) as Node] as const)
+
+/** The sign-in through a browser that the API describes, and the name it has there. */
+function signIn(root: Node, from: string) {
+  for (const [name, s] of schemes(root)) {
+    const f = s.type === 'oauth2' && (s.flows?.authorizationCode ?? (s.flow === 'accessCode' ? s : null))
+    const at = (v: unknown) => { try { return new URL(String(v), from || undefined).href } catch { return '' } }
+    if (f && at(f.authorizationUrl) && at(f.tokenUrl)) return { name, authorize: at(f.authorizationUrl), token: at(f.tokenUrl) }
+  }
+  return null
+}
+
+/** Which key the API wants, and where. */
 function auth(root: Node): Pick<Api, 'auth' | 'place'> {
-  const all = Object.values<Node>(root.components?.securitySchemes ?? root.securityDefinitions ?? {}).map((s) => inline(root, s) as Node)
+  const all = schemes(root).map(([, s]) => s)
   if (!all.length) return { auth: 'none', place: '' }
   const key = all.some((s) => s.type === 'oauth2' || (s.type === 'http' && /^bearer$/i.test(s.scheme))) ? undefined : all.find((s) => s.type === 'apiKey' && s.in !== 'cookie')
   return { auth: 'bearer', place: key ? `${key.in}:${key.name}` : '' }
@@ -40,6 +54,7 @@ export function readApi(text: string, from = ''): Api | null {
   try { root = text.trimStart().startsWith('{') ? JSON.parse(text) : parse(text, { maxAliasCount: 50 }) } catch { return null }
   if (!object(root) || !(root.openapi || root.swagger) || !object(root.paths)) return null
   const names = new Set<string>(), operations: Operation[] = []
+  const at = signIn(root, from), scopes: Api['scopes'] = {}
   for (const [path, item] of Object.entries<Node>(root.paths)) {
     for (const method of METHODS) {
       const op = item?.[method]
@@ -65,11 +80,13 @@ export function readApi(text: string, from = ''): Api | null {
       let name = operationName(op.operationId || `${method}_${path}`) || method
       for (let n = 2; names.has(name); n++) name = `${name.replace(/_\d+$/, '')}_${n}`
       names.add(name)
+      const needs = (Array.isArray(op.security ?? root.security) ? op.security ?? root.security : []).map((x: Node) => at && x?.[at.name]).find(Array.isArray)
+      if (needs?.length) scopes[name] = needs.map(String)
       const about = [op.summary, op.description].filter((x, i, all) => typeof x === 'string' && x.trim() && all.indexOf(x) === i).join('. ').replace(/\s+/g, ' ').slice(0, 1000)
       operations.push({ name, description: about || `${method.toUpperCase()} ${path}`, method: method.toUpperCase() as Operation['method'], path, params, body, inputSchema: { type: 'object', properties, ...(required.length ? { required: [...new Set(required)] } : {}) } })
     }
   }
-  return { name: String(root.info?.title ?? '').slice(0, 60), base: base(root, from), ...auth(root), operations }
+  return { name: String(root.info?.title ?? '').slice(0, 60), base: base(root, from), ...auth(root), ...(at ? { auth: 'oauth' as const, place: '' } : {}), operations, sign_in: at && { authorize: at.authorize, token: at.token, scope: '' }, scopes }
 }
 
 const SCALARS: Record<string, string> = { Int: 'integer', Float: 'number', String: 'string', ID: 'string', Boolean: 'boolean' }

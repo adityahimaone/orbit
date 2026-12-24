@@ -26,6 +26,12 @@ describe('an API description', () => {
     expect(api.operations[1].inputSchema).toEqual({ type: 'object', properties: { id: { type: 'string' }, body: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, parent: {} } } }, required: ['id', 'body'] })
   })
 
+  it('says where to sign in and which scopes each operation needs', () => {
+    const d = { openapi: '3.0.0', servers: [{ url: 'https://api.example.dev' }], security: [{ login: ['read'] }], components: { securitySchemes: { key: { type: 'apiKey', in: 'query', name: 'k' }, login: { type: 'oauth2', flows: { authorizationCode: { authorizationUrl: 'https://login.example.dev/a', tokenUrl: '/t', scopes: {} } } } } },
+      paths: { '/x': { get: { operationId: 'a' }, post: { operationId: 'b', security: [{ key: [] }, { login: ['read', 'write'] }] }, delete: { operationId: 'c', security: [] } } } }
+    expect(readApi(JSON.stringify(d), 'https://api.example.dev/spec')).toMatchObject({ auth: 'oauth', place: '', sign_in: { authorize: 'https://login.example.dev/a', token: 'https://api.example.dev/t' }, scopes: { a: ['read'], b: ['read', 'write'] } })
+  })
+
   it('may be the older Swagger, and other text is not one', () => {
     const old = { swagger: '2.0', host: 'a.example.dev', basePath: '/api/', paths: { '/x': { post: { parameters: [{ in: 'body', name: 'b', schema: { type: 'object' } }, { in: 'query', name: 'q', type: 'string' }] } } } }
     expect(readApi(JSON.stringify(old))).toMatchObject({ base: 'https://a.example.dev/api', auth: 'none', operations: [{ name: 'post_x', body: true, inputSchema: { properties: { q: { type: 'string' } } } }] })

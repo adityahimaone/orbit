@@ -10,7 +10,7 @@ import { demoMode, type Env } from '../env.ts'
 import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
 import { registryReads, registryWrites } from '../mcpregistry.ts'
 import { callTool, type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
-import { accessToken, callbackUrl, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
+import { accessToken, type ApiSignIn, callbackUrl, checkSignIn, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
 import { skillReads, skillWrites } from '../skills.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
 import { type Rule, ruleQuery, ruleWrites, strictest } from '../rules.ts'
@@ -18,6 +18,7 @@ import { body, HttpError, json, sha256 } from '../util.ts'
 import { anyDue, type RunReader, runDue, viewReads, viewWrites } from '../views.ts'
 import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
+import type { Operation } from '../../../web/src/operation.ts'
 import { vaultLink } from '../../../web/src/vault.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
@@ -194,9 +195,9 @@ async function view(reg: Registry) {
 const ID = '([a-z0-9][a-z0-9-]{0,39})'
 const reads: Read[] = [
   { path: new RegExp(`^connections/${ID}/operations$`), run: async (reg, [id]) => {
-    const r = await reg.db.prepare('SELECT operations FROM apis WHERE connection = ?').bind(id).first<{ operations: string }>()
+    const r = await reg.db.prepare('SELECT operations, sign_in FROM apis WHERE connection = ?').bind(id).first<{ operations: string; sign_in: string | null }>()
     if (!r) throw new HttpError(404, 'not_found')
-    return { operations: JSON.parse(r.operations) }
+    return { operations: JSON.parse(r.operations), sign_in: r.sign_in && JSON.parse(r.sign_in) }
   } },
   ...agentReads,
   ...approvalReads,
@@ -228,11 +229,14 @@ async function input(reg: Registry, req: Request) {
   const host = new URL(url).hostname
   if (!own && (forbiddenHost(host) || host === new URL(reg.env.ORBIT_ORIGIN!).hostname)) throw new HttpError(400, 'forbidden_server')
   const operations = b.operations === undefined ? null : checkOperations(b.operations, url)
-  if (operations && (own || b.auth === 'oauth')) throw new HttpError(400, 'invalid_input')
-  return { name, url, operations, auth: b.auth as Connection['auth'], token, place: b.auth === 'bearer' ? place : '', enabled: b.enabled, expires_at: b.auth !== 'bearer' ? null : (b.expires_at as number | null) }
+  if (operations && own) throw new HttpError(400, 'invalid_input')
+  const signIn = operations && b.auth === 'oauth' ? checkSignIn(b.sign_in) : null
+  return { name, url, operations, signIn, auth: b.auth as Connection['auth'], token, place: b.auth === 'bearer' ? place : '', enabled: b.enabled, expires_at: b.auth !== 'bearer' ? null : (b.expires_at as number | null) }
 }
 
 const ok = () => json({ ok: true })
+const saveApi = (reg: Registry, id: string, operations: Operation[], signIn: ApiSignIn | null) =>
+  reg.db.prepare('INSERT OR REPLACE INTO apis (connection, operations, sign_in) VALUES (?,?,?)').bind(id, JSON.stringify(operations), signIn && JSON.stringify(signIn))
 
 const writes: Write[] = [
   ...agentWrites,
@@ -254,7 +258,7 @@ const writes: Write[] = [
     const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, place, kind, app, secret, nonce, key_id, expires_at, enabled, created_at, outside) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
       .bind(id, i.name, i.url, i.auth, i.place, i.operations ? 'api' : '', i.operations ? '' : appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now(), i.url === SELF ? 0 : 1).run()
     if (r.meta.changes !== 1) throw new HttpError(409, 'name_taken')
-    if (i.operations) await reg.db.prepare('INSERT OR REPLACE INTO apis VALUES (?,?)').bind(id, JSON.stringify(i.operations)).run()
+    if (i.operations) await saveApi(reg, id, i.operations, i.signIn).run()
     if (i.enabled) await sync(reg, await one(reg, id))
     return json({ ok: true, id })
   } },
@@ -268,9 +272,11 @@ const writes: Write[] = [
     const old = await one(reg, id)
     // The computer says how a shared server is reached, and a sign-in belongs to one address, so only the name and switch can change here.
     if (old.url === SELF || machineOf(old.url) || old.auth === 'oauth') {
-      const b = await body(req)
+      const b = await body(req, 1024 * 1024)
       if (!str(b.name) || str(b.name).length > 60 || typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid_input')
-      await reg.db.prepare('UPDATE connections SET name = ?, enabled = ? WHERE id = ?').bind(str(b.name), b.enabled ? 1 : 0, id).run()
+      const picked = old.kind === 'api' && b.operations !== undefined ? saveApi(reg, id, checkOperations(b.operations, old.url), checkSignIn(b.sign_in)) : null
+      await reg.db.batch([reg.db.prepare('UPDATE connections SET name = ?, enabled = ? WHERE id = ?').bind(str(b.name), b.enabled ? 1 : 0, id), ...(picked ? [picked] : [])])
+      if (picked && b.enabled) await sync(reg, await one(reg, id))
       return ok()
     }
     const i = await input(reg, req)
@@ -284,7 +290,7 @@ const writes: Write[] = [
       reg.db.prepare('UPDATE connections SET name = ?, url = ?, auth = ?, place = ?, app = ?, secret = ?, nonce = ?, key_id = ?, expires_at = ?, enabled = ? WHERE id = ?')
         .bind(i.name, i.url, i.auth, i.place, old.kind ? '' : appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
       ...(moved ? [startOver(reg, id)] : []),
-      ...(i.operations ? [reg.db.prepare('INSERT OR REPLACE INTO apis VALUES (?,?)').bind(id, JSON.stringify(i.operations))] : []),
+      ...(i.operations ? [saveApi(reg, id, i.operations, null)] : []),
     ])
     if (i.enabled) await sync(reg, await one(reg, id))
     return ok()

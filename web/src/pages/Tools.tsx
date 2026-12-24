@@ -136,7 +136,7 @@ export default function Tools({ go, url }: PageProps) {
             {open && (
               <Suspense fallback={null}>
                 {'edit' in open ? <ConnectionForm connection={open.edit} vault={data.vault} onClose={close} />
-                  : 'api' in open ? <ApiForm connection={open.api ?? undefined} vault={data.vault} onClose={close} />
+                  : 'api' in open ? <ApiForm connection={open.api ?? undefined} vault={data.vault} onClose={(added) => { close(); if (added) go(`/tools?app=${added}`) }} />
                   : 'paste' in open ? <Paste data={data} onClose={close} onAdd={(add) => setOpen({ add })} />
                   : <SignIn key={'add' in open ? open.add.url : open.signIn.id} {...('add' in open ? { app: open.add } : { connection: open.signIn })} data={data} onClose={close} />}
               </Suspense>

@@ -163,6 +163,11 @@ requests reading scopes, so Google itself refuses to send, change or delete.
 exactly that path with a **Bypass / Everyone** policy, then set `ORBIT_OAUTH_DOCUMENT` to `1` with `npx wrangler secret put`.
 The address shows Orbit's name and redirect address, nothing else, and is off until you set this.
 
+**An API without MCP** (Add app > Add an API). Choose "Browser sign-in". Orbit reads the sign-in address, the token address and the
+scopes from the OpenAPI file, or you enter them from the service's documentation. Make an OAuth client there with
+`https://orbit.example.com/tools/callback` as redirect address. Google only renews a sign-in if the sign-in address ends in
+`?access_type=offline&prompt=consent`. Check that the token address belongs to the service, because your client secret goes there.
+
 ### Agents
 
 An agent needs two things: a Cloudflare Access service token, which opens `/mcp` and nothing else, and its own Orbit token.
