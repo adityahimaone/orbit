@@ -217,7 +217,7 @@ names; it cannot recognise every renamed server, so the last check is yours.
 | Command line: `call`, `tools` | Copy as `orbit call` | 5 |
 | `skills` tool | Built: a library in Orbit, read as tools and offered as MCP prompts. Sync to disk is not built | |
 | Managing Executor through Executor | Read only. An agent may *propose* a change, which waits for you | 6 |
-| OpenAPI, GraphQL | Copy. You pick operations by hand | 7 |
+| OpenAPI, GraphQL | Built: you pick operations by hand, or paste named GraphQL queries | |
 | Google and Microsoft presets | Calendar and Drive read only; no mail sending | 7 |
 | Catalogue of integrations | Built (PR 12, 13): short checked list, plus search in the official MCP registry | |
 | Code mode (`execute`) | Copy, on Cloudflare Dynamic Workers | 8 |
@@ -348,7 +348,7 @@ not continue halfway.
 | **4. Order** | (a) accounts and toolkits. (b) pattern rules and suggestions. (c) health and alerts | Muse and Claude see different tools; an expired login sends one Telegram message |
 | **5. More agents** | **Direct mode and browser sign-in through Access are built.** claude.ai waits for a fix outside Orbit. (a) `/connect`. (b) direct mode and approval links. (c) `orbit call` | claude.ai on your phone reads a Studio board |
 | **6. Orbit's own tools and skills** | **Built, without sync to disk.** (a) nine read-only tools in `worker/src/builtin.ts`. (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
-| **7. APIs and catalogue** | (a) OpenAPI. (b) GraphQL. (c) registry search and presets | An API without MCP becomes three chosen tools |
+| **7. APIs and catalogue** | **Built.** Sign-in through a browser for an API without MCP, such as Spotify, is not. (a) OpenAPI. (b) GraphQL. (c) registry search and presets | An API without MCP becomes three chosen tools |
 | **8. Code mode** | After your yes to Workers Paid | One program uses three tools, and an "ask" tool still waits |
 | **9. Views, schedules, caution mode** | Each separately | A saved view opens with fresh data |
 

@@ -124,6 +124,10 @@ export default {
     nameExample: 'code-review', use: 'Agents may read it', when: 'When to use it', body: 'Instructions', bodyExample: 'Write here, or paste a whole SKILL.md.', badName: 'Use lower case letters, digits and dashes for the name.', noSecrets: 'Every agent that may use Orbit can read this, so keep keys and passwords out.', review: 'Someone else wrote this. Read all of it: agents will follow it.',
     copy: 'Copy as SKILL.md', removeTitle: 'Delete the skill {{name}}?', removeText: 'Agents can no longer read it.', removed: 'Skill deleted.',
   },
+  api: {
+    title: 'Add an API', edit: 'Operations of {{name}}', source: 'API description or GraphQL queries', sourceExample: 'https://api.example.com/openapi.json', read: 'Read', fetched: 'Description fetched.', note: 'An address or the text of an OpenAPI file, or named GraphQL queries. Each operation you pick becomes a tool.', unknown: 'No operations found in this.',
+    search: 'Search operations', picked: '{{count}} of {{total}} picked', operations: 'Operations', reads: 'reads', writes: 'can change data', base: 'Address of the API',
+  },
   machines: {
     title: 'Computers', note: 'A computer connects out to Orbit and shares the MCP servers you list on it. Orbit cannot start anything else there.', add: 'Add a computer', empty: 'No computer connected. Use Orbit Link for servers that have no public address; the steps are in docs/DEPLOY.md.',
     online: 'Connected', offline: 'Offline', waiting: 'Not connected yet', shares_one: 'shares {{count}} server', shares_other: 'shares {{count}} servers', switchOff: 'Switch off', switchOn: 'Switch on',
@@ -244,7 +248,7 @@ export default {
     register_failed: 'Registration failed.', login_failed: 'Sign-in failed.', pin_length: 'The PIN needs at least 6 characters.', not_locked: 'There is no locked session.', pin_locked_out: 'Too many wrong PINs. Sign in with your passkey again.',
     wrong_pin: 'Wrong PIN.', not_found: 'Not found.', label_length: 'A name needs 1 to 64 characters.', last_passkey: 'The last passkey cannot be deleted.', bad_request: 'The request was not valid.', read_only: 'This data is read only.',
     bad_origin: 'Request blocked: wrong origin.', access_required: 'Cloudflare Access sign-in is required. Reload the page.', not_configured: 'The server is not configured.', internal: 'Something went wrong on the server.',
-    no_access_identity: 'This needs Cloudflare Access in front of Orbit.', github_only: 'Use the address of a file in a public GitHub repository.', skill_too_long: 'A skill can have at most 60,000 characters.', looks_like_secret: 'This text seems to hold a real key. Take it out first.', too_many_skills: 'At most 100 skills can be kept.', invalid_pattern: 'Write a pattern like server/tool, with * for any text.', too_many_rules: 'At most 50 rules can be kept.', invalid_input: 'Some fields are not valid.', cannot_renew: 'A one-off item cannot be renewed.', invalid_location: 'That location is not valid.', no_passkey: 'No passkey is registered yet.', ceremony_expired: 'That attempt expired. Try again.',
+    spec_too_large: 'This description is larger than 6 MB.', no_access_identity: 'This needs Cloudflare Access in front of Orbit.', github_only: 'Use the address of a file in a public GitHub repository.', skill_too_long: 'A skill can have at most 60,000 characters.', looks_like_secret: 'This text seems to hold a real key. Take it out first.', too_many_skills: 'At most 100 skills can be kept.', invalid_pattern: 'Write a pattern like server/tool, with * for any text.', too_many_rules: 'At most 50 rules can be kept.', invalid_input: 'Some fields are not valid.', cannot_renew: 'A one-off item cannot be renewed.', invalid_location: 'That location is not valid.', no_passkey: 'No passkey is registered yet.', ceremony_expired: 'That attempt expired. Try again.',
     not_verified: 'The passkey could not be verified.', unknown_passkey: 'This passkey is not registered.',
   },
 }

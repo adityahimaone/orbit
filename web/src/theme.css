@@ -348,7 +348,10 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);padding:0 var(--pad) 12px}
 .ruleform{flex-direction:row;align-items:flex-end}
-.ruleform.bare{padding:0}
+.ruleform.bare,.toolbar.bare{padding:0}
+.picks{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto;border:1px solid var(--line);border-radius:10px}
+.picks li{display:flex;gap:10px;padding:10px 12px;overflow-wrap:anywhere}
+.picks li+li{border-top:1px solid var(--line)}
 .ruleform .field{flex:1 1 180px}
 .ruleform [role=status]{flex:1 1 100%}
 .toolbar .filter{flex:1 1 220px}

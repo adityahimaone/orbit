@@ -197,7 +197,7 @@ async function execute(reg: Registry, agent: Agent, t: Row, args: Record<string,
     c = (await reg.db.prepare('SELECT * FROM connections WHERE id = ?').bind(t.connection).first<Connection>())!
     token = await credential(reg, c)
     const result: Record<string, unknown> = demoMode(reg.env) && c.url !== SELF ? say(`Sample answer of ${t.name}`)
-      : await callTool({ url: c.url, token, place: c.place, protocol: c.protocol }, t.name, args, definition.inputSchema, outlet(reg, c.url))
+      : await callTool({ url: c.url, token, place: c.place, protocol: c.protocol }, t.name, args, definition.inputSchema, outlet(reg, c))
     const out: Content = { content: Array.isArray(result.content) ? result.content : [] }
     if (result.structuredContent !== undefined) out.structuredContent = result.structuredContent
     if (result.isError === true) out.isError = true

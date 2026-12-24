@@ -3,8 +3,9 @@
 import { agentReads, agentWrites, listAgents, pruneCalls } from '../agents.ts'
 import { approvalReads, approvalWrites, pruneApprovals, waiting } from '../approvals.ts'
 import { record } from '../audit.ts'
+import { apiFetch, checkOperations, fetchSpec } from '../api.ts'
 import { SELF, selfFetch } from '../builtin.ts'
-import { appOf, catalogue, forbiddenHost } from '../catalogue.ts'
+import { appOf, catalogue, forbiddenHost, reachable } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
 import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
 import { registryReads, registryWrites } from '../mcpregistry.ts'
@@ -18,7 +19,7 @@ import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
-export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number }
+export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; kind: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number }
 export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number; seen: string }
 
 const MAX_CONNECTIONS = 24
@@ -69,14 +70,14 @@ async function one(reg: Registry, id: string) {
 export const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : c.auth === 'oauth' ? accessToken(reg, c) : unseal(reg.env, c.id, c.url, c as Sealed))
 
 /** How to reach a server: over HTTPS, or through the computer that shares it. */
-export const outlet = (reg: Registry, url: string) => (url === SELF ? selfFetch(reg) : machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
+export const outlet = (reg: Registry, { id, url, kind }: Pick<Connection, 'id' | 'url' | 'kind'>) => (kind === 'api' ? apiFetch(reg, id, url) : url === SELF ? selfFetch(reg) : machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
 
 /** Reads the tool list. A failure is stored with the connection and keeps the last known tools. */
 async function sync(reg: Registry, c: Connection) {
   const now = reg.now()
   let found: Awaited<ReturnType<typeof discover>>
   try {
-    found = demoMode(reg.env) && c.url !== SELF ? demo(c.id) : await discover(c.url, await credential(reg, c), outlet(reg, c.url), c.place)
+    found = demoMode(reg.env) && c.url !== SELF && c.kind !== 'api' ? demo(c.id) : await discover(c.url, await credential(reg, c), outlet(reg, c), c.place)
   } catch (e) {
     const code = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
     if (e instanceof McpError && e.spent) await refused(reg, c)
@@ -118,7 +119,7 @@ async function view(reg: Registry) {
     sources: [source],
     rules,
     connections: (cs.results as Connection[]).map((c) => ({
-      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, place: c.place, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
+      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, place: c.place, kind: c.kind, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
       protocol: c.protocol, server: c.server, checked_at: c.checked_at, ok_at: c.ok_at, error: c.error,
     })),
     tools: (ts.results as (ToolRow & { url: string })[]).map((t) => {
@@ -134,6 +135,11 @@ async function view(reg: Registry) {
 
 const ID = '([a-z0-9][a-z0-9-]{0,39})'
 const reads: Read[] = [
+  { path: new RegExp(`^connections/${ID}/operations$`), run: async (reg, [id]) => {
+    const r = await reg.db.prepare('SELECT operations FROM apis WHERE connection = ?').bind(id).first<{ operations: string }>()
+    if (!r) throw new HttpError(404, 'not_found')
+    return { operations: JSON.parse(r.operations) }
+  } },
   ...agentReads,
   ...approvalReads,
   ...registryReads,
@@ -152,7 +158,7 @@ function decode(v: string) {
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
 async function input(reg: Registry, req: Request) {
-  const b = await body(req, 16 * 1024)
+  const b = await body(req, 1024 * 1024)
   const own = str(b.url) === SELF
   const url = own ? SELF : publicUrl(str(b.url))
   const name = str(b.name)
@@ -162,7 +168,9 @@ async function input(reg: Registry, req: Request) {
     || (token && !/^[\x21-\x7e]{1,4096}$/.test(token)) || !(b.expires_at === null || (Number.isInteger(b.expires_at) && (b.expires_at as number) > 0))) throw new HttpError(400, 'invalid_input')
   const host = new URL(url).hostname
   if (!own && (forbiddenHost(host) || host === new URL(reg.env.ORBIT_ORIGIN!).hostname)) throw new HttpError(400, 'forbidden_server')
-  return { name, url, auth: b.auth as Connection['auth'], token, place: b.auth === 'bearer' ? place : '', enabled: b.enabled, expires_at: b.auth !== 'bearer' ? null : (b.expires_at as number | null) }
+  const operations = b.operations === undefined ? null : checkOperations(b.operations, url)
+  if (operations && (own || b.auth === 'oauth')) throw new HttpError(400, 'invalid_input')
+  return { name, url, operations, auth: b.auth as Connection['auth'], token, place: b.auth === 'bearer' ? place : '', enabled: b.enabled, expires_at: b.auth !== 'bearer' ? null : (b.expires_at as number | null) }
 }
 
 const ok = () => json({ ok: true })
@@ -183,11 +191,18 @@ const writes: Write[] = [
     const id = i.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '')
     if (!id) throw new HttpError(400, 'invalid_input')
     const s = i.auth === 'bearer' ? await seal(reg.env, id, i.url, i.token) : null
-    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, place, app, secret, nonce, key_id, expires_at, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-      .bind(id, i.name, i.url, i.auth, i.place, appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now()).run()
+    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, place, kind, app, secret, nonce, key_id, expires_at, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(id, i.name, i.url, i.auth, i.place, i.operations ? 'api' : '', i.operations ? '' : appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now()).run()
     if (r.meta.changes !== 1) throw new HttpError(409, 'name_taken')
+    if (i.operations) await reg.db.prepare('INSERT OR REPLACE INTO apis VALUES (?,?)').bind(id, JSON.stringify(i.operations)).run()
     if (i.enabled) await sync(reg, await one(reg, id))
     return json({ ok: true, id })
+  } },
+  // The text of an API description. The browser reads it and the owner picks operations.
+  { method: 'POST', path: /^spec$/, own: true, run: async (reg, _, req) => {
+    const { url } = await body(req)
+    if (typeof url !== 'string' || !reachable(url)) throw new HttpError(400, 'forbidden_server')
+    return json({ text: await fetchSpec(reg, url) })
   } },
   { method: 'PUT', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id], req) => {
     const old = await one(reg, id)
@@ -199,7 +214,7 @@ const writes: Write[] = [
       return ok()
     }
     const i = await input(reg, req)
-    if (i.auth === 'oauth' || i.url === SELF) throw new HttpError(400, 'invalid_input')
+    if (i.auth === 'oauth' || i.url === SELF || (i.operations && old.kind !== 'api')) throw new HttpError(400, 'invalid_input')
     let s: Partial<Sealed> | null = i.auth === 'bearer' ? old : null
     if (i.auth === 'bearer' && i.token) s = await seal(reg.env, id, i.url, i.token)
     // A saved token only ever goes to the host it was entered for.
@@ -207,8 +222,9 @@ const writes: Write[] = [
     const moved = old.url !== i.url
     await reg.db.batch([
       reg.db.prepare('UPDATE connections SET name = ?, url = ?, auth = ?, place = ?, app = ?, secret = ?, nonce = ?, key_id = ?, expires_at = ?, enabled = ? WHERE id = ?')
-        .bind(i.name, i.url, i.auth, i.place, appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
+        .bind(i.name, i.url, i.auth, i.place, old.kind ? '' : appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
       ...(moved ? [startOver(reg, id)] : []),
+      ...(i.operations ? [reg.db.prepare('INSERT OR REPLACE INTO apis VALUES (?,?)').bind(id, JSON.stringify(i.operations))] : []),
     ])
     if (i.enabled) await sync(reg, await one(reg, id))
     return ok()
@@ -217,6 +233,7 @@ const writes: Write[] = [
     const c = await one(reg, id)
     await reg.db.batch([reg.db.prepare('DELETE FROM oauth_flows WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id),
+      reg.db.prepare('DELETE FROM apis WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM approvals WHERE connection = ?').bind(id),
       // A new server under the same name must not be visible to agents that could see this one.
       reg.db.prepare('UPDATE agents SET connections = (SELECT json_group_array(value) FROM json_each(connections) WHERE value <> ?1) WHERE EXISTS (SELECT 1 FROM json_each(connections) WHERE value = ?1)').bind(id), reg.db.prepare('DELETE FROM connections WHERE id = ?').bind(id)])

@@ -125,6 +125,10 @@ export default {
     nameExample: 'code-review', use: 'Agen boleh membacanya', when: 'Kapan dipakai', body: 'Instruksi', bodyExample: 'Tulis di sini, atau tempel satu SKILL.md utuh.', badName: 'Pakai huruf kecil, angka, dan tanda hubung untuk namanya.', noSecrets: 'Semua agen yang boleh memakai Orbit bisa membaca ini, jadi jangan taruh kunci atau kata sandi.', review: 'Ini ditulis orang lain. Baca semuanya: agen akan mengikutinya.',
     copy: 'Salin sebagai SKILL.md', removeTitle: 'Hapus skill {{name}}?', removeText: 'Agen tidak bisa membacanya lagi.', removed: 'Skill dihapus.',
   },
+  api: {
+    title: 'Tambah API', edit: 'Operasi {{name}}', source: 'Deskripsi API atau query GraphQL', sourceExample: 'https://api.example.com/openapi.json', read: 'Baca', fetched: 'Deskripsi diambil.', note: 'Alamat atau isi file OpenAPI, atau query GraphQL yang bernama. Setiap operasi yang kamu pilih menjadi satu tool.', unknown: 'Tidak ada operasi di dalamnya.',
+    search: 'Cari operasi', picked: '{{count}} dari {{total}} dipilih', operations: 'Operasi', reads: 'membaca', writes: 'bisa mengubah data', base: 'Alamat API',
+  },
   machines: {
     title: 'Komputer', note: 'Komputer terhubung keluar ke Orbit dan membagikan server MCP yang kamu daftarkan di sana. Orbit tidak bisa menjalankan hal lain.', add: 'Tambah komputer', empty: 'Belum ada komputer. Pakai Orbit Link untuk server tanpa alamat publik; langkahnya ada di docs/DEPLOY.md.',
     online: 'Terhubung', offline: 'Offline', waiting: 'Belum terhubung', shares_one: 'membagikan {{count}} server', shares_other: 'membagikan {{count}} server', switchOff: 'Matikan', switchOn: 'Nyalakan',
@@ -245,7 +249,7 @@ export default {
     register_failed: 'Registrasi gagal.', login_failed: 'Login gagal.', pin_length: 'PIN minimal 6 karakter.', not_locked: 'Tidak ada sesi terkunci.', pin_locked_out: 'Terlalu banyak PIN salah, masuk lagi dengan passkey.',
     wrong_pin: 'PIN salah.', not_found: 'Tidak ditemukan.', label_length: 'Nama 1 sampai 64 karakter.', last_passkey: 'Passkey terakhir tidak bisa dihapus.', bad_request: 'Permintaan tidak valid.', read_only: 'Data ini baca saja.',
     bad_origin: 'Permintaan diblokir: origin salah.', access_required: 'Perlu login Cloudflare Access. Muat ulang halaman.', not_configured: 'Server belum dikonfigurasi.', internal: 'Ada kesalahan di server.',
-    no_access_identity: 'Ini butuh Cloudflare Access di depan Orbit.', github_only: 'Pakai alamat file di repositori GitHub publik.', skill_too_long: 'Satu skill maksimal 60.000 karakter.', looks_like_secret: 'Teks ini sepertinya berisi kunci asli. Hapus dulu.', too_many_skills: 'Maksimal 100 skill.', invalid_pattern: 'Tulis pola seperti server/tool, dengan * untuk teks apa pun.', too_many_rules: 'Maksimal 50 aturan.', invalid_input: 'Ada isian yang tidak valid.', cannot_renew: 'Item sekali bayar tidak bisa diperpanjang.', invalid_location: 'Lokasi tidak valid.', no_passkey: 'Belum ada passkey.', ceremony_expired: 'Percobaan kedaluwarsa. Ulangi.',
+    spec_too_large: 'Deskripsi ini lebih besar dari 6 MB.', no_access_identity: 'Ini butuh Cloudflare Access di depan Orbit.', github_only: 'Pakai alamat file di repositori GitHub publik.', skill_too_long: 'Satu skill maksimal 60.000 karakter.', looks_like_secret: 'Teks ini sepertinya berisi kunci asli. Hapus dulu.', too_many_skills: 'Maksimal 100 skill.', invalid_pattern: 'Tulis pola seperti server/tool, dengan * untuk teks apa pun.', too_many_rules: 'Maksimal 50 aturan.', invalid_input: 'Ada isian yang tidak valid.', cannot_renew: 'Item sekali bayar tidak bisa diperpanjang.', invalid_location: 'Lokasi tidak valid.', no_passkey: 'Belum ada passkey.', ceremony_expired: 'Percobaan kedaluwarsa. Ulangi.',
     not_verified: 'Passkey tidak bisa diverifikasi.', unknown_passkey: 'Passkey ini tidak terdaftar.',
   },
 } satisfies typeof en
