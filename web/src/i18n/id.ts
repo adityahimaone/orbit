@@ -6,7 +6,7 @@ export default {
     hub: 'Hub', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', logs: 'Log', settings: 'Pengaturan',
     monitor: 'Pantau', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
     needsAttention_one: '{{count}} perlu perhatian', needsAttention_other: '{{count}} perlu perhatian',
-    session: 'Sesi passkey', autoLock: 'Terkunci sendiri saat tidak dipakai.', set: { general: 'Umum', security: 'Keamanan', notifications: 'Notifikasi', modules: 'Modul', agents: 'Token agent', data: 'Data', appearance: 'Tampilan' }, lockNow: 'Kunci sekarang', signOut: 'Keluar',
+    session: 'Sesi passkey', autoLock: 'Terkunci sendiri saat tidak dipakai.', set: { general: 'Umum', security: 'Keamanan', notifications: 'Notifikasi', modules: 'Modul', agents: 'Agent', data: 'Data', appearance: 'Tampilan' }, lockNow: 'Kunci sekarang', signOut: 'Keluar',
     search: 'Cari cepat', theme: 'Ganti tema',
   },
   common: { cancel: 'Batal', save: 'Simpan', add: 'Tambah', edit: 'Ubah', delete: 'Hapus', close: 'Tutup', saved: 'Tersimpan.', name: 'Nama', show: 'Lihat', hide: 'Sembunyikan', none: '—' },

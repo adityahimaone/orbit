@@ -6,8 +6,8 @@ export type Entry = { id: string; label: Key; icon: IconName; module?: string; t
 export type Group = { label?: Key; entries: Entry[] }
 
 const tool = (id: 'agents' | 'accounts' | 'tools' | 'skills' | 'views' | 'activity' | 'computers'): Child => ({ to: `/tools/${id}`, label: `mcp.tabs.${id}`, lead: `mcp.leads.${id}` })
+/** The headings of the menu inside Settings, see settings/menu.ts. */
 export type SettingsGroup = 'general' | 'security' | 'notifications' | 'modules' | 'agents' | 'data'
-const setting = (id: SettingsGroup): Child => ({ to: `/settings/${id}`, label: `nav.set.${id}` })
 const log = (id: 'audit' | 'sync' | 'attention' | 'alert' | 'dns'): Child => ({ to: `/logs?log=${id}`, label: `logs.kinds.${id}` })
 
 /**
@@ -39,7 +39,7 @@ export const menu: Group[] = [
       { id: 'logs', label: 'nav.logs', icon: 'log', children: [{ to: '/logs', label: 'logs.all' }, log('audit'), log('sync'), log('attention'), log('alert'), log('dns')] },
     ],
   },
-  { label: 'nav.manage', entries: [{ id: 'settings', label: 'nav.settings', icon: 'set', children: [setting('general'), setting('security'), setting('notifications'), setting('modules'), setting('agents'), setting('data')] }] },
+  { label: 'nav.manage', entries: [{ id: 'settings', to: '/settings', label: 'nav.settings', icon: 'set' }] },
 ]
 
 export const entries = menu.flatMap((g) => g.entries)
@@ -55,9 +55,9 @@ export function locate(url: string): { entry: Entry; child?: Child } {
     const child = entry.children?.find((c) => c.to === (kind && path === '/logs' ? `/logs?log=${kind}` : path))
     if (child || entry.to === path) return { entry, child }
   }
-  // Settings has one more level, which its own page shows: /settings/security/pin is part of /settings/security.
-  const entry = entries.find((e) => e.children && path.split('/')[1] === e.children[0].to.split('/')[1]) ?? entries[0]
-  return { entry, child: entry.children?.find((c) => path.startsWith(`${c.to}/`)) ?? entry.children?.[0] }
+  // Settings shows its own menu, so /settings/security/pin belongs to the one entry in the sidebar.
+  const entry = entries.find((e) => path.split('/')[1] === (e.to ?? e.children![0].to).split('/')[1]) ?? entries[0]
+  return { entry, child: entry.children?.[0] }
 }
 
 /** Settings pages that moved into a group. */
@@ -73,7 +73,7 @@ export function canonical(url: string): string {
   const tab = q.get('tab')
   if (to !== '/settings' && !(to === '/tools' && tab)) return to === path ? url : to + (search ? `?${search}` : '')
   q.delete('tab')
-  const page = to === '/settings' ? `/settings/${moved[tab ?? ''] ?? tab ?? 'security'}` : tab === 'apps' ? to : `${to}/${tab}`
+  const page = to === '/settings' ? (tab ? `/settings/${moved[tab] ?? tab}` : to) : tab === 'apps' ? to : `${to}/${tab}`
   const rest = q.toString()
   return page + (rest && `?${rest}`)
 }

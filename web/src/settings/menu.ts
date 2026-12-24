@@ -10,7 +10,7 @@ type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'session
 const page = (id: PageId, load?: () => Promise<ComponentType<PageProps>>): Page =>
   ({ id, label: `settings.pages.${id}.label`, lead: `settings.pages.${id}.lead`, panel: load && lazy(async () => ({ default: await load() })) })
 
-/** The pages of every settings group in the sidebar. A setting with the key `security.lock.idle` shows up on security, lock by itself. */
+/** The menu inside Settings: a heading for each group, with its pages below it. A setting with the key `security.lock.idle` shows up on security, lock by itself. */
 export const groups: Record<SettingsGroup, Page[]> = {
   general: [
     page('language', () => import('./general').then((m) => m.Language)),
@@ -42,12 +42,11 @@ export const place = (key: string) => {
   return `/settings/${group}/${id}?s=${key}`
 }
 
-/** `at` is unset on the address of the group itself: a phone shows the list there, a wide screen the first page. */
-export function find(url: string): { group: SettingsGroup; list: Page[]; page: Page; at?: string; hit?: string } {
+/** `at` is unset on /settings itself: a phone shows the menu there, a wide screen the first page. */
+export function find(url: string) {
   const [path, query] = url.split('?')
-  const [, , g, id] = path.split('/')
-  const group = (g in groups ? g : 'security') as SettingsGroup
-  const list = groups[group]
-  const page = list.find((p) => p.id === id)
-  return { group, list, page: page ?? list[0], at: page?.id, hit: new URLSearchParams(query).get('s') ?? undefined }
+  const [, , group, id] = path.split('/')
+  const inGroup = pages.filter((p) => p.group === group)
+  const at = inGroup.find((p) => p.id === id) ?? inGroup[0]
+  return { page: at ?? pages[0], at: at?.id, hit: new URLSearchParams(query).get('s') ?? undefined }
 }

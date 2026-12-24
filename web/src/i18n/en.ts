@@ -5,7 +5,7 @@ export default {
     hub: 'Hub', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', logs: 'Log', settings: 'Settings',
     monitor: 'Monitor', agents: 'Agents', records: 'Records', manage: 'Manage', plane: 'Personal control plane', menu: 'Orbit menu', resize: 'Resize the menu', connected: 'Connected', disconnected: 'Not refreshing', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',
     needsAttention_one: '{{count}} item needs attention', needsAttention_other: '{{count}} items need attention',
-    session: 'Passkey session', autoLock: 'Locks itself when you stop using it.', set: { general: 'General', security: 'Security', notifications: 'Notifications', modules: 'Modules', agents: 'Agent tokens', data: 'Data', appearance: 'Appearance' }, lockNow: 'Lock now', signOut: 'Sign out',
+    session: 'Passkey session', autoLock: 'Locks itself when you stop using it.', set: { general: 'General', security: 'Security', notifications: 'Notifications', modules: 'Modules', agents: 'Agents', data: 'Data', appearance: 'Appearance' }, lockNow: 'Lock now', signOut: 'Sign out',
     search: 'Quick search', theme: 'Switch theme',
   },
   common: { cancel: 'Cancel', save: 'Save', add: 'Add', edit: 'Edit', delete: 'Delete', close: 'Close', saved: 'Saved.', name: 'Name', show: 'Show', hide: 'Hide', none: '—' },
