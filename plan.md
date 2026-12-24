@@ -180,6 +180,10 @@ A public status page is left out. It would show your infrastructure to strangers
 
 ## 4. MCP and skills hub
 
+> Continued in [docs/mcp-hub.md](docs/mcp-hub.md), approved on 2026-12-24. That plan replaces 4.1, 4.2 and 4.5, and the
+> order of the phases after 3 in section 7. It also replaces decision D2: computers may now connect out to Orbit and share
+> local servers. The rest of this section describes what is built and stays valid.
+
 ### 4.1 Build or run Executor
 
 | | Run Executor | Cloudflare MCP portal | **Build in Orbit** |
