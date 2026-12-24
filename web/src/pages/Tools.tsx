@@ -22,9 +22,10 @@ const Machines = lazy(() => import('../parts/Machines'))
 const Paste = lazy(() => import('../parts/Paste'))
 const Rules = lazy(() => import('../parts/Rules'))
 const SignIn = lazy(() => import('../parts/SignIn'))
+const Skills = lazy(() => import('../parts/Skills'))
 const ToolTable = lazy(() => import('../parts/ToolTable'))
 
-const TABS = ['apps', 'agents', 'accounts', 'tools', 'activity', 'computers'] as const
+const TABS = ['apps', 'agents', 'accounts', 'tools', 'skills', 'activity', 'computers'] as const
 type Tab = (typeof TABS)[number]
 type Open = { edit: Connection } | { add: NewApp } | { paste: true } | { signIn: Connection }
 
@@ -63,7 +64,7 @@ function Detail({ data, wanted, open, go }: { data: Data; wanted: string; open: 
   const tools = data.tools.filter((x) => ids.has(x.connection))
   return (
     <>
-      <Card title={app.name} note={t('tools.connectionsNote')} actions={known && <Button type="button" className="btn small" disabled={data.connections.length >= data.max_connections} onClick={() => open({ add: known })}><Icon name="plus" size={15} />{t('mcp.addAccount')}</Button>}>
+      <Card title={app.name} note={t('tools.connectionsNote')} actions={known && known.id !== 'orbit' && <Button type="button" className="btn small" disabled={data.connections.length >= data.max_connections} onClick={() => open({ add: known })}><Icon name="plus" size={15} />{t('mcp.addAccount')}</Button>}>
         <ul className="list">
           {app.accounts.map((c) => {
             const status = connectionStatus(c, data.machines)
@@ -73,7 +74,7 @@ function Detail({ data, wanted, open, go }: { data: Data; wanted: string; open: 
                 <div className="appline"><Brand app={c.app} name={c.name} /><div>
                   <strong className="status">{c.name}<span className="m"><Status s={status.s} label={status.label} /></span></strong>
                   <p className="m">{t('tools.count', { count })} · {c.ok_at ? t('tools.read', { age: age(c.ok_at, now) }) : t('tools.neverRead')}{c.expires_at ? ` · ${t('tools.expiresOn', { date: dateTime(c.expires_at) })}` : ''}</p>
-                  <p className="m">{c.machine ? t('tools.through', { name: data.machines.find((m) => m.id === c.machine)?.name ?? c.machine }) : <code>{c.url}</code>}</p>
+                  <p className="m">{c.machine ? t('tools.through', { name: data.machines.find((m) => m.id === c.machine)?.name ?? c.machine }) : c.app !== 'orbit' && <code>{c.url}</code>}</p>
                 </div></div>
                 <div className="row">
                   {signedOut(c) ? <Button type="button" className="primary small" onClick={() => open({ signIn: c })}>{t('mcp.signIn')}</Button>
@@ -121,6 +122,7 @@ export default function Tools({ go, url }: PageProps) {
                 : tab === 'agents' ? <Agents data={data} />
                 : tab === 'accounts' ? <Accounts data={data} onSignIn={(signIn) => setOpen({ signIn })} onEdit={(edit) => setOpen({ edit })} />
                 : tab === 'tools' ? <><Rules data={data} /><ToolTable tools={data.tools} /></>
+                : tab === 'skills' ? <Skills data={data} />
                 : tab === 'activity' ? <Calls data={data} />
                 : <Machines data={data} />}
             </Suspense>

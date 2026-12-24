@@ -118,6 +118,12 @@ export default {
     history: 'Panggilan terakhir', historyNote: 'Disimpan 30 hari, tanpa input dan jawabannya.', noCalls: 'Belum ada panggilan.', tool: 'Tool', outcome: 'Hasil', agent: 'Agent', when: 'Kapan', took: 'Lama',
     outcomes: { ok: 'Selesai', tool_error: 'Tool melaporkan error', refused: 'Ditolak', needs_approval: 'Bertanya ke kamu', input_required: 'Minta jawaban dari orang' },
   },
+  skills: {
+    title: 'Skill', note: 'Instruksi dalam format SKILL.md. Agen membacanya lewat Orbit, jadi kamu mengubahnya di satu tempat.', add: 'Tambah skill', empty: 'Belum ada skill.', changed: 'diubah {{age}}',
+    needsOrbit: 'Agen membaca skill lewat aplikasi Orbit, yang belum ditambahkan.', addOrbit: 'Tambah Orbit', github: 'Impor dari GitHub, opsional', githubExample: 'https://github.com/owner/repo/blob/main/SKILL.md', fetch: 'Ambil', fetched: 'Sudah diambil. Baca dulu sebelum disimpan.',
+    nameExample: 'code-review', use: 'Agen boleh membacanya', when: 'Kapan dipakai', body: 'Instruksi', bodyExample: 'Tulis di sini, atau tempel satu SKILL.md utuh.', badName: 'Pakai huruf kecil, angka, dan tanda hubung untuk namanya.', noSecrets: 'Semua agen yang boleh memakai Orbit bisa membaca ini, jadi jangan taruh kunci atau kata sandi.', review: 'Ini ditulis orang lain. Baca semuanya: agen akan mengikutinya.',
+    copy: 'Salin sebagai SKILL.md', removeTitle: 'Hapus skill {{name}}?', removeText: 'Agen tidak bisa membacanya lagi.', removed: 'Skill dihapus.',
+  },
   machines: {
     title: 'Komputer', note: 'Komputer terhubung keluar ke Orbit dan membagikan server MCP yang kamu daftarkan di sana. Orbit tidak bisa menjalankan hal lain.', add: 'Tambah komputer', empty: 'Belum ada komputer. Pakai Orbit Link untuk server tanpa alamat publik; langkahnya ada di docs/DEPLOY.md.',
     online: 'Terhubung', offline: 'Offline', waiting: 'Belum terhubung', shares_one: 'membagikan {{count}} server', shares_other: 'membagikan {{count}} server', switchOff: 'Matikan', switchOn: 'Nyalakan',
@@ -126,7 +132,7 @@ export default {
     removeTitle: 'Hapus {{name}}?', removeText: 'Koneksinya langsung putus dan kuncinya tidak berlaku lagi. Putuskan dulu server-servernya.', removed: 'Komputer dihapus.',
   },
   mcp: {
-    section: 'Bagian', tabs: { apps: 'Aplikasi', agents: 'Agent', accounts: 'Akun', tools: 'Tool', activity: 'Aktivitas', computers: 'Komputer' },
+    section: 'Bagian', tabs: { apps: 'Aplikasi', agents: 'Agent', accounts: 'Akun', tools: 'Tool', skills: 'Skill', activity: 'Aktivitas', computers: 'Komputer' },
     addApp: 'Tambah aplikasi', connectAgent: 'Hubungkan agent', empty: 'Belum ada aplikasi. Tambah satu, masuk sekali, lalu agent yang kamu pilih bisa memakainya.', noApp: 'Aplikasi tidak ditemukan.', apps_one: '{{count}} aplikasi', apps_other: '{{count}} aplikasi',
     catalogue: 'Katalog aplikasi', catalogueNote: 'Masuk sekali saja. Agent memakai aplikasinya lewat Orbit dan tidak pernah melihat login-nya.', searchCatalogue: 'Cari aplikasi dan registry MCP', byAddress: 'Tempel server', add: 'Tambah', open: 'Buka', openApp: 'Buka {{name}}', addAccount: 'Tambah akun', addAccountTo: 'Tambah akun ke {{name}}', notYet: 'Belum bisa',
     addTitle: 'Tambah {{name}}', signInTo: 'Masuk ke {{name}}', account: 'Nama akun, opsional', accountHint: 'pribadi', signNote: '{{name}} meminta persetujuanmu di browser. Orbit menyimpan login-nya terenkripsi, dan tiap tool bertanya dulu.', openNote: 'Aplikasi ini tidak perlu login.', personal: 'Jangan pakai akun kantor di sini.', continue: 'Lanjut ke {{name}}', opening: 'Membuka {{name}}.', added: '{{name}} ditambahkan. Tool-nya bertanya dulu.',
@@ -139,7 +145,7 @@ export default {
     clients: 'OAuth client', clientsNote: 'Cara Orbit memperkenalkan diri ke tiap layanan login.', clientAuto: 'didaftarkan Orbit', clientManual: 'kamu isi sendiri', clientDelete: 'Hapus client untuk {{name}}?', clientDeleteText: 'Akun layanan ini harus masuk lagi saat token-nya habis.',
     finishing: 'Menyelesaikan login', failedTitle: 'Login tidak berhasil', back: 'Kembali ke akun', searchCalls: 'Cari panggilan', noCall: 'Tidak ada panggilan yang cocok.',
     about: {
-      gmail: 'Cari dan baca email. Orbit hanya meminta izin baca ke Google, jadi tidak bisa mengirim.', 'google-drive': 'Cari dan baca file. Hanya baca.', 'google-calendar': 'Acara dan waktu kosong. Hanya baca.', 'google-docs': 'Baca dokumen. Hanya baca.', 'google-sheets': 'Baca spreadsheet. Hanya baca.', 'google-slides': 'Baca presentasi. Hanya baca.', 'google-tasks': 'Baca daftar tugas. Hanya baca.',
+      orbit: 'Perangkat, aplikasi, Cloudflare, GitHub, perpanjangan, dan skill kamu. Hanya baca.', gmail: 'Cari dan baca email. Orbit hanya meminta izin baca ke Google, jadi tidak bisa mengirim.', 'google-drive': 'Cari dan baca file. Hanya baca.', 'google-calendar': 'Acara dan waktu kosong. Hanya baca.', 'google-docs': 'Baca dokumen. Hanya baca.', 'google-sheets': 'Baca spreadsheet. Hanya baca.', 'google-slides': 'Baca presentasi. Hanya baca.', 'google-tasks': 'Baca daftar tugas. Hanya baca.',
       github: 'Repository, issue, dan pull request lewat alamat hanya baca, dengan token buatanmu.', figma: 'Figma hanya menerima aplikasi yang sudah disetujui, dan Orbit belum termasuk. Aplikasi desktop Figma mungkin bisa lewat Orbit Link di Mac-mu nanti.', cloudflare: 'Akun Cloudflare kamu lewat API-nya.', vercel: 'Project, deployment, dan log.', notion: 'Halaman dan database.', linear: 'Issue, project, dan cycle.', todoist: 'Tugas dan project.', sentry: 'Error dan rilis.', supabase: 'Project dan database.', huggingface: 'Cari model, dataset, dan paper.', exa: 'Pencarian web.', context7: 'Dokumentasi library terbaru.', deepwiki: 'Tanya soal repository GitHub publik.',
     },
   },
@@ -204,7 +210,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Terbuka', resolved: 'Selesai', snoozed: 'Ditunda' },
   },
   actions: {
-    tools_pattern: 'Aturan banyak tool disimpan', tools_pattern_removed: 'Aturan banyak tool dihapus', tools_rule: 'Aturan tool diubah', tools_machine_added: 'Komputer ditambahkan', tools_machine_removed: 'Komputer dihapus', tools_call: 'Tool dijalankan agent', tools_approval_asked: 'Agent minta persetujuan', tools_approved: 'Panggilan tool disetujui', tools_approval_denied: 'Panggilan tool ditolak', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',
+    tools_skill_saved: 'Skill disimpan', tools_skill_removed: 'Skill dihapus', tools_pattern: 'Aturan banyak tool disimpan', tools_pattern_removed: 'Aturan banyak tool dihapus', tools_rule: 'Aturan tool diubah', tools_machine_added: 'Komputer ditambahkan', tools_machine_removed: 'Komputer dihapus', tools_call: 'Tool dijalankan agent', tools_approval_asked: 'Agent minta persetujuan', tools_approved: 'Panggilan tool disetujui', tools_approval_denied: 'Panggilan tool ditolak', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',
     alerts_change: 'Pengaturan notifikasi diubah', alerts_test: 'Pesan tes diminta', alert_sent: 'Pesan Telegram terkirim', alert_failed: 'Pesan Telegram gagal',
     agent_scopes: 'Izin token agent diganti', login: 'Masuk dengan passkey', login_denied: 'Login ditolak', logout: 'Keluar', lock: 'Layar dikunci', unlock: 'Dibuka dengan PIN', unlock_denied: 'PIN salah', pin_set: 'PIN diganti', pin_locked_out: 'PIN salah 5 kali, sesi diakhiri',
     bootstrap_code: 'Kode pendaftaran dibuat', passkey_register: 'Passkey didaftarkan', passkey_register_denied: 'Pendaftaran passkey ditolak', passkey_rename: 'Passkey diganti nama', passkey_delete: 'Passkey dihapus', session_revoke: 'Sesi diputus',
@@ -238,7 +244,7 @@ export default {
     register_failed: 'Registrasi gagal.', login_failed: 'Login gagal.', pin_length: 'PIN minimal 6 karakter.', not_locked: 'Tidak ada sesi terkunci.', pin_locked_out: 'Terlalu banyak PIN salah, masuk lagi dengan passkey.',
     wrong_pin: 'PIN salah.', not_found: 'Tidak ditemukan.', label_length: 'Nama 1 sampai 64 karakter.', last_passkey: 'Passkey terakhir tidak bisa dihapus.', bad_request: 'Permintaan tidak valid.', read_only: 'Data ini baca saja.',
     bad_origin: 'Permintaan diblokir: origin salah.', access_required: 'Perlu login Cloudflare Access. Muat ulang halaman.', not_configured: 'Server belum dikonfigurasi.', internal: 'Ada kesalahan di server.',
-    invalid_pattern: 'Tulis pola seperti server/tool, dengan * untuk teks apa pun.', too_many_rules: 'Maksimal 50 aturan.', invalid_input: 'Ada isian yang tidak valid.', cannot_renew: 'Item sekali bayar tidak bisa diperpanjang.', invalid_location: 'Lokasi tidak valid.', no_passkey: 'Belum ada passkey.', ceremony_expired: 'Percobaan kedaluwarsa. Ulangi.',
+    github_only: 'Pakai alamat file di repositori GitHub publik.', skill_too_long: 'Satu skill maksimal 60.000 karakter.', looks_like_secret: 'Teks ini sepertinya berisi kunci asli. Hapus dulu.', too_many_skills: 'Maksimal 100 skill.', invalid_pattern: 'Tulis pola seperti server/tool, dengan * untuk teks apa pun.', too_many_rules: 'Maksimal 50 aturan.', invalid_input: 'Ada isian yang tidak valid.', cannot_renew: 'Item sekali bayar tidak bisa diperpanjang.', invalid_location: 'Lokasi tidak valid.', no_passkey: 'Belum ada passkey.', ceremony_expired: 'Percobaan kedaluwarsa. Ulangi.',
     not_verified: 'Passkey tidak bisa diverifikasi.', unknown_passkey: 'Passkey ini tidak terdaftar.',
   },
 } satisfies typeof en

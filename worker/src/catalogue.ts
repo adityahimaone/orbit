@@ -19,6 +19,8 @@ const google = (id: string, name: string, host: string, ...scopes: string[]): Ap
 })
 
 export const catalogue: App[] = [
+  // Kept in builtin.ts, which this file can not import without a circle.
+  { id: 'orbit', name: 'Orbit', url: 'orbit://self', access: 'none' },
   google('gmail', 'Gmail', 'gmailmcp', 'gmail.readonly'),
   google('google-drive', 'Google Drive', 'drivemcp', 'drive.readonly'),
   google('google-calendar', 'Google Calendar', 'calendarmcp', 'calendar.calendarlist.readonly', 'calendar.events.freebusy', 'calendar.events.readonly'),

@@ -117,6 +117,12 @@ export default {
     history: 'Recent calls', historyNote: 'Kept for 30 days, without the input or the answer.', noCalls: 'No calls yet.', tool: 'Tool', outcome: 'Result', agent: 'Agent', when: 'When', took: 'Took',
     outcomes: { ok: 'Done', tool_error: 'Tool reported an error', refused: 'Refused', needs_approval: 'Asked you', input_required: 'Wants an answer from a person' },
   },
+  skills: {
+    title: 'Skills', note: 'Instructions in the SKILL.md format. Agents read them through Orbit, so you edit them in one place.', add: 'Add a skill', empty: 'No skill yet.', changed: 'changed {{age}}',
+    needsOrbit: 'Agents reach skills through the Orbit app, which is not added yet.', addOrbit: 'Add Orbit', github: 'Import from GitHub, optional', githubExample: 'https://github.com/owner/repo/blob/main/SKILL.md', fetch: 'Fetch', fetched: 'Fetched. Read it before you save.',
+    nameExample: 'code-review', use: 'Agents may read it', when: 'When to use it', body: 'Instructions', bodyExample: 'Write here, or paste a whole SKILL.md.', badName: 'Use lower case letters, digits and dashes for the name.', noSecrets: 'Every agent that may use Orbit can read this, so keep keys and passwords out.', review: 'Someone else wrote this. Read all of it: agents will follow it.',
+    copy: 'Copy as SKILL.md', removeTitle: 'Delete the skill {{name}}?', removeText: 'Agents can no longer read it.', removed: 'Skill deleted.',
+  },
   machines: {
     title: 'Computers', note: 'A computer connects out to Orbit and shares the MCP servers you list on it. Orbit cannot start anything else there.', add: 'Add a computer', empty: 'No computer connected. Use Orbit Link for servers that have no public address; the steps are in docs/DEPLOY.md.',
     online: 'Connected', offline: 'Offline', waiting: 'Not connected yet', shares_one: 'shares {{count}} server', shares_other: 'shares {{count}} servers', switchOff: 'Switch off', switchOn: 'Switch on',
@@ -125,7 +131,7 @@ export default {
     removeTitle: 'Remove {{name}}?', removeText: 'Its connection ends at once and its key stops working. Disconnect its servers first.', removed: 'Computer removed.',
   },
   mcp: {
-    section: 'Section', tabs: { apps: 'Apps', agents: 'Agents', accounts: 'Accounts', tools: 'Tools', activity: 'Activity', computers: 'Computers' },
+    section: 'Section', tabs: { apps: 'Apps', agents: 'Agents', accounts: 'Accounts', tools: 'Tools', skills: 'Skills', activity: 'Activity', computers: 'Computers' },
     addApp: 'Add app', connectAgent: 'Connect your agent', empty: 'No app yet. Add one, sign in once, and every agent you choose can use it.', noApp: 'No app found.', apps_one: '{{count}} app', apps_other: '{{count}} apps',
     catalogue: 'App catalogue', catalogueNote: 'Sign in once. Agents then reach the app through Orbit and never see the sign-in.', searchCatalogue: 'Search apps and the MCP registry', byAddress: 'Paste a server', add: 'Add', open: 'Open', openApp: 'Open {{name}}', addAccount: 'Add account', addAccountTo: 'Add account to {{name}}', notYet: 'Not possible yet',
     addTitle: 'Add {{name}}', signInTo: 'Sign in to {{name}}', account: 'Account name, optional', accountHint: 'personal', signNote: '{{name}} asks you to approve in the browser. Orbit stores the sign-in encrypted, and every tool asks you first.', openNote: 'This app needs no sign-in.', personal: 'Never use an office account here.', continue: 'Continue to {{name}}', opening: 'Opening {{name}}.', added: '{{name}} added. Its tools ask you first.',
@@ -138,7 +144,7 @@ export default {
     clients: 'OAuth clients', clientsNote: 'How Orbit identifies itself to each sign-in service.', clientAuto: 'registered by Orbit', clientManual: 'entered by you', clientDelete: 'Delete the client for {{name}}?', clientDeleteText: 'Accounts of this service have to sign in again when their token runs out.',
     finishing: 'Finishing the sign-in', failedTitle: 'The sign-in did not work', back: 'Back to accounts', searchCalls: 'Search calls', noCall: 'No call matches.',
     about: {
-      gmail: 'Search and read mail. Orbit asks Google for reading only, so sending is impossible.', 'google-drive': 'Search and read files. Reading only.', 'google-calendar': 'Events and free time. Reading only.', 'google-docs': 'Read documents. Reading only.', 'google-sheets': 'Read spreadsheets. Reading only.', 'google-slides': 'Read presentations. Reading only.', 'google-tasks': 'Read task lists. Reading only.',
+      orbit: 'Devices, apps, Cloudflare, GitHub, renewals and your skills. Reading only.', gmail: 'Search and read mail. Orbit asks Google for reading only, so sending is impossible.', 'google-drive': 'Search and read files. Reading only.', 'google-calendar': 'Events and free time. Reading only.', 'google-docs': 'Read documents. Reading only.', 'google-sheets': 'Read spreadsheets. Reading only.', 'google-slides': 'Read presentations. Reading only.', 'google-tasks': 'Read task lists. Reading only.',
       github: 'Repositories, issues and pull requests through the read-only address, with a token you make.', figma: 'Figma only admits apps it has approved, and Orbit is not one of them. The Figma desktop app may work through Orbit Link on your Mac later.', cloudflare: 'Your Cloudflare account through its API.', vercel: 'Projects, deployments and logs.', notion: 'Pages and databases.', linear: 'Issues, projects and cycles.', todoist: 'Tasks and projects.', sentry: 'Errors and releases.', supabase: 'Projects and databases.', huggingface: 'Search models, datasets and papers.', exa: 'Web search.', context7: 'Current documentation for libraries.', deepwiki: 'Questions about public GitHub repositories.',
     },
   },
@@ -203,7 +209,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Open', resolved: 'Resolved', snoozed: 'Snoozed' },
   },
   actions: {
-    tools_pattern: 'Rule for many tools saved', tools_pattern_removed: 'Rule for many tools removed', tools_rule: 'Tool rule changed', tools_machine_added: 'Computer added', tools_machine_removed: 'Computer removed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
+    tools_skill_saved: 'Skill saved', tools_skill_removed: 'Skill deleted', tools_pattern: 'Rule for many tools saved', tools_pattern_removed: 'Rule for many tools removed', tools_rule: 'Tool rule changed', tools_machine_added: 'Computer added', tools_machine_removed: 'Computer removed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
     alerts_change: 'Alert settings changed', alerts_test: 'Test message requested', alert_sent: 'Telegram message sent', alert_failed: 'Telegram message failed',
     agent_scopes: 'Agent token scopes changed', login: 'Signed in with passkey', login_denied: 'Sign-in rejected', logout: 'Signed out', lock: 'Screen locked', unlock: 'Unlocked with PIN', unlock_denied: 'Wrong PIN', pin_set: 'PIN changed', pin_locked_out: 'Wrong PIN 5 times, session ended',
     bootstrap_code: 'Enrolment code created', passkey_register: 'Passkey registered', passkey_register_denied: 'Passkey registration rejected', passkey_rename: 'Passkey renamed', passkey_delete: 'Passkey deleted', session_revoke: 'Session revoked',
@@ -237,7 +243,7 @@ export default {
     register_failed: 'Registration failed.', login_failed: 'Sign-in failed.', pin_length: 'The PIN needs at least 6 characters.', not_locked: 'There is no locked session.', pin_locked_out: 'Too many wrong PINs. Sign in with your passkey again.',
     wrong_pin: 'Wrong PIN.', not_found: 'Not found.', label_length: 'A name needs 1 to 64 characters.', last_passkey: 'The last passkey cannot be deleted.', bad_request: 'The request was not valid.', read_only: 'This data is read only.',
     bad_origin: 'Request blocked: wrong origin.', access_required: 'Cloudflare Access sign-in is required. Reload the page.', not_configured: 'The server is not configured.', internal: 'Something went wrong on the server.',
-    invalid_pattern: 'Write a pattern like server/tool, with * for any text.', too_many_rules: 'At most 50 rules can be kept.', invalid_input: 'Some fields are not valid.', cannot_renew: 'A one-off item cannot be renewed.', invalid_location: 'That location is not valid.', no_passkey: 'No passkey is registered yet.', ceremony_expired: 'That attempt expired. Try again.',
+    github_only: 'Use the address of a file in a public GitHub repository.', skill_too_long: 'A skill can have at most 60,000 characters.', looks_like_secret: 'This text seems to hold a real key. Take it out first.', too_many_skills: 'At most 100 skills can be kept.', invalid_pattern: 'Write a pattern like server/tool, with * for any text.', too_many_rules: 'At most 50 rules can be kept.', invalid_input: 'Some fields are not valid.', cannot_renew: 'A one-off item cannot be renewed.', invalid_location: 'That location is not valid.', no_passkey: 'No passkey is registered yet.', ceremony_expired: 'That attempt expired. Try again.',
     not_verified: 'The passkey could not be verified.', unknown_passkey: 'This passkey is not registered.',
   },
 }

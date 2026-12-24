@@ -1,0 +1,86 @@
+// Orbit as an MCP server for its own agents. It only reads, and it answers through the same
+// client, rules, approvals and history as every other server. Every answer says how old the
+// data is, so that an agent does not present old numbers as current.
+import { title } from './alerts.ts'
+import { MODERN } from './mcp.ts'
+import type { apps } from './modules/apps.ts'
+import type { Registry, State } from './registry.ts'
+import { listSkills, readSkill } from './skills.ts'
+
+export const SELF = 'orbit://self'
+
+type Run = (reg: Registry, a: Record<string, unknown>) => Promise<unknown>
+type Tool = { module?: string; description: string; input?: Record<string, object>; required?: string[]; run: Run }
+
+const iso = (at: number | null | undefined) => (at ? new Date(at * 1000).toISOString() : null)
+const sources = (all: Omit<State, 'payload'>[]) => all.map((s) => ({ source: s.source, state: s.state, last_success: iso(s.ok_at), ...(s.error ? { error: s.error } : {}) }))
+const view = <T>(reg: Registry, id: string) => reg.module(id)!.read(reg) as Promise<T>
+const NAMED = { name: { type: 'string', description: 'Only entries whose name contains this.' } }
+const named = (a: Record<string, unknown>, name: string) => !a.name || name.toLowerCase().includes(String(a.name).toLowerCase())
+
+type AppsView = Awaited<ReturnType<typeof apps.read>> & {
+  monitors: { id: string; name: string; url: string; state: string; cause: string; detail: string; since: number; ms: number | null; uptime: { pct: number | null }; p95: number | null; inside: { name: string; state: string; restarts: number | null } | null }[]
+  units: { name: string; state: string; active: string; restarts: number | null }[]; timers: { name: string; state: string; result: string; last: number | null; next: number | null }[]; sources: State[]
+}
+type NodeRow = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; last_seen?: string; key_expiry?: string }
+
+const tools: Record<string, Tool> = {
+  overview: { description: 'What needs attention in the owner\'s systems now, and how fresh each data source is. Start here.', run: async (reg) => ({
+    attention: (await reg.open()).map((i) => ({ module: i.module, severity: i.severity, title: title('en', i.code, JSON.stringify(i.params)), ...(i.detail ? { detail: i.detail } : {}) })),
+    sources: (await reg.sourceList()).filter((s) => s.enabled).map((s) => ({ module: s.module, ...sources([s])[0] })),
+  }) },
+  apps: { module: 'apps', description: 'Websites and services of the owner: up, slow or down with the cause, response time, 30-day uptime, and services and timers on the VPS.', input: NAMED, run: async (reg, a) => {
+    const v = await view<AppsView>(reg, 'apps')
+    return {
+      apps: v.monitors.filter((m) => named(a, m.name)).map((m) => ({ id: m.id, name: m.name, url: m.url, state: m.state, cause: m.cause, detail: m.detail, since: iso(m.since), response_ms: m.ms, p95_ms_7d: m.p95, uptime_pct: m.uptime.pct, service: m.inside && { name: m.inside.name, state: m.inside.state, restarts: m.inside.restarts } })),
+      services: v.units.filter((u) => named(a, u.name)).map((u) => ({ name: u.name, state: u.state, active: u.active, restarts: u.restarts })),
+      timers: v.timers.filter((t) => named(a, t.name)).map((t) => ({ name: t.name, state: t.state, result: t.result, last: iso(t.last), next: iso(t.next) })),
+      sources: sources(v.sources),
+    }
+  } },
+  incidents: { module: 'apps', description: 'Past outages and slow periods of one app or of all, newest first.', input: { app: { type: 'string', description: 'The id that `apps` returned.' }, limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Default 20.' } }, run: async (reg, a) => ({
+    incidents: (await reg.db.prepare('SELECT monitor AS app, state, cause, detail, opened_at, closed_at FROM incidents WHERE (?1 IS NULL OR monitor = ?1) ORDER BY opened_at DESC LIMIT ?2')
+      .bind(a.app === undefined ? null : String(a.app), Number.isInteger(a.limit) ? Math.min(100, Math.max(1, a.limit as number)) : 20).all<{ opened_at: number; closed_at: number | null }>()).results
+      .map(({ opened_at, closed_at, ...i }) => ({ ...i, opened: iso(opened_at), closed: iso(closed_at) })),
+  }) },
+  devices: { module: 'devices', description: 'Computers and servers in the private network: online or not, load, memory, disk, and when their key ends. Addresses are left out.', input: NAMED, run: async (reg, a) => {
+    const v = await view<{ nodes: NodeRow[]; sources: State[] }>(reg, 'devices')
+    return { devices: v.nodes.filter((n) => named(a, n.name)).map((n) => ({ name: n.name, os: n.os, online: n.online, load: n.load_avg, memory_pct: n.mem_pct, disk_pct: n.disk_pct, last_seen: n.last_seen ?? null, key_expiry: n.key_expiry ?? null })), sources: sources(v.sources) }
+  } },
+  cloudflare: { module: 'cloudflare', description: 'Zones, Workers with their last deploy, buckets, and each hostname with its HTTP status and certificate end.', run: async (reg) => {
+    const v = await view<{ account: Record<string, unknown> | null; hosts: { name: string; status: number; cert_expires: number }[]; sources: State[] }>(reg, 'cloudflare')
+    return { account: v.account, hosts: v.hosts.map((h) => ({ name: h.name, status: h.status, certificate_ends: iso(h.cert_expires) })), sources: sources(v.sources) }
+  } },
+  github: { module: 'github', description: 'Open pull requests, the last CI result per repository, and open dependency alerts.', run: async (reg) => {
+    const v = await view<{ data: object | null; sources: State[] }>(reg, 'github')
+    return { ...v.data, sources: sources(v.sources) }
+  } },
+  renewals: { module: 'renewal', description: 'Subscriptions and domains with their next date and amount. The owner enters these by hand.', input: NAMED, run: async (reg, a) => {
+    const v = await view<{ items: { name: string; due: string; cycle: string; amount: string; days: number }[] }>(reg, 'renewal')
+    return { renewals: v.items.filter((r) => named(a, r.name)).map(({ name, due, cycle, amount, days }) => ({ name, due, days_left: days, cycle, amount })) }
+  } },
+  list_skills: { description: 'Instructions the owner wrote for agents. Look here before a task that may have its own way of working.', run: async (reg) => ({ skills: (await listSkills(reg)).map(({ name, description, updated_at }) => ({ name, description, updated: iso(updated_at) })) }) },
+  read_skill: { description: 'The full instructions of one skill.', input: { name: { type: 'string', description: 'The name that `list_skills` returned.' } }, required: ['name'], run: async (reg, a) => {
+    const s = await readSkill(reg, a.name)
+    return s ? s.body : null
+  } },
+}
+
+const listed = Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: { type: 'object', properties: t.input ?? {}, ...(t.required ? { required: t.required } : {}) }, annotations: { readOnlyHint: true, openWorldHint: false } }))
+
+async function run(reg: Registry, name: string, a: Record<string, unknown>) {
+  const say = (v: unknown, isError = false) => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }], ...(isError ? { isError } : {}) })
+  const t = Object.hasOwn(tools, name) ? tools[name] : undefined
+  if (!t) return say('No such tool.', true)
+  if (t.module && !(await reg.enabled(t.module))) return say(`The owner switched off the module "${t.module}".`, true)
+  const v = await t.run(reg, a)
+  if (v === null) return say('Nothing has that name.', true)
+  return say(typeof v === 'string' ? v : { now: iso(reg.now()), ...(v as object) })
+}
+
+/** Stands in for `fetch` in the MCP client, for the address above. */
+export const selfFetch = (reg: Registry) => (async (_: unknown, init?: RequestInit) => {
+  const rpc = JSON.parse(String(init?.body ?? '{}')) as { id?: unknown; method?: string; params?: { name?: string; arguments?: Record<string, unknown> } }
+  const result = rpc.method === 'tools/list' ? { tools: listed } : await run(reg, String(rpc.params?.name), rpc.params?.arguments ?? {})
+  return Response.json({ jsonrpc: '2.0', id: rpc.id, result }, { headers: { 'MCP-Protocol-Version': MODERN } })
+}) as typeof fetch

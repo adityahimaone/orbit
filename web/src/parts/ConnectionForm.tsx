@@ -19,7 +19,7 @@ export default function ConnectionForm({ connection: c, vault, onClose }: { conn
   const [expires, setExpires] = useState(day(c.expires_at))
   const [enabled, setEnabled] = useState(c.enabled)
   const [removing, setRemoving] = useState(false)
-  const fixed = !!c.machine || c.auth === 'oauth'
+  const fixed = !!c.machine || c.app === 'orbit' || c.auth === 'oauth'
   const path = `/api/m/tools/connections/${c.id}`
   const submit = async (e: FormEvent) => {
     e.preventDefault()
