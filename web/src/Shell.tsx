@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type
 import { theme } from './actions'
 import type { Auth } from './App'
 import type { Item } from './format'
-import { t } from './i18n'
+import { settingsWords, t } from './i18n'
 import { useLive } from './live'
 import { lock } from './lock'
 import { Badge } from './Logo'
@@ -14,7 +14,8 @@ import { NavLink, SkipLink } from './ui/link'
 import { Toasts } from './ui/toaster'
 
 const NavDrawer = lazy(() => import('./parts/NavDrawer'))
-const Palette = lazy(() => import('./parts/Palette'))
+// It also finds single settings, so it needs their words.
+const Palette = lazy(async () => { await settingsWords(); return import('./parts/Palette') })
 
 const onConnection = (f: () => void) => {
   addEventListener('online', f)

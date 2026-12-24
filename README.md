@@ -32,6 +32,10 @@ PIN pepper are set.
 
 - Every request, static files included, needs a valid `Cf-Access-Jwt-Assertion` (signature, issuer, audience, expiry).
 - Passkey session (12 h). Locks after 15 min without input; a PIN reopens it, never creates one. Five wrong PINs end the session.
+  Both times, a lock after leaving the tab, and how long a passkey login counts as recent are settings (Settings > Security).
+  Safer values save at once; looser ones, the PIN and passkeys need a recent passkey login.
+- Lock after leaving the tab: visible tabs report every 15 s. "At once" is sent by the browser; if that message is lost, the
+  Worker locks 45 s after the last report.
 - Writes need a same-origin `Origin` header. Each module has a kill switch.
 - The agent has its own Access application (service token) and its own revocable token. Its scopes
   (`devices`, `services`) say which snapshots it may write; it can read nothing.
@@ -55,7 +59,7 @@ amber and rust are trouble, grey is unknown. A card is a frame (`.card`) around 
 
 `web/src/nav.ts` is the one list of pages. The sidebar, the phone menu, the breadcrumbs, the window title and
 Cmd+K all read it, so a new page or child page is one entry there. Every child page has its own address, such as
-`/tools/agents` or `/settings/security`; old `?tab=` addresses still work. The sidebar can be collapsed to icons
+`/tools/agents` or `/settings/security/lock`; old `?tab=` addresses still work. The sidebar can be collapsed to icons
 (it opens over the page on hover or keyboard focus) and resized by dragging or with the arrow keys.
 
 The planet on the sign-in page and the Hub (`web/src/parts/Scene.tsx`) is plain WebGL without a library. On the Hub
@@ -100,3 +104,16 @@ other events are kept for 30 days. A source that keeps succeeding is logged once
 - Cold start is not checked in CI.
 - Disk and memory numbers need Tailmon, which waits for a read-only Tailmon token. Without it those
   widgets say so.
+
+## Settings
+
+A setting is a definition in code (`choice(...)`, see `worker/src/settings.ts`) next to what it controls: the lock times are in
+`worker/src/session.ts`, and a module lists its own under `settings`. D1 only holds values that differ from the default.
+
+- Add: write the definition, its label and note in `web/src/i18n/settings.en.ts` and `settings.id.ts`, and its key in
+  `worker/test/settings.test.ts`. The key `security.lock.idle` puts it on the page Security, Lock and session. Row, search,
+  Cmd+K, reset and audit entry follow. No migration.
+- Remove: delete the definition and move its key to `RETIRED` in the test. The type check finds code that still uses it. A stored
+  value is ignored at once and deleted after 30 days.
+- A page that is not a list of values (passkeys, sessions) is a panel in `web/src/settings/menu.ts`.
+- `safer` says which end of the options is safest. Agents have no tool for settings.

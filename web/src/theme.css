@@ -590,6 +590,39 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 @media(prefers-reduced-motion:reduce){::view-transition-new(root){animation:none}}
 .fill{height:100%}
 .tall-nav{overflow-y:auto;overscroll-behavior:contain}
+
+/* Settings: a submenu next to the page, and one after the other on a phone. */
+[data-covered] body{visibility:hidden}
+.settings{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;align-items:start}
+.submenu{position:sticky;top:16px}
+.submenu ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.submenu a{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 12px;border-radius:9px;color:var(--ink2);font-weight:500;text-decoration:none}
+.submenu a .ic{display:none}
+.submenu a:hover{color:var(--ink);background:var(--s1)}
+.submenu [aria-current]{color:var(--ink);background:var(--s2)}
+.settingspage{display:grid;gap:16px;min-width:0;max-width:860px;outline:0}
+.settingspage>header h2{font-size:19px}
+.settingspage>header p{margin-top:4px;max-width:64ch;font-size:14px}
+.back{align-items:center;gap:6px;min-height:40px;color:var(--ink2);text-decoration:none}
+.fields .hit{box-shadow:inset 3px 0 0 var(--act2);background:color-mix(in srgb,var(--act) 10%,transparent)}
+.fields p{margin-top:2px}
+.results a{flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 16px;min-height:32px;color:var(--ink);text-decoration:none}
+.results a:hover strong{text-decoration:underline}
+.when{list-style:none;margin:0;padding:18px var(--pad);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.when strong{display:block;margin:2px 0 4px;font-size:24px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+@media(max-width:800px){
+  .settings{display:block}
+  .settings:not([data-list]) .submenu,.settings[data-list] .settingspage{display:none}
+  .submenu ul{gap:0;background:var(--s0);border-radius:14px;box-shadow:0 0 0 1px var(--line);overflow:clip}
+  .submenu a{min-height:52px;padding:0 16px;border-radius:0;font-size:15px;color:var(--ink)}
+  .submenu li+li a{border-top:1px solid var(--line)}
+  .submenu [aria-current]{background:none}
+  .submenu a .ic{display:inline;color:var(--ink3)}
+  .when{grid-template-columns:minmax(0,1fr);gap:14px}
+}
+.textlink{min-height:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:500;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line2);cursor:pointer}
+.textlink:hover{text-decoration-color:currentColor}
+@media(max-width:560px){.fields .seg{width:100%}.fields .seg>[data-slot=segmented-control-item]{flex:1;justify-content:center;padding:0 4px}}
 /* Passwords */
 .gen{display:flex;flex-direction:column;gap:14px;max-width:560px}
 .generated{font-family:var(--mono);font-size:17px;user-select:all}
