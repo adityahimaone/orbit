@@ -1,40 +1,27 @@
-import { lazy, Suspense, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
-import { api } from './api'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { theme } from './actions'
 import type { Auth } from './App'
 import type { Item } from './format'
+import { t } from './i18n'
 import { useLive } from './live'
-import { Icon, type IconName } from './ui/icons'
+import { lock } from './lock'
+import { Logo } from './Logo'
+import { nav } from './nav'
 import { Button } from './ui/button'
+import { Icon } from './ui/icons'
+import { NavLink, SkipLink } from './ui/link'
+import { Scroll } from './ui/scroll'
 import { Toasts } from './ui/toaster'
 
+// Only the collapsed sidebar needs tooltips, so their positioning code loads with it.
+const Tip = lazy(() => import('./ui/tooltip').then((m) => ({ default: m.Tip })))
 const MoreSheet = lazy(() => import('./parts/MoreSheet'))
 const Palette = lazy(() => import('./parts/Palette'))
 
-export const Logo = () => (
-  <span className="logo">
-    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
-      <circle cx="11" cy="13" r="9" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M11 4a9 9 0 0 0 0 18c-3-2-4.500-5.500-4.500-9S8 6 11 4z" fill="currentColor" />
-      <rect x="19" y="2" width="4" height="4" fill="currentColor" />
-    </svg>
-    <span className="t">Orbit</span>
-  </span>
-)
-
-export const nav: { to: string; label: string; icon: IconName; module?: string; group: 'Pantau' | 'Kelola' }[] = [
-  { to: '/', label: 'Hub', icon: 'home', group: 'Pantau' },
-  { to: '/perangkat', label: 'Perangkat', icon: 'dev', module: 'devices', group: 'Pantau' },
-  { to: '/cloudflare', label: 'Cloudflare', icon: 'cloud', module: 'cloudflare', group: 'Pantau' },
-  { to: '/github', label: 'GitHub', icon: 'git', module: 'github', group: 'Pantau' },
-  { to: '/renewal', label: 'Renewal', icon: 'ren', module: 'renewal', group: 'Pantau' },
-  { to: '/audit', label: 'Audit', icon: 'log', group: 'Kelola' },
-  { to: '/pengaturan', label: 'Pengaturan', icon: 'set', group: 'Kelola' },
-]
-
-export async function lock(hasPin: boolean, reloadAuth: () => void) {
-  await api(hasPin ? '/api/auth/lock' : '/api/auth/logout', 'POST').catch(() => {})
-  reloadAuth()
+const onConnection = (f: () => void) => {
+  addEventListener('online', f)
+  addEventListener('offline', f)
+  return () => { removeEventListener('online', f); removeEventListener('offline', f) }
 }
 
 export function Shell({ path, go, auth, reloadAuth, children }: { path: string; go: (p: string) => void; auth: Auth; reloadAuth: () => void; children: ReactNode }) {
@@ -42,6 +29,10 @@ export function Shell({ path, go, auth, reloadAuth, children }: { path: string; 
   const [palette, setPalette] = useState(false)
   const [more, setMore] = useState(false)
   const attention = useLive<Item[]>('/api/attention')
+  const online = useSyncExternalStore(onConnection, () => navigator.onLine)
+  const main = useRef<HTMLElement>(null)
+  const last = useRef(path)
+  const current = nav.find((n) => n.to === path) ?? nav[0]
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -51,71 +42,81 @@ export function Shell({ path, go, auth, reloadAuth, children }: { path: string; 
     return () => removeEventListener('keydown', key)
   }, [])
 
-  const link = (to: string) => ({
-    href: to,
-    'aria-current': path === to ? ('page' as const) : undefined,
-    onClick: (e: MouseEvent) => {
-      if (e.metaKey || e.ctrlKey) return
-      e.preventDefault()
-      setMore(false)
-      go(to)
-    },
-  })
+  // A route change names the tab and moves focus to the new page for keyboard and screen reader users.
+  useEffect(() => {
+    document.title = `${t(current.label)} · Orbit`
+    if (last.current !== path) main.current?.focus({ preventScroll: true })
+    last.current = path
+  }, [path, current])
+
+  const to = (target: string) => { setMore(false); go(target) }
   const count = (module?: string) => (module ? (attention.data ?? []).filter((i) => i.module === module).length : 0)
-  const item = (n: (typeof nav)[number]) => (
-    <a key={n.to} className="navlink" title={mini ? n.label : undefined} {...link(n.to)}>
-      <Icon name={n.icon} /><span className="t">{n.label}</span>
-      {count(n.module) > 0 && <span className="badge t" aria-label={`${count(n.module)} perlu perhatian`}>{count(n.module)}</span>}
-    </a>
-  )
-  const tabs = nav.filter((n) => ['/', '/perangkat', '/cloudflare', '/renewal'].includes(n.to))
+  const item = (n: (typeof nav)[number]) => {
+    const link = (
+      <NavLink key={n.to} className="navlink" to={n.to} go={to} current={path === n.to}>
+        <Icon name={n.icon} /><span className="t">{t(n.label)}</span>
+        {count(n.module) > 0 && <span className="badge t" aria-label={t('nav.needsAttention', { count: count(n.module) })}>{count(n.module)}</span>}
+      </NavLink>
+    )
+    return mini ? <Suspense key={n.to} fallback={link}><Tip side="right" text={t(n.label)}>{link}</Tip></Suspense> : link
+  }
+  const tabs = nav.filter((n) => ['/', '/devices', '/cloudflare', '/renewal'].includes(n.to))
+  const out = auth.has_pin ? t('nav.lockNow') : t('nav.signOut')
 
   return (
     <div className="shell">
-      <a className="skip" href="#isi">Lewati menu</a>
-      <nav className={`side${mini ? ' mini' : ''}`} aria-label="Menu utama">
+      <SkipLink to="content">{t('app.skip')}</SkipLink>
+      <nav className={`side${mini ? ' mini' : ''}`} aria-label={t('app.mainNav')}>
         <Logo />
-        {(['Pantau', 'Kelola'] as const).map((g) => (
-          <div key={g} className="navgroup">
-            <p className="m t">{g}</p>
-            {nav.filter((n) => n.group === g).map(item)}
-          </div>
-        ))}
+        <Scroll label={t('app.mainNav')} className="sidescroll">
+          {(['monitor', 'manage'] as const).map((g) => (
+            <div key={g} className="navgroup">
+              <p className="eyebrow t">{t(`nav.${g}`)}</p>
+              {nav.filter((n) => n.group === g).map(item)}
+            </div>
+          ))}
+        </Scroll>
         <div className="session t">
-          <strong><Icon name="lock" size={16} />Sesi passkey</strong>
-          <p className="m">Terkunci otomatis setelah diam 15 menit.</p>
-          <Button type="button" className="btn" onClick={() => lock(auth.has_pin, reloadAuth)}>{auth.has_pin ? 'Kunci sekarang' : 'Keluar'}</Button>
+          <strong><Icon name="lock" size={16} />{t('nav.session')}</strong>
+          <p className="m">{t('nav.autoLock')}</p>
+          <Button type="button" className="btn small" onClick={() => lock(auth.has_pin, reloadAuth)}>{out}</Button>
         </div>
       </nav>
 
       <div className="column">
-        <div className="topbar">
-          <Button type="button" className="icon wide-only" aria-label={mini ? 'Lebarkan menu' : 'Ciutkan menu'} onClick={() => { setMini(!mini); localStorage.setItem('orbit.nav', mini ? '' : 'mini') }}><Icon name="side" /></Button>
-          <span className="crumb">{nav.find((n) => n.to === path)?.label ?? 'Hub'}</span>
-          {auth.demo && <span className="chip">Data contoh</span>}
+        <header className="topbar">
+          <Button type="button" className="icon wide-only" aria-label={mini ? t('nav.expand') : t('nav.collapse')} aria-expanded={!mini} onClick={() => { setMini(!mini); localStorage.setItem('orbit.nav', mini ? '' : 'mini') }}><Icon name="side" /></Button>
+          <span className="crumb wide-only">{t(current.label)}</span>
+          <span className="narrow-only"><Logo /></span>
+          {auth.demo && <span className="chip">{t('app.demo')}</span>}
           <span className="grow" />
-          <Button type="button" className="search" onClick={() => setPalette(true)}>
-            <Icon name="search" size={16} /><span>Cari atau jalankan</span><kbd className="wide-only">Ctrl K</kbd>
+          <Button type="button" className="search" aria-keyshortcuts="Control+K Meta+K" onClick={() => setPalette(true)}>
+            <Icon name="search" size={16} /><span>{t('nav.search')}</span><kbd className="wide-only">Ctrl K</kbd>
           </Button>
-          <Button type="button" className="icon" aria-label="Ganti tema" onClick={() => theme()}><Icon name="sun" /></Button>
-        </div>
-        <main id="isi">{children}</main>
+          <Button type="button" className="icon" aria-label={t('nav.theme')} onClick={() => theme()}><Icon name="sun" /></Button>
+        </header>
+        <main id="content" ref={main} tabIndex={-1}>
+          {!online && <p role="status" className="banner">{t('app.offline')}</p>}
+          {children}
+        </main>
       </div>
 
-      <nav className="tabbar" aria-label="Menu bawah">
+      <nav className="tabbar" aria-label={t('app.bottomNav')}>
         {tabs.map((n) => (
-          <a key={n.to} {...link(n.to)}>
-            <Icon name={n.icon} size={22} />{n.label}
-            {count(n.module) > 0 && <span className="badge">{count(n.module)}</span>}
-          </a>
+          <NavLink key={n.to} to={n.to} go={to} current={path === n.to}>
+            <Icon name={n.icon} size={22} />{t(n.label)}
+            {count(n.module) > 0 && <span className="badge" aria-label={t('nav.needsAttention', { count: count(n.module) })}>{count(n.module)}</span>}
+          </NavLink>
         ))}
-        <Button type="button" onClick={() => setMore(true)}><Icon name="more" size={22} />Lainnya</Button>
+        <Button type="button" aria-current={tabs.some((n) => n.to === path) ? undefined : 'page'} onClick={() => setMore(true)}><Icon name="more" size={22} />{t('nav.more')}</Button>
       </nav>
       {more && (
         <Suspense fallback={null}>
           <MoreSheet onClose={() => setMore(false)}>
-          {nav.filter((n) => !tabs.includes(n)).map(item)}
-          <Button type="button" className="navlink" onClick={() => lock(auth.has_pin, reloadAuth)}><Icon name="lock" />{auth.has_pin ? 'Kunci sekarang' : 'Keluar'}</Button>
+            {nav.filter((n) => !tabs.includes(n)).map((n) => (
+              <NavLink key={n.to} className="navlink" to={n.to} go={to} current={path === n.to}><Icon name={n.icon} /><span className="t">{t(n.label)}</span></NavLink>
+            ))}
+            <Button type="button" className="navlink" onClick={() => lock(auth.has_pin, reloadAuth)}><Icon name="lock" />{out}</Button>
           </MoreSheet>
         </Suspense>
       )}

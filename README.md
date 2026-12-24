@@ -1,6 +1,6 @@
 # Orbit
 
-Personal control plane. Devices, Cloudflare, GitHub and Renewal. External systems are **read-only**; renewal dates are entered by hand.
+Personal control plane. Devices, Cloudflare, GitHub, Renewal and a filterable Log. External systems are **read-only**; renewal dates are entered by hand.
 
 Runs on Cloudflare: one Worker (UI + API, `worker/`), D1, and a cron trigger. A small agent on the
 VPS (`cmd/orbit-agent`) pushes the Tailscale and Tailmon snapshot outward.
@@ -50,7 +50,29 @@ go vet ./... && go test ./...
 The Kokpit design system lives in `web/src/theme.css` (tokens and component styles) and `web/src/ui/`.
 Behaviour comes from [UI SDK](https://ui-sdk.dev) (`@ui-sdk/react`, headless, pinned beta); the looks are ours.
 
+`web/src/lint.test.ts` fails CI when a component outside `web/src/ui/` writes a native control, table or
+link, when anything uses a `title` tooltip, `alert`/`confirm`/`prompt` or a native date input, and when a
+component holds hardcoded words. Plain `<form>`, `<canvas>`, `<svg>`, `<code>`, `<kbd>` and structural tags
+are allowed: UI SDK has no equivalent that would add anything.
+
+### Languages
+
+English is the default, Indonesian the second. Strings live in `web/src/i18n/en.ts`; `id.ts` must have the
+same keys or the type check fails. [i18next](https://www.i18next.com) core is used without its React
+binding (about 14 KB gzip); Indonesian is a separate chunk. The choice is kept in the browser and on the
+account (`/api/prefs`). The API returns error and attention **codes**, never sentences; the browser
+translates them.
+
+## Log
+
+`/logs` shows the audit chain together with source syncs, attention changes and proxied DNS changes.
+Filters live in the address. Export covers the filtered rows, up to 5,000. The audit chain is permanent;
+other events are kept for 30 days. A source that keeps succeeding is logged once an hour, not on every run.
+
 ## Not done yet
 
-Outbound notifications, R2 backup freshness and cost, Cloudflare analytics and WAF events.
-Cold start is not checked in CI. Tailmon needs a read-only token before it is connected.
+- Outbound notifications, R2 backup freshness and cost, Cloudflare analytics and WAF events: each needs
+  new token permissions or a new outbound channel.
+- Cold start is not checked in CI.
+- Disk and memory numbers need Tailmon, which waits for a read-only Tailmon token. Without it those
+  widgets say so.

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import type { Auth } from './App'
 import { api, login, register } from './api'
-import { Logo } from './Shell'
+import { t } from './i18n'
+import { Logo } from './Logo'
 import { SecretField, TextField } from './ui/form'
 import { Button } from './ui/button'
 
@@ -18,7 +19,7 @@ export function Gate({ auth, done }: { auth: Auth; done: () => void }) {
       await action()
       done()
     } catch (err) {
-      setError(err instanceof Error && err.name === 'NotAllowedError' ? 'Passkey dibatalkan.' : (err as Error).message)
+      setError(err instanceof Error && err.name === 'NotAllowedError' ? t('gate.cancelled') : (err as Error).message)
       setValue('')
       done()
     } finally {
@@ -31,20 +32,20 @@ export function Gate({ auth, done }: { auth: Auth; done: () => void }) {
     <main className="center">
       <div className="gate">
         <Logo />
-        <h1>{locked ? 'Orbit terkunci' : auth.has_passkey ? 'Masuk ke Orbit' : 'Daftarkan passkey pertama'}</h1>
+        <h1>{locked ? t('gate.locked') : auth.has_passkey ? t('gate.signIn') : t('gate.enroll')}</h1>
         {locked ? (
           <form onSubmit={run(() => api('/api/auth/unlock', 'POST', { pin: value }))}>
-            <SecretField label="PIN" autoFocus value={value} onChange={setValue} />
-            <Button type="submit" className="primary" disabled={busy || value.length < 6}>Buka kunci</Button>
-            <Button type="button" className="btn" disabled={busy} onClick={() => run(login)()}>Pakai passkey</Button>
+            <SecretField label={t('gate.pin')} autoFocus value={value} onChange={setValue} />
+            <Button type="submit" className="primary" disabled={busy || value.length < 6}>{t('gate.unlock')}</Button>
+            <Button type="button" className="btn" disabled={busy} onClick={() => run(login)()}>{t('gate.usePasskey')}</Button>
           </form>
         ) : auth.has_passkey ? (
-          <Button className="primary" disabled={busy} onClick={() => run(login)()}>Lanjut dengan passkey</Button>
+          <Button className="primary" disabled={busy} onClick={() => run(login)()}>{t('gate.continue')}</Button>
         ) : (
           <form onSubmit={run(() => register(value.trim()))}>
-            <p className="m">Buat kode dengan <code>node scripts/admin.mjs bootstrap</code>, lalu tempel di sini.</p>
-            <TextField label="Kode sekali pakai" autoComplete="off" autoFocus value={value} onChange={setValue} />
-            <Button type="submit" className="primary" disabled={busy || !value.trim()}>Daftarkan passkey</Button>
+            <p className="m">{t('gate.hint')}</p>
+            <TextField label={t('gate.code')} autoComplete="off" autoFocus value={value} onChange={setValue} />
+            <Button type="submit" className="primary" disabled={busy || !value.trim()}>{t('gate.register')}</Button>
           </form>
         )}
         {error && <p role="alert" className="err">{error}</p>}

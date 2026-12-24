@@ -1,4 +1,5 @@
 import { createToaster, Toast, ToastClose, ToastRegion, ToastTitle } from '@ui-sdk/react/toast'
+import { t } from '../i18n'
 
 const toaster = createToaster()
 
@@ -10,7 +11,7 @@ export function Toasts() {
       {() => (
         <Toast>
           <ToastTitle />
-          <ToastClose className="btn small" aria-label="Tutup">×</ToastClose>
+          <ToastClose className="btn small" aria-label={t('common.close')}>×</ToastClose>
         </Toast>
       )}
     </ToastRegion>

@@ -1,39 +1,40 @@
+import { t } from '../i18n'
 import { useLive } from '../live'
 import type { GitHub as Data } from '../types'
-import { Card, Empty, Load, Sources, Status } from '../ui/kit'
+import { Card, Empty, Load, PageHeader, Sources, Status } from '../ui/kit'
+import { ExtLink } from '../ui/link'
+import * as Table from '../ui/table'
 
 export default function GitHub() {
   const q = useLive<Data>('/api/m/github/list')
   return (
     <>
-      <div className="headline"><div><h1>GitHub</h1><p className="m">PR, CI, dan temuan Dependabot. Baca saja.</p></div></div>
+      <PageHeader title={t('github.title')} lead={t('github.lead')} />
       <Load q={q} rows={6}>
         {({ data, sources }) => (
           <>
             <Sources sources={sources} now={Date.now()} />
-            {!data ? <Empty>Belum ada data GitHub yang masih baru.</Empty> : (
+            {!data ? <Empty>{t('github.empty')}</Empty> : (
               <div className="cols">
-                <Card title="PR terbuka" note={`${data.prs.length} PR`}>
-                  {!data.prs.length && <Empty>Tidak ada PR terbuka.</Empty>}
+                <Card title={t('github.prs')} note={t('github.prCount', { count: data.prs.length })}>
+                  {!data.prs.length && <Empty>{t('github.noPrs')}</Empty>}
                   <ul className="list">
-                    {data.prs.map((p) => <li key={p.url}><a href={p.url} target="_blank" rel="noreferrer">{p.title}</a><span className="m">{p.repo}</span></li>)}
+                    {data.prs.map((p) => <li key={p.url}><ExtLink href={p.url}>{p.title}</ExtLink><span className="m">{p.repo}</span></li>)}
                   </ul>
                 </Card>
-                <Card title="Repo terbaru">
-                  <div className="scroll">
-                    <table>
-                      <thead><tr><th>Repo</th><th>CI</th><th className="num">Temuan tinggi</th></tr></thead>
-                      <tbody>
-                        {data.repos.map((r) => (
-                          <tr key={r.name}>
-                            <th scope="row"><a href={r.url} target="_blank" rel="noreferrer">{r.name}</a></th>
-                            <td><Status s={r.ci === 'failure' ? 'danger' : r.ci === 'success' ? 'ok' : 'unknown'} label={r.ci === 'success' ? 'Lolos' : r.ci === 'failure' ? 'Gagal' : r.ci ?? 'Tidak ada'} /></td>
-                            <td className="num">{r.alerts ?? '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                <Card title={t('github.repos')}>
+                  <Table.Table label={t('github.repos')}>
+                    <Table.Head columns={[t('github.colRepo'), t('github.colCi'), { text: t('github.colFindings'), num: true }]} />
+                    <Table.Body>
+                      {data.repos.map((r) => (
+                        <Table.Row key={r.name}>
+                          <Table.RowHead><ExtLink href={r.url}>{r.name}</ExtLink></Table.RowHead>
+                          <Table.Cell><Status s={r.ci === 'failure' ? 'danger' : r.ci === 'success' ? 'ok' : 'unknown'} label={r.ci === 'success' ? t('github.passed') : r.ci === 'failure' ? t('github.failed') : r.ci ?? t('github.noCi')} /></Table.Cell>
+                          <Table.Cell className="num">{r.alerts ?? '—'}</Table.Cell>
+                        </Table.Row>
+                      ))}
+                    </Table.Body>
+                  </Table.Table>
                 </Card>
               </div>
             )}

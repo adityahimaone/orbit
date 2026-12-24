@@ -68,7 +68,10 @@ export async function facets(db: D1Database) {
   return { actions: await column('action'), sources: await column('source'), modules: await column('module') }
 }
 
-export const EXPORT_LIMIT = 5000
+// Formatting rows costs CPU and the Free plan allows 10 ms a request, so an export comes in
+// chunks that the browser joins.
+export const EXPORT_CHUNK = 1000
+export const EXPORT_CHUNKS = 5
 const COLUMNS = ['id', 'at', 'log', 'module', 'source', 'actor', 'action', 'level', 'status', 'target', 'params', 'hash', 'prev_hash'] as const
 
 /** A spreadsheet must not run a cell as a formula. */
@@ -79,10 +82,13 @@ function cell(v: unknown) {
 }
 
 export async function exportLog(db: D1Database, q: URLSearchParams) {
-  const entries = await rows(db, q, EXPORT_LIMIT, 0)
+  const chunk = Math.min(EXPORT_CHUNKS, Math.max(1, Math.trunc(Number(q.get('chunk')) || 1)))
+  // One row beyond the chunk tells whether another one follows.
+  const found = await rows(db, q, EXPORT_CHUNK + 1, (chunk - 1) * EXPORT_CHUNK)
+  const entries = found.slice(0, EXPORT_CHUNK)
+  const more = found.length > EXPORT_CHUNK && chunk < EXPORT_CHUNKS
   const csv = q.get('format') === 'csv'
-  const data = csv
-    ? [COLUMNS.join(','), ...entries.map((e) => COLUMNS.map((c) => cell(c === 'at' ? new Date(e.at * 1000).toISOString() : e[c])).join(','))].join('\r\n') + '\r\n'
-    : JSON.stringify(entries, null, 2)
-  return new Response(data, { headers: { 'Content-Type': csv ? 'text/csv; charset=utf-8' : 'application/json', 'Content-Disposition': `attachment; filename="orbit-log.${csv ? 'csv' : 'json'}"` } })
+  const lines = () => entries.map((e) => COLUMNS.map((c) => cell(c === 'at' ? new Date(e.at * 1000).toISOString() : e[c])).join(',') + '\r\n').join('')
+  const data = csv ? (chunk === 1 ? `${COLUMNS.join(',')}\r\n` : '') + lines() : JSON.stringify(entries)
+  return new Response(data, { headers: { 'Content-Type': csv ? 'text/csv; charset=utf-8' : 'application/json', 'Content-Disposition': `attachment; filename="orbit-log.${csv ? 'csv' : 'json'}"`, ...(more ? { 'X-Next-Chunk': String(chunk + 1) } : {}) } })
 }

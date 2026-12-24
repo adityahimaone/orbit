@@ -76,6 +76,17 @@ describe('log filters', () => {
     expect(out.data.map((e: any) => e.action)).toEqual(['sync.failed'])
   })
 
+  it('splits a large export into chunks and stops at five', async () => {
+    const insert = `INSERT INTO events (at, kind, module, actor, action, level, status) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5200) SELECT i, 'dns', 'cloudflare', 'cron', 'dns.added', 'info', 'ok' FROM n`
+    await h.db.prepare(insert).run()
+    const chunk = (n: number, format = 'csv') => h.call('GET', `/api/log/export?format=${format}&log=dns&chunk=${n}`)
+    const first = await chunk(1)
+    expect([first.headers.get('X-Next-Chunk'), first.data.trim().split('\r\n').length]).toEqual(['2', 1001])
+    const second = await chunk(2)
+    expect([second.data.trim().split('\r\n').length, second.data.startsWith('"e:')]).toEqual([1000, true])
+    expect((await chunk(5, 'json')).headers.get('X-Next-Chunk')).toBeNull()
+  })
+
   it('lists what can be filtered on', async () => {
     const f = (await h.call('GET', '/api/log/facets')).data
     expect(f.sources).toEqual(['github', 'tailscale'])

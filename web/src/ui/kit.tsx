@@ -3,13 +3,13 @@ import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/reac
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import type { ReactNode } from 'react'
 import { age, type Mark, type SourceState } from '../format'
-import type { Live } from '../live'
-
-const labels: Record<Mark, string> = { danger: 'Bahaya', warn: 'Awas', ok: 'Sehat', off: 'Mati', unknown: 'Tidak diketahui' }
+import { t } from '../i18n'
+import { reload, type Live } from '../live'
+import { Button } from './button'
 
 /** Shape and text carry the status, not colour alone. */
 export const Dot = ({ s }: { s: Mark }) => <i className={`dot ${s}`} aria-hidden="true" />
-export const Status = ({ s, label }: { s: Mark; label?: string }) => <span className="status"><Dot s={s} />{label ?? labels[s]}</span>
+export const Status = ({ s, label }: { s: Mark; label?: string }) => <span className="status"><Dot s={s} />{label ?? t(`status.${s}`)}</span>
 
 export function Card({ title, note, actions, children, className = '' }: { title?: string; note?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -30,27 +30,49 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 }
 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty m">{children}</p>
-export const Skeleton = ({ rows = 3 }: { rows?: number }) => <div className="skeleton" role="status" aria-label="Memuat">{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>
+export const Skeleton = ({ rows = 3 }: { rows?: number }) => <div className="skeleton" role="status" aria-label={t('app.loading')}>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>
+
+/** One heading per page: title, what it is, and its main actions on the right. */
+export function PageHeader({ title, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) {
+  return (
+    <header className="headline">
+      <div>
+        <h1>{title}</h1>
+        {lead && <p className="m">{lead}</p>}
+      </div>
+      {children && <div className="row">{children}</div>}
+    </header>
+  )
+}
+
+export function ErrorState({ message, stale }: { message: string; stale?: boolean }) {
+  return (
+    <div role="alert" className={stale ? 'banner' : 'errorstate'}>
+      <p>{stale ? `${t('source.refreshFailed')} ${message}` : message}</p>
+      <Button type="button" className="btn small" onClick={() => reload()}>{t('app.retry')}</Button>
+    </div>
+  )
+}
 
 /** Loading, error, module-off and stale states in one place. */
 export function Load<T>({ q, rows, children }: { q: Live<T>; rows?: number; children: (data: T) => ReactNode }) {
-  if (q.data === null) return q.error ? <p role="alert" className="empty">{q.error}</p> : <Skeleton rows={rows} />
+  if (q.data === null) return q.error ? <ErrorState message={q.error} /> : <Skeleton rows={rows} />
   return (
     <>
-      {q.error && <p role="alert" className="banner">Gagal memperbarui. Yang tampil data lama. {q.error}</p>}
+      {q.error && <ErrorState message={q.error} stale />}
       {children(q.data)}
     </>
   )
 }
 
 export function Sources({ sources, now }: { sources: SourceState[]; now: number }) {
-  if (!sources.length) return <p className="m">Sumber belum diatur. Lihat Pengaturan, Sumber.</p>
+  if (!sources.length) return <p className="m">{t('source.unset')}</p>
   return (
     <ul className="sources">
       {sources.map((s) => (
         <li key={s.source}>
           <Dot s={s.state === 'live' ? 'ok' : 'unknown'} />
-          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ' (STALE)'}{s.error && `, gagal: ${s.error}`}
+          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ` (${t('source.stale')})`}{s.error && `, ${t('source.failed', { error: s.error })}`}
         </li>
       ))}
     </ul>
@@ -85,7 +107,7 @@ export function Confirm({ title, text, action, onYes, onClose }: { title: string
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription className="m">{text}</AlertDialogDescription>
         <div className="row end">
-          <AlertDialogClose className="btn">Batal</AlertDialogClose>
+          <AlertDialogClose className="btn">{t('common.cancel')}</AlertDialogClose>
           <AlertDialogClose className="danger" value="confirm">{action}</AlertDialogClose>
         </div>
       </AlertDialogContent>
