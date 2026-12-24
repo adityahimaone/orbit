@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { pct, status, type Node } from '../format'
+import { t } from '../i18n'
 import land from '../land.json'
 import { Dot, Segmented } from '../ui/kit'
 import { Button } from '../ui/button'
+import { Scroll } from '../ui/scroll'
 
 const vec = (lat: number, lon: number) => {
   const a = (lat * Math.PI) / 180, o = (lon * Math.PI) / 180
@@ -14,7 +16,7 @@ for (let i = 0; i < land.length; i += 2) dots.push(vec(land[i + 1], land[i]))
 type Metric = 'disk' | 'mem' | 'status'
 const HOME = [95, 14]
 
-const value = (n: Node, m: Metric) => (m === 'status' ? (n.online === null ? '—' : n.online ? 'online' : 'mati') : pct(m === 'disk' ? n.disk_pct : n.mem_pct))
+const value = (n: Node, m: Metric) => (m === 'status' ? (n.online === null ? '—' : n.online ? t('globe.online') : t('globe.down')) : pct(m === 'disk' ? n.disk_pct : n.mem_pct))
 
 export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -29,7 +31,7 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
     const canvas = ref.current!
     const still = matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0
-    const draw = (t: number) => {
+    const draw = (time: number) => {
       frame = requestAnimationFrame(draw)
       const v = view.current
       const { nodes, stale, metric, picked } = data.current
@@ -96,7 +98,7 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
         g.globalAlpha = 1
         // A travelling dot means data is arriving now.
         if (!unknown && !still.matches) {
-          const p = points[Math.floor(((t / 2100 + i * 0.37) % 1) * 40)]
+          const p = points[Math.floor(((time / 2100 + i * 0.37) % 1) * 40)]
           if (p[2] > 0) { g.fillStyle = color('ink'); g.beginPath(); g.arc(p[0], p[1], 2.4, 0, 7); g.fill() }
         }
       })
@@ -164,21 +166,21 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
   }
 
   return (
-    <section className="card globe" aria-label="Peta perangkat">
+    <section className="card globe" aria-label={t('globe.label')}>
       <header className="cardhead">
-        <div><h2>Perangkat</h2><p className="m">{stale ? 'Data tidak langsung, garis berhenti' : 'Titik berjalan berarti data sedang masuk'}</p></div>
-        <Segmented label="Metrik" value={metric} onChange={setMetric} options={[['disk', 'Disk'], ['mem', 'Memori'], ['status', 'Status']]} />
+        <div><h2>{t('globe.title')}</h2><p className="m">{stale ? t('globe.frozen') : t('globe.live')}</p></div>
+        <Segmented label={t('globe.metric')} value={metric} onChange={setMetric} options={[['disk', t('globe.disk')], ['mem', t('globe.memory')], ['status', t('globe.status')]]} />
       </header>
-      <canvas ref={ref} onPointerDown={spin} role="img" aria-label="Bola dunia dengan lokasi perangkat. Status yang sama ada pada tombol di bawah." />
-      {!!nodes.length && !nodes.some((n) => n.lat !== null) && <p className="m empty">Belum ada lokasi. Atur di halaman Perangkat.</p>}
-      <div className="chips">
+      <canvas ref={ref} onPointerDown={spin} role="img" aria-label={t('globe.canvas')} />
+      {!!nodes.length && !nodes.some((n) => n.lat !== null) && <p className="m empty">{t('globe.noPlace')}</p>}
+      <Scroll label={t('globe.label')} axis="horizontal"><div className="chips">
         {nodes.map((n) => (
           <Button key={n.name} type="button" aria-pressed={picked === n.name} onClick={() => pick(n)}>
             <span className="status"><Dot s={stale ? 'unknown' : status(n)} />{n.name}</span>
             <strong>{stale ? '—' : value(n, metric)}</strong>
           </Button>
         ))}
-      </div>
+      </div></Scroll>
     </section>
   )
 }

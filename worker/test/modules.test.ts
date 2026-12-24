@@ -102,7 +102,7 @@ describe('renewal', () => {
     expect((await h.call('POST', '/api/m/renewal/items', { name: 'Domain', due: '2026-12-26', cycle: 'monthly', amount: '' })).status).toBe(200)
     const [item] = (await h.call('GET', '/api/m/renewal/list')).data.items
     expect(item.days).toBe(2)
-    expect((await h.call('GET', '/api/attention')).data[0].title).toBe('Domain jatuh tempo 2 hari lagi')
+    expect((await h.call('GET', '/api/attention')).data[0]).toMatchObject({ code: 'renewal_due', params: { name: 'Domain', count: 2 } })
     await h.call('POST', `/api/m/renewal/items/${item.id}/renew`)
     expect((await h.call('GET', '/api/m/renewal/list')).data.items[0].due).toBe('2027-01-26')
     expect((await h.call('GET', '/api/attention')).data).toEqual([])

@@ -1,19 +1,22 @@
+import { locale, t, tx } from './i18n'
+
 export type SourceState = { source: string; state: 'live' | 'stale' | 'never'; ok_at: number; tried_at: number; error?: string }
 export type Node = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; lat: number | null; lon: number | null; self: boolean; last_seen?: string; key_expiry?: string }
-export type Item = { key: string; module: string; severity: 'danger' | 'warn'; title: string; detail: string }
+export type Params = Record<string, string | number>
+export type Item = { key: string; module: string; severity: 'danger' | 'warn'; code: string; params: Params; detail: string }
 
 /** Age of data in words. `0` means the source never answered. */
 export function age(at: number, now: number): string {
-  if (!at) return 'belum pernah'
+  if (!at) return t('time.never')
   const s = Math.max(0, Math.floor(now / 1000 - at))
-  if (s < 60) return `${s} dtk lalu`
-  if (s < 3600) return `${Math.floor(s / 60)} mnt lalu`
-  if (s < 86400) return `${Math.floor(s / 3600)} jam lalu`
-  return `${Math.floor(s / 86400)} hari lalu`
+  if (s < 5) return t('time.now')
+  const [value, unit] = s < 60 ? [s, 'second'] : s < 3600 ? [s / 60, 'minute'] : s < 86400 ? [s / 3600, 'hour'] : [s / 86400, 'day']
+  return new Intl.RelativeTimeFormat(locale(), { numeric: 'always', style: 'short' }).format(-Math.floor(value as number), unit as Intl.RelativeTimeFormatUnit)
 }
 
 /** Unknown is "—", never 0. */
 export const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`)
+export const number = (v: number) => new Intl.NumberFormat(locale()).format(v)
 
 export function status(n: Node): 'danger' | 'ok' | 'off' | 'unknown' {
   if (n.online === null) return 'unknown'
@@ -21,17 +24,32 @@ export function status(n: Node): 'danger' | 'ok' | 'off' | 'unknown' {
   return (n.disk_pct ?? 0) >= 90 ? 'danger' : 'ok'
 }
 
-export const statusLabel = { danger: 'Bahaya', ok: 'Sehat', off: 'Mati', unknown: 'Tidak diketahui' }
+export const dateTime = (v: string | number) => new Date(typeof v === 'number' ? v * 1000 : v).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
+export const date = (v: string) => new Date(`${v.slice(0, 10)}T00:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 
-export const dateTime = (v: string | number) => new Date(typeof v === 'number' ? v * 1000 : v).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-export const date = (v: string) => new Date(`${v}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-/** Turns ISO timestamps inside server text into local time. */
-export const localize = (s: string) => s.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (d) => dateTime(d))
+/**
+ * Attention items and events carry a code and its values. A code this build does not know
+ * (rows written before codes existed hold a sentence) is shown as it is.
+ */
+export function attentionTitle(code: string, p: Params = {}): string {
+  const values = { ...p, date: p.at ? dateTime(p.at) : '' }
+  if (code === 'cert_expiry' && Number(p.count) < 0) return t('attention.cert_expired', values)
+  if (code === 'host_down' && p.status) return t('attention.host_error', values)
+  return tx(`attention.${code}`, code, values)
+}
+
+export function attentionDetail(i: { code: string; params: Params; detail: string }): string {
+  if (i.code === 'node_down' && i.params.seen && !String(i.params.seen).startsWith('0001')) return t('attention.lastSeen', { date: dateTime(i.params.seen) })
+  if (i.params.due) return t('attention.due', { date: date(String(i.params.due)) })
+  return i.detail
+}
+
+export const actionName = (action: string) => tx(`actions.${action.replaceAll('.', '_')}`, action)
 
 export const certDays = (expires: number, now: number) => (expires ? Math.floor((expires - now / 1000) / 86400) : null)
 
 export type Mark = 'ok' | 'warn' | 'danger' | 'off' | 'unknown'
 export const rank: Record<Mark, number> = { danger: 0, warn: 1, unknown: 2, off: 3, ok: 4 }
 
-export const moduleName: Record<string, string> = { devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal' }
-export const modulePath: Record<string, string> = { devices: '/perangkat', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal' }
+export const moduleName = (id: string) => tx(`nav.${id}`, id)
+export const modulePath: Record<string, string> = { devices: '/devices', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal' }

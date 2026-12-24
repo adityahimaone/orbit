@@ -1,18 +1,46 @@
-import { expect, test } from 'vitest'
-import { age, pct, status, certDays, localize } from './format'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { actionName, age, attentionDetail, attentionTitle, pct, status, type Node } from './format'
+import { setLang } from './i18n'
 
-test('unknown is never shown as zero', () => {
-  expect(pct(null)).toBe('—')
-  expect(pct(0)).toBe('0%')
-  expect(status({ name: 'a', os: '', online: null, load_avg: null, mem_pct: null, disk_pct: null, lat: null, lon: null, self: false })).toBe('unknown')
+const node: Node = { name: 'a', os: 'linux', online: true, load_avg: null, mem_pct: null, disk_pct: null, lat: null, lon: null, self: false }
+
+beforeEach(() => setLang('en'))
+
+describe('format', () => {
+  it('keeps unknown distinct from zero', () => {
+    expect(pct(null)).toBe('—')
+    expect(pct(0)).toBe('0%')
+    expect(status({ ...node, online: null })).toBe('unknown')
+    expect(status({ ...node, online: false })).toBe('off')
+    expect(status({ ...node, disk_pct: 93 })).toBe('danger')
+  })
+
+  it('writes relative ages in the chosen language', async () => {
+    expect(age(0, 1000)).toBe('never')
+    expect(age(100, 101_000)).toBe('just now')
+    expect(age(100, 220_000)).toBe('2 min ago')
+    await setLang('id')
+    expect(age(0, 1000)).toBe('belum pernah')
+    expect(age(100, 220_000)).toContain('lalu')
+  })
 })
 
-test('age', () => {
-  expect(age(0, 0)).toBe('belum pernah')
-  expect(age(100, 400_000)).toBe('5 mnt lalu')
-})
+describe('i18n', () => {
+  it('defaults to English and switches to Indonesian', async () => {
+    expect(attentionTitle('node_down', { name: 'sg' })).toBe('sg is offline')
+    expect(actionName('passkey.register')).toBe('Passkey registered')
+    await setLang('id')
+    expect(attentionTitle('node_down', { name: 'sg' })).toBe('sg mati')
+    expect(actionName('passkey.register')).toBe('Passkey didaftarkan')
+  })
 
-test('server timestamps become local text and cert days are unknown without a date', () => {
-  expect(localize('Terakhir terlihat 2026-12-24T06:00:00Z')).not.toContain('T06')
-  expect(certDays(0, 0)).toBeNull()
+  it('handles plurals, variants and codes it does not know', () => {
+    expect(attentionTitle('alerts', { count: 1, repo: 'x' })).toBe('1 high finding in x')
+    expect(attentionTitle('alerts', { count: 3, repo: 'x' })).toBe('3 high findings in x')
+    expect(attentionTitle('host_down', { name: 'h', status: 0 })).toBe('h is not answering')
+    expect(attentionTitle('host_down', { name: 'h', status: 502 })).toBe('h answers HTTP 502')
+    expect(attentionTitle('cert_expiry', { name: 'h', count: -2 })).toBe('Certificate of h has expired')
+    expect(attentionTitle('Domain jatuh tempo', {})).toBe('Domain jatuh tempo')
+    expect(attentionDetail({ code: 'source_failed', params: {}, detail: 'HTTP 500' })).toBe('HTTP 500')
+  })
 })

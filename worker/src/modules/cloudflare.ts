@@ -123,12 +123,23 @@ function sources(env: Env) {
   const demo = demoMode(env)
   const out = []
   if (demo || env.ORBIT_CF_TOKEN) {
-    out.push({ name: 'cloudflare', interval: 300, staleAfter: 900, fetch: async (reg: Registry) => ({ payload: demo ? demoAccount(reg.now()) : await account(reg), at: reg.now() }) })
+    out.push({ name: 'cloudflare', interval: 300, staleAfter: 900, diff: dnsChanges, fetch: async (reg: Registry) => ({ payload: demo ? demoAccount(reg.now()) : await account(reg), at: reg.now() }) })
   }
   if (demo || env.ORBIT_CF_TOKEN || list(env.ORBIT_EXTRA_HOSTS).length) {
     out.push({ name: 'uptime', interval: 120, staleAfter: 360, fetch: async (reg: Registry) => ({ payload: demo ? demoHosts(reg.now()) : await hosts(reg), at: reg.now() }) })
   }
   return out
+}
+
+/** Proxied hostnames that appeared or disappeared since the last fetch. */
+function dnsChanges(before: unknown, after: unknown) {
+  const old = new Set((before as Account).hostnames)
+  const now = new Set((after as Account).hostnames)
+  const event = (action: string, target: string, level: 'info' | 'warn') => ({ kind: 'dns' as const, action, target, level, status: 'ok' as const })
+  return [
+    ...[...now].filter((h) => !old.has(h)).map((h) => event('dns.added', h, 'info')),
+    ...[...old].filter((h) => !now.has(h)).map((h) => event('dns.removed', h, 'warn')),
+  ]
 }
 
 /** Drops data from sources that are not live, so old values never look current. */
@@ -149,17 +160,17 @@ async function view(reg: Registry) {
 async function attention(reg: Registry) {
   const v = await view(reg)
   const out: Item[] = []
-  const add = (key: string, severity: Item['severity'], title: string, detail: string) => out.push({ key: `cloudflare:${key}`, module: 'cloudflare', severity, title, detail })
+  const add = (key: string, severity: Item['severity'], code: string, params: Item['params'], detail?: string) => out.push({ key: `cloudflare:${key}`, module: 'cloudflare', severity, code, params, detail })
   for (const s of v.sources) {
-    if (s.state === 'stale' || (s.state === 'never' && s.error)) add(`source:${s.source}`, 'warn', `Sumber ${s.source} tidak memberi data baru`, s.error ?? '')
+    if (s.state === 'stale' || (s.state === 'never' && s.error)) add(`source:${s.source}`, 'warn', 'source_failed', { source: s.source }, s.error)
   }
   const days = (at: number) => Math.trunc((at - reg.now()) / 86400)
   for (const h of v.hosts) {
-    if (!h.status || h.status >= 500) add(`down:${h.name}`, 'danger', `${h.name} tidak menjawab`, `HTTP ${h.status}`)
-    else if (h.cert_expires && days(h.cert_expires) < 14) add(`cert:${h.name}`, days(h.cert_expires) < 3 ? 'danger' : 'warn', `Sertifikat ${h.name} habis ${days(h.cert_expires)} hari lagi`, 'Sertifikat edge dari API Cloudflare')
+    if (!h.status || h.status >= 500) add(`down:${h.name}`, 'danger', 'host_down', { name: h.name, status: h.status })
+    else if (h.cert_expires && days(h.cert_expires) < 14) add(`cert:${h.name}`, days(h.cert_expires) < 3 ? 'danger' : 'warn', 'cert_expiry', { name: h.name, count: days(h.cert_expires) })
   }
   const expires = Date.parse(v.account?.token_expires_on ?? '') / 1000
-  if (expires && days(expires) < 14) add('token', 'warn', `Token Cloudflare habis ${days(expires)} hari lagi`, 'Buat token baca yang baru')
+  if (expires && days(expires) < 14) add('token', 'warn', 'token_expiry', { count: days(expires) })
   return out
 }
 

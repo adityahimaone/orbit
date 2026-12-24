@@ -1,6 +1,7 @@
 // The contract every Orbit feature implements, plus polling, attention items and the
 // per-module kill switch.
 import { type Deps, type Env, seconds } from './env.ts'
+import { type Actor, type Event, insertEvent, KEEP_EVENTS } from './events.ts'
 import { HttpError } from './util.ts'
 
 export type Source = {
@@ -11,9 +12,12 @@ export type Source = {
   optional?: boolean
   /** Pulled by the cron trigger. Sources without it are pushed by the agent. */
   fetch?: (reg: Registry) => Promise<{ payload: unknown; at: number }>
+  /** Events worth logging when new data replaces old. */
+  diff?: (before: unknown, after: unknown) => Omit<Event, 'actor' | 'module' | 'source'>[]
 }
 
-export type Item = { key: string; module: string; severity: 'danger' | 'warn'; title: string; detail: string }
+/** `code` and `params` are translated by the browser; `detail` is technical text shown as is. */
+export type Item = { key: string; module: string; severity: 'danger' | 'warn'; code: string; params: Record<string, string | number>; detail?: string }
 export type State = { source: string; state: 'live' | 'stale' | 'never'; ok_at: number; tried_at: number; error?: string; payload?: unknown }
 
 export type Write = { method: string; path: RegExp; run: (reg: Registry, match: string[], req: Request) => Promise<Response> }
@@ -80,32 +84,61 @@ export class Registry {
     return out
   }
 
-  succeed(source: string, payload: unknown, at: number) {
-    return this.db.prepare(`INSERT INTO source_state (source, payload, ok_at, tried_at, error) VALUES (?,?,?,?,'')
-      ON CONFLICT(source) DO UPDATE SET payload=excluded.payload, ok_at=excluded.ok_at, tried_at=excluded.tried_at, error=''`)
-      .bind(source, JSON.stringify(payload), at, this.now()).run()
+  private previous(source: string) {
+    return this.db.prepare('SELECT payload, ok_at, error, logged_at FROM source_state WHERE source = ?').bind(source)
+      .first<{ payload: string | null; ok_at: number | null; error: string; logged_at: number }>()
   }
 
-  failed(source: string, error: string) {
-    return this.db.prepare(`INSERT INTO source_state (source, tried_at, error) VALUES (?,?,?)
-      ON CONFLICT(source) DO UPDATE SET tried_at=excluded.tried_at, error=excluded.error`).bind(source, this.now(), error.slice(0, 300)).run()
+  /**
+   * Stores fresh data. The log gets a line when the outcome changes, when a person asked,
+   * and otherwise at most once an hour, so a 1-minute source does not flood it.
+   */
+  async succeed(source: string, payload: unknown, at: number, actor: Actor) {
+    const { module, source: def } = this.source(source)!
+    const old = await this.previous(source)
+    const now = this.now()
+    const log = actor === 'user' || !old || old.ok_at === null || !!old.error || now - old.logged_at >= 3600
+    const events: Event[] = log ? [{ kind: 'sync', module: module.id, source, actor, action: 'sync.ok', level: 'info', status: 'ok' }] : []
+    if (def.diff && old?.payload) {
+      for (const e of def.diff(JSON.parse(old.payload), payload)) events.push({ ...e, module: module.id, source, actor })
+    }
+    await this.db.batch([
+      this.db.prepare(`INSERT INTO source_state (source, payload, ok_at, tried_at, error, logged_at) VALUES (?,?,?,?,'',?)
+        ON CONFLICT(source) DO UPDATE SET payload=excluded.payload, ok_at=excluded.ok_at, tried_at=excluded.tried_at, error='', logged_at=excluded.logged_at`)
+        .bind(source, JSON.stringify(payload), at, now, log ? now : old!.logged_at),
+      ...events.map((e) => insertEvent(this.db, now, e)),
+    ])
+  }
+
+  async failed(source: string, error: string, actor: Actor) {
+    const { module } = this.source(source)!
+    const old = await this.previous(source)
+    const now = this.now()
+    const message = error.slice(0, 300)
+    const log = actor === 'user' || old?.error !== message || now - old.logged_at >= 3600
+    await this.db.batch([
+      this.db.prepare(`INSERT INTO source_state (source, tried_at, error, logged_at) VALUES (?,?,?,?)
+        ON CONFLICT(source) DO UPDATE SET tried_at=excluded.tried_at, error=excluded.error, logged_at=excluded.logged_at`)
+        .bind(source, now, message, log ? now : old!.logged_at),
+      ...(log ? [insertEvent(this.db, now, { kind: 'sync', module: module.id, source, actor, action: 'sync.failed', level: 'error', status: 'error', params: { error: message } })] : []),
+    ])
   }
 
   /** Runs one pulled source and re-evaluates its module. */
-  async poll(module: Module, source: Source) {
+  async poll(module: Module, source: Source, actor: Actor) {
     if (!source.fetch || !(await this.enabled(module.id))) return
     try {
       const { payload, at } = await source.fetch(this)
-      await this.succeed(source.name, payload, at)
+      await this.succeed(source.name, payload, at, actor)
     } catch (e) {
-      await this.failed(source.name, e instanceof Error ? e.message : 'failed')
+      await this.failed(source.name, e instanceof Error ? e.message : 'failed', actor)
     }
-    await this.settle(module)
+    await this.settle(module, actor)
   }
 
   /** After new data or a write: attention items, chart samples, and the change marker. */
-  async settle(module: Module) {
-    await this.refresh(module)
+  async settle(module: Module, actor: Actor) {
+    await this.refresh(module, actor)
     const values = (await module.samples?.(this)) ?? {}
     values['attention.open'] = (await this.open()).length
     await this.record(this.now(), values)
@@ -113,17 +146,25 @@ export class Registry {
   }
 
   /** Upserts attention items by stable key and resolves the ones that are gone, atomically. */
-  async refresh(module: Module) {
+  async refresh(module: Module, actor: Actor) {
     const items = await module.attention(this)
     const now = this.now()
+    const { results: before } = await this.db.prepare('SELECT key, severity, title, params FROM attention WHERE module = ? AND resolved_at IS NULL')
+      .bind(module.id).all<{ key: string; severity: string; title: string; params: string }>()
+    const had = new Set(before.map((r) => r.key))
+    const has = new Set(items.map((i) => i.key))
+    const note = (action: string, status: 'open' | 'resolved', severity: string, code: string, params: Record<string, unknown>) =>
+      insertEvent(this.db, now, { kind: 'attention', module: module.id, actor, action, status, level: severity === 'danger' ? 'error' : 'warn', target: code, params })
     const stmts = [this.db.prepare('UPDATE attention SET resolved_at = -1 WHERE module = ? AND resolved_at IS NULL').bind(module.id)]
     for (const i of items) {
-      stmts.push(this.db.prepare(`INSERT INTO attention (key, module, severity, title, detail, first_seen) VALUES (?,?,?,?,?,?)
-        ON CONFLICT(key) DO UPDATE SET severity=excluded.severity, title=excluded.title, detail=excluded.detail,
+      stmts.push(this.db.prepare(`INSERT INTO attention (key, module, severity, title, params, detail, first_seen) VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT(key) DO UPDATE SET severity=excluded.severity, title=excluded.title, params=excluded.params, detail=excluded.detail,
         first_seen=CASE WHEN attention.resolved_at > 0 THEN excluded.first_seen ELSE attention.first_seen END,
         snoozed_until=CASE WHEN attention.resolved_at > 0 THEN NULL ELSE attention.snoozed_until END,
-        resolved_at=NULL`).bind(i.key, module.id, i.severity, i.title, i.detail, now))
+        resolved_at=NULL`).bind(i.key, module.id, i.severity, i.code, JSON.stringify(i.params), i.detail ?? '', now))
+      if (!had.has(i.key)) stmts.push(note('attention.opened', 'open', i.severity, i.code, i.params))
     }
+    for (const r of before) if (!has.has(r.key)) stmts.push(note('attention.resolved', 'resolved', r.severity, r.title, JSON.parse(r.params)))
     stmts.push(this.db.prepare('UPDATE attention SET resolved_at = ? WHERE module = ? AND resolved_at = -1').bind(now, module.id))
     await this.db.batch(stmts)
   }
@@ -145,27 +186,38 @@ export class Registry {
     return out
   }
 
-  async open() {
-    return (await this.db.prepare(`SELECT key, module, severity, title, detail FROM attention
-      WHERE resolved_at IS NULL AND COALESCE(snoozed_until, 0) <= ?
+  private async items(where: string, ...args: unknown[]) {
+    const { results } = await this.db.prepare(`SELECT key, module, severity, title AS code, params, detail, snoozed_until AS until FROM attention WHERE ${where}`)
+      .bind(...args).all<{ key: string; module: string; severity: string; code: string; params: string; detail: string; until: number | null }>()
+    return results.map((r) => ({ ...r, params: JSON.parse(r.params) as Record<string, unknown> }))
+  }
+
+  open() {
+    return this.items(`resolved_at IS NULL AND COALESCE(snoozed_until, 0) <= ?
       AND module NOT IN (SELECT id FROM modules WHERE enabled = 0)
-      ORDER BY CASE severity WHEN 'danger' THEN 0 ELSE 1 END, first_seen`).bind(this.now()).all()).results
+      ORDER BY CASE severity WHEN 'danger' THEN 0 ELSE 1 END, first_seen`, this.now())
   }
 
-  async snoozed() {
-    return (await this.db.prepare(`SELECT key, module, severity, title, detail, snoozed_until AS until FROM attention
-      WHERE resolved_at IS NULL AND snoozed_until > ? ORDER BY snoozed_until`).bind(this.now()).all()).results
+  snoozed() {
+    return this.items('resolved_at IS NULL AND snoozed_until > ? ORDER BY snoozed_until', this.now())
   }
 
+  /** `until` null brings the item back now. */
   async snooze(key: string, until: number | null) {
-    return (await this.db.prepare('UPDATE attention SET snoozed_until = ? WHERE key = ? AND resolved_at IS NULL').bind(until, key).run()).meta.changes === 1
+    const r = await this.db.prepare('UPDATE attention SET snoozed_until = ? WHERE key = ? AND resolved_at IS NULL RETURNING module, severity, title, params')
+      .bind(until, key).first<{ module: string; severity: string; title: string; params: string }>()
+    if (!r) return false
+    await insertEvent(this.db, this.now(), { kind: 'attention', module: r.module, actor: 'user', action: until ? 'attention.snoozed' : 'attention.woken',
+      level: r.severity === 'danger' ? 'error' : 'warn', status: until ? 'snoozed' : 'open', target: r.title, params: JSON.parse(r.params) }).run()
+    return true
   }
 
   async activity(limit: number) {
-    return (await this.db.prepare(`SELECT * FROM (
-      SELECT first_seen AS at, 'opened' AS kind, module, title, severity FROM attention
-      UNION ALL SELECT resolved_at, 'resolved', module, title, severity FROM attention WHERE resolved_at > 0
-      UNION ALL SELECT at, 'audit', '', action, '' FROM audit) ORDER BY at DESC LIMIT ?`).bind(limit).all()).results
+    const { results } = await this.db.prepare(`SELECT * FROM (
+      SELECT first_seen AS at, 'opened' AS kind, module, title AS code, params, severity FROM attention
+      UNION ALL SELECT resolved_at, 'resolved', module, title, params, severity FROM attention WHERE resolved_at > 0
+      UNION ALL SELECT at, 'audit', '', action, '{}', '' FROM audit) ORDER BY at DESC LIMIT ?`).bind(limit).all<{ params: string } & Record<string, unknown>>()
+    return results.map((r) => ({ ...r, params: JSON.parse(r.params) }))
   }
 
   async sourceList() {
@@ -183,10 +235,10 @@ export class Registry {
 
   async pollNow(name: string) {
     const hit = this.source(name)
-    if (!hit) throw new HttpError(404, 'sumber tidak dikenal')
-    if (!hit.source.fetch) throw new HttpError(409, 'sumber ini dikirim oleh agent di VPS')
-    if (!(await this.enabled(hit.module.id))) throw new HttpError(403, 'modul dimatikan')
-    await this.poll(hit.module, hit.source)
+    if (!hit) throw new HttpError(404, 'unknown_source')
+    if (!hit.source.fetch) throw new HttpError(409, 'pushed_source')
+    if (!(await this.enabled(hit.module.id))) throw new HttpError(403, 'module_off')
+    await this.poll(hit.module, hit.source, 'user')
   }
 
   /**
@@ -211,10 +263,11 @@ export class Registry {
     for (const module of this.modules) {
       if (!off.has(module.id) && module.sources(this.env).some((s) => !s.fetch)) {
         const before = JSON.stringify(await this.open())
-        await this.refresh(module)
+        await this.refresh(module, 'cron')
         if (JSON.stringify(await this.open()) !== before) await this.changed()
       }
     }
-    if (best) await this.poll(best.module, best.source)
+    await this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - KEEP_EVENTS).run()
+    if (best) await this.poll(best.module, best.source, 'cron')
   }
 }

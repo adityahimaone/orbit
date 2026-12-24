@@ -40,7 +40,7 @@ export class Passkeys {
   /** A ceremony can be finished once. */
   private async take(id: string, kind: 'register' | 'login') {
     const r = await this.db.prepare('DELETE FROM ceremonies WHERE id = ? RETURNING kind, challenge, code_hash, expires_at').bind(id).first<{ kind: string; challenge: string; code_hash: string; expires_at: number }>()
-    if (!r || r.kind !== kind || r.expires_at <= seconds(this.deps)) throw new HttpError(401, 'ceremony expired')
+    if (!r || r.kind !== kind || r.expires_at <= seconds(this.deps)) throw new HttpError(401, 'ceremony_expired')
     return r
   }
 
@@ -58,12 +58,12 @@ export class Passkeys {
   async finishRegister(id: string, label: string, response: any) {
     const c = await this.take(id, 'register')
     const v = await verifyRegistrationResponse({ response, expectedChallenge: c.challenge, expectedOrigin: this.origin, expectedRPID: this.rpID, requireUserVerification: true })
-    if (!v.verified) throw new HttpError(401, 'not verified')
+    if (!v.verified) throw new HttpError(401, 'not_verified')
     const { credential } = v.registrationInfo
     const now = seconds(this.deps)
     // Spend the code before storing the key, so one code registers one passkey.
     if (c.code_hash && !(await this.db.prepare('DELETE FROM bootstrap WHERE code_hash = ? AND expires_at > ? RETURNING 1 AS ok').bind(c.code_hash, now).first())) {
-      throw new HttpError(401, 'code used')
+      throw new HttpError(401, 'bad_code')
     }
     await this.db.prepare('INSERT INTO credentials (id, public_key, counter, transports, label, created_at) VALUES (?,?,?,?,?,?)')
       .bind(credential.id, Buffer.from(credential.publicKey).toString('base64url'), credential.counter, JSON.stringify(credential.transports ?? []), label, now).run()
@@ -71,7 +71,7 @@ export class Passkeys {
 
   async beginLogin() {
     const creds = await this.all()
-    if (!creds.length) throw new HttpError(401, 'belum ada passkey')
+    if (!creds.length) throw new HttpError(401, 'no_passkey')
     const options = await generateAuthenticationOptions({ rpID: this.rpID, userVerification: 'required', allowCredentials: creds.map((c) => ({ id: c.id, transports: JSON.parse(c.transports) })) })
     return { id: await this.keep('login', options.challenge), options: { publicKey: options } }
   }
@@ -79,13 +79,13 @@ export class Passkeys {
   async finishLogin(id: string, response: any) {
     const c = await this.take(id, 'login')
     const cred = await this.db.prepare('SELECT id, public_key, counter, transports FROM credentials WHERE id = ?').bind(String(response?.id ?? '')).first<Credential>()
-    if (!cred) throw new HttpError(401, 'unknown passkey')
+    if (!cred) throw new HttpError(401, 'unknown_passkey')
     // Throws when the signature counter goes backwards (a cloned authenticator).
     const v = await verifyAuthenticationResponse({
       response, expectedChallenge: c.challenge, expectedOrigin: this.origin, expectedRPID: this.rpID, requireUserVerification: true,
       credential: { id: cred.id, publicKey: new Uint8Array(Buffer.from(cred.public_key, 'base64url')), counter: cred.counter, transports: JSON.parse(cred.transports) },
     })
-    if (!v.verified) throw new HttpError(401, 'not verified')
+    if (!v.verified) throw new HttpError(401, 'not_verified')
     await this.db.prepare('UPDATE credentials SET counter = ?, used_at = ? WHERE id = ?').bind(v.authenticationInfo.newCounter, seconds(this.deps), cred.id).run()
   }
 

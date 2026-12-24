@@ -17,7 +17,7 @@ export const json = (v: unknown, status = 200, headers: Record<string, string> =
 
 /** Reads a JSON object no larger than max bytes. */
 export async function body(req: Request, max = 4096): Promise<Record<string, unknown>> {
-  const bad = new HttpError(400, 'bad request')
+  const bad = new HttpError(400, 'bad_request')
   if (Number(req.headers.get('Content-Length') ?? 0) > max) throw bad
   const chunks: Uint8Array[] = []
   let size = 0

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { t } from '../i18n'
 import { move, nextSize, restore, type Widget } from '../layout'
 import { Icon } from '../ui/icons'
 import { Button } from '../ui/button'
@@ -40,7 +41,7 @@ export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: 
   const at = (id: string) => current.current.findIndex((w) => w.id === id)
   const step = (id: string, by: number) => {
     const next = shown[shown.findIndex((w) => w.id === id) + by]
-    if (next) save(move(current.current, at(id), at(next.id)), `${items[id].title} dipindah.`)
+    if (next) save(move(current.current, at(id), at(next.id)), t('widget.moved', { title: items[id].title }))
   }
   const patch = (id: string, f: (w: Widget) => Widget, message: string) => save(current.current.map((w) => (w.id === id ? f(w) : w)), message)
 
@@ -75,14 +76,14 @@ export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: 
   }
 
   return (
-    <section aria-label="Widget" className="widgets">
+    <section aria-label={t('widget.region')} className="widgets">
       {edit && (
         <div className="row tools">
-          <span>Tambah:</span>
-          {hidden.map((w) => <Button key={w.id} type="button" className="dashed" onClick={() => patch(w.id, (x) => ({ ...x, hidden: false }), `${items[w.id].title} ditambahkan.`)}><Icon name="plus" size={15} />{items[w.id].title}</Button>)}
-          {!hidden.length && <span className="m">semua widget sudah dipasang</span>}
+          <span>{t('widget.add')}</span>
+          {hidden.map((w) => <Button key={w.id} type="button" className="dashed" onClick={() => patch(w.id, (x) => ({ ...x, hidden: false }), t('widget.added', { title: items[w.id].title }))}><Icon name="plus" size={15} />{items[w.id].title}</Button>)}
+          {!hidden.length && <span className="m">{t('widget.allAdded')}</span>}
           <span className="grow" />
-          <Button type="button" className="btn" onClick={() => save(defaults.map((w) => ({ ...w })), 'Susunan awal dikembalikan.')}>Susunan awal</Button>
+          <Button type="button" className="btn" onClick={() => save(defaults.map((w) => ({ ...w })), t('widget.resetDone'))}>{t('widget.reset')}</Button>
         </div>
       )}
       <div className={`wgrid${edit ? ' editing' : ''}`} ref={grid}>
@@ -92,15 +93,15 @@ export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: 
             <article key={w.id} data-w={w.id} className={`card widget w${w.w} h${w.h}${drag === w.id ? ' dragging' : ''}`} aria-label={title}>
               <header>
                 <div><h3>{title}</h3><p className="m">{source}</p></div>
-                {edit && <Button type="button" className="icon grip" aria-label={`Geser ${title}, pakai tombol panah`} onPointerDown={down(w.id)} onKeyDown={keys(w.id)}><Icon name="grip" /></Button>}
+                {edit && <Button type="button" className="icon grip" aria-label={t('widget.drag', { title })} onPointerDown={down(w.id)} onKeyDown={keys(w.id)}><Icon name="grip" /></Button>}
               </header>
               <div className="wbody">{body(w)}</div>
               {edit && (
                 <div className="wtools">
-                  <Button type="button" className="icon" aria-label={`Pindahkan ${title} ke depan`} onClick={() => step(w.id, -1)}><Icon name="left" size={16} /></Button>
-                  <Button type="button" className="icon" aria-label={`Pindahkan ${title} ke belakang`} onClick={() => step(w.id, 1)}><Icon name="right" size={16} /></Button>
-                  <Button type="button" className="icon" aria-label={`Ubah ukuran ${title}`} onClick={() => patch(w.id, nextSize, `Ukuran ${title} diubah.`)}><Icon name="size" size={16} /></Button>
-                  <Button type="button" className="icon" aria-label={`Sembunyikan ${title}`} onClick={() => patch(w.id, (x) => ({ ...x, hidden: true }), `${title} disembunyikan.`)}><Icon name="x" size={16} /></Button>
+                  <Button type="button" className="icon" aria-label={t('widget.earlier', { title })} onClick={() => step(w.id, -1)}><Icon name="left" size={16} /></Button>
+                  <Button type="button" className="icon" aria-label={t('widget.later', { title })} onClick={() => step(w.id, 1)}><Icon name="right" size={16} /></Button>
+                  <Button type="button" className="icon" aria-label={t('widget.resize', { title })} onClick={() => patch(w.id, nextSize, t('widget.resized', { title }))}><Icon name="size" size={16} /></Button>
+                  <Button type="button" className="icon" aria-label={t('widget.hide', { title })} onClick={() => patch(w.id, (x) => ({ ...x, hidden: true }), t('widget.hidden', { title }))}><Icon name="x" size={16} /></Button>
                 </div>
               )}
             </article>

@@ -69,13 +69,13 @@ async function view(reg: Registry) {
 async function attention(reg: Registry) {
   const v = await view(reg)
   const out: Item[] = []
-  const add = (key: string, title: string, detail: string) => out.push({ key: `github:${key}`, module: 'github', severity: 'warn', title, detail })
+  const add = (key: string, code: string, params: Item['params'], detail?: string) => out.push({ key: `github:${key}`, module: 'github', severity: 'warn', code, params, detail })
   for (const s of v.sources) {
-    if (s.state === 'stale' || (s.state === 'never' && s.error)) add('source', 'Sumber github tidak memberi data baru', s.error ?? '')
+    if (s.state === 'stale' || (s.state === 'never' && s.error)) add('source', 'source_failed', { source: s.source }, s.error)
   }
   for (const r of v.data?.repos ?? []) {
-    if (r.alerts) add(`alerts:${r.name}`, `${r.alerts} temuan tinggi di ${r.name}`, 'Dependabot')
-    if (r.ci === 'failure') add(`ci:${r.name}`, `CI gagal di ${r.name}`, 'Run terakhir di branch utama')
+    if (r.alerts) add(`alerts:${r.name}`, 'alerts', { count: r.alerts, repo: r.name })
+    if (r.ci === 'failure') add(`ci:${r.name}`, 'ci_failed', { repo: r.name })
   }
   return out
 }

@@ -7,3 +7,4 @@ web/dist/
 *.sql
 !worker/migrations/*.sql
 !worker/scripts/demo.sql
+__pycache__/

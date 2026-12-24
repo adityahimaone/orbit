@@ -51,16 +51,16 @@ async function view(reg: Registry) {
 async function attention(reg: Registry) {
   const v = await view(reg)
   const out: Item[] = []
-  const add = (key: string, severity: Item['severity'], title: string, detail: string) => out.push({ key, module: 'devices', severity, title, detail })
+  const add = (key: string, severity: Item['severity'], code: string, params: Item['params'], detail?: string) => out.push({ key, module: 'devices', severity, code, params, detail })
   for (const s of v.sources) {
-    if (s.state === 'stale' || (s.state === 'never' && s.error)) add(`devices:source:${s.source}`, 'warn', `Sumber ${s.source} tidak memberi data baru`, s.error ?? 'Agent di VPS tidak mengirim data')
+    if (s.state === 'stale' || (s.state === 'never' && s.error)) add(`devices:source:${s.source}`, 'warn', s.error ? 'source_failed' : 'agent_silent', { source: s.source }, s.error)
   }
   const important = new Set(list(reg.env.ORBIT_IMPORTANT_NODES).map((n) => n.toLowerCase()))
   for (const n of v.nodes) {
     const expiry = Date.parse(n.key_expiry ?? '')
-    if (expiry && expiry / 1000 - reg.now() < 14 * 86400) add(`devices:key:${n.name}`, 'warn', `Kunci Tailscale ${n.name} hampir habis`, `Kedaluwarsa ${n.key_expiry}`)
-    if (important.has(n.name.toLowerCase()) && n.online === false) add(`devices:node:${n.name}`, 'danger', `${n.name} mati`, `Terakhir terlihat ${n.last_seen ?? '—'}`)
-    else if (n.disk_pct !== null && n.disk_pct >= 90) add(`devices:disk:${n.name}`, 'danger', `Disk ${n.name} ${n.disk_pct.toFixed(0)}%`, 'Di atas ambang 90%')
+    if (expiry && expiry / 1000 - reg.now() < 14 * 86400) add(`devices:key:${n.name}`, 'warn', 'key_expiry', { name: n.name, at: n.key_expiry! })
+    if (important.has(n.name.toLowerCase()) && n.online === false) add(`devices:node:${n.name}`, 'danger', 'node_down', { name: n.name, seen: n.last_seen ?? '' })
+    else if (n.disk_pct !== null && n.disk_pct >= 90) add(`devices:disk:${n.name}`, 'danger', 'disk_high', { name: n.name, pct: Math.round(n.disk_pct) })
   }
   return out
 }
@@ -83,7 +83,7 @@ const writes: Write[] = [
   { method: 'PUT', path: /^places\/([^/]+)$/, run: async (reg, [raw], req) => {
     const name = decodeURIComponent(raw).toLowerCase()
     const { lat, lon } = await body(req)
-    if (typeof lat !== 'number' || typeof lon !== 'number' || Math.abs(lat) > 90 || Math.abs(lon) > 180 || name.length > 100) throw new HttpError(400, 'lokasi tidak valid')
+    if (typeof lat !== 'number' || typeof lon !== 'number' || Math.abs(lat) > 90 || Math.abs(lon) > 180 || name.length > 100) throw new HttpError(400, 'invalid_location')
     await reg.db.prepare('INSERT INTO places VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET lat=excluded.lat, lon=excluded.lon').bind(name, lat, lon).run()
     return json({ ok: true })
   } },

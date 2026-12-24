@@ -1,15 +1,24 @@
+import { t, tx } from './i18n'
+
+/** `code` is what the server said; `message` is its translation. */
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  constructor(public status: number, public code: string) {
+    super(tx(`errors.${code}`, t('errors.generic', { status })))
+  }
+}
+
+export async function request(path: string, method = 'GET', body?: unknown): Promise<Response> {
+  const res = await fetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: body === undefined ? {} : { 'Content-Type': 'application/json' } })
+    .catch(() => { throw new ApiError(0, 'network') })
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 423) window.dispatchEvent(new Event('orbit:auth'))
+    throw new ApiError(res.status, (await res.json().catch(() => null))?.error ?? '')
+  }
+  return res
 }
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const res = await fetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: body === undefined ? {} : { 'Content-Type': 'application/json' } })
-  const data = await res.json().catch(() => null)
-  if (!res.ok) {
-    if (res.status === 401 || res.status === 423) window.dispatchEvent(new Event('orbit:auth'))
-    throw new ApiError(res.status, data?.error ?? `Gagal (${res.status})`)
-  }
-  return data as T
+  return (await request(path, method, body)).json().catch(() => null) as Promise<T>
 }
 
 type Start = { id: string; options: { publicKey: never } }

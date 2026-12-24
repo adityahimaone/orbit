@@ -89,7 +89,7 @@ code (10 minutes). There is no public endpoint that creates codes.
 node scripts/admin.mjs agent-token vps     # shown once; put it in agent.env
 ```
 
-Revoke it at any time in Pengaturan > Sumber. Turning the Devices module off also rejects the agent.
+Revoke it at any time in Settings > Sources. Turning the Devices module off also rejects the agent.
 
 ## 7. Cut over
 
@@ -118,8 +118,8 @@ curl -sI -X POST https://orbit.example.com/api/agent/devices | head -1
 Signed in:
 
 - Passkey login works; set the PIN, lock and unlock.
-- Pengaturan > Sumber: every configured source is live, `tailscale` shows "dikirim agent".
-- Audit page reports the chain intact.
+- Settings > Sources: every configured source is live, `tailscale` shows "sent by agent".
+- The Log page reports the audit chain intact.
 - Cloudflare dashboard > Workers > orbit > Logs: no `Exceeded CPU` or subrequest errors after a few cron runs.
 - Stop the agent for 5 minutes: devices must turn stale, not stay online.
 
@@ -132,6 +132,17 @@ Changes made on Cloudflare after the cutover are not copied back.
 After a few good days: `sudo systemctl disable --now orbit` and remove its Caddy entry. Keep
 `/var/lib/orbit` as a backup for a while. From then on, rollback is `npx wrangler rollback --name orbit`,
 and D1 Time Travel covers the data.
+
+## Upgrading an existing deployment
+
+Merging to `main` applies new D1 migrations and then deploys; there is nothing to run by hand.
+`0002_log_i18n.sql` adds the events table and two columns, and adds two yearly renewal reminders dated
+2027-12-24 (the agent's Access service token and the GitHub token) unless similar ones exist. Change or
+delete them in Renewal if your dates differ. Attention rows written earlier keep their old Indonesian
+sentence until their source runs again.
+
+`npx wrangler rollback` returns the code, not the schema. The previous version works with the newer
+schema, but shows message codes for alerts until its sources run again.
 
 ## Limits to know
 

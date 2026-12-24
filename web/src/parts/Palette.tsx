@@ -1,44 +1,49 @@
 import { Command as CommandMenu, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command'
 import { act, theme } from '../actions'
 import { api } from '../api'
+import { moduleName } from '../format'
+import { t } from '../i18n'
 import { useLive } from '../live'
-import { lock, nav } from '../Shell'
+import { lock } from '../lock'
+import { nav } from '../nav'
 import type { Devices, Renewals, Source } from '../types'
 import { Icon, type IconName } from '../ui/icons'
 import { Modal } from '../ui/kit'
 
-type Command = { name: string; group: string; icon: IconName; run: () => void }
+type Command = { id: string; name: string; group: string; icon: IconName; run: () => void }
 
 export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: string) => void; close: () => void; hasPin: boolean; reloadAuth: () => void }) {
   const devices = useLive<Devices>('/api/m/devices/list')
   const renewals = useLive<Renewals>('/api/m/renewal/list')
 
   const all: Command[] = [
-    ...nav.map((n) => ({ name: `Buka ${n.label}`, group: 'Halaman', icon: n.icon, run: () => go(n.to) })),
-    ...(devices.data?.nodes ?? []).map((n) => ({ name: n.name, group: 'Perangkat', icon: 'dev' as const, run: () => go(`/perangkat?n=${encodeURIComponent(n.name)}`) })),
-    ...(renewals.data?.items ?? []).map((i) => ({ name: i.name, group: 'Renewal', icon: 'ren' as const, run: () => go('/renewal') })),
-    { name: 'Ganti tema', group: 'Tampilan', icon: 'sun', run: () => theme() },
-    { name: 'Atur widget Hub', group: 'Tampilan', icon: 'edit', run: () => go('/?edit=1') },
+    ...nav.map((n) => ({ id: n.to, name: t('palette.open', { page: t(n.label) }), group: t('palette.pages'), icon: n.icon, run: () => go(n.to) })),
+    ...(devices.data?.nodes ?? []).map((n) => ({ id: `node:${n.name}`, name: n.name, group: t('palette.devices'), icon: 'dev' as const, run: () => go(`/devices?n=${encodeURIComponent(n.name)}`) })),
+    ...(renewals.data?.items ?? []).map((i) => ({ id: `renewal:${i.id}`, name: i.name, group: moduleName('renewal'), icon: 'ren' as const, run: () => go('/renewal') })),
+    { id: 'theme', name: t('palette.theme'), group: t('palette.appearance'), icon: 'sun', run: () => theme() },
+    { id: 'widgets', name: t('palette.widgets'), group: t('palette.appearance'), icon: 'edit', run: () => go('/?edit=1') },
     {
-      name: 'Ambil ulang semua sumber', group: 'Aksi', icon: 'sync', run: () => act(async () => {
-        for (const s of await api<Source[]>('/api/sources')) if (s.enabled) await api(`/api/sources/${s.source}/refresh`, 'POST')
-      }, 'Semua sumber diambil ulang.'),
+      id: 'refetch', name: t('palette.refetch'), group: t('palette.actions'), icon: 'sync', run: () => act(async () => {
+        // Pushed sources come from the VPS agent and cannot be fetched from here.
+        for (const s of await api<Source[]>('/api/sources')) if (s.enabled && !s.push) await api(`/api/sources/${s.source}/refresh`, 'POST')
+      }, t('palette.refetched')),
     },
-    { name: hasPin ? 'Kunci sekarang' : 'Keluar', group: 'Aksi', icon: 'lock', run: () => lock(hasPin, reloadAuth) },
+    { id: 'lock', name: hasPin ? t('nav.lockNow') : t('nav.signOut'), group: t('palette.actions'), icon: 'lock', run: () => lock(hasPin, reloadAuth) },
   ]
-  const id = (c: Command) => `${c.group}: ${c.name}`
+  // The visible words take part in matching, so typing in either language of the UI works.
+  const value = (c: Command) => `${c.group}: ${c.name} (${c.id})`
 
   return (
-    <Modal title="Cari atau jalankan" className="palette" hideTitle onClose={close}>
-      <CommandMenu loop onAction={(value) => { const c = all.find((x) => id(x) === value); if (c) { close(); c.run() } }}>
+    <Modal title={t('palette.title')} className="palette" hideTitle onClose={close}>
+      <CommandMenu loop onAction={(v) => { const c = all.find((x) => value(x) === v); if (c) { close(); c.run() } }}>
         <div className="paletteinput">
           <Icon name="search" />
-          <CommandInput autoFocus aria-label="Cari perintah" placeholder="Ketik halaman, perangkat, atau aksi" />
+          <CommandInput autoFocus aria-label={t('palette.label')} placeholder={t('palette.placeholder')} />
         </div>
-        <CommandEmpty className="empty m">Tidak ada yang cocok.</CommandEmpty>
+        <CommandEmpty className="empty m">{t('palette.empty')}</CommandEmpty>
         <CommandList>
           {all.map((c) => (
-            <CommandItem key={id(c)} value={id(c)}>
+            <CommandItem key={c.id} value={value(c)}>
               <Icon name={c.icon} size={16} /><span>{c.name}</span><span className="m">{c.group}</span>
             </CommandItem>
           ))}
