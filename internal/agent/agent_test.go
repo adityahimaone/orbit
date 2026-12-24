@@ -58,13 +58,13 @@ func TestPush(t *testing.T) {
 			return nil, time.Time{}, errors.New("tailmon: unreachable")
 		},
 	})
-	if err := Push(context.Background(), Config{URL: srv.URL, Token: "tok", AccessClientID: "cid", AccessSecret: "sec"}, snap); err != nil {
+	if err := Push(context.Background(), Config{URL: srv.URL, Token: "tok", AccessClientID: "cid", AccessSecret: "sec"}, "devices", snap); err != nil {
 		t.Fatal(err)
 	}
 	if auth != "Bearer tok" || id != "cid" || !strings.Contains(body, `"error":"tailmon: unreachable"`) || !strings.Contains(body, `"collected_at":"1970-01-01T00:00:00Z"`) {
 		t.Fatalf("auth=%q id=%q body=%s", auth, id, body)
 	}
-	if err := Push(context.Background(), Config{URL: srv.URL + "/elsewhere"}, snap); err == nil || !strings.Contains(err.Error(), "302") {
+	if err := Push(context.Background(), Config{URL: srv.URL + "/elsewhere"}, "devices", snap); err == nil || !strings.Contains(err.Error(), "302") {
 		t.Fatalf("redirect must not be followed: %v", err)
 	}
 }
