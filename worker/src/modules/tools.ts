@@ -1,5 +1,6 @@
-// MCP connections and the rules for their tools. Nothing here calls a tool yet: this part
-// decides which server is trusted with which credential, and what an agent may later run.
+// MCP connections and the rules for their tools: which server is trusted with which
+// credential, and what an agent may run. hub.ts asks `verdict` before every call.
+import { agentReads, agentWrites, listAgents, pruneCalls } from '../agents.ts'
 import { record } from '../audit.ts'
 import { demoMode, type Env } from '../env.ts'
 import { type Definition, discover, type Found, McpError } from '../mcp.ts'
@@ -9,8 +10,8 @@ import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
-type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer'; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string }
-type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number }
+export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer'; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string }
+export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number }
 
 const MAX_CONNECTIONS = 12
 const HOUR = 3600
@@ -28,11 +29,12 @@ export const forbidden = (name: string) => FORBIDDEN_TOOL.test(name.replace(/([a
 
 export type Verdict = Policy | 'review'
 /** The one place that says what happens when an agent calls a tool. */
-export function verdict(t: Pick<ToolRow, 'name' | 'definition' | 'approved' | 'policy' | 'gone'>): Verdict {
+export function verdict(t: Pick<ToolRow, 'name' | 'definition' | 'approved' | 'policy' | 'dangerous' | 'gone'>): Verdict {
   if (t.gone || t.policy === 'block' || forbidden(t.name)) return 'block'
   if (t.approved === null) return 'ask'
   // Someone changed what was approved, so the old answer no longer counts.
-  return t.approved === t.definition ? t.policy : 'review'
+  if (t.approved !== t.definition) return 'review'
+  return t.dangerous ? 'ask' : t.policy
 }
 
 /** Checks one connection a run, the one that has waited longest, so a run stays small. */
@@ -41,6 +43,7 @@ const connections: Source = {
   fetch: async (reg) => {
     const c = await reg.db.prepare('SELECT * FROM connections WHERE enabled = 1 AND checked_at <= ? ORDER BY checked_at LIMIT 1').bind(reg.now() - HOUR).first<Connection>()
     if (c) await sync(reg, c)
+    await pruneCalls(reg)
     return { payload: null, at: reg.now() }
   },
 }
@@ -51,7 +54,7 @@ async function one(reg: Registry, id: string) {
   return c
 }
 
-const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : unseal(reg.env, c.id, c.url, c as Sealed))
+export const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : unseal(reg.env, c.id, c.url, c as Sealed))
 
 /** Reads the tool list. A failure is stored with the connection and keeps the last known tools. */
 async function sync(reg: Registry, c: Connection) {
@@ -87,6 +90,8 @@ async function view(reg: Registry) {
   return {
     vault: hasKey(reg.env),
     max_connections: MAX_CONNECTIONS,
+    agents_ready: demoMode(reg.env) || !!reg.env.ORBIT_ACCESS_MCP_AUD,
+    agents: await listAgents(reg),
     sources: [source],
     connections: (cs.results as Connection[]).map((c) => ({
       id: c.id, name: c.name, url: c.url, auth: c.auth, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
@@ -105,6 +110,7 @@ async function view(reg: Registry) {
 
 const ID = '([a-z0-9][a-z0-9-]{0,39})'
 const reads: Read[] = [
+  ...agentReads,
   { path: new RegExp(`^connections/${ID}/tools/([^/]+)$`), run: async (reg, [id, name]) => {
     const t = await reg.db.prepare('SELECT * FROM tools WHERE connection = ? AND name = ?').bind(id, decode(name)).first<ToolRow>()
     if (!t) throw new HttpError(404, 'not_found')
@@ -133,6 +139,7 @@ async function input(reg: Registry, req: Request) {
 const ok = () => json({ ok: true })
 
 const writes: Write[] = [
+  ...agentWrites,
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {
     const i = await input(reg, req)
     if (i.auth === 'bearer' && !i.token) throw new HttpError(400, 'token_required')
@@ -166,7 +173,9 @@ const writes: Write[] = [
   } },
   { method: 'DELETE', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id]) => {
     await one(reg, id)
-    await reg.db.batch([reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id), reg.db.prepare('DELETE FROM connections WHERE id = ?').bind(id)])
+    await reg.db.batch([reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id),
+      // A new server under the same name must not be visible to agents that could see this one.
+      reg.db.prepare('UPDATE agents SET connections = (SELECT json_group_array(value) FROM json_each(connections) WHERE value <> ?1) WHERE EXISTS (SELECT 1 FROM json_each(connections) WHERE value = ?1)').bind(id), reg.db.prepare('DELETE FROM connections WHERE id = ?').bind(id)])
     return ok()
   } },
   { method: 'POST', path: new RegExp(`^connections/${ID}/sync$`), own: true, run: async (reg, [id]) => {

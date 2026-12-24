@@ -1,0 +1,86 @@
+import { useState, type FormEvent } from 'react'
+import { api } from '../api'
+import { act, send, toast } from '../actions'
+import { t } from '../i18n'
+import type { Connection, HubAgent } from '../types'
+import { Button } from '../ui/button'
+import { Check } from '../ui/checkbox'
+import { DateField } from '../ui/date'
+import { TextField } from '../ui/form'
+import { Confirm, Modal } from '../ui/kit'
+import { Picker } from '../ui/picker'
+
+const day = (at: number | null) => (at ? new Date(at * 1000).toISOString().slice(0, 10) : '')
+
+const VARIABLE = 'ORBIT_MCP_TOKEN'
+
+/** The variables stay as names: Claude Code fills them in, so no secret ends up in its settings file. */
+const command = (id: string) => `claude mcp add --transport http --scope user orbit ${location.origin}/mcp/${id} \\
+  --header 'Authorization: Bearer \${${VARIABLE}}' \\
+  --header 'CF-Access-Client-Id: \${ORBIT_MCP_ACCESS_ID}' \\
+  --header 'CF-Access-Client-Secret: \${ORBIT_MCP_ACCESS_SECRET}'`
+
+function Copy({ text, label }: { text: string; label: string }) {
+  const copy = () => navigator.clipboard.writeText(text).then(() => toast(t('agents.copied')), () => toast(t('agents.copyFailed')))
+  return (
+    <>
+      <div className="copyhead"><h3>{label}</h3><Button type="button" className="btn small" aria-label={`${t('agents.copy')}: ${label}`} onClick={copy}>{t('agents.copy')}</Button></div>
+      <pre className="definition">{text}</pre>
+    </>
+  )
+}
+
+/** Adds an agent, or edits one. Its token is on screen once, right after it is made. */
+export default function AgentForm({ agent: a, connections, onClose }: { agent: HubAgent | null; connections: Connection[]; onClose: () => void }) {
+  const [name, setName] = useState(a?.name ?? 'Claude Code')
+  const [servers, setServers] = useState<ReadonlySet<string>>(new Set(a?.connections ?? connections.map((c) => c.id)))
+  const [expires, setExpires] = useState(day(a?.expires_at ?? null))
+  const [enabled, setEnabled] = useState(a?.enabled ?? true)
+  const [asking, setAsking] = useState<'remove' | 'token' | null>(null)
+  const [made, setMade] = useState<{ id: string; token: string } | null>(null)
+  const base = '/api/m/tools/agents'
+  const make = (path: string, body?: unknown) => act(async () => setMade(await api<{ id: string; token: string }>(path, 'POST', body)), t('agents.made'))
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const input = { name, connections: [...servers], enabled, expires_at: expires ? Date.parse(expires) / 1000 : null }
+    if (!a) await make(base, input)
+    else if (await send(`${base}/${a.id}`, 'PUT', input)) onClose()
+  }
+  if (made) {
+    return (
+      <Modal title={t('agents.tokenTitle')} onClose={onClose} className="wideform">
+        <p>{t('agents.tokenOnce')}</p>
+        <Copy label={VARIABLE} text={made.token} />
+        <p className="m">{t('agents.accessNote')}</p>
+        <Copy label={t('agents.command')} text={command(made.id)} />
+        <div className="row end"><Button type="button" className="primary" onClick={onClose}>{t('agents.done')}</Button></div>
+      </Modal>
+    )
+  }
+  if (a && asking === 'remove') return <Confirm title={t('agents.removeTitle', { name: a.name })} text={t('agents.removeText')} action={t('common.delete')} onClose={() => setAsking(null)} onYes={async () => { if (await send(`${base}/${a.id}`, 'DELETE', undefined, t('agents.removed'))) onClose() }} />
+  if (a && asking === 'token') return <Confirm title={t('agents.newTokenTitle', { name: a.name })} text={t('agents.newTokenText')} action={t('agents.newToken')} onClose={() => setAsking(null)} onYes={() => make(`${base}/${a.id}/token`)} />
+  return (
+    <Modal title={a ? t('tools.editTitle', { name: a.name }) : t('agents.add')} onClose={onClose} className="wideform">
+      <form onSubmit={submit}>
+        <div className="formgrid">
+          <TextField label={t('common.name')} value={name} onChange={setName} maxLength={40} required autoFocus />
+          <DateField label={t('tools.expires')} value={expires} onChange={setExpires} />
+          <div className="field wide" role="group" aria-label={t('agents.servers')}>
+            <span>{t('agents.servers')}</span>
+            {connections.map((c) => (
+              <div key={c.id} className="row"><Check label={c.name} checked={servers.has(c.id)} onChange={(on) => { const next = new Set(servers); if (on) next.add(c.id); else next.delete(c.id); setServers(next) }} />{c.name}</div>
+            ))}
+          </div>
+          <p className="m wide">{t('agents.serversNote')}</p>
+          {a && <Picker label={t('agents.access')} value={enabled ? 'on' : 'off'} onChange={(v) => setEnabled(v === 'on')} options={[['on', t('tools.on')], ['off', t('tools.off')]]} />}
+        </div>
+        <div className="row end">
+          {a && <Button type="button" className="btn danger" onClick={() => setAsking('remove')}>{t('common.delete')}</Button>}
+          {a && <Button type="button" className="btn" onClick={() => setAsking('token')}>{t('agents.newToken')}</Button>}
+          <Button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" className="primary">{t('common.save')}</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

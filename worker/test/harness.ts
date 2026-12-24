@@ -39,6 +39,7 @@ export async function harness(extra: Partial<Env> = {}, seeded = false) {
     ORBIT_ACCESS_TEAM_DOMAIN: TEAM,
     ORBIT_ACCESS_AUD: 'aud-user',
     ORBIT_ACCESS_AGENT_AUD: 'aud-agent',
+    ORBIT_ACCESS_MCP_AUD: 'aud-mcp',
     ORBIT_PIN_PEPPER: 'p'.repeat(32),
     ...extra,
   }

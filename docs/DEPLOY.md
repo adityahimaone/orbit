@@ -23,6 +23,7 @@ listed here, never into git or chat.
 | `ORBIT_PIN_PEPPER` | Worker secret | `openssl rand -hex 32` (a new one is fine) |
 | `ORBIT_IMPORTANT_NODES` | Worker secret, optional | tailnet hostnames whose outage is urgent |
 | `ORBIT_EXTRA_HOSTS` | Worker secret, optional | extra hostnames to check |
+| `ORBIT_ACCESS_MCP_AUD` | Worker secret, optional | AUD of the Access application for `/mcp` (step 6). Without it no agent gets in |
 | `ORBIT_CF_TOKEN`, `ORBIT_CF_ACCOUNT_ID` | Worker secrets, optional | read-only API token: Zone, DNS, SSL and Certificates, Workers Scripts, Workers R2 Storage (all Read) |
 | `ORBIT_GITHUB_TOKEN` | Worker secret, optional | fine-grained, read only: Metadata, Pull requests, Actions, Dependabot alerts |
 | `ORBIT_TELEGRAM_TOKEN`, `ORBIT_TELEGRAM_CHAT` | Worker secrets, optional | bot token and chat id for alerts (step 6) |
@@ -136,8 +137,32 @@ Nobody needs to know this key. If it is lost or replaced, enter each server's to
 
 Then MCP tools > Connect a server. For Switchyard Studio, create a token on the VPS with
 `switchyard-studio token create --name orbit --scope read --db <its database>`, and enter it with the address
-`https://<studio host>/mcp`. Every tool starts as "ask". Agents can not connect to Orbit yet, so the rules have no
-effect until the next part of the hub.
+`https://<studio host>/mcp`. Every tool starts as "ask".
+
+### Agents
+
+An agent needs two things: a Cloudflare Access service token, which opens `/mcp` and nothing else, and its own Orbit token.
+
+1. Zero Trust > Access controls > Service credentials > Service Tokens: create one per computer, for example `claude-mac`.
+   Add its expiry to Renewal.
+2. Applications > Add > Self-hosted, domain `orbit.example.com`, **path `mcp`**. One policy, action **Service Auth**,
+   include that service token. Do not reuse the `api/agent` application.
+3. `npx wrangler secret put ORBIT_ACCESS_MCP_AUD --name orbit` with the AUD of this application.
+4. MCP tools > Add an agent. The page shows the Orbit token once, and the command for Claude Code.
+
+Keep the three values in the keychain of the computer where the agent runs. On a Mac:
+
+```sh
+security add-generic-password -a orbit -s ORBIT_MCP_TOKEN -w          # asks for the value; repeat for the other two
+# in ~/.zshrc
+for v in ORBIT_MCP_TOKEN ORBIT_MCP_ACCESS_ID ORBIT_MCP_ACCESS_SECRET; do
+  export $v="$(security find-generic-password -a orbit -s $v -w 2>/dev/null)"
+done
+```
+
+`claude mcp list` must then say `orbit … Connected`. Only tools set to "allow" run. "Ask" is refused until Orbit can ask
+for approval. To stop an agent, switch it off or remove it on the same page; the next call already fails. The module
+switch in Settings stops all agents.
 
 ## 7. Cut over
 

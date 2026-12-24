@@ -281,6 +281,17 @@ The MCP client is about 170 lines in `worker/src/mcp.ts` instead of the official
 gzip in the Worker. Checked against a locally built Switchyard Studio (protocol 2025-11-25, 67 tools) and the official
 TypeScript server (2026-07-28).
 
+The agent address is built in `worker/src/hub.ts`, with `agents` (called `profiles` in the sketch) and `tool_calls` in
+`worker/migrations/0006_agents.sql`. Choices made there:
+
+- An agent has a list of servers. The rule of a tool is the same for every agent; rules per agent can come later.
+- "Ask" and dangerous tools are refused until approvals exist. Blocked and changed tools are not listed.
+- A call goes in the audit log unless the server says the tool only reads. Studio says that for none of its tools, so
+  all its calls are recorded there.
+- Orbit's own server code is about 200 lines and answers `2026-07-28` and the 2025 versions without a session. Checked with
+  Claude Code 2.1.358, the official TypeScript client in both versions, and a locally built Studio.
+- The Access service token is not tied to one agent; the Orbit token is what identifies it.
+
 ```sql
 CREATE TABLE connections (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL, auth TEXT NOT NULL, secret BLOB, nonce BLOB, key_version INTEGER, expires_at INTEGER, secret_ref TEXT, enabled INTEGER NOT NULL DEFAULT 1, checked_at INTEGER, error TEXT NOT NULL DEFAULT '');
 CREATE TABLE tools (connection TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, input_schema TEXT NOT NULL, hash TEXT NOT NULL, approved_hash TEXT, policy TEXT NOT NULL DEFAULT 'ask', dangerous INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (connection, name)) WITHOUT ROWID;
@@ -398,7 +409,7 @@ Each phase ships on its own, behind its module switch, with tests and both langu
 |---|---|---|
 | **1. Apps** | (a) migration, token scopes, probe step, module reads, API. (b) Apps page, hub widget. (c) agent units and timers. (d) detail page with bklit | A stopped app shows as down within 4 minutes with the right cause, a removed Caddy route shows as a route problem, and a silent agent never shows as up |
 | **2. Alerts** | Telegram for down, recovered, stale IDX data and failed backup, with grouping and quiet hours. `orbit-watch` on the VPS for Orbit itself | One outage sends one message and one recovery |
-| **3. MCP hub** | (a) encryption, connections, tool sync, policy, and their page: **built**. (b) `/mcp/<profile>` with `search`, `describe`, `call`. (c) approvals and `resume`. (d) pages for agents and approvals. (e) built-in Orbit tools | Claude lists Studio boards through Orbit, a write waits for you, and revoking works on the next call |
+| **3. MCP hub** | (a) encryption, connections, tool sync, policy, and their page: **built**. (b) `/mcp/<agent>` with `search`, `describe`, `call`, and agents with their call history on the page: **built**. (c) approvals and `resume`, with their page. (d) built-in Orbit tools | Claude lists Studio boards through Orbit, a write waits for you, and revoking works on the next call |
 | **4. Skills and OAuth** | Skills index and page, `orbit skills sync`, OAuth connections, Social Vault MCP over HTTP (in its repository) | A skill edit reaches two agents after one reviewed sync |
 | **5. Bitwarden and more sources** | `orbit-vault`, links, OpenAPI import, short catalog, 9Router usage charts | Counts appear, and a test proves names cannot be sent |
 | **6. Code mode** | Workers Paid, `execute`, limits | One program uses three tools and an "ask" tool still waits for you |
@@ -421,7 +432,7 @@ Each phase ships on its own, behind its module switch, with tests and both langu
 | Initial JS | 200 KB gzip | 183 KB with phase 1 |
 | Chart chunk | 130 KB gzip | 108 KB with the area chart |
 | Outgoing requests per run | 50 (Free) | Up to 12 probes; the Cloudflare hostname check drops from 40 to 30 |
-| CPU per run | 10 ms (Free) | **Unknown for MCP.** Measured in PR 3b; if it does not fit, Workers Paid moves to phase 3 |
+| CPU per run | 10 ms (Free) | **Still unknown for MCP**: only the live Worker shows it. Read it in Workers > orbit > Logs after the first agent calls; if it does not fit, Workers Paid moves to phase 3 |
 | D1 writes | 100,000 a day (Free) | About 7,500 new from probes, measured locally |
 | Agent memory | 64 MB cap | Unchanged |
 
