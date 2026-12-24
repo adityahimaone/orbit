@@ -15,7 +15,7 @@ export default function Accounts({ data, onSignIn, onEdit }: { data: Tools; onSi
   const accounts = data.connections.filter((c) => c.auth !== 'none')
   return (
     <>
-      <Card title={t('mcp.accounts')} note={t('mcp.accountsNote')}>
+      <Card quiet title={t('mcp.accounts')} note={t('mcp.accountsNote')}>
         {!accounts.length ? <Empty>{t('mcp.noAccounts')}</Empty> : (
           <ul className="list">
             {accounts.map((c) => {

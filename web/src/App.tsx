@@ -4,6 +4,8 @@ import { Boundary } from './Boundary'
 import { Gate } from './Gate'
 import { lang, setLang, t, useLang } from './i18n'
 import { forget } from './live'
+import { Mark } from './Logo'
+import { canonical } from './nav'
 import { Shell } from './Shell'
 import { ErrorState, Skeleton } from './ui/kit'
 
@@ -19,14 +21,6 @@ const pages = {
   '/tools/callback': lazy(() => import('./pages/SignInDone')),
   '/logs': lazy(() => import('./pages/Logs')),
   '/settings': lazy(() => import('./pages/Settings')),
-}
-
-/** Addresses from before the UI spoke English stay valid as bookmarks. */
-function canonical(url: string) {
-  const [path, query] = url.split('?')
-  if (path === '/audit') return '/logs?log=audit'
-  const to = path === '/perangkat' ? '/devices' : path === '/pengaturan' ? '/settings' : ''
-  return to ? `${to}${query ? `?${query}` : ''}` : url
 }
 
 export type Auth = { authed: boolean; locked: boolean; has_passkey: boolean; has_pin: boolean; demo: boolean }
@@ -76,15 +70,16 @@ export function App() {
     }, () => {})
   }, [auth?.authed])
 
-  if (!auth) return <main className="center">{error ? <ErrorState message={error} retry={() => location.reload()} /> : <p className="m">{t('app.loading')}</p>}</main>
+  if (!auth) return <main className="center">{error ? <ErrorState message={error} retry={() => location.reload()} /> : <span className="boot-mark" role="status" aria-label={t('app.loading')}><Mark size={44} spin /></span>}</main>
   if (!auth.authed) return <Gate key={language} auth={auth} done={load} />
 
-  const go = (to: string) => { history.pushState(null, '', to); setUrl(to); scrollTo(0, 0) }
+  const go = (next: string) => { const to = canonical(next); history.pushState(null, '', to); setUrl(to); scrollTo(0, 0) }
   const path = url.split('?')[0]
-  const Page = pages[path as keyof typeof pages] ?? pages['/']
+  // A section keeps its pages in one component: /tools/agents and /tools/skills are both the MCP hub.
+  const Page = pages[path as keyof typeof pages] ?? pages[`/${path.split('/')[1]}` as keyof typeof pages] ?? pages['/']
   return (
     <Fragment key={language}>
-      <Shell path={path} go={go} auth={auth} reloadAuth={load}>
+      <Shell url={url} go={go} auth={auth} reloadAuth={load}>
         <Boundary key={path}>
           <Suspense fallback={<Skeleton rows={6} />}>
             <Page go={go} url={url} hasPin={auth.has_pin} reloadAuth={load} />

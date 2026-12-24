@@ -95,7 +95,7 @@ export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: 
                 <div><h3>{title}</h3><p className="m">{source}</p></div>
                 {edit && <Button type="button" className="icon grip" aria-label={t('widget.drag', { title })} onPointerDown={down(w.id)} onKeyDown={keys(w.id)}><Icon name="grip" /></Button>}
               </header>
-              <div className="wbody">{body(w)}</div>
+              <div className="well wbody">{body(w)}</div>
               {edit && (
                 <div className="wtools">
                   <Button type="button" className="icon" aria-label={t('widget.earlier', { title })} onClick={() => step(w.id, -1)}><Icon name="left" size={16} /></Button>

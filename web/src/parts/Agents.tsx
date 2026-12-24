@@ -21,7 +21,7 @@ export default function Agents({ data }: { data: Tools }) {
   const now = Date.now()
   return (
     <>
-      <Card title={t('agents.title')} note={t('agents.note')} actions={<Button type="button" className="btn small" onClick={() => setForm('new')}><Icon name="plus" size={15} />{t('agents.add')}</Button>}>
+      <Card quiet title={t('agents.title')} note={t('agents.note')} actions={<Button type="button" className="btn small" onClick={() => setForm('new')}><Icon name="plus" size={15} />{t('agents.add')}</Button>}>
         {!data.agents_ready && <p className="note">{t('agents.setup')}</p>}
         {!data.agents.length ? <Empty>{t('agents.empty')}</Empty> : (
           <ul className="list">

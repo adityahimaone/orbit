@@ -81,7 +81,7 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
           return project([a[0] * x + b[0] * y, a[1] * x + b[1] * y, a[2] * x + b[2] * y], 1 + (0.64 * om / Math.PI) * Math.sin(f * Math.PI))
         })
         const unknown = stale || n.online === null
-        g.strokeStyle = color(unknown ? 'ink2' : 'act')
+        g.strokeStyle = color(unknown ? 'ink2' : 'act2')
         g.globalAlpha = 0.7
         g.lineWidth = 1.4
         g.setLineDash(unknown ? [2, 5] : [])
@@ -125,7 +125,7 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
         if (n.name === picked) { g.strokeStyle = color('ink'); g.beginPath(); g.arc(x, y, r + 7, 0, 7); g.stroke() }
 
         const text = `${n.name}  ${stale ? '—' : value(n, metric)}`
-        g.font = '600 12px Figtree, sans-serif'
+        g.font = "600 12px 'Inter Tight', sans-serif"
         const bw = g.measureText(text).width + 18, bh = 24
         const bx = Math.max(4, Math.min(w - bw - 4, x + 12))
         // Labels of nearby devices stack instead of covering each other.
@@ -171,6 +171,7 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
         <div><h2>{t('globe.title')}</h2><p className="m">{stale ? t('globe.frozen') : t('globe.live')}</p></div>
         <Segmented label={t('globe.metric')} value={metric} onChange={setMetric} options={[['disk', t('globe.disk')], ['mem', t('globe.memory')], ['status', t('globe.status')]]} />
       </header>
+      <div className="well">
       <canvas ref={ref} onPointerDown={spin} role="img" aria-label={t('globe.canvas')} />
       {!!nodes.length && !nodes.some((n) => n.lat !== null) && <p className="m empty">{t('globe.noPlace')}</p>}
       <Scroll label={t('globe.label')} axis="horizontal"><div className="chips">
@@ -181,6 +182,7 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
           </Button>
         ))}
       </div></Scroll>
+      </div>
     </section>
   )
 }

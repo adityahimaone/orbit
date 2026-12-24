@@ -4,6 +4,7 @@ import type { PageProps } from '../App'
 import { api, request } from '../api'
 import { actionName, attentionTitle, dateTime, moduleName, number, type Mark } from '../format'
 import { t, type Key } from '../i18n'
+import { locate } from '../nav'
 import { apiQuery, exportFile, FILTERS, pageUrl, parseFilters, withFilter, type Filter } from '../logQuery'
 import type { Audit, Facets, LogEntry, LogPage } from '../types'
 import { Button } from '../ui/button'
@@ -86,7 +87,7 @@ export default function Logs({ go, url }: PageProps) {
 
   return (
     <>
-      <PageHeader title={t('logs.title')} lead={t('logs.lead')}>
+      <PageHeader title={filters.log ? t(locate(url).child!.label) : t('logs.title')} lead={t('logs.lead')}>
         {intact !== null && <span className="chip"><Status s={intact ? 'ok' : 'danger'} label={intact ? t('logs.intact') : t('logs.broken')} /></span>}
         <Button type="button" className="btn" onClick={() => setTurn(turn + 1)}><Icon name="sync" size={15} />{t('logs.refresh')}</Button>
       </PageHeader>

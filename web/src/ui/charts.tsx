@@ -1,5 +1,5 @@
 // The only place bklit is imported. It is about 100 KB, so load this file lazily and only
-// where someone opened a detail view. Colours come from the Kokpit tokens in theme.css.
+// where someone opened a detail view. Colours come from the tokens in theme.css.
 import '@bklit/ui/styles.css'
 import { Area, AreaChart, ChartTooltip, Grid, XAxis, YAxis } from '@bklit/ui'
 import { useMemo } from 'react'
