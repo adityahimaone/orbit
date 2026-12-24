@@ -2,7 +2,7 @@
 // explain and run the tools of the connected servers. Every rule is checked here, never in
 // the agent. It keeps no session, so it answers both the 2026-07-28 protocol and older clients.
 import { matches } from '../../web/src/pattern.ts'
-import { ask, look, take } from './approvals.ts'
+import { approvalPath, ask, look, take } from './approvals.ts'
 import { record } from './audit.ts'
 import { SELF } from './builtin.ts'
 import { demoMode } from './env.ts'
@@ -144,7 +144,7 @@ async function call(reg: Registry, agent: Agent, a: Record<string, unknown>): Pr
       return say(why, true)
     }
     await log('needs_approval')
-    return say({ status: 'needs_approval', approval, next: `Not run yet. Tell your user to approve it at ${reg.env.ORBIT_ORIGIN}/tools within 15 minutes, then use resume with this approval id.` })
+    return say({ status: 'needs_approval', approval, link: `${reg.env.ORBIT_ORIGIN}${approvalPath(approval)}`, next: `Not run yet. Give your user this link to approve it within 15 minutes, then use resume with this approval id.` })
   }
   return execute(reg, agent, t, args as Record<string, unknown>)
 }

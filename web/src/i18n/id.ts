@@ -113,7 +113,7 @@ export default {
     link: 'Item Bitwarden, opsional', linkNote: 'Tempel alamat item dari web vault. Orbit hanya menyimpan ID-nya.', open: 'Buka di Bitwarden',
   },
   approvals: {
-    title: 'Menunggu kamu', note: 'Menyetujui berarti menjalankan panggilan ini saja, satu kali.', wants: '{{agent}} mau menjalankan {{tool}}', on: 'Di {{server}} · {{age}} · sampai {{time}}', input: 'Input', noInput: 'Tanpa input.', approve: 'Setujui', deny: 'Tolak', approved: 'Disetujui. Agent bisa menjalankannya satu kali.', denied: 'Ditolak.',
+    gone: 'Permintaan dari tautan ini sudah dijawab atau kedaluwarsa.', title: 'Menunggu kamu', note: 'Menyetujui berarti menjalankan panggilan ini saja, satu kali.', wants: '{{agent}} mau menjalankan {{tool}}', on: 'Di {{server}} · {{age}} · sampai {{time}}', input: 'Input', noInput: 'Tanpa input.', approve: 'Setujui', deny: 'Tolak', approved: 'Disetujui. Agent bisa menjalankannya satu kali.', denied: 'Ditolak.',
     dangerous: 'Tool ini kamu tandai berbahaya. Menyetujuinya butuh passkey-mu.', changed: 'Server mengubah tool ini setelah pertanyaan dikirim, jadi tidak bisa dijalankan.', unreadable: 'Input tidak bisa dibaca karena kunci vault berganti. Kamu hanya bisa menolak.',
   },
   agents: {

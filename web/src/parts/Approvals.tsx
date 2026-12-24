@@ -7,15 +7,18 @@ import { Button } from '../ui/button'
 import { Card, ErrorState } from '../ui/kit'
 
 /** Calls that wait for the owner. Hidden while there are none. */
-export default function Approvals({ data }: { data: Tools }) {
+export default function Approvals({ data, wanted }: { data: Tools; wanted?: string | null }) {
   const q = useLive<{ approvals: Approval[] }>('/api/m/tools/approvals')
   const now = Date.now()
   const open = q.data?.approvals.filter((a) => a.expires_at * 1000 > now) ?? []
   if (q.error) return <ErrorState message={q.error} stale={!!q.data} />
-  if (!open.length) return null
+  // The one from the link comes first.
+  open.sort((a, b) => Number(b.id === wanted) - Number(a.id === wanted))
+  const gone = !!wanted && !!q.data && !open.some((a) => a.id === wanted)
+  if (!open.length) return gone ? <Card title={t('approvals.title')} note={t('approvals.gone')}>{null}</Card> : null
   const answer = (a: Approval, what: 'approve' | 'deny') => send(`/api/m/tools/approvals/${a.id}/${what}`, 'POST', undefined, t(what === 'approve' ? 'approvals.approved' : 'approvals.denied'))
   return (
-    <Card title={t('approvals.title')} note={t('approvals.note')}>
+    <Card title={t('approvals.title')} note={t(gone ? 'approvals.gone' : 'approvals.note')}>
       <ul className="list">
         {open.map((a) => (
           <li key={a.id} className="approval">

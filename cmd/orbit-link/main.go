@@ -36,6 +36,11 @@ orbit-link vault       count reused, weak and old passwords in Bitwarden and sen
     --leaks            also ask Have I Been Pwned, with 5 characters of a hash per password
     --no-send          only show the numbers
 
+orbit-link tools WORDS    find tools of the hub
+orbit-link describe TOOL  show what a tool does and its input
+orbit-link call TOOL JSON run a tool; - reads the input from stdin
+orbit-link resume ID      run a call after you approved it in Orbit
+
 On a Mac or a Windows PC also:
 orbit-link setup       enter the address of Orbit and the Access service token, make the key
 orbit-link set NAME    save a secret for a server in the Keychain, or encrypted on Windows
@@ -72,6 +77,8 @@ func run(args []string) error {
 		return importServers(p, args[1:])
 	case "vault":
 		return checkVault(p, args[1:])
+	case "tools", "describe", "call", "resume":
+		return useHub(p, command, args[1:])
 	case "skills":
 		return syncSkills(p, args[1:])
 	case "setup":

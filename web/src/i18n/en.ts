@@ -112,7 +112,7 @@ export default {
     link: 'Bitwarden item, optional', linkNote: 'Paste the address of the item from the web vault. Orbit keeps only its ID.', open: 'Open in Bitwarden',
   },
   approvals: {
-    title: 'Waiting for you', note: 'Approving runs exactly this call, once.', wants: '{{agent}} wants to run {{tool}}', on: 'On {{server}} · {{age}} · until {{time}}', input: 'Input', noInput: 'No input.', approve: 'Approve', deny: 'Refuse', approved: 'Approved. The agent can run it once.', denied: 'Refused.',
+    gone: 'The request from this link was already answered or has expired.', title: 'Waiting for you', note: 'Approving runs exactly this call, once.', wants: '{{agent}} wants to run {{tool}}', on: 'On {{server}} · {{age}} · until {{time}}', input: 'Input', noInput: 'No input.', approve: 'Approve', deny: 'Refuse', approved: 'Approved. The agent can run it once.', denied: 'Refused.',
     dangerous: 'You marked this tool as dangerous. Approving asks for your passkey.', changed: 'The server changed this tool after the question, so it cannot run.', unreadable: 'The input cannot be read because the vault key changed. You can only refuse.',
   },
   agents: {

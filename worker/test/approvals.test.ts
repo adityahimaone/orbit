@@ -181,7 +181,7 @@ describe('the owner', () => {
     await h.call('PUT', '/api/alerts', { enabled: true, quiet: true, quiet_from: 22, quiet_to: 7 })
     const id = await ask({ n: 1 })
     await ask({ n: 2 })
-    expect(telegram).toMatchObject([{ disable_notification: false, text: expect.stringContaining('studio/create_task\n\nhttps://orbit.example.com/tools') }])
+    expect(telegram).toMatchObject([{ disable_notification: false, text: expect.stringContaining('studio/create_task\n\nhttps://orbit.example.com/tools?approval=') }])
     expect((await h.call('GET', '/api/attention')).data).toMatchObject([{ code: 'mcp_approval', params: { name: 'One', count: 2 } }])
     await answer(id, 'deny')
     expect((await h.call('GET', '/api/attention')).data).toMatchObject([{ params: { count: 1 } }])

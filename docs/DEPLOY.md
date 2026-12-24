@@ -189,6 +189,19 @@ id; you approve or refuse on the MCP hub page within 15 minutes, and the agent t
 alerts on, Telegram says when something waits. Approvals need `ORBIT_VAULT_KEY`, because the input is stored encrypted. To stop an agent, switch it off or remove it on the same page; the next call already fails. The module
 switch in Settings stops all agents.
 
+### The hub from a terminal
+
+`orbit-link` is an agent too, so the same rules, approvals and log apply. Add an agent named `terminal` in MCP hub > Agents and
+keep its address and three values with `orbit-link set`: `ORBIT_MCP_URL` (`https://<orbit>/mcp/terminal`), `ORBIT_MCP_TOKEN`,
+`ORBIT_MCP_ACCESS_ID` and `ORBIT_MCP_ACCESS_SECRET`. On a server set them as variables. Then:
+
+```sh
+orbit-link tools boards
+orbit-link call studio/list_boards '{"limit": 5}' | jq
+```
+
+A call that needs your approval prints a link and ends with code 3. `orbit-link resume <id>` runs it after your yes.
+
 ### Agents that sign in through the browser
 
 An agent that supports OAuth can go without a token. In Cloudflare Zero Trust open the Access application for `/mcp`:

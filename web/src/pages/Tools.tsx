@@ -117,7 +117,7 @@ export default function Tools({ go, url }: PageProps) {
       <Load q={q} rows={6}>
         {(data) => (
           <>
-            <Approvals data={data} />
+            <Approvals data={data} wanted={query.get('approval')} />
             {!data.vault && <p className="note">{t('tools.noVault')}</p>}
             {(app || adding) && <div className="row"><Button type="button" className="btn small" onClick={() => go('/tools')}><Icon name="left" size={15} />{t('mcp.tabs.apps')}</Button></div>}
             <Suspense fallback={<Skeleton rows={6} />}>
