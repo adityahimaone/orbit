@@ -125,7 +125,7 @@ func (s Server) check() error {
 		return errors.New("bearer is the name of a variable, not the token")
 	}
 	if s.Socket != "" {
-		if !filepath.IsAbs(s.Socket) || (s.Path != "" && !strings.HasPrefix(s.Path, "/")) {
+		if !(filepath.IsAbs(s.Socket) || strings.HasPrefix(s.Socket, "/")) || (s.Path != "" && !strings.HasPrefix(s.Path, "/")) {
 			return errors.New("socket and path must start with /")
 		}
 		return nil
