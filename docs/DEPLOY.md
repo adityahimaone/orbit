@@ -272,6 +272,43 @@ Only on your own computer, never on one from the office. The program runs as you
 
 While the computer sleeps, its servers show as offline and calls to them fail at once.
 
+#### T3 Code
+
+Orbit shows the threads of [T3 Code](https://t3.codes) on your computer, and starts, messages and stops them. It uses T3 Code's own
+MCP server through Orbit Link, so T3 Code needs no public address. Do the steps of the section above first.
+
+1. Find the address: `t3 mcp url` prints it in newer versions. Otherwise it is `origin` in `~/.t3/userdata/server-runtime.json` plus
+   `/mcp`. If the port changes when T3 Code restarts, start it with a fixed one (`--port`).
+2. Add it to `link.json`. The list of `tools` matters: T3 Code has more than 80, and Orbit needs only these.
+
+   ```json
+   {
+     "name": "t3code",
+     "url": "http://127.0.0.1:3773/mcp",
+     "bearer": "T3_TOKEN",
+     "tools": ["t3_project_list", "t3_thread_list", "t3_thread_read", "orchestrator_capabilities", "t3_thread_launch", "t3_thread_send", "t3_thread_interrupt"]
+   }
+   ```
+
+   To let Orbit only look, leave out the last three.
+3. `orbit-link sign-in t3code` opens T3 Code's page in your browser. It asks for a pairing code, which T3 Code shows in its settings,
+   and for how much Orbit may do. **Read only** is preselected. Choose **Supervised** or more to start and message threads. T3 Code
+   refuses a thread that is freer than what you chose here. The token goes into the Keychain (on Windows, the encrypted file).
+4. `orbit-link install`, then MCP hub > Computers > accept the server and **Use it**.
+5. T3 Code page > **Projects**: choose the ones Orbit may see. At most 8.
+
+What to know:
+
+- The sign-in ends after 30 days, and T3 Code has no way to extend it. Run step 3 and `orbit-link install` again. You can revoke it
+  earlier in T3 Code.
+- Only chosen projects are read or stored. Projects with `fast-8` in their title, folder or Git address can not be chosen. Another
+  office project looks like any other to Orbit, so do not choose it.
+- Orbit stores titles, status, model and links of open threads. Messages are read when you open a thread and are not stored.
+- Starting and messaging need a recent passkey login. Every start, message and stop is in the audit log, without the text.
+- **Full access** can not be asked for from Orbit. Permissions a thread waits for can only be given in T3 Code.
+- An agent of the hub that you give these tools does not go through the T3 Code page. It could ask for threads of **every** project,
+  office ones included. Leave them unticked for agents unless that is fine.
+
 ### Skills on your own computer (optional)
 
 Agents read your skills through Orbit already. `orbit-link skills` also puts them into the folders of Claude Code

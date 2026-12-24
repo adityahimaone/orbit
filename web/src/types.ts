@@ -64,3 +64,11 @@ export type Vault = {
   first: ByMetric<number | null>; targets: ByMetric<number>; steps: ByMetric<{ done_at: number; count_then: number | null }>
   rotations: Rotation[]
 }
+
+export type T3Thread = { id: string; project: string; title: string; status: string; model: string; mode: string; items: number; pr: string | null; updated: string }
+export type T3Project = { id: string; title: string }
+/** `at` is when the threads were read; `error` means the last try failed and they are old. */
+export type T3Connection = { id: string; name: string; enabled: boolean; link: boolean; can: { start: boolean; send: boolean; stop: boolean; read: boolean; projects: boolean }; projects: T3Project[]; at: number; error: string; threads: T3Thread[] }
+export type T3 = { hub: boolean; max: number; sources: SourceState[]; connections: T3Connection[] }
+export type T3Options = { hidden: number; projects: (T3Project & { git: boolean })[]; models: { provider: string; model: string; label: string }[] }
+export type T3Detail = { thread: T3Thread; earlier: boolean; messages: { id: string; from: 'you' | 'agent'; text: string; cut: boolean; at: string }[] }

@@ -3,7 +3,7 @@ import type en from './en'
 export default {
   app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi', crashTitle: 'Halaman ini berhenti bekerja', crashText: 'Muat ulang untuk melanjutkan. Datamu di server tidak terpengaruh.', reload: 'Muat ulang' },
   nav: {
-    hub: 'Hub', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', logs: 'Log', settings: 'Pengaturan',
+    hub: 'Hub', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
     monitor: 'Pantau', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
     needsAttention_one: '{{count}} perlu perhatian', needsAttention_other: '{{count}} perlu perhatian',
     session: 'Sesi passkey', autoLock: 'Terkunci sendiri saat tidak dipakai.', set: { general: 'Umum', security: 'Keamanan', notifications: 'Notifikasi', modules: 'Modul', agents: 'Agent', data: 'Data', appearance: 'Tampilan' }, lockNow: 'Kunci sekarang', signOut: 'Keluar',
@@ -234,6 +234,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Terbuka', resolved: 'Selesai', snoozed: 'Ditunda' },
   },
   actions: {
+    t3_start: 'Thread T3 Code dimulai', t3_message: 'Pesan dikirim ke thread T3 Code', t3_stop: 'Thread T3 Code dihentikan', t3_projects: 'Proyek T3 Code dipilih',
     tools_view_saved: 'Tampilan disimpan', tools_view_removed: 'Tampilan dihapus', tools_outside: 'Penulis isi aplikasi diubah', tools_agent_browser: 'Agen memakai masuk lewat browser', tools_skill_saved: 'Skill disimpan', tools_skill_removed: 'Skill dihapus', tools_pattern: 'Aturan banyak tool disimpan', tools_pattern_removed: 'Aturan banyak tool dihapus', tools_rule: 'Aturan tool diubah', tools_machine_added: 'Komputer ditambahkan', tools_machine_removed: 'Komputer dihapus', tools_call: 'Tool dijalankan agent', tools_approval_asked: 'Agent minta persetujuan', tools_approved: 'Panggilan tool disetujui', tools_approval_denied: 'Panggilan tool ditolak', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',
     alerts_change: 'Pengaturan notifikasi diubah', setting_change: 'Pengaturan diubah', alerts_test: 'Pesan tes diminta', alert_sent: 'Pesan Telegram terkirim', alert_failed: 'Pesan Telegram gagal',
     agent_scopes: 'Izin token agent diganti', login: 'Masuk dengan passkey', login_denied: 'Login ditolak', logout: 'Keluar', lock: 'Layar dikunci', unlock: 'Dibuka dengan PIN', unlock_denied: 'PIN salah', pin_set: 'PIN diganti', pin_locked_out: 'PIN salah 5 kali, sesi diakhiri',
@@ -242,6 +243,7 @@ export default {
     sync_ok: 'Sinkronisasi berhasil', sync_failed: 'Sinkronisasi gagal', attention_opened: 'Peringatan muncul', attention_resolved: 'Peringatan selesai', attention_snoozed: 'Peringatan ditunda', attention_woken: 'Peringatan dibangunkan', dns_added: 'Hostname bertambah', dns_removed: 'Hostname hilang',
   },
   attention: {
+    t3_waiting: '{{name}} di {{project}} menunggumu', t3_failed: '{{name}} di {{project}} gagal',
     mcp_approval_one: '{{name}} menunggu persetujuanmu', mcp_approval_other: '{{name}} menunggu {{count}} persetujuan',
     mcp_view: 'Tampilan {{name}} tidak bisa diperbarui', mcp_sign_in: 'Masuk lagi ke {{name}}', mcp_failed: 'Server MCP {{name}} tidak bisa dibaca', mcp_review_one: '{{count}} tool {{name}} berubah dan perlu ditinjau', mcp_review_other: '{{count}} tool {{name}} berubah dan perlu ditinjau',
     mcp_expiry_one: 'Token {{name}} habis {{count}} hari lagi', mcp_expiry_other: 'Token {{name}} habis {{count}} hari lagi', mcp_expired: 'Token {{name}} sudah habis',

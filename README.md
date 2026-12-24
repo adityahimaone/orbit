@@ -92,6 +92,13 @@ is a failure, and missing data is a gap that counts neither as up nor as down. O
 Charts use [bklit](https://bklit.com) (`@bklit/ui`, pinned beta), imported only in `web/src/ui/charts.tsx` and
 loaded when an app is opened. The build fails when that chunk passes 130 KB gzip.
 
+## T3 Code
+
+`/t3code` lists the open threads of [T3 Code](https://t3.codes) on your computers and starts, messages and stops them.
+It is an MCP server of the hub (`worker/src/modules/t3.ts` calls its tools), so Orbit Link, the tool rules and the kill switches
+apply. Only projects you choose are read, titles and status are stored, messages are not. Starting and messaging need a recent
+passkey login, full access is never asked for. Setup: [docs/DEPLOY.md](docs/DEPLOY.md), under T3 Code.
+
 ## Log
 
 `/logs` shows the audit chain together with source syncs, attention changes and proxied DNS changes.

@@ -29,6 +29,7 @@ export const menu: Group[] = [
     label: 'nav.agents',
     entries: [
       { id: 'tools', label: 'nav.tools', icon: 'plug', module: 'tools', children: [{ to: '/tools', label: 'mcp.tabs.apps', lead: 'tools.lead' }, tool('agents'), tool('accounts'), tool('tools'), tool('skills'), tool('views'), tool('activity'), tool('computers')] },
+      { id: 't3', to: '/t3code', label: 'nav.t3', icon: 'code', module: 't3' },
     ],
   },
   {

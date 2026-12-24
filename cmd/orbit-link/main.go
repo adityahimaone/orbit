@@ -44,6 +44,7 @@ orbit-link resume ID      run a call after you approved it in Orbit
 On a Mac or a Windows PC also:
 orbit-link setup       enter the address of Orbit and the Access service token, make the key
 orbit-link set NAME    save a secret for a server in the Keychain, or encrypted on Windows
+orbit-link sign-in NAME  sign in to a server that asks for it in the browser, such as T3 Code
 orbit-link install     start now and at every login
 orbit-link uninstall   stop, and do not start again
 `
@@ -88,6 +89,8 @@ func run(args []string) error {
 			return errors.New("name one variable, for example: orbit-link set NOTES_TOKEN")
 		}
 		return ask(link.Store(p), args[1], args[1], true)
+	case "sign-in":
+		return signIn(p, args[1:])
 	case "install", "uninstall", "start":
 		return login(p, command)
 	case "help", "-h", "--help":

@@ -1,9 +1,12 @@
 import { t, tx } from './i18n'
 
+/** Words for an error code. Codes about MCP servers and computers have theirs in the hub. */
+export const reason = (code: string, fallback = code) => tx(`errors.${code}`, tx(`tools.error.${code}`, fallback))
+
 /** `code` is what the server said; `message` is its translation. */
 export class ApiError extends Error {
   constructor(public status: number, public code: string) {
-    super(tx(`errors.${code}`, t('errors.generic', { status })))
+    super(reason(code, t('errors.generic', { status })))
   }
 }
 
