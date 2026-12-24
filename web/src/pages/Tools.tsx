@@ -20,6 +20,7 @@ const Catalogue = lazy(() => import('../parts/Catalogue'))
 const ConnectionForm = lazy(() => import('../parts/ConnectionForm'))
 const Machines = lazy(() => import('../parts/Machines'))
 const Paste = lazy(() => import('../parts/Paste'))
+const Rules = lazy(() => import('../parts/Rules'))
 const SignIn = lazy(() => import('../parts/SignIn'))
 const ToolTable = lazy(() => import('../parts/ToolTable'))
 
@@ -119,7 +120,7 @@ export default function Tools({ go, url }: PageProps) {
                 : tab === 'apps' ? <Shelf data={data} go={go} />
                 : tab === 'agents' ? <Agents data={data} />
                 : tab === 'accounts' ? <Accounts data={data} onSignIn={(signIn) => setOpen({ signIn })} onEdit={(edit) => setOpen({ edit })} />
-                : tab === 'tools' ? <ToolTable tools={data.tools} />
+                : tab === 'tools' ? <><Rules data={data} /><ToolTable tools={data.tools} /></>
                 : tab === 'activity' ? <Calls data={data} />
                 : <Machines data={data} />}
             </Suspense>

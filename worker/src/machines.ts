@@ -154,4 +154,4 @@ export const machineWrites = (sync: (reg: Registry, id: string) => Promise<void>
 
 /** Another address is another server: approvals start again, blocks stay. */
 export const startOver = (reg: Registry, connection: string) =>
-  reg.db.prepare("UPDATE tools SET approved = NULL, policy = CASE policy WHEN 'block' THEN 'block' ELSE 'ask' END WHERE connection = ?").bind(connection)
+  reg.db.prepare("UPDATE tools SET approved = NULL, seen = '', policy = CASE policy WHEN 'block' THEN 'block' ELSE 'ask' END WHERE connection = ?").bind(connection)

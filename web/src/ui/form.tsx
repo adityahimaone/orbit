@@ -17,11 +17,11 @@ export function TextField({ label, value, onChange, ...rest }: Props) {
   )
 }
 
-export function TextArea({ label, placeholder, value, onChange, autoFocus }: { label: string; placeholder: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+export function TextArea({ label, placeholder, value, onChange, autoFocus, rows = 5 }: { label: string; placeholder: string; value: string; onChange: (v: string) => void; autoFocus?: boolean; rows?: number }) {
   return (
     <Field className="field">
       <FieldLabel>{label}</FieldLabel>
-      <Textarea className="area" placeholder={placeholder} value={value} onValueChange={(v: string) => onChange(v)} autoFocus={autoFocus} spellCheck={false} autoComplete="off" rows={5} />
+      <Textarea className="area" placeholder={placeholder} value={value} onValueChange={(v: string) => onChange(v)} autoFocus={autoFocus} spellCheck={false} autoComplete="off" rows={rows} />
     </Field>
   )
 }

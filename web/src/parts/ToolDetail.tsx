@@ -36,6 +36,7 @@ export default function ToolDetail({ tool, onClose, onRule }: { tool: Tool; onCl
   return (
     <SidePanel title={tool.name} onClose={onClose}>
       <p>{t(`tools.verdictNote.${tool.forbidden ? 'forbidden' : tool.state === 'gone' ? 'gone' : tool.verdict}`)}</p>
+      {tool.rule && !tool.forbidden && tool.state !== 'gone' && <p className="m">{t('tools.byPattern', { pattern: tool.rule })}</p>}
       {tool.read_only && <p className="m">{t('tools.hintNote')}</p>}
       {!tool.forbidden && (
         <div className="row">

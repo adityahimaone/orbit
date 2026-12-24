@@ -10,13 +10,14 @@ import { registryReads, registryWrites } from '../mcpregistry.ts'
 import { type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
 import { accessToken, callbackUrl, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
+import { type Rule, ruleQuery, ruleWrites, strictest } from '../rules.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
 export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number }
-export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number }
+export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number; seen: string }
 
 const MAX_CONNECTIONS = 24
 const HOUR = 3600
@@ -34,12 +35,15 @@ export const forbidden = (name: string, url: string) => FORBIDDEN_TOOL.test(name
 
 export type Verdict = Policy | 'review'
 /** The one place that says what happens when an agent calls a tool. */
-export function verdict(t: Pick<ToolRow, 'name' | 'definition' | 'approved' | 'policy' | 'dangerous' | 'gone'> & { url: string }): Verdict {
+export function verdict(t: Omit<ToolRow, 'connection' | 'hash' | 'seen'> & Partial<ToolRow> & { url: string }, rules: Rule[] = []): Verdict {
   if (t.gone || t.policy === 'block' || forbidden(t.name, t.url)) return 'block'
-  if (t.approved === null) return 'ask'
+  const rule = strictest(rules, `${t.connection}/${t.name}`)?.policy
+  if (rule === 'block') return 'block'
+  // The owner has not looked at this tool. A rule can allow it, but only the version that came first.
+  if (t.approved === null) return rule === 'allow' && t.seen === t.hash && !t.dangerous ? 'allow' : 'ask'
   // Someone changed what was approved, so the old answer no longer counts.
   if (t.approved !== t.definition) return 'review'
-  return t.dangerous ? 'ask' : t.policy
+  return t.dangerous || rule === 'ask' ? 'ask' : t.policy
 }
 
 /** Checks one connection a run, the one that has waited longest, so a run stays small. */
@@ -83,7 +87,7 @@ async function sync(reg: Registry, c: Connection) {
   await reg.db.batch([
     reg.db.prepare("UPDATE connections SET checked_at = ?1, ok_at = ?1, error = '', protocol = ?2, server = ?3 WHERE id = ?4").bind(now, found.protocol, found.server, c.id),
     ...found.tools.filter((t) => known.get(t.name)?.hash !== t.hash || known.get(t.name)?.gone).map((t) =>
-      reg.db.prepare('INSERT INTO tools (connection, name, definition, hash) VALUES (?,?,?,?) ON CONFLICT(connection, name) DO UPDATE SET definition = excluded.definition, hash = excluded.hash, gone = 0').bind(c.id, t.name, t.definition, t.hash)),
+      reg.db.prepare('INSERT INTO tools (connection, name, definition, hash, seen) VALUES (?1,?2,?3,?4,?4) ON CONFLICT(connection, name) DO UPDATE SET definition = excluded.definition, hash = excluded.hash, gone = 0').bind(c.id, t.name, t.definition, t.hash)),
     // The row stays, so that a blocked tool can not come back as a new one.
     ...results.filter((r) => !names.has(r.name) && !r.gone).map((r) => reg.db.prepare('UPDATE tools SET gone = 1 WHERE connection = ? AND name = ?').bind(c.id, r.name)),
   ])
@@ -92,10 +96,12 @@ async function sync(reg: Registry, c: Connection) {
 const state = (t: ToolRow) => (t.gone ? 'gone' : t.approved === null ? 'new' : t.approved === t.definition ? 'ok' : 'changed')
 
 async function view(reg: Registry) {
-  const [cs, ts] = await reg.db.batch<any>([
+  const [cs, ts, rs] = await reg.db.batch<any>([
     reg.db.prepare('SELECT * FROM connections ORDER BY name'),
     reg.db.prepare('SELECT t.*, c.url FROM tools t JOIN connections c ON c.id = t.connection ORDER BY t.connection, t.name'),
+    ruleQuery(reg),
   ])
+  const rules = rs.results as Rule[]
   const { payload: _, ...source } = await reg.state(connections)
   return {
     vault: hasKey(reg.env),
@@ -108,6 +114,7 @@ async function view(reg: Registry) {
     callback: callbackUrl(reg.env),
     document_ready: reg.env.ORBIT_OAUTH_DOCUMENT === '1',
     sources: [source],
+    rules,
     connections: (cs.results as Connection[]).map((c) => ({
       id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, place: c.place, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
       protocol: c.protocol, server: c.server, checked_at: c.checked_at, ok_at: c.ok_at, error: c.error,
@@ -117,7 +124,7 @@ async function view(reg: Registry) {
       return {
         connection: t.connection, name: t.name, description: d.description.slice(0, 200), hash: t.hash, policy: t.policy, dangerous: !!t.dangerous,
         // The server says so itself: a hint for the owner, never a permission.
-        read_only: d.annotations?.readOnlyHint === true, state: state(t), verdict: verdict(t), forbidden: forbidden(t.name, t.url),
+        read_only: d.annotations?.readOnlyHint === true, state: state(t), verdict: verdict(t, rules), rule: strictest(rules, `${t.connection}/${t.name}`)?.pattern ?? '', forbidden: forbidden(t.name, t.url),
       }
     }),
   }
@@ -160,6 +167,7 @@ const writes: Write[] = [
   ...agentWrites,
   ...approvalWrites,
   ...registryWrites,
+  ...ruleWrites,
   ...machineWrites(async (reg, id) => sync(reg, await one(reg, id)), MAX_CONNECTIONS),
   ...oauthWrites(async (reg, id) => sync(reg, await one(reg, id))),
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {

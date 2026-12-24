@@ -2,11 +2,12 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { act, send } from '../actions'
 import { t } from '../i18n'
-import type { Connection, HubAgent } from '../types'
+import { matches, PATTERN } from '../pattern'
+import type { HubAgent, Tools } from '../types'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { DateField } from '../ui/date'
-import { TextField } from '../ui/form'
+import { TextArea, TextField } from '../ui/form'
 import { Confirm, Modal } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import { Copy } from './Copy'
@@ -22,18 +23,23 @@ const command = (id: string) => `claude mcp add --transport http --scope user or
   --header 'CF-Access-Client-Secret: \${ORBIT_MCP_ACCESS_SECRET}'`
 
 /** Adds an agent, or edits one. Its token is on screen once, right after it is made. */
-export default function AgentForm({ agent: a, connections, onClose }: { agent: HubAgent | null; connections: Connection[]; onClose: () => void }) {
+export default function AgentForm({ agent: a, data: { connections, tools }, onClose }: { agent: HubAgent | null; data: Tools; onClose: () => void }) {
   const [name, setName] = useState(a?.name ?? 'Claude Code')
   const [servers, setServers] = useState<ReadonlySet<string>>(new Set(a?.connections ?? connections.map((c) => c.id)))
+  const [only, setOnly] = useState((a?.only_tools ?? []).join('\n'))
+  const [direct, setDirect] = useState(a?.direct ?? false)
   const [expires, setExpires] = useState(day(a?.expires_at ?? null))
   const [enabled, setEnabled] = useState(a?.enabled ?? true)
   const [asking, setAsking] = useState<'remove' | 'token' | null>(null)
   const [made, setMade] = useState<{ id: string; token: string } | null>(null)
+  const patterns = only.split(/\s+/).filter(Boolean)
+  const bad = patterns.find((p) => !PATTERN.test(p))
+  const reach = tools.filter((x) => servers.has(x.connection) && ['allow', 'ask'].includes(x.verdict) && (!patterns.length || patterns.some((p) => matches(p, `${x.connection}/${x.name}`)))).length
   const base = '/api/m/tools/agents'
   const make = (path: string, body?: unknown) => act(async () => setMade(await api<{ id: string; token: string }>(path, 'POST', body)), t('agents.made'))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const input = { name, connections: [...servers], enabled, expires_at: expires ? Date.parse(expires) / 1000 : null }
+    const input = { name, connections: [...servers], only_tools: patterns, direct, enabled, expires_at: expires ? Date.parse(expires) / 1000 : null }
     if (!a) await make(base, input)
     else if (await send(`${base}/${a.id}`, 'PUT', input)) onClose()
   }
@@ -63,13 +69,17 @@ export default function AgentForm({ agent: a, connections, onClose }: { agent: H
             ))}
           </div>
           <p className="m wide">{t('agents.serversNote')}</p>
+          <div className="wide"><TextArea label={t('agents.only')} placeholder={t('agents.onlyExample')} value={only} onChange={setOnly} rows={3} /></div>
+          <p className="m wide">{bad ? t('agents.badPattern', { pattern: bad }) : t('agents.reach', { count: reach })}</p>
+          <Picker label={t('agents.shape')} value={direct ? 'direct' : 'search'} onChange={(v) => setDirect(v === 'direct')} options={[['search', t('agents.shapes.search')], ['direct', t('agents.shapes.direct')]]} />
+          {direct && <p className={reach > 40 ? 'note wide' : 'm wide'}>{t('agents.directNote')}</p>}
           {a && <Picker label={t('agents.access')} value={enabled ? 'on' : 'off'} onChange={(v) => setEnabled(v === 'on')} options={[['on', t('tools.on')], ['off', t('tools.off')]]} />}
         </div>
         <div className="row end">
           {a && <Button type="button" className="btn danger" onClick={() => setAsking('remove')}>{t('common.delete')}</Button>}
           {a && <Button type="button" className="btn" onClick={() => setAsking('token')}>{t('agents.newToken')}</Button>}
           <Button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" className="primary">{t('common.save')}</Button>
+          <Button type="submit" className="primary" disabled={!!bad}>{t('common.save')}</Button>
         </div>
       </form>
     </Modal>
