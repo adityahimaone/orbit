@@ -104,27 +104,18 @@ check: Orbit's last accepted agent push. This is a small change in `vps-infra`.
 
 ### 3.4 Data model
 
-Migration `0003_apps.sql`:
+Built as `worker/migrations/0003_apps.sql`: `monitors`, `probe_minutes`, `uptime`, `incidents`, `maintenance`, and a
+`scopes` column on `agent_tokens`. The migration also adds the apps of section 3.1.
 
-```sql
-CREATE TABLE monitors (id TEXT PRIMARY KEY, name TEXT NOT NULL, grp TEXT NOT NULL, url TEXT, unit TEXT, expect TEXT NOT NULL DEFAULT '{}', slow_ms INTEGER NOT NULL DEFAULT 2000, fail_after INTEGER NOT NULL DEFAULT 3, enabled INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE probe_minutes (at INTEGER PRIMARY KEY, data TEXT NOT NULL);
-CREATE TABLE uptime_hours (monitor TEXT NOT NULL, hour INTEGER NOT NULL, up INTEGER NOT NULL, degraded INTEGER NOT NULL, down INTEGER NOT NULL, ms_sum INTEGER NOT NULL, ms_buckets TEXT NOT NULL, PRIMARY KEY (monitor, hour)) WITHOUT ROWID;
-CREATE TABLE incidents (id INTEGER PRIMARY KEY, monitor TEXT NOT NULL, opened_at INTEGER NOT NULL, closed_at INTEGER, cause TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
-CREATE TABLE maintenance (id INTEGER PRIMARY KEY, monitor TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '');
-ALTER TABLE agent_tokens ADD COLUMN scopes TEXT NOT NULL DEFAULT 'devices';
-```
+`probe_minutes` holds one row a minute for **all** monitors as JSON, the same trick `history` uses. `uptime` does the
+same per hour and per day (days start at midnight WIB), so the 90-day view reads 90 rows instead of 26,000.
 
-`probe_minutes` holds one row a minute for **all** monitors as JSON, the same trick `history` uses. With 12 monitors:
+Measured on a local D1: one hour of cron with 8 monitors writes 249 rows, which is about 6,000 a day, or 6% of the
+Free limit of 100,000. The minute cleanup after 48 hours adds about 1,400, and the services push about as much as the
+devices push does today.
 
-| Design | Rows written a day | Share of the D1 Free limit (100,000) |
-|---|---|---|
-| One row per check, plus one index | 34,560 | 35% |
-| **One row per minute, hourly rollup, cleanup** | **about 3,200** (1,440 + 288 + 1,440 deletes) | **about 3%** |
-
-Minute data is kept 48 hours and hourly data 13 months. Percentiles cannot be averaged, so each hour stores a latency
-histogram and p95 is estimated from it. The agent push adds writes on top, about as many as the devices push does
-today; that is measured after the first day, not guessed.
+Minute data is kept 48 hours and hourly data 13 months. Percentiles cannot be averaged, so each period stores a latency
+histogram and p95 is estimated from it.
 
 ### 3.5 API
 
@@ -132,9 +123,9 @@ today; that is measured after the first day, not guessed.
 GET    /api/m/apps/list                     monitors, current state, 90-day bars, sources
 GET    /api/m/apps/:id/series?range=24h     latency and state; 1h 24h 7d 30d 90d
 GET    /api/m/apps/:id/incidents
-POST   /api/m/apps/monitors                 create or edit (audited)
-POST   /api/m/apps/:id/check                check now (rate limited)
-POST   /api/m/apps/maintenance
+POST   /api/m/apps/monitors                 create; PUT and DELETE monitors/:id (all audited)
+POST   /api/m/apps/maintenance              DELETE maintenance/:id ends it
+POST   /api/sources/probes/refresh          check now (existing route: audited and rate limited)
 POST   /api/agent/services                  units and timers from the VPS (scope: services)
 ```
 
@@ -168,14 +159,15 @@ Checked by installing and building it:
 | 90-day uptime strip, hub sparklines | Orbit's own small component: always visible, so it must not cost 117 KB |
 
 Rules: wrapped once in `web/src/ui/charts.tsx`; colours map to Kokpit tokens; exact version pinned because it is beta;
-reduced motion respected; every chart has a text summary and a table view. To confirm in the first chart PR: gaps must
-draw as gaps, not as a line across missing data. If they cannot, the series is split at each gap.
+reduced motion respected; every chart has a text summary and a table view. Confirmed: with
+`connectNulls={false}` missing data draws as a gap.
 
 ### 3.8 Screens
 
 - **Apps**: headline ("All 9 apps are up" or "2 need attention"), then grouped rows with state, uptime strip, uptime,
   p95 and last check. Under it: timers and backups.
-- **App detail**: fault location sentence, range picker, latency chart, incidents, version and update, open-app link.
+- **App detail**: fault location sentence, range picker, latency chart, incidents, open-app link. Version and update of 9Router move
+  to phase 5 with its usage charts.
 - **Hub**: one Apps widget, and incidents in Attention and the activity timeline.
 - **Log**: incidents appear as events with filters.
 
@@ -413,17 +405,18 @@ Each phase ships on its own, behind its module switch, with tests and both langu
 
 | Budget | Limit | Expected |
 |---|---|---|
-| Initial JS | 200 KB gzip | 181 KB now; only navigation entries are added |
-| Chart chunk | 130 KB gzip | 117 KB measured |
+| Initial JS | 200 KB gzip | 183 KB with phase 1 |
+| Chart chunk | 130 KB gzip | 108 KB with the area chart |
 | Outgoing requests per run | 50 (Free) | Up to 12 probes; the Cloudflare hostname check drops from 40 to 30 |
 | CPU per run | 10 ms (Free) | **Unknown for MCP.** Measured in PR 3b; if it does not fit, Workers Paid moves to phase 3 |
-| D1 writes | 100,000 a day (Free) | About 3,200 new from probes |
+| D1 writes | 100,000 a day (Free) | About 7,500 new from probes, measured locally |
 | Agent memory | 64 MB cap | Unchanged |
 
 ### To confirm before coding
 
-1. Phase 1: the Notes hostname and route; whether the old Switchyard still runs (it is not in `vps-infra`); IDX trading
-   days, so holidays do not raise alerts; that the sandboxed agent can read unit state.
+1. Phase 1, still open after the build: the Notes hostname and route (its monitor starts paused); whether the old
+   Switchyard still runs (no monitor for it); IDX holidays (its data may be two weekdays old before it counts as
+   stale, so a longer holiday still raises an alert); that the sandboxed agent can read unit state on the VPS.
 2. Phase 3: headers and protocol version for Muse, agy and DSH; MCP CPU use on the Free plan.
 3. Phase 5: Bitwarden region and account type; the installed 9Router version.
 

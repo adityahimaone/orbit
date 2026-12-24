@@ -1,9 +1,9 @@
 # Orbit
 
-Personal control plane. Devices, Cloudflare, GitHub, Renewal and a filterable Log. External systems are **read-only**; renewal dates are entered by hand.
+Personal control plane. Apps, Devices, Cloudflare, GitHub, Renewal and a filterable Log. External systems are **read-only**; renewal dates are entered by hand.
 
 Runs on Cloudflare: one Worker (UI + API, `worker/`), D1, and a cron trigger. A small agent on the
-VPS (`cmd/orbit-agent`) pushes the Tailscale and Tailmon snapshot outward.
+VPS (`cmd/orbit-agent`) pushes the Tailscale, Tailmon and systemd snapshots outward.
 
 ## Run locally with sample data
 
@@ -32,7 +32,8 @@ PIN pepper are set.
 - Every request, static files included, needs a valid `Cf-Access-Jwt-Assertion` (signature, issuer, audience, expiry).
 - Passkey session (12 h). Locks after 15 min without input; a PIN reopens it, never creates one. Five wrong PINs end the session.
 - Writes need a same-origin `Origin` header. Each module has a kill switch.
-- The agent has its own Access application (service token) and its own revocable token, and can only write the devices snapshot.
+- The agent has its own Access application (service token) and its own revocable token. Its scopes
+  (`devices`, `services`) say which snapshots it may write; it can read nothing.
 - Audit log is hash-chained and append-only (`node scripts/admin.mjs verify`). Removal of the newest rows is not detectable yet.
 - Tabs poll `/api/events` for a revision number every 15 s. There is no long-lived stream: it would
   spend the Worker CPU limit and need D1 polling anyway.
@@ -62,6 +63,16 @@ same keys or the type check fails. [i18next](https://www.i18next.com) core is us
 binding (about 14 KB gzip); Indonesian is a separate chunk. The choice is kept in the browser and on the
 account (`/api/prefs`). The API returns error and attention **codes**, never sentences; the browser
 translates them.
+
+## Apps
+
+Every minute the cron run checks the public address of each app (at most 12) and compares it with what the
+agent says about its systemd unit. The two views together name the cause: app stopped, route broken, or VPS gone.
+The rules are plain functions in `worker/src/probe.ts`: down after 3 failed checks, up after 2 good ones, a redirect
+is a failure, and missing data is a gap that counts neither as up nor as down. Orbit only reads; it cannot restart anything.
+
+Charts use [bklit](https://bklit.com) (`@bklit/ui`, pinned beta), imported only in `web/src/ui/charts.tsx` and
+loaded when an app is opened. The build fails when that chunk passes 130 KB gzip.
 
 ## Log
 
