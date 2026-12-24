@@ -3,7 +3,8 @@
 Personal control plane. Apps, Devices, Cloudflare, GitHub, Renewal and a filterable Log. External systems are **read-only**; renewal dates are entered by hand.
 
 Runs on Cloudflare: one Worker (UI + API, `worker/`), D1, and a cron trigger. A small agent on the
-VPS (`cmd/orbit-agent`) pushes the Tailscale, Tailmon and systemd snapshots outward.
+VPS (`cmd/orbit-agent`) pushes the Tailscale, Tailmon and systemd snapshots outward. A second one (`cmd/orbit-link`) shares MCP servers
+that have no public address over an outgoing connection, held by a Durable Object.
 
 ## Run locally with sample data
 

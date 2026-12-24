@@ -4,9 +4,10 @@ import type { PageProps } from '../App'
 import { age, dateTime, type Mark } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
-import type { Connection, Tool, Tools as Data } from '../types'
+import type { Connection, Machine, Tool, Tools as Data } from '../types'
 import Approvals from '../parts/Approvals'
 import Agents from '../parts/Agents'
+import Machines from '../parts/Machines'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { SearchBox } from '../ui/form'
@@ -22,8 +23,11 @@ const FILTERS = ['all', 'review', 'allow', 'ask', 'block'] as const
 type Filter = (typeof FILTERS)[number]
 const matches = (x: Tool, f: Filter) => f === 'all' || (f === 'review' ? x.verdict === 'review' || (x.state === 'new' && !x.forbidden) : x.verdict === f)
 
-function connectionStatus(c: Connection): { s: Mark; label: string } {
+function connectionStatus(c: Connection, machines: Machine[]): { s: Mark; label: string } {
   if (!c.enabled) return { s: 'off', label: t('tools.off') }
+  const machine = c.machine && machines.find((m) => m.id === c.machine)
+  if (machine && !machine.online) return { s: 'danger', label: t(machine.enabled ? 'tools.error.machine_offline' : 'tools.error.machine_off') }
+  if (machine && machine.servers.some((o) => o.connection === c.id && o.changed)) return { s: 'warn', label: t('tools.error.server_changed') }
   if (c.error) return { s: 'danger', label: tx(`tools.error.${c.error}`, c.error) }
   return c.ok_at ? { s: 'ok', label: t('tools.connected') } : { s: 'unknown', label: t('status.unknown') }
 }
@@ -112,14 +116,14 @@ export default function Tools(_: PageProps) {
               {!connections.length ? <Empty>{t('tools.empty')}</Empty> : (
                 <ul className="list">
                   {connections.map((c) => {
-                    const status = connectionStatus(c)
+                    const status = connectionStatus(c, data.machines)
                     const count = tools.filter((x) => x.connection === c.id && x.state !== 'gone').length
                     return (
                       <li key={c.id}>
                         <div>
                           <strong className="status">{c.name}<span className="m"><Status s={status.s} label={status.label} /></span></strong>
                           <p className="m">{t('tools.count', { count })} · {c.ok_at ? t('tools.read', { age: age(c.ok_at, now) }) : t('tools.neverRead')}{c.expires_at ? ` · ${t('tools.expiresOn', { date: dateTime(c.expires_at) })}` : ''}</p>
-                          <p className="m"><code>{c.url}</code></p>
+                          <p className="m">{c.machine ? t('tools.through', { name: data.machines.find((m) => m.id === c.machine)?.name ?? c.machine }) : <code>{c.url}</code>}</p>
                         </div>
                         <div className="row">
                           <Button type="button" className="btn small" disabled={!c.enabled} onClick={() => send(`/api/m/tools/connections/${c.id}/sync`, 'POST', undefined, t('tools.synced'))}><Icon name="sync" size={15} />{t('tools.sync')}</Button>
@@ -131,6 +135,7 @@ export default function Tools(_: PageProps) {
                 </ul>
               )}
             </Card>
+            <Machines data={data} />
             {(connections.length > 0 || data.agents.length > 0) && <Agents data={data} />}
             {tools.length > 0 && <ToolTable tools={tools} />}
             {form && <Suspense fallback={null}><ConnectionForm connection={form === 'new' ? null : form} vault={vault} onClose={() => setForm(null)} /></Suspense>}
