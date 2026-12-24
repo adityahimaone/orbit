@@ -45,11 +45,11 @@ export function PageHeader({ title, lead, children }: { title: ReactNode; lead?:
   )
 }
 
-export function ErrorState({ message, stale }: { message: string; stale?: boolean }) {
+export function ErrorState({ message, stale, retry = reload }: { message: string; stale?: boolean; retry?: () => unknown }) {
   return (
     <div role="alert" className={stale ? 'banner' : 'errorstate'}>
       <p>{stale ? `${t('source.refreshFailed')} ${message}` : message}</p>
-      <Button type="button" className="btn small" onClick={() => reload()}>{t('app.retry')}</Button>
+      <Button type="button" className="btn small" onClick={() => { retry() }}>{t('app.retry')}</Button>
     </div>
   )
 }

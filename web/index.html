@@ -7,9 +7,15 @@
 <meta name="theme-color" content="#0D0D0F">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='13' r='9' fill='%230D0D0F' stroke='%23F4F1EA' stroke-width='1.5'/%3E%3Crect x='19' y='2' width='4' height='4' fill='%23A3B0FF'/%3E%3C/svg%3E">
 <title>Orbit</title>
+<style>
+/* Shows only when the script below did not start within 8 seconds. */
+.boot{visibility:hidden;animation:boot 0s 8s forwards;min-height:100dvh;display:grid;place-content:center;text-align:center;font:16px/1.5 system-ui,sans-serif;background:#0D0D0F;color:#F4F1EA}
+.boot a{color:#A3B0FF}
+@keyframes boot{to{visibility:visible}}
+</style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"><p class="boot">Orbit has not started. <a href="">Reload</a></p></div>
 <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

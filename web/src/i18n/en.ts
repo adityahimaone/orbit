@@ -1,6 +1,6 @@
 // Source of truth for every string in the UI. id.ts is type-checked against it.
 export default {
-  app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry' },
+  app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry', crashTitle: 'This page stopped working', crashText: 'Reload to continue. Your data on the server is not affected.', reload: 'Reload' },
   nav: {
     hub: 'Hub', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', logs: 'Log', settings: 'Settings',
     monitor: 'Monitor', manage: 'Manage', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',

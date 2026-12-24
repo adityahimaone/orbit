@@ -1,5 +1,6 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { api } from './api'
+import { Boundary } from './Boundary'
 import { Gate } from './Gate'
 import { lang, setLang, t, useLang } from './i18n'
 import { forget } from './live'
@@ -75,7 +76,7 @@ export function App() {
     }, () => {})
   }, [auth?.authed])
 
-  if (!auth) return <main className="center">{error ? <ErrorState message={error} /> : <p className="m">{t('app.loading')}</p>}</main>
+  if (!auth) return <main className="center">{error ? <ErrorState message={error} retry={() => location.reload()} /> : <p className="m">{t('app.loading')}</p>}</main>
   if (!auth.authed) return <Gate key={language} auth={auth} done={load} />
 
   const go = (to: string) => { history.pushState(null, '', to); setUrl(to); scrollTo(0, 0) }
@@ -84,9 +85,11 @@ export function App() {
   return (
     <Fragment key={language}>
       <Shell path={path} go={go} auth={auth} reloadAuth={load}>
-        <Suspense fallback={<Skeleton rows={6} />}>
-          <Page go={go} url={url} hasPin={auth.has_pin} reloadAuth={load} />
-        </Suspense>
+        <Boundary key={path}>
+          <Suspense fallback={<Skeleton rows={6} />}>
+            <Page go={go} url={url} hasPin={auth.has_pin} reloadAuth={load} />
+          </Suspense>
+        </Boundary>
       </Shell>
     </Fragment>
   )

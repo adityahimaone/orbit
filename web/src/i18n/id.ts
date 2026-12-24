@@ -1,7 +1,7 @@
 import type en from './en'
 
 export default {
-  app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi' },
+  app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi', crashTitle: 'Halaman ini berhenti bekerja', crashText: 'Muat ulang untuk melanjutkan. Datamu di server tidak terpengaruh.', reload: 'Muat ulang' },
   nav: {
     hub: 'Hub', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', logs: 'Log', settings: 'Pengaturan',
     monitor: 'Pantau', manage: 'Kelola', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',

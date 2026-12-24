@@ -24,6 +24,19 @@ describe('Cloudflare Access', () => {
     expect((await h.call('GET', '/api/auth/state')).status).toBe(200)
   })
 
+  it('answers 404 for a script of an older deploy instead of caching the page under its name', async () => {
+    const gone = await h.call('GET', '/assets/2/Devices-old.js')
+    expect(gone.status).toBe(404)
+    expect(gone.headers.get('Cache-Control')).toBe('no-store')
+    h.env.ASSETS = { fetch: async () => new Response('1', { headers: { 'Content-Type': 'text/javascript' } }) } as unknown as Fetcher
+    const there = await h.call('GET', '/assets/2/Devices-new.js')
+    expect(there.status).toBe(200)
+    expect(there.headers.get('Cache-Control')).toContain('immutable')
+    // An address of a page still opens the app.
+    h.env.ASSETS = { fetch: async () => new Response('<html>', { headers: { 'Content-Type': 'text/html' } }) } as unknown as Fetcher
+    expect((await h.call('GET', '/devices')).status).toBe(200)
+  })
+
   it('serves nothing when half configured', async () => {
     for (const patch of [{ ORBIT_ACCESS_AUD: '' }, { ORBIT_ACCESS_TEAM_DOMAIN: '' }, { ORBIT_PIN_PEPPER: 'short' }, { ORBIT_ORIGIN: 'http://orbit.example.com' }]) {
       const res = await h.app.fetch(new Request(ORIGIN + '/'), { ...h.env, ...patch })

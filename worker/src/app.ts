@@ -357,8 +357,11 @@ export function createApp(deps: Deps = realDeps) {
     if (hub) return serveAgent(new Registry(env, deps, modules), req, url.pathname.slice('/mcp/'.length), person)
     if (!url.pathname.startsWith('/api/')) {
       const res = await env.ASSETS.fetch(req)
+      const asset = url.pathname.startsWith('/assets/')
+      // A file of an older deploy: unknown paths get the page, which must never be cached as a script.
+      if (asset && res.headers.get('Content-Type')?.startsWith('text/html')) return json({ error: 'not_found' }, 404, { 'Cache-Control': 'no-store' })
       const out = new Response(res.body, res)
-      out.headers.set('Cache-Control', url.pathname.startsWith('/assets/') ? 'private, max-age=31536000, immutable' : 'no-cache')
+      out.headers.set('Cache-Control', asset ? 'private, max-age=31536000, immutable' : 'no-cache')
       return out
     }
     try {

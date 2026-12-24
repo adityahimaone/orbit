@@ -9,9 +9,9 @@ const size = files.reduce((n, f) => n + gzipSync(readFileSync(`dist/${f}`)).leng
 console.log(`initial JS ${(size / 1000).toFixed(1)} KB gzip (budget 200)`)
 if (size > 200_000) process.exit(1)
 
-const charts = readdirSync('dist/assets').filter((f) => /^charts-.*\.js$/.test(f))
+const charts = readdirSync('dist/assets/2').filter((f) => /^charts-.*\.js$/.test(f))
 if (charts.length !== 1) throw new Error('expected one chart chunk')
-if (files.includes(`assets/${charts[0]}`)) throw new Error('charts must load lazily')
-const chart = gzipSync(readFileSync(`dist/assets/${charts[0]}`)).length
+if (files.includes(`assets/2/${charts[0]}`)) throw new Error('charts must load lazily')
+const chart = gzipSync(readFileSync(`dist/assets/2/${charts[0]}`)).length
 console.log(`chart JS ${(chart / 1000).toFixed(1)} KB gzip (budget 130)`)
 if (chart > 130_000) process.exit(1)
