@@ -3,7 +3,7 @@ import { api } from './api'
 import { Boundary } from './Boundary'
 import { Gate } from './Gate'
 import { guard } from './guard'
-import { lang, setLang, settingsWords, t, useLang } from './i18n'
+import { lang, setLang, settingsWords, t, t3Words, useLang } from './i18n'
 import { forget } from './live'
 import { Mark } from './Logo'
 import { canonical } from './nav'
@@ -20,6 +20,7 @@ const pages = {
   '/renewal': lazy(() => import('./pages/Renewal')),
   '/tools': lazy(() => import('./pages/Tools')),
   '/tools/callback': lazy(() => import('./pages/SignInDone')),
+  '/t3code': lazy(async () => (await Promise.all([import('./pages/T3'), t3Words()]))[0]),
   '/logs': lazy(() => import('./pages/Logs')),
   '/settings': lazy(async () => (await Promise.all([import('./pages/Settings'), settingsWords()]))[0]),
 }

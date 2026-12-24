@@ -319,6 +319,7 @@ const writes: Write[] = [
       reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM apis WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM views WHERE connection = ?').bind(id),
+      reg.db.prepare('DELETE FROM t3_projects WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM approvals WHERE connection = ?').bind(id),
       // A new server under the same name must not be visible to agents that could see this one.
       reg.db.prepare('UPDATE agents SET connections = (SELECT json_group_array(value) FROM json_each(connections) WHERE value <> ?1) WHERE EXISTS (SELECT 1 FROM json_each(connections) WHERE value = ?1)').bind(id), reg.db.prepare('DELETE FROM connections WHERE id = ?').bind(id)])

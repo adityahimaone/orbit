@@ -2,7 +2,7 @@
 export default {
   app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry', crashTitle: 'This page stopped working', crashText: 'Reload to continue. Your data on the server is not affected.', reload: 'Reload' },
   nav: {
-    hub: 'Hub', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', logs: 'Log', settings: 'Settings',
+    hub: 'Hub', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
     monitor: 'Monitor', agents: 'Agents', records: 'Records', manage: 'Manage', plane: 'Personal control plane', menu: 'Orbit menu', resize: 'Resize the menu', connected: 'Connected', disconnected: 'Not refreshing', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',
     needsAttention_one: '{{count}} item needs attention', needsAttention_other: '{{count}} items need attention',
     session: 'Passkey session', autoLock: 'Locks itself when you stop using it.', set: { general: 'General', security: 'Security', notifications: 'Notifications', modules: 'Modules', agents: 'Agents', data: 'Data', appearance: 'Appearance' }, lockNow: 'Lock now', signOut: 'Sign out',
@@ -233,6 +233,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Open', resolved: 'Resolved', snoozed: 'Snoozed' },
   },
   actions: {
+    t3_start: 'T3 Code thread started', t3_message: 'T3 Code thread messaged', t3_stop: 'T3 Code thread stopped', t3_projects: 'T3 Code projects chosen',
     tools_view_saved: 'View saved', tools_view_removed: 'View deleted', tools_outside: 'Who writes in an app changed', tools_agent_browser: 'Agent uses browser sign-in', tools_skill_saved: 'Skill saved', tools_skill_removed: 'Skill deleted', tools_pattern: 'Rule for many tools saved', tools_pattern_removed: 'Rule for many tools removed', tools_rule: 'Tool rule changed', tools_machine_added: 'Computer added', tools_machine_removed: 'Computer removed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
     alerts_change: 'Alert settings changed', setting_change: 'Setting changed', alerts_test: 'Test message requested', alert_sent: 'Telegram message sent', alert_failed: 'Telegram message failed',
     agent_scopes: 'Agent token scopes changed', login: 'Signed in with passkey', login_denied: 'Sign-in rejected', logout: 'Signed out', lock: 'Screen locked', unlock: 'Unlocked with PIN', unlock_denied: 'Wrong PIN', pin_set: 'PIN changed', pin_locked_out: 'Wrong PIN 5 times, session ended',
@@ -241,6 +242,7 @@ export default {
     sync_ok: 'Sync succeeded', sync_failed: 'Sync failed', attention_opened: 'Alert opened', attention_resolved: 'Alert resolved', attention_snoozed: 'Alert snoozed', attention_woken: 'Alert woken', dns_added: 'Hostname added', dns_removed: 'Hostname removed',
   },
   attention: {
+    t3_waiting: '{{name}} in {{project}} waits for you', t3_failed: '{{name}} in {{project}} failed',
     mcp_approval_one: '{{name}} waits for your approval', mcp_approval_other: '{{name}} waits for {{count}} approvals',
     mcp_view: 'The view {{name}} cannot be updated', mcp_sign_in: 'Sign in to {{name}} again', mcp_failed: 'MCP server {{name}} cannot be read', mcp_review_one: '{{count}} tool of {{name}} changed and needs review', mcp_review_other: '{{count}} tools of {{name}} changed and need review',
     mcp_expiry_one: 'Token for {{name}} expires in {{count}} day', mcp_expiry_other: 'Token for {{name}} expires in {{count}} days', mcp_expired: 'Token for {{name}} has expired',

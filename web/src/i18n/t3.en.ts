@@ -1,0 +1,31 @@
+// Words of the T3 Code page. They load with it, see t3Words in index.ts.
+export default {
+  t3: {
+    lead: 'Coding threads on your computers. T3 Code does the work there, Orbit shows it and passes on what you ask.',
+    hubOff: 'The MCP hub is switched off, and T3 Code is reached through it. Switch it on in Settings, Modules.',
+    setupTitle: 'Connect T3 Code', setupLead: 'Orbit reaches T3 Code through Orbit Link on your computer. The full steps are in docs/DEPLOY.md, under T3 Code.',
+    setup1: 'Add T3 Code to link.json on the computer where it runs.', setup2: 'Sign in there. T3 Code asks how much Orbit may do, and Orbit Link keeps the token on that computer.', setup3: 'Restart Orbit Link, then choose T3 Code in the MCP hub, under Computers.',
+    terminal: 'Command for the terminal', openHub: 'Open Computers',
+    read: 'Read {{age}}', neverRead: 'Not read yet', old: 'Last read {{age}}. {{reason}}', off: 'This server is switched off in the MCP hub.',
+    choose: 'Projects', chooseTitle: 'Projects Orbit may see', chooseLead: 'Orbit reads and controls only the projects you choose, {{max}} at most. The names of the others are not stored.',
+    officeHidden_one: '{{count}} office project is left out. Office work stays out of Orbit.', officeHidden_other: '{{count}} office projects are left out. Office work stays out of Orbit.', noGit: 'No Git address seen, so Orbit cannot tell if this is office work.', noProjects: 'T3 Code has no project to choose.',
+    chosen: 'Projects saved.', none: 'No project chosen yet. Choose the ones Orbit may see.', noThreads: 'No open thread in the chosen projects.',
+    thread: 'Thread', project: 'Project', status: 'Status', updated: 'Changed', pr: 'Pull request',
+    state: { idle: 'Idle', preparing: 'Preparing', queued: 'Queued', starting: 'Starting', running: 'Running', waiting: 'Waits for you', completed: 'Done', interrupted: 'Stopped', failed: 'Failed', cancelled: 'Cancelled', rolled_back: 'Rolled back' },
+    mode: { 'approval-required': 'Supervised', 'auto-accept-edits': 'Accept edits', auto: 'Auto', 'full-access': 'Full access' },
+    modeNote: { 'approval-required': 'Asks in T3 Code before commands and edits.', 'auto-accept-edits': 'Edits files by itself, asks before other actions.', auto: 'Decides by itself what is safe and asks for the rest.' },
+    start: 'Start a thread', message: 'What should it do?', messageHint: 'Describe the task', title: 'Title (optional)', modeLabel: 'How freely it works', model: 'Model', modelDefault: 'Default of the project',
+    branch: 'Base branch for a separate worktree (optional)', branchHint: 'Empty works in the project folder', startGo: 'Start', started: 'Thread started.',
+    you: 'You', agent: 'Agent', cut: 'Shortened. The whole message is in T3 Code.', earlier: 'Only the latest messages are shown.', noMessages: 'No message yet.',
+    reply: 'Message', replyHint: 'Say what to do next', send: 'Send', sent: 'Message sent.', refresh: 'Read again',
+    stop: 'Stop', stopTitle: 'Stop this thread?', stopText: 'T3 Code interrupts what {{name}} is doing. Changes it already made stay.', stopped: 'Asked T3 Code to stop.',
+    waitingNote: 'It waits for an answer or a permission. Permissions can only be given in T3 Code itself.',
+  },
+  errors: {
+    t3_hub_off: 'The MCP hub is switched off.', t3_not_shared: 'This is blocked in the MCP hub, or the computer does not share it.', t3_sign_in: 'T3 Code did not accept the sign-in. Run orbit-link sign-in on the computer again.',
+    t3_refused: 'T3 Code refused this.', t3_invalid_request: 'T3 Code did not accept this. Check that the base branch exists, and choose a model if the project has no default.', t3_unclear: 'T3 Code gave an answer that Orbit does not understand.', t3_capability_denied: 'Orbit may only read in T3 Code. Sign in again and choose Supervised or more.',
+    t3_runtime_mode_escalation_denied: 'You did not allow Orbit to work this freely in T3 Code. Choose a stricter mode.', t3_thread_not_found: 'This thread no longer exists in T3 Code.', t3_thread_not_sendable: 'This thread takes no messages now.',
+    t3_provider_unavailable: 'The agent of this thread is not available on the computer.', t3_model_unavailable: 'This model is not available. Choose another.', t3_project_not_found: 'This project cannot be chosen.',
+    t3_too_many_projects: 'Too many projects chosen. Take one out first.', t3_message_length: 'Write a message of at most 20,000 characters.',
+  },
+}

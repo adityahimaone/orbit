@@ -4,13 +4,14 @@ import i18next from 'i18next'
 import { useSyncExternalStore } from 'react'
 import en from './en'
 import type settings from './settings.en'
+import type t3 from './t3.en'
 
 export type Lang = 'en' | 'id'
 const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & { settings: typeof settings }>>
+export type Key = Base<Paths<typeof en & { settings: typeof settings } & Pick<typeof t3, 't3'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -28,22 +29,26 @@ const subs = new Set<() => void>()
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const useLang = () => useSyncExternalStore(subscribe, lang)
 
-let withSettings = false
-
-/** The words of the settings pages. Load this next to every component that uses `settings.*`. */
-export async function settingsWords() {
-  withSettings = true
-  const add = (l: Lang, words: object) => i18n.addResourceBundle(l, 'translation', { settings: words }, true)
-  await Promise.all([
-    import('./settings.en').then((m) => add('en', m.default)),
-    lang() === 'id' && import('./settings.id').then((m) => add('id', m.default)),
-  ])
+// Words that load with their page, so the first load stays small.
+const parts = {
+  settings: { en: () => import('./settings.en').then((m) => ({ settings: m.default })), id: () => import('./settings.id').then((m) => ({ settings: m.default })) },
+  t3: { en: () => import('./t3.en').then((m) => m.default), id: () => import('./t3.id').then((m) => m.default) },
 }
+const loaded = new Set<keyof typeof parts>()
+
+async function words(part: keyof typeof parts) {
+  loaded.add(part)
+  await Promise.all((lang() === 'id' ? ['en', 'id'] as const : ['en'] as const).map(async (l) => i18n.addResourceBundle(l, 'translation', await parts[part][l](), true)))
+}
+/** The words of the settings pages. Load this next to every component that uses `settings.*`. */
+export const settingsWords = () => words('settings')
+/** The same for `t3.*`. */
+export const t3Words = () => words('t3')
 
 export async function setLang(next: Lang, remember = true) {
   if (next === 'id' && !i18n.hasResourceBundle('id', 'translation')) i18n.addResourceBundle('id', 'translation', (await import('./id')).default)
   await i18n.changeLanguage(next)
-  if (withSettings) await settingsWords()
+  await Promise.all([...loaded].map(words))
   if (remember) globalThis.localStorage?.setItem(KEY, next)
   if (globalThis.document) document.documentElement.lang = next
   subs.forEach((f) => f())
