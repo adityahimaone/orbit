@@ -1,5 +1,6 @@
 const paths = {
   home: <path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6" />,
+  pulse: <path d="M3 12h4l3-7 4 14 3-7h4" />,
   dev: <><rect x="3" y="4" width="18" height="7" rx="1.5" /><rect x="3" y="13" width="18" height="7" rx="1.5" /><path d="M7 7.5h.01M7 16.5h.01" /></>,
   cloud: <path d="M7 18h10a4 4 0 0 0 .6-7.950A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z" />,
   git: <><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10c0 4-6 3-11 7" /></>,

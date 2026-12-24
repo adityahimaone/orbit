@@ -91,6 +91,23 @@ node scripts/admin.mjs agent-token vps     # shown once; put it in agent.env
 
 Revoke it at any time in Settings > Sources. Turning the Devices module off also rejects the agent.
 
+### Services and timers (for the Apps page)
+
+A token made before this feature may only send devices. To add the VPS view of your apps:
+
+1. On your computer, in `worker/`: `node scripts/admin.mjs agent-scopes vps devices,services` (use the label shown in
+   Settings > Sources). The token itself does not change.
+2. Install the new agent from the release workflow, as in step 7.
+3. In `/etc/orbit/agent.env` list what to report, then `sudo systemctl restart orbit-agent`:
+
+```sh
+ORBIT_UNITS=vps-9router,vps-idx-gateway,vps-social-vault,vps-switchyard-studio,vps-job-agent,vps-tailmon,vps-node-agent,caddy,syncthing,nouride
+ORBIT_TIMERS=vps-backup,vps-verify-backup,vps-idx-collect,vps-idx-eod,vps-idx-alerts,vps-job-agent-run,vps-watchdog
+```
+
+Check it with `journalctl -u orbit-agent -n 20`: `push services: status 403` means the scope from step 1 is missing.
+Without these steps the public checks still work; Orbit then cannot tell a stopped app from a broken route.
+
 ## 7. Cut over
 
 Dashboard > your zone > Workers Routes. If an `orbit.example.com/api/*` route with Worker "None"
@@ -121,7 +138,9 @@ Signed in:
 - Settings > Sources: every configured source is live, `tailscale` shows "sent by agent".
 - The Log page reports the audit chain intact.
 - Cloudflare dashboard > Workers > orbit > Logs: no `Exceeded CPU` or subrequest errors after a few cron runs.
-- Stop the agent for 5 minutes: devices must turn stale, not stay online.
+- Stop the agent for 5 minutes: devices must turn stale, not stay online, and the services on the Apps page unknown.
+- Apps: after two minutes every app has a state. An app that shows a content or HTTP error may need another
+  address or field: open it and choose Edit.
 
 ## Roll back (one step)
 

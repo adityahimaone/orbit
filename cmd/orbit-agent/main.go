@@ -1,4 +1,4 @@
-// Command orbit-agent pushes the devices snapshot to Orbit. It only makes outgoing
+// Command orbit-agent pushes the devices and services snapshots to Orbit. It only makes outgoing
 // requests.
 //
 //	orbit-agent          push every minute
@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"log/slog"
 	"os"
@@ -43,8 +44,28 @@ func main() {
 	if url := env("ORBIT_TAILMON_URL", ""); url != "" {
 		sources["tailmon"] = agent.Tailmon(url, env("ORBIT_TAILMON_TOKEN", ""))
 	}
+	var timers []string
+	units, err := agent.UnitList(env("ORBIT_UNITS", ""))
+	if err == nil {
+		timers, err = agent.UnitList(env("ORBIT_TIMERS", ""))
+	}
+	if err != nil {
+		slog.Error("ORBIT_UNITS or ORBIT_TIMERS: " + err.Error())
+		os.Exit(1)
+	}
 	if *demo {
 		sources = agent.Demo()
+	}
+	push := func(ctx context.Context) error {
+		err := agent.Push(ctx, cfg, "devices", agent.Snapshot(ctx, sources))
+		if *demo {
+			return errors.Join(err, agent.Push(ctx, cfg, "services", map[string]any{"services": agent.DemoServices()}))
+		}
+		if len(units)+len(timers) == 0 {
+			return err
+		}
+		// Two requests, so a token without the services scope still delivers the devices.
+		return errors.Join(err, agent.Push(ctx, cfg, "services", map[string]any{"services": agent.Services(ctx, units, timers)}))
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -52,7 +73,7 @@ func main() {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
-		err := agent.Push(ctx, cfg, agent.Snapshot(ctx, sources))
+		err := push(ctx)
 		if err != nil && ctx.Err() == nil {
 			slog.Error(err.Error())
 		}

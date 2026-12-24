@@ -197,7 +197,7 @@ function Agents() {
             {!list.length && <li><p className="m">{t('settings.noAgents')}</p></li>}
             {list.map((a) => (
               <li key={a.id}>
-                <div><strong>{a.label}</strong><p className="m">{t('settings.created', { date: dateTime(a.created_at) })} · {a.used_at ? t('settings.lastPush', { age: age(a.used_at, now) }) : t('settings.neverUsed')}</p></div>
+                <div><strong>{a.label}</strong><p className="m">{t('settings.created', { date: dateTime(a.created_at) })} · {t('settings.sends', { scopes: a.scopes.replaceAll(',', ', ') })} · {a.used_at ? t('settings.lastPush', { age: age(a.used_at, now) }) : t('settings.neverUsed')}</p></div>
                 <Button type="button" className="btn small" onClick={() => setRevoke(a)}>{t('settings.revokeAgent')}</Button>
               </li>
             ))}

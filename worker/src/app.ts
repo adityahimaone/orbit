@@ -1,10 +1,11 @@
 // Guards and routes. Order for every request: Cloudflare Access JWT, then for the API:
 // passkey session, origin check on writes, module switch, audit.
 import { accessClaims } from './access.ts'
-import { pushDevices } from './agent.ts'
+import { pushDevices, pushServices } from './agent.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
 import { exportLog, facets, search } from './log.ts'
+import { apps } from './modules/apps.ts'
 import { cloudflare } from './modules/cloudflare.ts'
 import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
@@ -15,7 +16,7 @@ import { Registry } from './registry.ts'
 import { LIFETIME, Sessions } from './session.ts'
 import { body, HttpError, json } from './util.ts'
 
-export const modules = [devices, cloudflare, github, renewal]
+export const modules = [apps, devices, cloudflare, github, renewal]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -195,7 +196,7 @@ const routes: Route[] = [
     if (!(await c.sessions.revoke(c.params[0]))) throw new HttpError(404, 'not_found')
     return ok()
   }),
-  read('account/agents', async (c) => (await c.reg.db.prepare('SELECT id, label, created_at, used_at FROM agent_tokens WHERE revoked_at = 0 ORDER BY created_at').all()).results),
+  read('account/agents', async (c) => (await c.reg.db.prepare('SELECT id, label, scopes, created_at, used_at FROM agent_tokens WHERE revoked_at = 0 ORDER BY created_at').all()).results),
   // Kill switch for one agent token. New tokens are only made from the admin CLI.
   route('DELETE', 'account/agents/([^/]+)', async (c) => {
     await c.audit('agent.revoke', c.params[0].slice(0, 16))
@@ -222,7 +223,7 @@ const routes: Route[] = [
   read('integrations', async (c) => {
     const e = c.env
     return [
-      { id: 'agent', name: 'VPS agent (Tailscale, Tailmon)', configured: !!(await c.reg.db.prepare('SELECT 1 FROM agent_tokens WHERE revoked_at = 0').first()), env: '/etc/orbit/agent.env on the VPS', scope: 'write device snapshots only' },
+      { id: 'agent', name: 'VPS agent (Tailscale, Tailmon)', configured: !!(await c.reg.db.prepare('SELECT 1 FROM agent_tokens WHERE revoked_at = 0').first()), env: '/etc/orbit/agent.env on the VPS', scope: 'write device and service snapshots only' },
       { id: 'cloudflare', name: 'Cloudflare', configured: !!e.ORBIT_CF_TOKEN, env: 'ORBIT_CF_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Zone, DNS, SSL and Certificates, Workers Scripts, R2: Read' },
       { id: 'github', name: 'GitHub', configured: !!e.ORBIT_GITHUB_TOKEN, env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
     ]
@@ -241,8 +242,12 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
   if (!reading && !module.writes) throw new HttpError(405, 'read_only')
   if (!(await c.reg.enabled(id))) throw new HttpError(403, 'module_off')
   if (reading) {
-    if (rest !== 'list') throw new HttpError(404, 'not_found')
-    return json(await module.read(c.reg))
+    if (rest === 'list') return json(await module.read(c.reg))
+    for (const r of module.reads ?? []) {
+      const match = r.path.exec(rest)
+      if (match) return json(await r.run(c.reg, match.slice(1), c.url.searchParams))
+    }
+    throw new HttpError(404, 'not_found')
   }
   await c.audit('module.write', `${c.req.method} ${c.url.pathname}`)
   for (const w of module.writes!) {
@@ -274,6 +279,7 @@ export function createApp(deps: Deps = realDeps) {
     // The agent is not a browser: no Origin header, no session, its own token.
     if (url.pathname.startsWith('/api/agent/')) {
       if (url.pathname === '/api/agent/devices' && req.method === 'POST') return pushDevices(reg, req)
+      if (url.pathname === '/api/agent/services' && req.method === 'POST') return pushServices(reg, req)
       throw new HttpError(404, 'not_found')
     }
 

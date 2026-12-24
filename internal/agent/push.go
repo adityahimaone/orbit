@@ -67,13 +67,13 @@ func Snapshot(ctx context.Context, sources map[string]Source) map[string]part {
 // Never follow redirects: an Access login redirect must not receive the secrets.
 var client = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-// Push sends one snapshot.
-func Push(ctx context.Context, c Config, snapshot any) error {
+// Push sends one snapshot; kind is "devices" or "services".
+func Push(ctx context.Context, c Config, kind string, snapshot any) error {
 	b, err := json.Marshal(snapshot)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(c.URL, "/")+"/api/agent/devices", bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(c.URL, "/")+"/api/agent/"+kind, bytes.NewReader(b))
 	if err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func Push(ctx context.Context, c Config, snapshot any) error {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("push: status %d", res.StatusCode)
+		return fmt.Errorf("push %s: status %d", kind, res.StatusCode)
 	}
 	return nil
 }

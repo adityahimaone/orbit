@@ -6,7 +6,7 @@ import { getJSON } from './fetch.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
 // A Free-plan invocation may make 50 subrequests.
-const MAX_HOSTS = 40
+const MAX_HOSTS = 30
 
 export type Account = {
   zones: { name: string; status: string }[]
@@ -165,9 +165,12 @@ async function attention(reg: Registry) {
     if (s.state === 'stale' || (s.state === 'never' && s.error)) add(`source:${s.source}`, 'warn', 'source_failed', { source: s.source }, s.error)
   }
   const days = (at: number) => Math.trunc((at - reg.now()) / 86400)
+  // A hostname that the Apps module watches raises its item there, with a cause. Not twice.
+  const watched = (await reg.enabled('apps')) ? (await reg.db.prepare('SELECT url FROM monitors WHERE enabled = 1').all<{ url: string }>()).results.map((r) => new URL(r.url).hostname) : []
   for (const h of v.hosts) {
-    if (!h.status || h.status >= 500) add(`down:${h.name}`, 'danger', 'host_down', { name: h.name, status: h.status })
-    else if (h.cert_expires && days(h.cert_expires) < 14) add(`cert:${h.name}`, days(h.cert_expires) < 3 ? 'danger' : 'warn', 'cert_expiry', { name: h.name, count: days(h.cert_expires) })
+    if (!h.status || h.status >= 500) {
+      if (!watched.includes(h.name)) add(`down:${h.name}`, 'danger', 'host_down', { name: h.name, status: h.status })
+    } else if (h.cert_expires && days(h.cert_expires) < 14) add(`cert:${h.name}`, days(h.cert_expires) < 3 ? 'danger' : 'warn', 'cert_expiry', { name: h.name, count: days(h.cert_expires) })
   }
   const expires = Date.parse(v.account?.token_expires_on ?? '') / 1000
   if (expires && days(expires) < 14) add('token', 'warn', 'token_expiry', { count: days(expires) })

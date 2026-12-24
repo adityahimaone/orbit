@@ -52,4 +52,23 @@ export type Mark = 'ok' | 'warn' | 'danger' | 'off' | 'unknown'
 export const rank: Record<Mark, number> = { danger: 0, warn: 1, unknown: 2, off: 3, ok: 4 }
 
 export const moduleName = (id: string) => tx(`nav.${id}`, id)
-export const modulePath: Record<string, string> = { devices: '/devices', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal' }
+export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal' }
+
+export const appMark: Record<'up' | 'degraded' | 'down' | 'unknown' | 'paused', Mark> = { up: 'ok', degraded: 'warn', down: 'danger', unknown: 'unknown', paused: 'off' }
+
+export const ms = (v: number | null) => (v === null ? '—' : `${number(Math.round(v))} ms`)
+/** Rounds down, so 99.99% with one failure never reads as 100%. */
+export const percent = (v: number | null) => (v === null ? '—' : `${number(Math.floor(v * 100) / 100)}%`)
+export const bytes = (v: number | null) => (v === null ? '—' : `${number(Math.round(v / 1024 / 1024))} MB`)
+
+/** A length of time in its two largest units. */
+export function duration(seconds: number): string {
+  const m = Math.max(0, Math.floor(seconds / 60))
+  const parts: [number, string][] = [[Math.floor(m / 1440), 'day'], [Math.floor((m % 1440) / 60), 'hour'], [m % 60, 'minute']]
+  const first = parts.findIndex(([n]) => n > 0)
+  return (first < 0 ? parts.slice(2) : parts.slice(first, first + 2).filter(([n]) => n > 0))
+    .map(([n, unit]) => new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: 'short' }).format(n)).join(' ')
+}
+
+/** Why an app is in its state, plus the technical detail when there is one. */
+export const causeText = (cause: string, detail = '') => `${tx(`apps.cause.${cause}`, cause)}${detail ? ` (${detail})` : ''}`

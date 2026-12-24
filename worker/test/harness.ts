@@ -10,7 +10,7 @@ import type { Env } from '../src/env.ts'
 export const ORIGIN = 'https://orbit.example.com'
 const TEAM = 'https://team.cloudflareaccess.example'
 
-export async function harness(extra: Partial<Env> = {}) {
+export async function harness(extra: Partial<Env> = {}, seeded = false) {
   const proxy = await getPlatformProxy<{ DB: D1Database }>({ configPath: new URL('./wrangler.test.jsonc', import.meta.url).pathname, persist: false })
   const db = proxy.env.DB
   const dir = new URL('../migrations/', import.meta.url)
@@ -19,6 +19,9 @@ export async function harness(extra: Partial<Env> = {}) {
       if (line && !line.startsWith('--')) await db.prepare(line).run()
     }
   }
+
+  // The migration seeds the owner's real apps; tests add the monitors they need.
+  if (!seeded) await db.prepare('DELETE FROM monitors').run()
 
   const { publicKey, privateKey } = await generateKeyPair('RS256')
   const accessKey = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' }] })

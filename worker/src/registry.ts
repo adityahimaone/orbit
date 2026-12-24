@@ -10,6 +10,8 @@ export type Source = {
   staleAfter: number
   /** Hidden until it has reported once. */
   optional?: boolean
+  /** Runs on every cron tick, next to the one most overdue source. */
+  always?: boolean
   /** Pulled by the cron trigger. Sources without it are pushed by the agent. */
   fetch?: (reg: Registry) => Promise<{ payload: unknown; at: number }>
   /** Events worth logging when new data replaces old. */
@@ -22,10 +24,14 @@ export type State = { source: string; state: 'live' | 'stale' | 'never'; ok_at: 
 
 export type Write = { method: string; path: RegExp; run: (reg: Registry, match: string[], req: Request) => Promise<Response> }
 
+/** GET paths next to `list`. */
+export type Read = { path: RegExp; run: (reg: Registry, match: string[], query: URLSearchParams) => Promise<unknown> }
+
 export interface Module {
   id: string
   sources: (env: Env) => Source[]
   read: (reg: Registry) => Promise<unknown>
+  reads?: Read[]
   writes?: Write[]
   attention: (reg: Registry) => Promise<Item[]>
   samples?: (reg: Registry) => Promise<Record<string, number>>
@@ -242,8 +248,8 @@ export class Registry {
   }
 
   /**
-   * One cron tick. It runs the single most overdue pulled source, which keeps each
-   * invocation inside the Workers subrequest and CPU limits.
+   * One cron tick. It runs the sources marked `always` and the single most overdue other
+   * one, which keeps each invocation inside the Workers subrequest and CPU limits.
    */
   async tick() {
     const off = await this.disabled()
@@ -253,15 +259,18 @@ export class Registry {
     for (const module of this.modules) {
       if (off.has(module.id)) continue
       for (const source of module.sources(this.env)) {
-        if (!source.fetch) continue
+        if (!source.fetch || source.always) continue
         // 5 s of slack so a 1-minute source is not skipped by cron jitter.
         const late = this.now() - (tried.get(source.name) ?? 0) - source.interval + 5
         if (late >= 0 && (!best || late / source.interval > best.late)) best = { module, source, late: late / source.interval }
       }
     }
-    // Pushed sources go stale on their own; re-check so a silent agent raises an item.
     for (const module of this.modules) {
-      if (!off.has(module.id) && module.sources(this.env).some((s) => !s.fetch)) {
+      const all = off.has(module.id) ? [] : module.sources(this.env)
+      const always = all.filter((s) => s.always)
+      for (const source of always) await this.poll(module, source, 'cron') // re-evaluates the module too
+      // Pushed sources go stale on their own; re-check so a silent agent raises an item.
+      if (!always.length && all.some((s) => !s.fetch)) {
         const before = JSON.stringify(await this.open())
         await this.refresh(module, 'cron')
         if (JSON.stringify(await this.open()) !== before) await this.changed()
