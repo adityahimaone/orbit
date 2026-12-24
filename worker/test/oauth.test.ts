@@ -290,3 +290,53 @@ describe('agents', () => {
     expect(res.data.result.content).toEqual([{ type: 'text', text: 'found with ***' }])
   })
 })
+
+describe('an API without MCP', () => {
+  const API = 'https://api.music.example.dev/v1'
+  const at = { authorize: 'https://accounts.music.example.dev/authorize?access_type=offline', token: 'https://accounts.music.example.dev/api/token', scope: 'library.read' }
+  const op = { name: 'list_songs', description: 'Songs', method: 'GET', path: '/songs', params: [], body: false, inputSchema: { type: 'object' } }
+  const make = (over = {}) => add({ name: 'Music', url: API, operations: [op], sign_in: at, ...over })
+  beforeEach(() => {
+    swap = (url, init) => {
+      if (url === at.token) return world(`${ISSUER}/token`, init) as Promise<Response>
+      if (url.startsWith(API)) return Response.json({ auth: (init.headers as Record<string, string>).Authorization })
+      return null
+    }
+  })
+
+  it('signs in with the addresses and the client of the owner', async () => {
+    expect((await make()).status).toBe(200)
+    expect((await begin({}, 'music')).data.error).toBe('client_needed')
+    const to = new URL((await begin({ client_id: 'mine', client_secret: 'client-secret-1' }, 'music')).data.url)
+    expect(to.origin + to.pathname).toBe('https://accounts.music.example.dev/authorize')
+    expect(Object.fromEntries(to.searchParams)).toMatchObject({ access_type: 'offline', client_id: 'mine', scope: 'library.read', code_challenge_method: 'S256' })
+    expect(to.searchParams.has('resource')).toBe(false)
+    expect((await finish({ iss: undefined, state: to.searchParams.get('state') })).status).toBe(200)
+    const call = sent.find((s) => s.url === at.token)!
+    expect((call.init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from('mine:client-secret-1').toString('base64')}`)
+    expect(call.form.has('resource')).toBe(false)
+    const d = await list()
+    expect(d.connections[0]).toMatchObject({ id: 'music', has_secret: true, error: '' })
+    expect(d.tools.map((t: any) => t.name)).toEqual(['list_songs'])
+    // The token runs out and is renewed at the same address.
+    await h.db.prepare('UPDATE connections SET token_until = 1').run()
+    await h.call('POST', '/api/m/tools/connections/music/sync')
+    expect(sent.filter((s) => s.url === at.token).map((s) => s.form.get('grant_type'))).toEqual(['authorization_code', 'refresh_token'])
+  })
+
+  it('refuses unsafe addresses and an answer from another service', async () => {
+    for (const bad of [undefined, { ...at, token: 'http://accounts.music.example.dev/t' }, { ...at, authorize: 'https://10.0.0.1/a' }, { ...at, scope: 'a"b' }]) expect((await make({ sign_in: bad })).status).toBe(400)
+    await make()
+    const state = stateOf(await begin({ client_id: 'mine' }, 'music'))
+    expect((await finish({ iss: 'https://evil.example.dev', state })).status).toBe(409)
+  })
+
+  it('changes its operations without a new sign-in', async () => {
+    await make()
+    await finish({ iss: 'https://accounts.music.example.dev', state: stateOf(await begin({ client_id: 'mine' }, 'music')) })
+    expect((await h.call('PUT', '/api/m/tools/connections/music', { name: 'Music', enabled: true, url: 'https://evil.example.dev', operations: [op, { ...op, name: 'list_albums', path: '/albums' }], sign_in: at })).status).toBe(200)
+    const d = await list()
+    expect(d.connections[0]).toMatchObject({ url: API, has_secret: true })
+    expect(d.tools).toHaveLength(2)
+  })
+})

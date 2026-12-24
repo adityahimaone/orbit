@@ -21,6 +21,7 @@ type ClientRow = Partial<Sealed> & { issuer: string; client_id: string; method: 
 type Tokens = { access: string; refresh: string | null }
 
 const PRINTABLE = /^[\x21-\x7e]{1,8192}$/
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
 export const callbackUrl = (env: Env) => `${env.ORBIT_ORIGIN}/tools/callback`
@@ -106,6 +107,29 @@ export async function inspect(reg: Registry, url: string): Promise<Server> {
   }
 }
 
+export type ApiSignIn = { authorize: string; token: string; scope: string }
+
+/** Checks the sign-in addresses that the owner entered for an API. */
+export function checkSignIn(v: unknown): ApiSignIn {
+  const s = (v ?? {}) as Record<string, unknown>
+  const authorize = reachable(text(s.authorize)), token = reachable(text(s.token)), scope = text(s.scope).split(/[\s,]+/).filter(Boolean).join(' ')
+  // RFC 6749, 3.3: the characters a scope may have.
+  if (!authorize || !token || scope.length > 2000 || !/^[\x21\x23-\x5b\x5d-\x7e ]*$/.test(scope)) throw new HttpError(400, 'sign_in_addresses')
+  return { authorize, token, scope }
+}
+
+/** An API does not say where to sign in, so the owner did. Its client is always the owner's own. */
+async function serverOf(reg: Registry, c: Connection): Promise<Server> {
+  if (c.kind !== 'api') return inspect(reg, c.url)
+  const row = await reg.db.prepare('SELECT sign_in FROM apis WHERE connection = ?').bind(c.id).first<{ sign_in: string | null }>()
+  const s = checkSignIn(JSON.parse(row?.sign_in ?? 'null'))
+  // The token address stands for the service, because that is where the client secret goes.
+  return { ...s, issuer: s.token, register: null, revoke: null, says_iss: false, methods: ['client_secret_basic'], document: false, resource: '' }
+}
+
+/** The service may name itself in its answer. For an API only its sign-in address is known. */
+const sameService = (s: Server, iss: unknown) => iss === s.issuer || (!s.resource && URL.canParse(String(iss)) && new URL(String(iss)).origin === new URL(s.authorize).origin)
+
 const vaultId = 'oauth-client'
 
 async function saved(reg: Registry, issuer: string): Promise<Client | null> {
@@ -146,7 +170,7 @@ async function client(reg: Registry, s: Server): Promise<Client> {
 
 /** Asks for tokens. `gone` means the service said no for good, not that it could not be reached. */
 async function exchange(reg: Registry, s: Server, c: Client, params: Record<string, string>): Promise<Tokens & { until: number | null } | 'gone'> {
-  const form = new URLSearchParams({ ...params, resource: s.resource })
+  const form = new URLSearchParams({ ...params, ...(s.resource ? { resource: s.resource } : {}) })
   const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded' }
   if (c.method === 'client_secret_basic') headers.Authorization = `Basic ${Buffer.from(`${encodeURIComponent(c.id)}:${encodeURIComponent(c.secret ?? '')}`).toString('base64')}`
   else form.set('client_id', c.id)
@@ -210,7 +234,6 @@ export const refused = (reg: Registry, c: Connection) =>
   reg.db.prepare("UPDATE connections SET token_until = 0 WHERE id = ? AND auth = 'oauth' AND secret = ?").bind(c.id, c.secret ?? '').run()
 
 const ID = '([a-z0-9][a-z0-9-]{0,39})'
-const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
 async function account(reg: Registry, id: string) {
   const c = await reread(reg, id)
@@ -223,7 +246,7 @@ export const oauthWrites = (sync: (reg: Registry, id: string) => Promise<void>):
   { method: 'POST', path: new RegExp(`^connections/${ID}/sign-in$`), own: true, fresh: true, run: async (reg, [id], req) => {
     const b = await body(req, 8192)
     const c = await account(reg, id)
-    const s = await inspect(reg, c.url)
+    const s = await serverOf(reg, c)
     const given = { id: text(b.client_id), secret: text(b.client_secret) }
     if (given.id) {
       if (!PRINTABLE.test(given.id) || (given.secret && !PRINTABLE.test(given.secret))) throw new HttpError(400, 'invalid_input')
@@ -241,7 +264,7 @@ export const oauthWrites = (sync: (reg: Registry, id: string) => Promise<void>):
     ])
     const to = new URL(s.authorize)
     const params: Record<string, string> = {
-      ...appOf(c.url)?.params, response_type: 'code', client_id: me.id, redirect_uri: callbackUrl(reg.env), state, resource: s.resource,
+      ...appOf(c.url)?.params, response_type: 'code', client_id: me.id, redirect_uri: callbackUrl(reg.env), state, ...(s.resource ? { resource: s.resource } : {}),
       code_challenge: Buffer.from(sha256(verifier), 'hex').toString('base64url'), code_challenge_method: 'S256', ...(s.scope ? { scope: s.scope } : {}),
     }
     for (const [k, x] of Object.entries(params)) to.searchParams.set(k, x)
@@ -256,7 +279,7 @@ export const oauthWrites = (sync: (reg: Registry, id: string) => Promise<void>):
     const c = await account(reg, flow.connection)
     const s = JSON.parse(flow.data) as Server
     // An answer from another service must not be sent to this one.
-    if (b.iss !== undefined ? b.iss !== s.issuer : s.says_iss) throw new HttpError(409, 'sign_in_unclear')
+    if (b.iss !== undefined ? !sameService(s, b.iss) : s.says_iss) throw new HttpError(409, 'sign_in_unclear')
     const code = text(b.code)
     if (!code || code.length > 8192) throw new HttpError(409, 'sign_in_denied')
     const me = await client(reg, s)
