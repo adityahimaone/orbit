@@ -4,6 +4,7 @@ import { accessClaims } from './access.ts'
 import { pushDevices } from './agent.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
+import { exportLog, facets, search } from './log.ts'
 import { cloudflare } from './modules/cloudflare.ts'
 import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
@@ -51,7 +52,7 @@ async function limit(c: Ctx, bucket: string) {
   const r = await c.reg.db.prepare(`INSERT INTO limits VALUES (?1, ?2, 1) ON CONFLICT(bucket) DO UPDATE SET
     n = CASE WHEN ?2 - since >= 60 THEN 1 ELSE n + 1 END, since = CASE WHEN ?2 - since >= 60 THEN ?2 ELSE since END RETURNING n`)
     .bind(bucket, now).first<{ n: number }>()
-  if (r!.n > 30) throw new HttpError(429, 'terlalu banyak percobaan')
+  if (r!.n > 30) throw new HttpError(429, 'rate_limited')
 }
 
 /** A new passkey login is required before anything that changes who can sign in. */
@@ -80,7 +81,7 @@ const routes: Route[] = [
       await fresh(c)
     } else if (!(await c.passkeys.codeValid(code))) {
       await c.audit('passkey.register.denied')
-      throw new HttpError(401, 'kode tidak berlaku')
+      throw new HttpError(401, 'bad_code')
     }
     return json(await c.passkeys.beginRegister(code))
   }, guarded),
@@ -92,7 +93,7 @@ const routes: Route[] = [
     try {
       await c.passkeys.finishRegister(c.url.searchParams.get('id') ?? '', label, response)
     } catch {
-      throw new HttpError(401, 'registrasi gagal')
+      throw new HttpError(401, 'register_failed')
     }
     return start(c)
   }, guarded),
@@ -102,7 +103,7 @@ const routes: Route[] = [
       await c.passkeys.finishLogin(c.url.searchParams.get('id') ?? '', await body(c.req, 64 * 1024))
     } catch {
       await c.audit('login.denied')
-      throw new HttpError(401, 'login gagal')
+      throw new HttpError(401, 'login_failed')
     }
     await c.audit('login')
     if (c.token) await c.sessions.delete(c.token)
@@ -119,23 +120,23 @@ const routes: Route[] = [
   route('POST', 'auth/pin', async (c) => {
     const pin = String((await body(c.req)).pin ?? '')
     await c.audit('pin.set')
-    if (pin.length < 6 || pin.length > 64) throw new HttpError(400, 'PIN minimal 6 karakter')
+    if (pin.length < 6 || pin.length > 64) throw new HttpError(400, 'pin_length')
     await setPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin, c.reg.now())
     return ok()
   }, { limited: true }),
   route('POST', 'auth/unlock', async (c) => {
     const pin = String((await body(c.req)).pin ?? '')
-    if ((await c.sessions.state(c.token)) !== 'locked') throw new HttpError(401, 'tidak ada sesi terkunci')
+    if ((await c.sessions.state(c.token)) !== 'locked') throw new HttpError(401, 'not_locked')
     const result = await verifyPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin)
     if (result === 'too_many') {
       await c.audit('pin.locked_out').catch(() => {})
       await c.sessions.delete(c.token)
       await c.reg.db.prepare('DELETE FROM pin').run()
-      return json({ error: 'terlalu banyak PIN salah, masuk lagi dengan passkey' }, 401, { 'Set-Cookie': cookie(c.secure, '', 0) })
+      return json({ error: 'pin_locked_out' }, 401, { 'Set-Cookie': cookie(c.secure, '', 0) })
     }
     if (result !== 'ok') {
       await c.audit('unlock.denied')
-      throw new HttpError(403, 'PIN salah')
+      throw new HttpError(403, 'wrong_pin')
     }
     await c.audit('unlock')
     await c.sessions.touch(c.token)
@@ -151,7 +152,7 @@ const routes: Route[] = [
     const key = decodeURIComponent(c.params[0])
     const snooze = c.params[1] === 'snooze'
     await c.audit(`attention.${c.params[1]}`, key)
-    if (!(await c.reg.snooze(key, snooze ? c.reg.now() + 86400 : null))) throw new HttpError(404, 'tidak ditemukan')
+    if (!(await c.reg.snooze(key, snooze ? c.reg.now() + 86400 : null))) throw new HttpError(404, 'not_found')
     await c.reg.changed()
     return ok()
   }),
@@ -161,10 +162,10 @@ const routes: Route[] = [
   }),
   route('PUT', 'modules/([^/]+)', async (c) => {
     const { enabled } = await body(c.req)
-    if (typeof enabled !== 'boolean') throw new HttpError(400, 'bad request')
+    if (typeof enabled !== 'boolean') throw new HttpError(400, 'bad_request')
     const id = c.params[0]
     await c.audit(enabled ? 'module.enable' : 'module.disable', id)
-    if (!c.reg.module(id)) throw new HttpError(404, 'modul tidak dikenal')
+    if (!c.reg.module(id)) throw new HttpError(404, 'unknown_module')
     await c.reg.setEnabled(id, enabled)
     await c.reg.changed()
     return ok()
@@ -174,9 +175,9 @@ const routes: Route[] = [
   read('account/sessions', (c) => c.sessions.list(c.token)),
   route('PATCH', 'account/passkeys/([^/]+)', async (c) => {
     const label = String((await body(c.req)).label ?? '').trim()
-    if (!label || label.length > 64) throw new HttpError(400, 'nama 1 sampai 64 karakter')
+    if (!label || label.length > 64) throw new HttpError(400, 'label_length')
     await c.audit('passkey.rename', label)
-    if (!(await c.passkeys.rename(c.params[0], label))) throw new HttpError(404, 'tidak ditemukan')
+    if (!(await c.passkeys.rename(c.params[0], label))) throw new HttpError(404, 'not_found')
     return ok()
   }),
   // Removing a passkey usually means a device is gone, so other sessions end too.
@@ -184,14 +185,14 @@ const routes: Route[] = [
     await fresh(c)
     await c.audit('passkey.delete', c.params[0].slice(0, 12))
     const result = await c.passkeys.remove(c.params[0])
-    if (result === 'last') throw new HttpError(409, 'passkey terakhir tidak bisa dihapus')
-    if (result === 'unknown') throw new HttpError(404, 'tidak ditemukan')
+    if (result === 'last') throw new HttpError(409, 'last_passkey')
+    if (result === 'unknown') throw new HttpError(404, 'not_found')
     await c.sessions.revokeOthers(c.token)
     return ok()
   }),
   route('DELETE', 'account/sessions/([0-9a-f]{16})', async (c) => {
     await c.audit('session.revoke', c.params[0])
-    if (!(await c.sessions.revoke(c.params[0]))) throw new HttpError(404, 'tidak ditemukan')
+    if (!(await c.sessions.revoke(c.params[0]))) throw new HttpError(404, 'not_found')
     return ok()
   }),
   read('account/agents', async (c) => (await c.reg.db.prepare('SELECT id, label, created_at, used_at FROM agent_tokens WHERE revoked_at = 0 ORDER BY created_at').all()).results),
@@ -199,11 +200,22 @@ const routes: Route[] = [
   route('DELETE', 'account/agents/([^/]+)', async (c) => {
     await c.audit('agent.revoke', c.params[0].slice(0, 16))
     const r = await c.reg.db.prepare('UPDATE agent_tokens SET revoked_at = ? WHERE id = ? AND revoked_at = 0').bind(c.reg.now(), c.params[0]).run()
-    if (r.meta.changes !== 1) throw new HttpError(404, 'tidak ditemukan')
+    if (r.meta.changes !== 1) throw new HttpError(404, 'not_found')
     return ok()
   }),
 
   read('audit', async (c) => ({ entries: await entries(c.reg.db, Number(c.url.searchParams.get('before')) || 0, 50), intact: await intact(c.reg.db) })),
+  read('log', (c) => search(c.reg.db, c.url.searchParams)),
+  read('log/facets', (c) => facets(c.reg.db)),
+  route('GET', 'log/export', (c) => exportLog(c.reg.db, c.url.searchParams)),
+  // The language choice follows the account to other browsers.
+  read('prefs', async (c) => Object.fromEntries((await c.reg.db.prepare('SELECT key, value FROM prefs').all<{ key: string; value: string }>()).results.map((r) => [r.key, r.value]))),
+  route('PUT', 'prefs', async (c) => {
+    const { lang } = await body(c.req)
+    if (lang !== 'en' && lang !== 'id') throw new HttpError(400, 'bad_request')
+    await c.reg.db.prepare("INSERT INTO prefs VALUES ('lang', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(lang).run()
+    return ok()
+  }),
   read('sources', (c) => c.reg.sourceList()),
   read('history', (c) => c.reg.history()),
   read('activity', (c) => c.reg.activity(40)),
@@ -224,12 +236,12 @@ const routes: Route[] = [
 
 async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> {
   const module = c.reg.module(id)
-  if (!module) throw new HttpError(404, 'not found')
+  if (!module) throw new HttpError(404, 'not_found')
   const reading = c.req.method === 'GET' || c.req.method === 'HEAD'
-  if (!reading && !module.writes) throw new HttpError(405, 'read only')
-  if (!(await c.reg.enabled(id))) throw new HttpError(403, 'modul dimatikan')
+  if (!reading && !module.writes) throw new HttpError(405, 'read_only')
+  if (!(await c.reg.enabled(id))) throw new HttpError(403, 'module_off')
   if (reading) {
-    if (rest !== 'list') throw new HttpError(404, 'not found')
+    if (rest !== 'list') throw new HttpError(404, 'not_found')
     return json(await module.read(c.reg))
   }
   await c.audit('module.write', `${c.req.method} ${c.url.pathname}`)
@@ -237,11 +249,11 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
     const match = w.method === c.req.method && w.path.exec(rest)
     if (!match) continue
     const res = await w.run(c.reg, match.slice(1), c.req)
-    for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s)
-    await c.reg.settle(module)
+    for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s, 'user')
+    await c.reg.settle(module, 'user')
     return res
   }
-  throw new HttpError(404, 'not found')
+  throw new HttpError(404, 'not_found')
 }
 
 export function createApp(deps: Deps = realDeps) {
@@ -262,10 +274,10 @@ export function createApp(deps: Deps = realDeps) {
     // The agent is not a browser: no Origin header, no session, its own token.
     if (url.pathname.startsWith('/api/agent/')) {
       if (url.pathname === '/api/agent/devices' && req.method === 'POST') return pushDevices(reg, req)
-      throw new HttpError(404, 'not found')
+      throw new HttpError(404, 'not_found')
     }
 
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.get('Origin') !== origin) throw new HttpError(403, 'bad origin')
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.get('Origin') !== origin) throw new HttpError(403, 'bad_origin')
 
     const requireSession = async () => {
       const state = await c.sessions.state(token)
@@ -286,7 +298,7 @@ export function createApp(deps: Deps = realDeps) {
       if (r.session) await requireSession()
       return r.run(c)
     }
-    throw new HttpError(404, 'not found')
+    throw new HttpError(404, 'not_found')
   }
 
   async function handle(req: Request, env: Env): Promise<Response> {
@@ -294,7 +306,7 @@ export function createApp(deps: Deps = realDeps) {
     const dev = devMode(env, url)
     // Fail closed: a half-configured deployment serves nothing.
     if (!env.ORBIT_ORIGIN || (env.ORBIT_PIN_PEPPER?.length ?? 0) < 32 || (!dev && (!env.ORBIT_ORIGIN.startsWith('https://') || !env.ORBIT_ACCESS_TEAM_DOMAIN || !env.ORBIT_ACCESS_AUD))) {
-      return json({ error: 'server not configured' }, 500)
+      return json({ error: 'not_configured' }, 500)
     }
     const agent = url.pathname.startsWith('/api/agent/')
     if (!dev) {
@@ -302,7 +314,7 @@ export function createApp(deps: Deps = realDeps) {
       const aud = agent ? env.ORBIT_ACCESS_AGENT_AUD : env.ORBIT_ACCESS_AUD
       const claims = await accessClaims(req.headers.get('Cf-Access-Jwt-Assertion'), env.ORBIT_ACCESS_TEAM_DOMAIN!, aud ?? '', deps.accessKey)
       // Service tokens carry common_name; people do not. Neither may use the other's paths.
-      if (!claims || !!claims.common_name !== agent) return json({ error: 'access token required' }, 403)
+      if (!claims || !!claims.common_name !== agent) return json({ error: 'access_required' }, 403)
     }
     if (!url.pathname.startsWith('/api/')) {
       const res = await env.ASSETS.fetch(req)
@@ -315,7 +327,7 @@ export function createApp(deps: Deps = realDeps) {
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status)
       console.error('request failed', url.pathname, e)
-      return json({ error: 'internal error' }, 500)
+      return json({ error: 'internal' }, 500)
     }
   }
 

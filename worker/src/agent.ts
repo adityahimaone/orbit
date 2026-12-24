@@ -12,7 +12,7 @@ const pct = (v: unknown) => (typeof v === 'number' && v >= 0 && v <= 100 ? v : n
 
 /** Rebuilds each node from known fields only, so nothing else reaches the database. */
 function nodes(v: unknown): Node[] {
-  const bad = new HttpError(400, 'bad snapshot')
+  const bad = new HttpError(400, 'bad_snapshot')
   if (!Array.isArray(v) || v.length > MAX_NODES) throw bad
   return v.map((n) => {
     const name = text(n?.name)
@@ -36,26 +36,26 @@ export async function authAgent(reg: Registry, req: Request) {
 export async function pushDevices(reg: Registry, req: Request) {
   const id = await authAgent(reg, req)
   const module = reg.module('devices')!
-  if (!(await reg.enabled('devices'))) throw new HttpError(403, 'modul dimatikan')
+  if (!(await reg.enabled('devices'))) throw new HttpError(403, 'module_off')
   const b = await body(req, MAX_BODY)
   const parts = (['tailscale', 'tailmon'] as const).filter((k) => b[k] !== undefined)
-  if (!parts.length) throw new HttpError(400, 'bad snapshot')
+  if (!parts.length) throw new HttpError(400, 'bad_snapshot')
   // Validate everything before writing anything.
   const writes = parts.map((source) => {
     const p = b[source] as { collected_at?: unknown; nodes?: unknown; error?: unknown }
     if (typeof p?.error === 'string') return { source, error: p.error }
     const at = Math.floor(Date.parse(text(p?.collected_at, 40) ?? '') / 1000)
     // A clock ahead of ours must not make a snapshot look fresher than it is.
-    if (!at) throw new HttpError(400, 'bad snapshot')
+    if (!at) throw new HttpError(400, 'bad_snapshot')
     return { source, at: Math.min(at, reg.now()), nodes: nodes(p.nodes) }
   })
   for (const w of writes) {
-    if ('error' in w) { await reg.failed(w.source, w.error!); continue }
+    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); continue }
     const old = await reg.db.prepare('SELECT ok_at FROM source_state WHERE source = ?').bind(w.source).first<{ ok_at: number | null }>()
     if ((old?.ok_at ?? 0) > w.at) continue // replayed or out of order
-    await reg.succeed(w.source, w.nodes, w.at)
+    await reg.succeed(w.source, w.nodes, w.at, 'agent')
   }
   await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
-  await reg.settle(module)
+  await reg.settle(module, 'agent')
   return json({ ok: true })
 }

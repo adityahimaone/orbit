@@ -34,13 +34,13 @@ async function input(req: Request) {
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   const i = { name: str(b.name), due: str(b.due), cycle: str(b.cycle), amount: str(b.amount) }
   if (!i.name || i.name.length > 100 || i.amount.length > 40 || parse(i.due) === null || !['once', 'monthly', 'yearly'].includes(i.cycle)) {
-    throw new HttpError(400, 'isian tidak valid')
+    throw new HttpError(400, 'invalid_input')
   }
   return i
 }
 
 const done = (r: D1Result) => {
-  if (r.meta.changes !== 1) throw new HttpError(404, 'tidak ditemukan')
+  if (r.meta.changes !== 1) throw new HttpError(404, 'not_found')
   return json({ ok: true })
 }
 
@@ -56,9 +56,9 @@ const writes: Write[] = [
   } },
   { method: 'POST', path: /^items\/(\d+)\/renew$/, run: async (reg, [id]) => {
     const r = await reg.db.prepare('SELECT due, cycle FROM renewals WHERE id = ?').bind(id).first<Row>()
-    if (!r) throw new HttpError(404, 'tidak ditemukan')
+    if (!r) throw new HttpError(404, 'not_found')
     const due = next(r.due, r.cycle)
-    if (!due) throw new HttpError(400, 'item sekali bayar tidak bisa diperpanjang')
+    if (!due) throw new HttpError(400, 'cannot_renew')
     // Matching the old date stops a double click from skipping a cycle.
     return done(await reg.db.prepare('UPDATE renewals SET due = ? WHERE id = ? AND due = ?').bind(due, id, r.due).run())
   } },
@@ -70,10 +70,10 @@ export const renewal: Module = {
   sources: () => [{ name: 'renewal', interval: 3600, staleAfter: 3 * 3600, fetch: async (reg) => ({ payload: await items(reg), at: reg.now() }) }],
   read: async (reg) => ({ items: await items(reg) }),
   writes,
-  attention: async (reg) => (await items(reg)).filter((i) => i.days <= 7).map((i): Item => {
-    const [severity, title] = i.days < 0 ? (['danger', `${i.name} lewat ${-i.days} hari`] as const)
-      : i.days === 0 ? (['danger', `${i.name} jatuh tempo hari ini`] as const)
-      : (['warn', `${i.name} jatuh tempo ${i.days} hari lagi`] as const)
-    return { key: `renewal:${i.id}:${i.due}`, module: 'renewal', severity, title, detail: `Input manual, ${i.due}` }
-  }),
+  // Yearly and one-off dates need more notice than a monthly subscription.
+  attention: async (reg) => (await items(reg)).filter((i) => i.days <= (i.cycle === 'monthly' ? 7 : 30)).map((i): Item => ({
+    key: `renewal:${i.id}:${i.due}`, module: 'renewal', severity: i.days <= 0 ? 'danger' : 'warn',
+    code: i.days < 0 ? 'renewal_overdue' : i.days === 0 ? 'renewal_today' : 'renewal_due',
+    params: { name: i.name, count: Math.abs(i.days), due: i.due },
+  })),
 }

@@ -1,7 +1,7 @@
 // Real local D1 (workerd) behind the app running in Node, with a fake clock, fake Access
 // keys, fake outbound fetch and a software passkey.
 import { createHash, generateKeyPairSync, randomBytes, sign as ecSign } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet } from 'jose'
 import { getPlatformProxy } from 'wrangler'
 import { createApp } from '../src/app.ts'
@@ -13,8 +13,11 @@ const TEAM = 'https://team.cloudflareaccess.example'
 export async function harness(extra: Partial<Env> = {}) {
   const proxy = await getPlatformProxy<{ DB: D1Database }>({ configPath: new URL('./wrangler.test.jsonc', import.meta.url).pathname, persist: false })
   const db = proxy.env.DB
-  for (const line of readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8').split('\n')) {
-    if (line && !line.startsWith('--')) await db.prepare(line).run()
+  const dir = new URL('../migrations/', import.meta.url)
+  for (const file of readdirSync(dir).sort()) {
+    for (const line of readFileSync(new URL(file, dir), 'utf8').split('\n')) {
+      if (line && !line.startsWith('--')) await db.prepare(line).run()
+    }
   }
 
   const { publicKey, privateKey } = await generateKeyPair('RS256')
