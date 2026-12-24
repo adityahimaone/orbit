@@ -12,7 +12,9 @@ case "\$1" in show) echo 0 ;; is-active) [ -f "$dir/active" ] ;; esac
 EOF
 chmod +x "$dir/bin/notify" "$dir/bin/systemctl"
 touch "$dir/sent" "$dir/active"
-run() { PATH="$dir/bin:$PATH" ORBIT_MARK="$dir/mark" STATE_DIRECTORY="$dir" ORBIT_NOTIFY="$dir/bin/notify" ORBIT_WATCH_SECONDS="${1:-900}" sh "$here/orbit-watch.sh"; }
+# A machine that has just started must not decide the result.
+echo "100000.00 0" >"$dir/uptime"
+run() { ORBIT_UPTIME="$dir/uptime" PATH="$dir/bin:$PATH" ORBIT_MARK="$dir/mark" STATE_DIRECTORY="$dir" ORBIT_NOTIFY="$dir/bin/notify" ORBIT_WATCH_SECONDS="${1:-900}" sh "$here/orbit-watch.sh"; }
 expect() { [ "$(wc -l <"$dir/sent")" -eq "$1" ] || { echo "FAIL: $2" >&2; cat "$dir/sent" >&2; exit 1; }; }
 
 touch "$dir/mark"; run; expect 0 "fresh data is fine"
@@ -24,5 +26,5 @@ run; expect 1 "one message per outage"
 touch "$dir/mark"; run; expect 2 "one message when it is over"
 grep -q 'works again' "$dir/sent"
 run; expect 2 "nothing after that"
-rm "$dir/mark"; run 99999999999; expect 2 "a fresh agent gets time to send"
+rm "$dir/mark"; echo "120.00 0" >"$dir/uptime"; run; expect 2 "a fresh agent gets time to send"
 echo OK

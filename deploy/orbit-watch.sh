@@ -21,7 +21,7 @@ fi
 # A stopped or just started agent is not an Orbit outage, and Orbit reports a silent agent.
 started=$(systemctl show -p ActiveEnterTimestampMonotonic --value orbit-agent 2>/dev/null || echo 0)
 systemctl is-active --quiet orbit-agent || exit 0
-up=$(cut -d. -f1 /proc/uptime)
+up=$(cut -d. -f1 "${ORBIT_UPTIME:-/proc/uptime}")
 [ $((up - ${started:-0} / 1000000)) -ge "$limit" ] || exit 0
 [ "$last" -gt 0 ] || last=$((now - limit))
 "$notify" "🔴 Orbit has not accepted data from this VPS for $(((now - last) / 60)) min, so its alerts may be off too.
