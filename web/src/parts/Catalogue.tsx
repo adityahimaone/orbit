@@ -1,0 +1,36 @@
+import { useState } from 'react'
+import { t, tx } from '../i18n'
+import type { CatalogueApp, Tools } from '../types'
+import { Brand } from '../ui/brand'
+import { Button } from '../ui/button'
+import { SearchBox } from '../ui/form'
+import { Card, Empty } from '../ui/kit'
+
+export default function Catalogue({ data, full, onAdd, onOpen, onCustom }: { data: Tools; full: boolean; onAdd: (a: CatalogueApp) => void; onOpen: (id: string) => void; onCustom: () => void }) {
+  const [text, setText] = useState('')
+  const about = (a: CatalogueApp) => tx(`mcp.about.${a.id}`, a.url)
+  const shown = data.catalogue.filter((a) => `${a.name} ${about(a)}`.toLowerCase().includes(text.trim().toLowerCase()))
+  return (
+    <Card title={t('mcp.catalogue')} note={t('mcp.catalogueNote')} actions={<Button type="button" className="btn small" disabled={full} onClick={onCustom}>{t('mcp.byAddress')}</Button>}>
+      <div className="toolbar"><SearchBox label={t('mcp.searchCatalogue')} placeholder={t('mcp.searchCatalogue')} value={text} onChange={setText} /><span className="m">{t('mcp.apps', { count: shown.length })}</span></div>
+      {!shown.length ? <Empty>{t('mcp.noApp')}</Empty> : (
+        <ul className="list">
+          {shown.map((a) => {
+            const has = data.connections.some((c) => c.app === a.id)
+            return (
+              <li key={a.id}>
+                <div className="appline"><Brand app={a.id} name={a.name} /><div><strong>{a.name}</strong><p className="m">{about(a)}</p></div></div>
+                {a.access === 'later' ? <span className="m">{t('mcp.notYet')}</span> : (
+                  <div className="row">
+                    {has && <Button type="button" className="btn small" aria-label={t('mcp.openApp', { name: a.name })} onClick={() => onOpen(a.id)}>{t('mcp.open')}</Button>}
+                    <Button type="button" className="btn small" disabled={full} aria-label={has ? t('mcp.addAccountTo', { name: a.name }) : t('mcp.addTitle', { name: a.name })} onClick={() => onAdd(a)}>{has ? t('mcp.addAccount') : t('mcp.add')}</Button>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Card>
+  )
+}

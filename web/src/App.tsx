@@ -14,6 +14,7 @@ const pages = {
   '/github': lazy(() => import('./pages/GitHub')),
   '/renewal': lazy(() => import('./pages/Renewal')),
   '/tools': lazy(() => import('./pages/Tools')),
+  '/tools/callback': lazy(() => import('./pages/SignInDone')),
   '/logs': lazy(() => import('./pages/Logs')),
   '/settings': lazy(() => import('./pages/Settings')),
 }
