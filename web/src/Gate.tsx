@@ -42,8 +42,8 @@ export function Gate({ auth, done }: { auth: Auth; done: () => void }) {
           <Button className="primary" disabled={busy} onClick={() => run(login)()}>Lanjut dengan passkey</Button>
         ) : (
           <form onSubmit={run(() => register(value.trim()))}>
-            <p className="m">Jalankan <code>orbit bootstrap</code> di server, lalu tempel kodenya.</p>
-            <TextField label="Kode sekali pakai dari server" autoComplete="off" autoFocus value={value} onChange={setValue} />
+            <p className="m">Buat kode dengan <code>node scripts/admin.mjs bootstrap</code>, lalu tempel di sini.</p>
+            <TextField label="Kode sekali pakai" autoComplete="off" autoFocus value={value} onChange={setValue} />
             <Button type="submit" className="primary" disabled={busy || !value.trim()}>Daftarkan passkey</Button>
           </form>
         )}

@@ -1,72 +1,144 @@
-# Deploy
+# Deploy and cut over
 
-The UI runs on Cloudflare Workers (static assets). The Go API and SQLite stay on the VPS and are
-reached through Cloudflare Tunnel on the same hostname. Cloudflare Access protects the whole hostname.
-
-Replace `orbit.example.com` with your hostname. Keep every secret in the places below, never in git or chat.
-
-## 1. Access application (dashboard)
-
-Zero Trust > Access > Applications > Add > Self-hosted. Domain `orbit.example.com`, policy: Allow, your email only.
-Note the **Application Audience (AUD)** tag and your team domain.
-
-## 2. Binary on the VPS
-
-Run the `release` workflow (Actions tab, or push a `v*` tag), download `orbit-linux-amd64`, copy it to the VPS, then:
-
-```sh
-mkdir orbit && tar -xzf orbit-linux-amd64.tar.gz -C orbit && sudo orbit/install.sh orbit/orbit
-sudoedit /etc/orbit/orbit.env          # origin, AUD, team domain, module tokens
-sudo systemctl enable --now orbit
+```
+browser ── Cloudflare Access ── Worker "orbit" (UI + API) ── D1
+                                   ▲    └── cron: Cloudflare and GitHub APIs (read only)
+VPS: orbit-agent ── Access service token + agent token ──┘   POST /api/agent/devices
 ```
 
-To upgrade, repeat the first line. Back up `/var/lib/orbit` and `/etc/orbit/orbit.env` separately:
-the pepper in the env file is what protects the PIN hash if the database leaks.
+The Worker never connects to the VPS or the tailnet. The VPS only pushes outward.
 
-## 3. Tunnel
+Examples use `orbit.example.com`. Run the `wrangler` and `node` commands in `worker/` on your own
+machine (Node 22.18 or newer, `pnpm install`, then `npx wrangler login`). Secrets go only into the places
+listed here, never into git or chat.
 
-```sh
-cloudflared tunnel login
-cloudflared tunnel create orbit
-cloudflared tunnel route dns orbit orbit.example.com
-```
+## What you have to fill in
 
-Use `deploy/cloudflared.example.yml` as `/etc/cloudflared/config.yml`, then `sudo cloudflared service install`.
-If this VPS already runs a tunnel, add the ingress rule to it instead.
-
-At this point Orbit works: the Go binary also serves the UI. Steps 4 and 5 move the UI to Workers.
-
-## 4. UI on Workers (GitHub settings > Secrets and variables > Actions)
-
-| Name | Kind | Value |
+| Name | Where | Value |
 |---|---|---|
-| `ORBIT_HOSTNAME` | variable | `orbit.example.com` |
-| `CLOUDFLARE_API_TOKEN` | secret | token from the "Edit Cloudflare Workers" template, limited to your account and zone |
-| `CLOUDFLARE_ACCOUNT_ID` | secret | account ID |
+| `ORBIT_ORIGIN` | Worker secret | `https://orbit.example.com` |
+| `ORBIT_ACCESS_TEAM_DOMAIN` | Worker secret | `https://<team>.cloudflareaccess.com` |
+| `ORBIT_ACCESS_AUD` | Worker secret | AUD of the existing Access application (same value the VPS uses) |
+| `ORBIT_ACCESS_AGENT_AUD` | Worker secret | AUD of the agent application (step 3) |
+| `ORBIT_PIN_PEPPER` | Worker secret | `openssl rand -hex 32` (a new one is fine) |
+| `ORBIT_IMPORTANT_NODES` | Worker secret, optional | tailnet hostnames whose outage is urgent |
+| `ORBIT_EXTRA_HOSTS` | Worker secret, optional | extra hostnames to check |
+| `ORBIT_CF_TOKEN`, `ORBIT_CF_ACCOUNT_ID` | Worker secrets, optional | read-only API token: Zone, DNS, SSL and Certificates, Workers Scripts, Workers R2 Storage (all Read) |
+| `ORBIT_GITHUB_TOKEN` | Worker secret, optional | fine-grained, read only: Metadata, Pull requests, Actions, Dependabot alerts |
+| `CLOUDFLARE_API_TOKEN` | GitHub Actions secret | deploy token: Account > Workers Scripts: Edit, Account > D1: Edit |
+| `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions secret | account ID |
+| `ORBIT_D1_ID` | GitHub Actions **variable** | database id from step 1 |
+| `ORBIT_URL`, `ORBIT_AGENT_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `ORBIT_TAILMON_*` | `/etc/orbit/agent.env` on the VPS (0600) | see `deploy/agent.env.example` |
 
-Then run the `deploy-ui` workflow.
+Steps 1 to 6 change nothing on the live site. Step 7 is the cutover.
 
-## 5. Send `/api/*` past the Worker (dashboard)
-
-Your zone > Workers Routes > Add route: `orbit.example.com/api/*`, Worker: **None**.
-A route without a Worker overrides the broader `orbit.example.com/*`.
-If `/api/auth/state` returns HTML, this route is missing.
-
-## 6. First login
+## 1. Create the database
 
 ```sh
-sudo orbitctl bootstrap      # one-time code, 10 minutes
+npx wrangler d1 create orbit          # note database_id
+export ORBIT_D1_ID=<database_id> && node scripts/config.mjs
 ```
 
-Open `https://orbit.example.com`, enter the code, create a passkey. Add a second one in Pengaturan.
+`config.mjs` writes the ignored `wrangler.deploy.jsonc`, which the admin CLI also uses.
 
-## Check
+## 2. Worker secrets
 
-- A private window without Access login must not reach the app or `/api/auth/state`.
-- `systemctl status orbit` shows memory under 80 MB.
-- `sudo orbitctl verify` reports the audit chain is intact.
+For every "Worker secret" row above: `npx wrangler secret put NAME --name orbit`
+(accept creating the Worker the first time). They survive later deploys.
 
-## Roll back
+## 3. Access for the agent (Zero Trust dashboard)
 
-UI: `npx wrangler@4.177.0 rollback` in `web/`, or delete the `orbit.example.com/*` route to serve the UI from the VPS again.
-API: install the previous release tarball.
+1. Access controls > Service credentials > Service Tokens: create `orbit-agent`. Copy the client id
+   and secret straight into `agent.env` on the VPS. Note its expiry (add it to Renewal).
+2. Applications > Add > Self-hosted, domain `orbit.example.com`, **path `api/agent`**. One policy,
+   action **Service Auth**, include that service token. Note the AUD: it is `ORBIT_ACCESS_AGENT_AUD`.
+
+The existing application for the whole hostname stays as it is (Allow, your email only).
+The more specific path wins, so the service token opens nothing else.
+
+## 4. First deploy
+
+Add the GitHub secrets and the `ORBIT_D1_ID` variable, merge to `main` (or run the `deploy` workflow).
+It applies D1 migrations and deploys. The Worker has no route and no `workers.dev` URL, so it is not
+reachable yet.
+
+## 5. Move the data
+
+Do this before anything else writes to the new audit log (that includes the admin CLI), and do not
+change things in the old app afterwards.
+
+```sh
+# on the VPS
+sudo python3 export_d1.py /var/lib/orbit/orbit.db /root/orbit-export.sql
+# copy it to your machine, then
+npx wrangler d1 execute orbit --remote --config wrangler.deploy.jsonc --file orbit-export.sql
+node scripts/admin.mjs verify
+rm orbit-export.sql            # and the copy on the VPS
+```
+
+Carried over: **passkeys** (no need to register again), renewals, module switches, map places,
+attention, history, audit log. Not carried over: sessions and the PIN, so sign in with your passkey
+and set the PIN again.
+
+If there is no passkey yet, or the import is skipped: `node scripts/admin.mjs bootstrap` prints a one-time
+code (10 minutes). There is no public endpoint that creates codes.
+
+## 6. Agent token
+
+```sh
+node scripts/admin.mjs agent-token vps     # shown once; put it in agent.env
+```
+
+Revoke it at any time in Pengaturan > Sumber. Turning the Devices module off also rejects the agent.
+
+## 7. Cut over
+
+Dashboard > your zone > Workers Routes. If an `orbit.example.com/api/*` route with Worker "None"
+exists from the earlier setup, delete it. Then add route `orbit.example.com/*` > Worker `orbit`.
+Leave the DNS record and the VPS origin untouched.
+
+Then install the agent (release workflow artifact `orbit-agent-linux-amd64`):
+
+```sh
+mkdir agent && tar -xzf orbit-agent-linux-amd64.tar.gz -C agent && sudo agent/install-agent.sh agent/orbit-agent
+sudoedit /etc/orbit/agent.env
+sudo systemctl enable --now orbit-agent && journalctl -u orbit-agent -n 20
+```
+
+## 8. Verify before touching the VPS app
+
+Without logging in (all must be refused, normally a redirect or 403 from Access):
+
+```sh
+curl -sI https://orbit.example.com/ | head -1
+curl -sI https://orbit.example.com/api/auth/state | head -1
+curl -sI -X POST https://orbit.example.com/api/agent/devices | head -1
+```
+
+Signed in:
+
+- Passkey login works; set the PIN, lock and unlock.
+- Pengaturan > Sumber: every configured source is live, `tailscale` shows "dikirim agent".
+- Audit page reports the chain intact.
+- Cloudflare dashboard > Workers > orbit > Logs: no `Exceeded CPU` or subrequest errors after a few cron runs.
+- Stop the agent for 5 minutes: devices must turn stale, not stay online.
+
+## Roll back (one step)
+
+Delete the `orbit.example.com/*` Workers route. Traffic goes to the VPS again, where the old server
+is still running. CI never adds or removes routes, so a later merge can not undo the rollback.
+Changes made on Cloudflare after the cutover are not copied back.
+
+After a few good days: `sudo systemctl disable --now orbit` and remove its Caddy entry. Keep
+`/var/lib/orbit` as a backup for a while. From then on, rollback is `npx wrangler rollback --name orbit`,
+and D1 Time Travel covers the data.
+
+## Limits to know
+
+- On the Workers Free plan each request and cron run gets 10 ms of CPU and 50 outgoing requests.
+  Each cron run fetches one source, at most 40 hostnames are checked, and GitHub covers the 15 most
+  recently pushed repositories. If logs show CPU limit errors, move to the Workers Paid plan.
+- D1 on the Free plan also has daily limits on rows read and written. Orbit is built for one owner and
+  should stay well inside them; check D1 metrics after the first day.
+- Certificate expiry comes from the Cloudflare API, because a Worker can not read a TLS certificate.
+  Hosts outside Cloudflare show it as unknown.

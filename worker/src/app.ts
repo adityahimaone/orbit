@@ -1,0 +1,334 @@
+// Guards and routes. Order for every request: Cloudflare Access JWT, then for the API:
+// passkey session, origin check on writes, module switch, audit.
+import { accessClaims } from './access.ts'
+import { pushDevices } from './agent.ts'
+import { entries, intact, record } from './audit.ts'
+import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
+import { cloudflare } from './modules/cloudflare.ts'
+import { devices } from './modules/devices.ts'
+import { github } from './modules/github.ts'
+import { renewal } from './modules/renewal.ts'
+import { Passkeys } from './passkey.ts'
+import { setPin, verifyPin } from './pin.ts'
+import { Registry } from './registry.ts'
+import { LIFETIME, Sessions } from './session.ts'
+import { body, HttpError, json } from './util.ts'
+
+export const modules = [devices, cloudflare, github, renewal]
+
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+type Ctx = {
+  req: Request
+  url: URL
+  env: Env
+  reg: Registry
+  sessions: Sessions
+  passkeys: Passkeys
+  token: string
+  params: string[]
+  secure: boolean
+  audit: (action: string, target?: string) => Promise<void>
+}
+type Handler = (c: Ctx) => Promise<Response>
+type Route = { method: string; path: RegExp; run: Handler; limited?: boolean; session?: boolean }
+
+const ok = () => json({ ok: true })
+
+const cookieName = (secure: boolean) => (secure ? '__Host-orbit' : 'orbit')
+
+const cookie = (secure: boolean, value: string, maxAge: number) =>
+  `${cookieName(secure)}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`
+
+async function start(c: Ctx) {
+  const t = await c.sessions.create(c.req.headers.get('User-Agent') ?? '')
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie(c.secure, t, LIFETIME) })
+}
+
+/** One owner, one bucket per group: 30 attempts a minute. */
+async function limit(c: Ctx, bucket: string) {
+  const now = c.reg.now()
+  const r = await c.reg.db.prepare(`INSERT INTO limits VALUES (?1, ?2, 1) ON CONFLICT(bucket) DO UPDATE SET
+    n = CASE WHEN ?2 - since >= 60 THEN 1 ELSE n + 1 END, since = CASE WHEN ?2 - since >= 60 THEN ?2 ELSE since END RETURNING n`)
+    .bind(bucket, now).first<{ n: number }>()
+  if (r!.n > 30) throw new HttpError(429, 'terlalu banyak percobaan')
+}
+
+/** A new passkey login is required before anything that changes who can sign in. */
+async function fresh(c: Ctx) {
+  if (!(await c.sessions.fresh(c.token))) throw new HttpError(403, 'reauth')
+}
+
+const route = (method: string, path: string, run: Handler, opts: { limited?: boolean; session?: boolean } = {}): Route =>
+  ({ method, path: new RegExp(`^/api/${path}$`), run, session: true, ...opts })
+
+const read = (path: string, load: (c: Ctx) => Promise<unknown>) => route('GET', path, async (c) => json(await load(c)))
+
+const open = { session: false }
+const guarded = { session: false, limited: true }
+
+const routes: Route[] = [
+  route('GET', 'auth/state', async (c) => {
+    const state = await c.sessions.state(c.token)
+    const pin = await c.reg.db.prepare('SELECT 1 FROM pin').first()
+    return json({ authed: state === 'ok', locked: state === 'locked', has_passkey: (await c.passkeys.count()) > 0, has_pin: !!pin, demo: demoMode(c.env) })
+  }, open),
+  route('POST', 'auth/register/start', async (c) => {
+    let code = String((await body(c.req)).code ?? '')
+    if ((await c.sessions.state(c.token)) === 'ok') {
+      code = ''
+      await fresh(c)
+    } else if (!(await c.passkeys.codeValid(code))) {
+      await c.audit('passkey.register.denied')
+      throw new HttpError(401, 'kode tidak berlaku')
+    }
+    return json(await c.passkeys.beginRegister(code))
+  }, guarded),
+  route('POST', 'auth/register/finish', async (c) => {
+    let label = (c.url.searchParams.get('label') ?? '').trim()
+    if (!label || label.length > 64) label = 'passkey'
+    const response = await body(c.req, 64 * 1024)
+    await c.audit('passkey.register', label)
+    try {
+      await c.passkeys.finishRegister(c.url.searchParams.get('id') ?? '', label, response)
+    } catch {
+      throw new HttpError(401, 'registrasi gagal')
+    }
+    return start(c)
+  }, guarded),
+  route('POST', 'auth/login/start', async (c) => json(await c.passkeys.beginLogin()), guarded),
+  route('POST', 'auth/login/finish', async (c) => {
+    try {
+      await c.passkeys.finishLogin(c.url.searchParams.get('id') ?? '', await body(c.req, 64 * 1024))
+    } catch {
+      await c.audit('login.denied')
+      throw new HttpError(401, 'login gagal')
+    }
+    await c.audit('login')
+    if (c.token) await c.sessions.delete(c.token)
+    return start(c)
+  }, guarded),
+  route('POST', 'auth/logout', async (c) => {
+    // Logout always ends the session, even if the audit write fails.
+    await c.audit('logout').catch(() => {})
+    await c.sessions.delete(c.token)
+    return json({ ok: true }, 200, { 'Set-Cookie': cookie(c.secure, '', 0) })
+  }, open),
+  // Only real user input calls ping, so background refresh can not keep an idle screen unlocked.
+  route('POST', 'auth/ping', async (c) => { await c.sessions.touch(c.token); return ok() }),
+  route('POST', 'auth/pin', async (c) => {
+    const pin = String((await body(c.req)).pin ?? '')
+    await c.audit('pin.set')
+    if (pin.length < 6 || pin.length > 64) throw new HttpError(400, 'PIN minimal 6 karakter')
+    await setPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin, c.reg.now())
+    return ok()
+  }, { limited: true }),
+  route('POST', 'auth/unlock', async (c) => {
+    const pin = String((await body(c.req)).pin ?? '')
+    if ((await c.sessions.state(c.token)) !== 'locked') throw new HttpError(401, 'tidak ada sesi terkunci')
+    const result = await verifyPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin)
+    if (result === 'too_many') {
+      await c.audit('pin.locked_out').catch(() => {})
+      await c.sessions.delete(c.token)
+      await c.reg.db.prepare('DELETE FROM pin').run()
+      return json({ error: 'terlalu banyak PIN salah, masuk lagi dengan passkey' }, 401, { 'Set-Cookie': cookie(c.secure, '', 0) })
+    }
+    if (result !== 'ok') {
+      await c.audit('unlock.denied')
+      throw new HttpError(403, 'PIN salah')
+    }
+    await c.audit('unlock')
+    await c.sessions.touch(c.token)
+    return ok()
+  }, guarded),
+  route('POST', 'auth/lock', async (c) => { await c.audit('lock'); await c.sessions.lock(c.token); return ok() }),
+
+  // Tabs poll this instead of holding a stream open: it only says whether data changed.
+  read('events', async (c) => ({ rev: await c.reg.rev() })),
+  read('attention', (c) => c.reg.open()),
+  read('attention/snoozed', (c) => c.reg.snoozed()),
+  route('POST', 'attention/([^/]+)/(snooze|wake)', async (c) => {
+    const key = decodeURIComponent(c.params[0])
+    const snooze = c.params[1] === 'snooze'
+    await c.audit(`attention.${c.params[1]}`, key)
+    if (!(await c.reg.snooze(key, snooze ? c.reg.now() + 86400 : null))) throw new HttpError(404, 'tidak ditemukan')
+    await c.reg.changed()
+    return ok()
+  }),
+  read('modules', async (c) => {
+    const off = await c.reg.disabled()
+    return modules.map((m) => ({ id: m.id, enabled: !off.has(m.id) }))
+  }),
+  route('PUT', 'modules/([^/]+)', async (c) => {
+    const { enabled } = await body(c.req)
+    if (typeof enabled !== 'boolean') throw new HttpError(400, 'bad request')
+    const id = c.params[0]
+    await c.audit(enabled ? 'module.enable' : 'module.disable', id)
+    if (!c.reg.module(id)) throw new HttpError(404, 'modul tidak dikenal')
+    await c.reg.setEnabled(id, enabled)
+    await c.reg.changed()
+    return ok()
+  }),
+
+  read('account/passkeys', (c) => c.passkeys.list()),
+  read('account/sessions', (c) => c.sessions.list(c.token)),
+  route('PATCH', 'account/passkeys/([^/]+)', async (c) => {
+    const label = String((await body(c.req)).label ?? '').trim()
+    if (!label || label.length > 64) throw new HttpError(400, 'nama 1 sampai 64 karakter')
+    await c.audit('passkey.rename', label)
+    if (!(await c.passkeys.rename(c.params[0], label))) throw new HttpError(404, 'tidak ditemukan')
+    return ok()
+  }),
+  // Removing a passkey usually means a device is gone, so other sessions end too.
+  route('DELETE', 'account/passkeys/([^/]+)', async (c) => {
+    await fresh(c)
+    await c.audit('passkey.delete', c.params[0].slice(0, 12))
+    const result = await c.passkeys.remove(c.params[0])
+    if (result === 'last') throw new HttpError(409, 'passkey terakhir tidak bisa dihapus')
+    if (result === 'unknown') throw new HttpError(404, 'tidak ditemukan')
+    await c.sessions.revokeOthers(c.token)
+    return ok()
+  }),
+  route('DELETE', 'account/sessions/([0-9a-f]{16})', async (c) => {
+    await c.audit('session.revoke', c.params[0])
+    if (!(await c.sessions.revoke(c.params[0]))) throw new HttpError(404, 'tidak ditemukan')
+    return ok()
+  }),
+  read('account/agents', async (c) => (await c.reg.db.prepare('SELECT id, label, created_at, used_at FROM agent_tokens WHERE revoked_at = 0 ORDER BY created_at').all()).results),
+  // Kill switch for one agent token. New tokens are only made from the admin CLI.
+  route('DELETE', 'account/agents/([^/]+)', async (c) => {
+    await c.audit('agent.revoke', c.params[0].slice(0, 16))
+    const r = await c.reg.db.prepare('UPDATE agent_tokens SET revoked_at = ? WHERE id = ? AND revoked_at = 0').bind(c.reg.now(), c.params[0]).run()
+    if (r.meta.changes !== 1) throw new HttpError(404, 'tidak ditemukan')
+    return ok()
+  }),
+
+  read('audit', async (c) => ({ entries: await entries(c.reg.db, Number(c.url.searchParams.get('before')) || 0, 50), intact: await intact(c.reg.db) })),
+  read('sources', (c) => c.reg.sourceList()),
+  read('history', (c) => c.reg.history()),
+  read('activity', (c) => c.reg.activity(40)),
+  read('integrations', async (c) => {
+    const e = c.env
+    return [
+      { id: 'agent', name: 'Agent VPS (Tailscale, Tailmon)', configured: !!(await c.reg.db.prepare('SELECT 1 FROM agent_tokens WHERE revoked_at = 0').first()), env: '/etc/orbit/agent.env di VPS', scope: 'hanya menulis snapshot perangkat' },
+      { id: 'cloudflare', name: 'Cloudflare', configured: !!e.ORBIT_CF_TOKEN, env: 'ORBIT_CF_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Zone, DNS, SSL and Certificates, Workers Scripts, R2: Read' },
+      { id: 'github', name: 'GitHub', configured: !!e.ORBIT_GITHUB_TOKEN, env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
+    ]
+  }),
+  route('POST', 'sources/([^/]+)/refresh', async (c) => {
+    await c.audit('source.refresh', c.params[0])
+    await c.reg.pollNow(c.params[0])
+    return ok()
+  }, { limited: true }),
+]
+
+async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> {
+  const module = c.reg.module(id)
+  if (!module) throw new HttpError(404, 'not found')
+  const reading = c.req.method === 'GET' || c.req.method === 'HEAD'
+  if (!reading && !module.writes) throw new HttpError(405, 'read only')
+  if (!(await c.reg.enabled(id))) throw new HttpError(403, 'modul dimatikan')
+  if (reading) {
+    if (rest !== 'list') throw new HttpError(404, 'not found')
+    return json(await module.read(c.reg))
+  }
+  await c.audit('module.write', `${c.req.method} ${c.url.pathname}`)
+  for (const w of module.writes!) {
+    const match = w.method === c.req.method && w.path.exec(rest)
+    if (!match) continue
+    const res = await w.run(c.reg, match.slice(1), c.req)
+    for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s)
+    await c.reg.settle(module)
+    return res
+  }
+  throw new HttpError(404, 'not found')
+}
+
+export function createApp(deps: Deps = realDeps) {
+  async function api(req: Request, url: URL, env: Env): Promise<Response> {
+    const reg = new Registry(env, deps, modules)
+    const origin = env.ORBIT_ORIGIN!
+    const secure = origin.startsWith('https://')
+    const name = cookieName(secure)
+    const token = req.headers.get('Cookie')?.split(/;\s*/).find((p) => p.startsWith(name + '='))?.slice(name.length + 1) ?? ''
+    const c: Ctx = {
+      req, url, env, reg, token, secure, params: [],
+      sessions: new Sessions(env.DB, deps),
+      passkeys: new Passkeys(env.DB, deps, origin),
+      // The entry is written before the action; no entry means no action.
+      audit: (action, target = '') => record(env.DB, reg.now(), 'owner', action, target),
+    }
+
+    // The agent is not a browser: no Origin header, no session, its own token.
+    if (url.pathname.startsWith('/api/agent/')) {
+      if (url.pathname === '/api/agent/devices' && req.method === 'POST') return pushDevices(reg, req)
+      throw new HttpError(404, 'not found')
+    }
+
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.get('Origin') !== origin) throw new HttpError(403, 'bad origin')
+
+    const requireSession = async () => {
+      const state = await c.sessions.state(token)
+      if (state === 'locked') throw new HttpError(423, 'locked')
+      if (state !== 'ok') throw new HttpError(401, 'unauthorized')
+    }
+
+    const m = /^\/api\/m\/([^/]+)\/(.*)$/.exec(url.pathname)
+    if (m) {
+      await requireSession()
+      return moduleRoute(c, m[1], m[2])
+    }
+    for (const r of routes) {
+      const match = r.method === req.method && r.path.exec(url.pathname)
+      if (!match) continue
+      c.params = match.slice(1)
+      if (r.limited) await limit(c, r.path.source.includes('sources') ? 'refresh' : 'auth')
+      if (r.session) await requireSession()
+      return r.run(c)
+    }
+    throw new HttpError(404, 'not found')
+  }
+
+  async function handle(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url)
+    const dev = devMode(env, url)
+    // Fail closed: a half-configured deployment serves nothing.
+    if (!env.ORBIT_ORIGIN || (env.ORBIT_PIN_PEPPER?.length ?? 0) < 32 || (!dev && (!env.ORBIT_ORIGIN.startsWith('https://') || !env.ORBIT_ACCESS_TEAM_DOMAIN || !env.ORBIT_ACCESS_AUD))) {
+      return json({ error: 'server not configured' }, 500)
+    }
+    const agent = url.pathname.startsWith('/api/agent/')
+    if (!dev) {
+      // Agent paths sit behind their own Access application, which only admits a service token.
+      const aud = agent ? env.ORBIT_ACCESS_AGENT_AUD : env.ORBIT_ACCESS_AUD
+      const claims = await accessClaims(req.headers.get('Cf-Access-Jwt-Assertion'), env.ORBIT_ACCESS_TEAM_DOMAIN!, aud ?? '', deps.accessKey)
+      // Service tokens carry common_name; people do not. Neither may use the other's paths.
+      if (!claims || !!claims.common_name !== agent) return json({ error: 'access token required' }, 403)
+    }
+    if (!url.pathname.startsWith('/api/')) {
+      const res = await env.ASSETS.fetch(req)
+      const out = new Response(res.body, res)
+      out.headers.set('Cache-Control', url.pathname.startsWith('/assets/') ? 'private, max-age=31536000, immutable' : 'no-cache')
+      return out
+    }
+    try {
+      return await api(req, url, env)
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message }, e.status)
+      console.error('request failed', url.pathname, e)
+      return json({ error: 'internal error' }, 500)
+    }
+  }
+
+  return {
+    async fetch(req: Request, env: Env) {
+      const res = await handle(req, env)
+      const out = new Response(res.body, res)
+      out.headers.set('Content-Security-Policy', CSP)
+      out.headers.set('X-Content-Type-Options', 'nosniff')
+      out.headers.set('Referrer-Policy', 'no-referrer')
+      if (new URL(req.url).pathname.startsWith('/api/')) out.headers.set('Cache-Control', 'no-store')
+      return out
+    },
+    scheduled: (env: Env) => new Registry(env, deps, modules).tick(),
+  }
+}

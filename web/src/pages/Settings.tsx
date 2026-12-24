@@ -6,7 +6,7 @@ import type { PageProps } from '../App'
 import { age, dateTime, moduleName } from '../format'
 import { useLive } from '../live'
 import { lock } from '../Shell'
-import type { Integration, Module, Passkey, Session, Source } from '../types'
+import type { Agent, Integration, Module, Passkey, Session, Source } from '../types'
 import { SecretField, TextField } from '../ui/form'
 import { Icon } from '../ui/icons'
 import { Card, Confirm, Load, Modal, Segmented, Status } from '../ui/kit'
@@ -157,14 +157,16 @@ function SourceList() {
                     <p className="m">{!s.enabled ? 'modul dimatikan' : `${age(s.ok_at, now)}${s.state === 'stale' ? ' (STALE)' : ''} · tiap ${Math.round(s.interval_seconds / 60)} mnt`}</p>
                     {s.error && <p className="err">{s.error}</p>}
                   </div>
-                  <Button type="button" className="btn small" disabled={!s.enabled} onClick={() => send(`/api/sources/${s.source}/refresh`, 'POST', undefined, `${s.source} diambil ulang.`)}><Icon name="sync" size={15} />Ambil ulang</Button>
+                  {s.push
+                    ? <span className="chip">dikirim agent</span>
+                    : <Button type="button" className="btn small" disabled={!s.enabled} onClick={() => send(`/api/sources/${s.source}/refresh`, 'POST', undefined, `${s.source} diambil ulang.`)}><Icon name="sync" size={15} />Ambil ulang</Button>}
                 </li>
               ))}
             </ul>
           )}
         </Load>
       </Card>
-      <Card title="Integrasi" note="Token ada di /etc/orbit/orbit.env di server, tidak pernah dikirim ke browser.">
+      <Card title="Integrasi" note="Token disimpan sebagai secret Worker, tidak pernah dikirim ke browser.">
         <Load q={setup}>
           {(list) => (
             <ul className="list">
@@ -181,7 +183,32 @@ function SourceList() {
           )}
         </Load>
       </Card>
+      <Agents />
     </div>
+  )
+}
+
+function Agents() {
+  const q = useLive<Agent[]>('/api/account/agents')
+  const [revoke, setRevoke] = useState<Agent | null>(null)
+  const now = Date.now()
+  return (
+    <Card title="Token agent" note="Dipakai agent di VPS untuk mengirim data perangkat. Token baru hanya dibuat lewat CLI admin.">
+      <Load q={q}>
+        {(list) => (
+          <ul className="list">
+            {!list.length && <li><p className="m">Belum ada token aktif.</p></li>}
+            {list.map((a) => (
+              <li key={a.id}>
+                <div><strong>{a.label}</strong><p className="m">Dibuat {dateTime(a.created_at)} · {a.used_at ? `kirim terakhir ${age(a.used_at, now)}` : 'belum pernah dipakai'}</p></div>
+                <Button type="button" className="btn small" onClick={() => setRevoke(a)}>Cabut</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Load>
+      {revoke && <Confirm title={`Cabut token ${revoke.label}?`} text="Agent yang memakai token ini langsung ditolak." action="Cabut token" onClose={() => setRevoke(null)} onYes={() => send(`/api/account/agents/${revoke.id}`, 'DELETE', undefined, 'Token dicabut.')} />}
+    </Card>
   )
 }
 

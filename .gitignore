@@ -1,7 +1,9 @@
 node_modules/
-web/dist/*
-!web/dist/.gitkeep
+web/dist/
 *.db
 *.db-*
 *.env
-/orbit
+/orbit-agent
+*.sql
+!worker/migrations/*.sql
+!worker/scripts/demo.sql

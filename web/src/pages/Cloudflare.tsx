@@ -13,7 +13,7 @@ export default function Cloudflare() {
         {({ account, hosts, sources }) => (
           <>
             <Sources sources={sources} now={now} />
-            <Card title="Situs dan sertifikat" note="dicek dari server Orbit">
+            <Card title="Situs dan sertifikat" note="dicek dari Worker Orbit">
               {!hosts.length && <Empty>Belum ada hasil cek. Tambahkan token Cloudflare atau ORBIT_EXTRA_HOSTS.</Empty>}
               <div className="tiles">
                 {hosts.map((h) => {

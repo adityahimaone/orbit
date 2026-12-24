@@ -6,9 +6,7 @@ export type Live<T> = { data: T | null; error: string }
 type Entry = { snap: Live<unknown>; subs: Set<() => void>; loading?: Promise<void> }
 
 const cache = new Map<string, Entry>()
-let events: EventSource | null = null
 let poll = 0
-let pending = 0
 
 function entry(path: string) {
   let e = cache.get(path)
@@ -37,22 +35,35 @@ export function reload() {
 
 export const forget = () => cache.clear()
 
-// One event stream for the whole app: browsers allow few connections per host.
-function connect() {
-  if (events) return
-  events = new EventSource('/api/events')
-  events.onmessage = () => {
-    clearTimeout(pending)
-    pending = window.setTimeout(reload, 300)
+// One change check for the whole app: the server keeps a revision number that moves when
+// data changes. Stale labels are computed server side, so refresh once a minute regardless.
+let rev: number | null = null
+let loaded = 0
+
+async function check() {
+  if (document.hidden) return
+  const next = await api<{ rev: number }>('/api/events').then((e) => e.rev, () => null)
+  if ((next !== null && rev !== null && next !== rev) || Date.now() - loaded >= 60_000) {
+    loaded = Date.now()
+    reload()
   }
-  poll = window.setInterval(reload, 30_000)
+  rev = next ?? rev
+}
+
+function connect() {
+  if (poll) return
+  loaded = Date.now()
+  check()
+  poll = window.setInterval(check, 15_000)
+  document.addEventListener('visibilitychange', check)
 }
 
 function disconnect() {
   if ([...cache.values()].some((e) => e.subs.size)) return
-  events?.close()
-  events = null
   clearInterval(poll)
+  document.removeEventListener('visibilitychange', check)
+  poll = 0
+  rev = null
 }
 
 export function useLive<T>(path: string): Live<T> {

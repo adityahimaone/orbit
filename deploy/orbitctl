@@ -1,9 +1,0 @@
-#!/bin/sh
-# Run an orbit subcommand with the service's settings: sudo orbitctl bootstrap
-set -eu
-[ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
-set -a
-. /etc/orbit/orbit.env
-set +a
-cd /var/lib/orbit
-exec runuser -u orbit -- /usr/local/bin/orbit "$@"
