@@ -10,11 +10,11 @@ const ID = '([a-z0-9][a-z0-9-]{0,39})'
 
 export async function listAgents(reg: Registry) {
   const [agents, calls] = await reg.db.batch<any>([
-    reg.db.prepare('SELECT id, name, connections, only_tools, direct, enabled, expires_at, used_at, created_at FROM agents ORDER BY name'),
+    reg.db.prepare('SELECT id, name, connections, only_tools, direct, signer, enabled, expires_at, used_at, created_at FROM agents ORDER BY name'),
     reg.db.prepare('SELECT agent, COUNT(*) AS n FROM tool_calls WHERE at > ? GROUP BY agent').bind(reg.now() - 86400),
   ])
   const n = new Map((calls.results as { agent: string; n: number }[]).map((r) => [r.agent, r.n]))
-  return agents.results.map((a: any) => ({ ...a, connections: JSON.parse(a.connections), only_tools: JSON.parse(a.only_tools), direct: !!a.direct, enabled: !!a.enabled, expired: a.expires_at !== null && a.expires_at <= reg.now(), calls: n.get(a.id) ?? 0 }))
+  return agents.results.map(({ signer, ...a }: any) => ({ ...a, browser: !!signer, connections: JSON.parse(a.connections), only_tools: JSON.parse(a.only_tools), direct: !!a.direct, enabled: !!a.enabled, expired: a.expires_at !== null && a.expires_at <= reg.now(), calls: n.get(a.id) ?? 0 }))
 }
 
 export const pruneCalls = (reg: Registry) => reg.db.prepare('DELETE FROM tool_calls WHERE at < ?').bind(reg.now() - KEEP_CALLS).run()
@@ -65,8 +65,19 @@ export const agentWrites: Write[] = [
     await note(reg, 'tools.agent_token', id)
     // Whoever held the old token must not leave requests behind.
     await reg.db.prepare('DELETE FROM approvals WHERE agent = ?').bind(id).run()
-    one(await reg.db.prepare('UPDATE agents SET token_hash = ? WHERE id = ?').bind(sha256(secret), id).run())
+    one(await reg.db.prepare("UPDATE agents SET token_hash = ?, signer = '' WHERE id = ?").bind(sha256(secret), id).run())
     return json({ ok: true, id, token: secret })
+  } },
+  // From now on only this person can use the address, by signing in at Cloudflare Access. The token stops working.
+  { method: 'POST', path: new RegExp(`^agents/${ID}/browser$`), own: true, fresh: true, run: async (reg, [id], req) => {
+    // Already verified for this request, see app.ts.
+    let sub: unknown
+    try { sub = JSON.parse(Buffer.from((req.headers.get('Cf-Access-Jwt-Assertion') ?? '').split('.')[1], 'base64url').toString()).sub } catch { /* no Access in front, as in development */ }
+    if (typeof sub !== 'string' || !sub) throw new HttpError(409, 'no_access_identity')
+    await note(reg, 'tools.agent_browser', id)
+    await reg.db.prepare('DELETE FROM approvals WHERE agent = ?').bind(id).run()
+    one(await reg.db.prepare('UPDATE agents SET signer = ? WHERE id = ?').bind(sub, id).run())
+    return json({ ok: true, id })
   } },
   { method: 'DELETE', path: new RegExp(`^agents/${ID}$`), own: true, run: async (reg, [id]) => {
     await note(reg, 'tools.agent_removed', id)

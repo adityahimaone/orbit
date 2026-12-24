@@ -189,6 +189,20 @@ id; you approve or refuse on the MCP hub page within 15 minutes, and the agent t
 alerts on, Telegram says when something waits. Approvals need `ORBIT_VAULT_KEY`, because the input is stored encrypted. To stop an agent, switch it off or remove it on the same page; the next call already fails. The module
 switch in Settings stops all agents.
 
+### Agents that sign in through the browser
+
+An agent that supports OAuth can go without a token. In Cloudflare Zero Trust open the Access application for `/mcp`:
+
+1. Add an **Allow** policy for your own login, next to the Service Auth policy.
+2. Advanced settings > **Managed OAuth**: on. Allow localhost and loopback clients, which command line agents use.
+3. In Orbit: MCP hub > Agents > Edit > **Browser sign-in**. The agent's token stops working, and only the person who pressed this
+   can sign in for it.
+4. `claude mcp add --transport http --scope user orbit https://<orbit>/mcp/<agent>`, then `/mcp` in Claude Code to sign in.
+
+claude.ai as a custom connector: people report that its sign-in fails with Managed OAuth
+(github.com/anthropics/claude-ai-mcp/issues/410). Orbit's side is ready, so try it again when that is fixed; its redirect
+address then goes in the list of allowed ones. None of this was tested on a real Cloudflare account yet.
+
 ### Orbit Link: servers without a public address
 
 `orbit-link` runs on a computer, connects out to Orbit and shares the MCP servers listed in a file on that computer. Orbit
@@ -217,6 +231,28 @@ sudo systemd-run -q --pipe --wait -p User=orbit-link -p EnvironmentFile=/etc/orb
 After a change in `link.json` run `sudo systemctl restart orbit-link`. When a server is run or reached differently, Orbit
 blocks it until you choose **Accept change**. `npx` and similar need an exact version. To stop everything: `sudo systemctl
 stop orbit-link` on the computer, or **Switch off** in Orbit. Do not install it on an office computer.
+
+#### On a Mac or a Windows PC
+
+Only on your own computer, never on one from the office. The program runs as you, without administrator rights.
+
+1. Download `orbit-link-darwin-arm64` (Apple silicon), `orbit-link-darwin-amd64` (Intel) or `orbit-link-windows-amd64.exe` from
+   the release and compare it with `SHA256SUMS`. Keep it in a fixed place, for example `~/bin/orbit-link` or
+   `%LOCALAPPDATA%\orbit-link\orbit-link.exe`. On a Mac: `chmod +x`, and `xattr -d com.apple.quarantine <file>` when a browser
+   downloaded it. The program is not signed by Apple or Microsoft.
+2. `orbit-link setup` asks for the address of Orbit and the Access service token, and prints the **public key**. The values
+   go into the Mac's Keychain, or into a file that only your Windows user can decrypt.
+3. `orbit-link import` lists the MCP servers of Claude Code, Claude Desktop, Antigravity, Gemini CLI, Cursor, VS Code and Codex.
+   For another agent, name its settings file. It shows names and addresses, never keys or commands. Add
+   the ones with an address in Orbit. `orbit-link import --write` adds the ones that run on this computer to `link.json`, and copies their keys
+   to the store of step 2.
+4. In `link.json` limit `tools` to what Orbit may see, then `orbit-link check`. Give a server another key with
+   `orbit-link set NAME`.
+5. MCP hub > Computers > Add a computer, with the public key.
+6. `orbit-link install` starts it now and at every login. `orbit-link uninstall` ends that. Run `install` again after a change in
+   `link.json` or in your `PATH`.
+
+While the computer sleeps, its servers show as offline and calls to them fail at once.
 
 ## 7. Cut over
 

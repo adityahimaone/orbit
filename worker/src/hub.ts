@@ -53,9 +53,11 @@ const reply = (status: number, v: unknown) => new Response(JSON.stringify(v), { 
 const failure = (id: unknown, e: RpcError) => reply(e.status, { jsonrpc: '2.0', id: id ?? null, error: { code: e.code, message: e.message, ...(e.data ? { data: e.data } : {}) } })
 const say = (v: unknown, isError = false): Content => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }], ...(isError ? { isError } : {}) })
 
-async function authenticate(reg: Registry, req: Request, id: string): Promise<Agent> {
+async function authenticate(reg: Registry, req: Request, id: string, person: string | null): Promise<Agent> {
   const bearer = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get('Authorization') ?? '')?.[1]
-  const agent = bearer && (await reg.db.prepare('SELECT * FROM agents WHERE token_hash = ? AND id = ?').bind(sha256(bearer), id).first<Agent>())
+  // Each agent takes one way in: its token, or the sign-in of the person who set it up.
+  const agent = person ? await reg.db.prepare('SELECT * FROM agents WHERE signer = ? AND id = ?').bind(person, id).first<Agent>()
+    : bearer && (await reg.db.prepare("SELECT * FROM agents WHERE token_hash = ? AND id = ? AND signer = ''").bind(sha256(bearer), id).first<Agent>())
   if (!agent || !agent.enabled || (agent.expires_at !== null && agent.expires_at <= reg.now())) throw new RpcError(-32001, 'Unauthorized', 401)
   if (!(await reg.enabled('tools'))) throw new RpcError(-32001, 'The hub is switched off', 403)
   const now = reg.now()
@@ -281,13 +283,13 @@ function checkHeaders(req: Request, m: Rpc) {
   return true
 }
 
-export async function serveAgent(reg: Registry, req: Request, id: string): Promise<Response> {
+export async function serveAgent(reg: Registry, req: Request, id: string, person: string | null = null): Promise<Response> {
   let m: Rpc = {}
   try {
     // Agents are not browsers. A page that reaches this address is an attack.
     if (req.headers.get('Origin') !== null) throw new RpcError(-32001, 'Browsers may not use this address', 403)
     if (req.method !== 'POST') throw new RpcError(-32000, 'Method not allowed', 405)
-    const agent = await authenticate(reg, req, id)
+    const agent = await authenticate(reg, req, id, person)
     m = (await body(req, MAX_BODY).catch(() => { throw new RpcError(-32700, 'Send one JSON-RPC message of at most 256 KB', 400) })) as Rpc
     if (typeof m.method !== 'string' || (m.params !== undefined && (typeof m.params !== 'object' || m.params === null || Array.isArray(m.params)))) throw new RpcError(-32600, 'Invalid request', 400)
     const modern = checkHeaders(req, m)

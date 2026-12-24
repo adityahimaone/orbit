@@ -16,8 +16,11 @@ const day = (at: number | null) => (at ? new Date(at * 1000).toISOString().slice
 
 const VARIABLE = 'ORBIT_MCP_TOKEN'
 
+const address = (id: string) => `${location.origin}/mcp/${id}`
+const plain = (id: string) => `claude mcp add --transport http --scope user orbit ${address(id)}`
+
 /** The variables stay as names: Claude Code fills them in, so no secret ends up in its settings file. */
-const command = (id: string) => `claude mcp add --transport http --scope user orbit ${location.origin}/mcp/${id} \\
+const command = (id: string) => `${plain(id)} \\
   --header 'Authorization: Bearer \${${VARIABLE}}' \\
   --header 'CF-Access-Client-Id: \${ORBIT_MCP_ACCESS_ID}' \\
   --header 'CF-Access-Client-Secret: \${ORBIT_MCP_ACCESS_SECRET}'`
@@ -30,20 +33,30 @@ export default function AgentForm({ agent: a, data: { connections, tools }, onCl
   const [direct, setDirect] = useState(a?.direct ?? false)
   const [expires, setExpires] = useState(day(a?.expires_at ?? null))
   const [enabled, setEnabled] = useState(a?.enabled ?? true)
-  const [asking, setAsking] = useState<'remove' | 'token' | null>(null)
-  const [made, setMade] = useState<{ id: string; token: string } | null>(null)
+  const [asking, setAsking] = useState<'remove' | 'token' | 'browser' | null>(null)
+  const [made, setMade] = useState<{ id: string; token?: string } | null>(null)
   const patterns = only.split(/\s+/).filter(Boolean)
   const bad = patterns.find((p) => !PATTERN.test(p))
   const reach = tools.filter((x) => servers.has(x.connection) && ['allow', 'ask'].includes(x.verdict) && (!patterns.length || patterns.some((p) => matches(p, `${x.connection}/${x.name}`)))).length
   const base = '/api/m/tools/agents'
-  const make = (path: string, body?: unknown) => act(async () => setMade(await api<{ id: string; token: string }>(path, 'POST', body)), t('agents.made'))
+  const make = (path: string, body?: unknown) => act(async () => setMade(await api<{ id: string; token?: string }>(path, 'POST', body)), t('common.saved'))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const input = { name, connections: [...servers], only_tools: patterns, direct, enabled, expires_at: expires ? Date.parse(expires) / 1000 : null }
     if (!a) await make(base, input)
     else if (await send(`${base}/${a.id}`, 'PUT', input)) onClose()
   }
-  if (made) {
+  if (made && !made.token) {
+    return (
+      <Modal title={t('agents.tokenTitle')} onClose={onClose} className="wideform">
+        <p>{t('agents.browserMade')}</p>
+        <Copy label={t('agents.address')} text={address(made.id)} />
+        <Copy label={t('agents.command')} text={plain(made.id)} />
+        <div className="row end"><Button type="button" className="primary" onClick={onClose}>{t('agents.done')}</Button></div>
+      </Modal>
+    )
+  }
+  if (made?.token) {
     return (
       <Modal title={t('agents.tokenTitle')} onClose={onClose} className="wideform">
         <p>{t('agents.tokenOnce')}</p>
@@ -56,6 +69,7 @@ export default function AgentForm({ agent: a, data: { connections, tools }, onCl
   }
   if (a && asking === 'remove') return <Confirm title={t('agents.removeTitle', { name: a.name })} text={t('agents.removeText')} action={t('common.delete')} onClose={() => setAsking(null)} onYes={async () => { if (await send(`${base}/${a.id}`, 'DELETE', undefined, t('agents.removed'))) onClose() }} />
   if (a && asking === 'token') return <Confirm title={t('agents.newTokenTitle', { name: a.name })} text={t('agents.newTokenText')} action={t('agents.newToken')} onClose={() => setAsking(null)} onYes={() => make(`${base}/${a.id}/token`)} />
+  if (a && asking === 'browser') return <Confirm title={t('agents.browserTitle', { name: a.name })} text={t('agents.browserText')} action={t('agents.browser')} onClose={() => setAsking(null)} onYes={() => make(`${base}/${a.id}/browser`)} />
   return (
     <Modal title={a ? t('tools.editTitle', { name: a.name }) : t('agents.add')} onClose={onClose} className="wideform">
       <form onSubmit={submit}>
@@ -77,6 +91,7 @@ export default function AgentForm({ agent: a, data: { connections, tools }, onCl
         </div>
         <div className="row end">
           {a && <Button type="button" className="btn danger" onClick={() => setAsking('remove')}>{t('common.delete')}</Button>}
+          {a && !a.browser && <Button type="button" className="btn" onClick={() => setAsking('browser')}>{t('agents.browser')}</Button>}
           {a && <Button type="button" className="btn" onClick={() => setAsking('token')}>{t('agents.newToken')}</Button>}
           <Button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" className="primary" disabled={!!bad}>{t('common.save')}</Button>

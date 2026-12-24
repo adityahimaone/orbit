@@ -56,7 +56,8 @@ func Load(file string) ([]Server, error) {
 		return nil, err
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err == nil && st.Mode().Perm()&0o022 != 0 {
+	// Windows has no such bits. There the folder of the user keeps others out.
+	if st, err := f.Stat(); !windows && err == nil && st.Mode().Perm()&0o022 != 0 {
 		return nil, fmt.Errorf("%s can be changed by other users: chmod go-w it", file)
 	}
 	var c struct {
@@ -124,7 +125,7 @@ func (s Server) check() error {
 		return errors.New("bearer is the name of a variable, not the token")
 	}
 	if s.Socket != "" {
-		if !filepath.IsAbs(s.Socket) || (s.Path != "" && !strings.HasPrefix(s.Path, "/")) {
+		if !(filepath.IsAbs(s.Socket) || strings.HasPrefix(s.Socket, "/")) || (s.Path != "" && !strings.HasPrefix(s.Path, "/")) {
 			return errors.New("socket and path must start with /")
 		}
 		return nil

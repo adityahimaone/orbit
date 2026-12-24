@@ -278,6 +278,9 @@ func TestLoad(t *testing.T) {
 			t.Errorf("accepted %s", bad)
 		}
 	}
+	if windows {
+		return
+	}
 	if err := os.Chmod(file, 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +312,7 @@ func TestKeyStaysTheSameAndPrivate(t *testing.T) {
 	if err != nil || !a.Equal(b) {
 		t.Fatal("key changed", err)
 	}
-	if st, _ := os.Stat(file); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(file); !windows && st.Mode().Perm() != 0o600 {
 		t.Error(st.Mode())
 	}
 	if len(Public(a)) != 43 {

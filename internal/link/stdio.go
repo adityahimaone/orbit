@@ -33,7 +33,7 @@ func (s Server) environment() []string {
 			out = append(out, k+"="+v)
 		}
 	}
-	for _, k := range []string{"PATH", "HOME", "LANG", "TZ", "TMPDIR", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP"} {
+	for _, k := range []string{"PATH", "HOME", "LANG", "TZ", "TMPDIR", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "PATHEXT", "COMSPEC", "PROGRAMFILES", "PROGRAMDATA"} {
 		add(k)
 	}
 	for k, v := range s.Env {

@@ -1,4 +1,4 @@
-# Builds the VPS agent when a v* tag is pushed, or by hand.
+# Builds the VPS programs, and Orbit Link for Mac and Windows, when a v* tag is pushed, or by hand.
 name: release
 on:
   push:
@@ -17,15 +17,20 @@ jobs:
       - run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o out/ ./cmd/orbit-agent ./cmd/orbit-link
           cp deploy/install-link.sh deploy/orbit-link.service deploy/link.env.example deploy/link.json.example deploy/install-agent.sh deploy/orbit-agent.service deploy/orbit-watch.sh deploy/orbit-watch.service deploy/orbit-watch.timer deploy/agent.env.example deploy/export_d1.py out/
+          for t in darwin-arm64 darwin-amd64 windows-amd64; do
+            ext=; [ "${t%-*}" = windows ] && ext=.exe
+            CGO_ENABLED=0 GOOS=${t%-*} GOARCH=${t#*-} go build -trimpath -ldflags='-s -w' -o "orbit-link-$t$ext" ./cmd/orbit-link
+          done
           tar -C out -czf orbit-agent-linux-amd64.tar.gz .
-          sha256sum orbit-agent-linux-amd64.tar.gz > SHA256SUMS
+          sha256sum orbit-agent-linux-amd64.tar.gz orbit-link-* > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: orbit-agent-linux-amd64
           path: |
             orbit-agent-linux-amd64.tar.gz
+            orbit-link-*
             SHA256SUMS
       - if: startsWith(github.ref, 'refs/tags/')
-        run: gh release create "$GITHUB_REF_NAME" orbit-agent-linux-amd64.tar.gz SHA256SUMS --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" orbit-agent-linux-amd64.tar.gz orbit-link-* SHA256SUMS --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
