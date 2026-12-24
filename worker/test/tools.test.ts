@@ -187,12 +187,12 @@ describe('tool rules', () => {
     expect(await tool('send_email')).toMatchObject({ verdict: 'block', forbidden: true })
     expect(await rule('allow', 'send_email', 'get_task')).toMatchObject({ status: 403, data: { error: 'tool_forbidden' } })
     expect((await tool('get_task')).state).toBe('new')
-    for (const name of ['sendEmail', 'send-mail', 'place_order', 'submitStockOrder', 'apply_to_job', 'submit_application', 'bitwarden_get']) expect(forbidden(name), name).toBe(true)
-    for (const name of ['list_boards', 'get_order_book', 'read_mail_count', 'apply_label', 'reorder_tasks']) expect(forbidden(name), name).toBe(false)
+    for (const name of ['sendEmail', 'send-mail', 'place_order', 'submitStockOrder', 'apply_to_job', 'submit_application', 'bitwarden_get']) expect(forbidden(name, 'https://x.example.dev/mcp'), name).toBe(true)
+    for (const name of ['list_boards', 'get_order_book', 'read_mail_count', 'apply_label', 'reorder_tasks']) expect(forbidden(name, 'https://x.example.dev/mcp'), name).toBe(false)
   })
 
   it('decide in one place', () => {
-    const t = { name: 'x', definition: 'a', approved: 'a', policy: 'allow' as const, dangerous: 0, gone: 0 }
+    const t = { name: 'x', definition: 'a', approved: 'a', policy: 'allow' as const, dangerous: 0, gone: 0, url: 'https://x.example.dev/mcp' }
     expect(verdict(t)).toBe('allow')
     expect(verdict({ ...t, dangerous: 1 })).toBe('ask')
     expect(verdict({ ...t, approved: null })).toBe('ask')
@@ -200,6 +200,10 @@ describe('tool rules', () => {
     expect(verdict({ ...t, approved: 'b', policy: 'block' })).toBe('block')
     expect(verdict({ ...t, gone: 1 })).toBe('block')
     expect(verdict({ ...t, name: 'send_email' })).toBe('block')
+    for (const name of ['send_message', 'reply', 'forward']) {
+      expect(verdict({ ...t, name }), name).toBe('allow')
+      expect(verdict({ ...t, name, url: 'https://gmailmcp.googleapis.com/mcp/v1' }), name).toBe('block')
+    }
   })
 })
 

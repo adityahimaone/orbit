@@ -16,6 +16,8 @@ export interface Env {
   ORBIT_GITHUB_TOKEN?: string
   /** 64 hex characters. Encrypts the credentials of MCP connections. */
   ORBIT_VAULT_KEY?: string
+  /** '1' once /oauth/client.json can be read without Access. Some services only accept clients they can look up there. */
+  ORBIT_OAUTH_DOCUMENT?: string
   /** Bot token and chat for alerts. */
   ORBIT_TELEGRAM_TOKEN?: string
   ORBIT_TELEGRAM_CHAT?: string

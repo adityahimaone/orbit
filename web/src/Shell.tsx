@@ -32,7 +32,7 @@ export function Shell({ path, go, auth, reloadAuth, children }: { path: string; 
   const online = useSyncExternalStore(onConnection, () => navigator.onLine)
   const main = useRef<HTMLElement>(null)
   const last = useRef(path)
-  const current = nav.find((n) => n.to === path) ?? nav[0]
+  const current = nav.find((n) => n.to === path || path.startsWith(`${n.to}/`)) ?? nav[0]
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

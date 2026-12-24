@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
-import { act, send, toast } from '../actions'
+import { act, send } from '../actions'
 import { t } from '../i18n'
 import type { Connection, HubAgent } from '../types'
 import { Button } from '../ui/button'
@@ -9,6 +9,7 @@ import { DateField } from '../ui/date'
 import { TextField } from '../ui/form'
 import { Confirm, Modal } from '../ui/kit'
 import { Picker } from '../ui/picker'
+import { Copy } from './Copy'
 
 const day = (at: number | null) => (at ? new Date(at * 1000).toISOString().slice(0, 10) : '')
 
@@ -19,16 +20,6 @@ const command = (id: string) => `claude mcp add --transport http --scope user or
   --header 'Authorization: Bearer \${${VARIABLE}}' \\
   --header 'CF-Access-Client-Id: \${ORBIT_MCP_ACCESS_ID}' \\
   --header 'CF-Access-Client-Secret: \${ORBIT_MCP_ACCESS_SECRET}'`
-
-function Copy({ text, label }: { text: string; label: string }) {
-  const copy = () => navigator.clipboard.writeText(text).then(() => toast(t('agents.copied')), () => toast(t('agents.copyFailed')))
-  return (
-    <>
-      <div className="copyhead"><h3>{label}</h3><Button type="button" className="btn small" aria-label={`${t('agents.copy')}: ${label}`} onClick={copy}>{t('agents.copy')}</Button></div>
-      <pre className="definition">{text}</pre>
-    </>
-  )
-}
 
 /** Adds an agent, or edits one. Its token is on screen once, right after it is made. */
 export default function AgentForm({ agent: a, connections, onClose }: { agent: HubAgent | null; connections: Connection[]; onClose: () => void }) {

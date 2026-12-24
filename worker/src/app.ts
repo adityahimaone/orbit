@@ -14,6 +14,7 @@ import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
 import { renewal } from './modules/renewal.ts'
 import { tools } from './modules/tools.ts'
+import { clientDocument } from './oauth.ts'
 import { Passkeys } from './passkey.ts'
 import { setPin, verifyPin } from './pin.ts'
 import { Registry } from './registry.ts'
@@ -335,6 +336,8 @@ export function createApp(deps: Deps = realDeps) {
     if (!env.ORBIT_ORIGIN || (env.ORBIT_PIN_PEPPER?.length ?? 0) < 32 || (!dev && (!env.ORBIT_ORIGIN.startsWith('https://') || !env.ORBIT_ACCESS_TEAM_DOMAIN || !env.ORBIT_ACCESS_AUD))) {
       return json({ error: 'not_configured' }, 500)
     }
+    // Another service reads this without signing in. It says who Orbit is and holds nothing private.
+    if (url.pathname === '/oauth/client.json' && req.method === 'GET' && env.ORBIT_OAUTH_DOCUMENT === '1') return clientDocument(env)
     const hub = /^\/mcp(\/|$)/.test(url.pathname)
     const agent = hub || url.pathname.startsWith('/api/agent/')
     if (!dev) {
