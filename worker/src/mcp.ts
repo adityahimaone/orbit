@@ -1,10 +1,13 @@
 // A small MCP client for Streamable HTTP. It speaks the stateless 2026-07-28 protocol and
 // falls back to the older one that starts with `initialize`. Errors are fixed codes, since
 // text from the other server could contain the credential.
+import { overSse } from './sse.ts'
 import { sha256 } from './util.ts'
 
 export const MODERN = '2026-07-28'
 const LEGACY = '2025-11-25'
+/** Marks a server that only has the first transport, see sse.ts. */
+const SSE = 'sse '
 const TIMEOUT = 15_000
 const CALL_TIMEOUT = 45_000
 const MAX_BYTES = 1024 * 1024
@@ -33,7 +36,7 @@ const client = { name: 'orbit', version: '1' }
 
 const safe = (v: string) => (/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(v) && !/^=\?base64\?.*\?=$/.test(v) ? v : `=?base64?${Buffer.from(v).toString('base64')}?=`)
 
-async function* text(res: Response) {
+export async function* text(res: Response) {
   const decoder = new TextDecoder()
   let size = 0
   for await (const c of res.body ?? []) {
@@ -164,6 +167,11 @@ async function withSession<T>(peer: Peer, work: (server: string) => Promise<T>):
   }
 }
 
+function old<T>(peer: Peer, timeout: number, work: (p: Peer) => Promise<T>) {
+  const key = keyed(peer)
+  return overSse({ ...key, fetch: peer.fetch, timeout }, (fetcher) => work({ ...peer, fetch: fetcher, version: LEGACY, session: undefined, next: 1 }))
+}
+
 /** Connects and reads every tool. */
 export async function discover(url: string, token: string | null, fetcher: typeof fetch, place = ''): Promise<{ protocol: string; server: string; tools: Found[] }> {
   try {
@@ -172,7 +180,19 @@ export async function discover(url: string, token: string | null, fetcher: typeo
     if (!(e instanceof Refused)) throw e
   }
   const peer: Peer = { url, token, place, fetch: fetcher, version: LEGACY, next: 1 }
-  return withSession(peer, async (server) => ({ protocol: peer.version, server, tools: await list(peer) }))
+  const read = (p: Peer) => withSession(p, async (server) => ({ protocol: p.version, server, tools: await list(p) }))
+  try {
+    return await read(peer)
+  } catch (e) {
+    // These answers to a POST say that the address may only take the older GET.
+    if (!(e instanceof Refused) || !/^http_(400|404|405)$/.test(e.message)) throw e
+    try {
+      const found = await old(peer, TIMEOUT, read)
+      return { ...found, protocol: SSE + found.protocol }
+    } catch {
+      throw e
+    }
+  }
 }
 
 type Mirrored = { path: string[]; header: string }
@@ -198,7 +218,9 @@ export async function callTool(c: { url: string; token: string | null; place?: s
   const modern = c.protocol === MODERN
   const peer: Peer = { url: c.url, token: c.token, place: c.place, fetch: fetcher, version: modern ? MODERN : LEGACY, next: 1, timeout: CALL_TIMEOUT }
   const params = { name, arguments: args }
-  if (!modern) return withSession(peer, async () => (await post(peer, 'tools/call', params)).result)
+  const run = (p: Peer) => withSession(p, async () => (await post(p, 'tools/call', params)).result)
+  if (c.protocol.startsWith(SSE)) return old(peer, CALL_TIMEOUT, run)
+  if (!modern) return run(peer)
   const headers: Record<string, string> = {}
   for (const m of mirrored(schema) ?? []) {
     const v = m.path.reduce<any>((o, k) => (o && typeof o === 'object' ? o[k] : undefined), args)

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { send } from '../actions'
+import { act, send } from '../actions'
+import { api } from '../api'
 import { t } from '../i18n'
 import type { Connection } from '../types'
 import { Button } from '../ui/button'
@@ -7,6 +8,7 @@ import { DateField } from '../ui/date'
 import { SecretField, TextField } from '../ui/form'
 import { Confirm, Modal } from '../ui/kit'
 import { Picker } from '../ui/picker'
+import { VaultField } from './VaultLink'
 
 const day = (at: number | null) => (at ? new Date(at * 1000).toISOString().slice(0, 10) : '')
 
@@ -18,12 +20,16 @@ export default function ConnectionForm({ connection: c, vault, onClose }: { conn
   const [token, setToken] = useState('')
   const [expires, setExpires] = useState(day(c.expires_at))
   const [enabled, setEnabled] = useState(c.enabled)
+  const [link, setLink] = useState(c.vault_url)
   const [removing, setRemoving] = useState(false)
   const fixed = !!c.machine || c.app === 'orbit' || c.auth === 'oauth'
   const path = `/api/m/tools/connections/${c.id}`
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (await send(path, 'PUT', { name, url, auth, token: auth === 'bearer' ? token : '', place: c.place, expires_at: expires ? Date.parse(expires) / 1000 : null, enabled })) onClose()
+    if (await act(async () => {
+      if (link !== c.vault_url) await api(`${path}/vault`, 'PUT', { url: link })
+      await api(path, 'PUT', { name, url, auth, token: auth === 'bearer' ? token : '', place: c.place, expires_at: expires ? Date.parse(expires) / 1000 : null, enabled })
+    })) onClose()
   }
   if (removing) return <Confirm title={t('tools.removeTitle', { name: c.name })} text={t('tools.removeText')} action={t('common.delete')} onClose={() => setRemoving(false)} onYes={async () => { if (await send(path, 'DELETE', undefined, t('tools.removed'))) onClose() }} />
   return (
@@ -41,6 +47,7 @@ export default function ConnectionForm({ connection: c, vault, onClose }: { conn
             </>
           )}
           <Picker label={t('tools.use')} value={enabled ? 'on' : 'off'} onChange={(v) => setEnabled(v === 'on')} options={[['on', t('tools.on')], ['off', t('tools.off')]]} />
+          {auth !== 'none' && <VaultField value={link} onChange={setLink} />}
         </div>
         <div className="row end">
           <Button type="button" className="btn danger" onClick={() => setRemoving(true)}>{t('common.delete')}</Button>

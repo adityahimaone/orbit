@@ -39,9 +39,12 @@ export async function ask(reg: Registry, agent: { id: string; name: string }, t:
     .bind(id, agent.id, t.connection, t.name, t.hash, t.url, hash, s.secret, s.nonce, s.key_id, now, now + LASTS).run()
   await refresh(reg, 'agent')
   // Whoever opens Orbit for the first one sees the others too.
-  if (!results.length) await notify(reg, 'mcp_approval', { name: agent.name, count: 1 }, `${t.connection}/${t.name}`, '/tools')
+  if (!results.length) await notify(reg, 'mcp_approval', { name: agent.name, count: 1 }, `${t.connection}/${t.name}`, approvalPath(id))
   return id
 }
+
+/** The page that shows this request first. */
+export const approvalPath = (id: string) => `/tools?approval=${id}`
 
 export type Outcome = { state: 'unknown' | 'expired' | 'pending' | 'denied' | 'used' } | { state: 'approved'; approval: Approval }
 

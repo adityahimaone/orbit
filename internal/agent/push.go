@@ -78,17 +78,7 @@ func Push(ctx context.Context, c Config, kind string, snapshot any) (time.Time, 
 	if err != nil {
 		return none, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(c.URL, "/")+"/api/agent/"+kind, bytes.NewReader(b))
-	if err != nil {
-		return none, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	if c.AccessClientID != "" {
-		req.Header.Set("CF-Access-Client-Id", c.AccessClientID)
-		req.Header.Set("CF-Access-Client-Secret", c.AccessSecret)
-	}
-	res, err := client.Do(req)
+	res, err := c.do(ctx, http.MethodPost, kind, bytes.NewReader(b))
 	if err != nil {
 		return none, err
 	}
@@ -106,6 +96,36 @@ func Push(ctx context.Context, c Config, kind string, snapshot any) (time.Time, 
 		return none, nil
 	}
 	return time.Unix(reply.CronAt, 0), nil
+}
+
+// Get reads one kind of data that this token may read.
+func Get(ctx context.Context, c Config, kind string, into any) error {
+	res, err := c.do(ctx, http.MethodGet, kind, nil)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("get %s: status %d", kind, res.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(into); err != nil {
+		return fmt.Errorf("get %s: unexpected answer", kind)
+	}
+	return nil
+}
+
+func (c Config) do(ctx context.Context, method, kind string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.URL, "/")+"/api/agent/"+kind, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if c.AccessClientID != "" {
+		req.Header.Set("CF-Access-Client-Id", c.AccessClientID)
+		req.Header.Set("CF-Access-Client-Secret", c.AccessSecret)
+	}
+	return client.Do(req)
 }
 
 // Mark records in dir that Orbit took the data and is still running its checks. orbit-watch

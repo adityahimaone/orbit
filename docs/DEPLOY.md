@@ -189,6 +189,19 @@ id; you approve or refuse on the MCP hub page within 15 minutes, and the agent t
 alerts on, Telegram says when something waits. Approvals need `ORBIT_VAULT_KEY`, because the input is stored encrypted. To stop an agent, switch it off or remove it on the same page; the next call already fails. The module
 switch in Settings stops all agents.
 
+### The hub from a terminal
+
+`orbit-link` is an agent too, so the same rules, approvals and log apply. Add an agent named `terminal` in MCP hub > Agents and
+keep its address and three values with `orbit-link set`: `ORBIT_MCP_URL` (`https://<orbit>/mcp/terminal`), `ORBIT_MCP_TOKEN`,
+`ORBIT_MCP_ACCESS_ID` and `ORBIT_MCP_ACCESS_SECRET`. On a server set them as variables. Then:
+
+```sh
+orbit-link tools boards
+orbit-link call studio/list_boards '{"limit": 5}' | jq
+```
+
+A call that needs your approval prints a link and ends with code 3. `orbit-link resume <id>` runs it after your yes.
+
 ### Agents that sign in through the browser
 
 An agent that supports OAuth can go without a token. In Cloudflare Zero Trust open the Access application for `/mcp`:
@@ -253,6 +266,32 @@ Only on your own computer, never on one from the office. The program runs as you
    `link.json` or in your `PATH`.
 
 While the computer sleeps, its servers show as offline and calls to them fail at once.
+
+### Skills on your own computer (optional)
+
+Agents read your skills through Orbit already. `orbit-link skills` also puts them into the folders of Claude Code
+(`~/.claude/skills`), Antigravity (`~/.gemini/config/skills`) and Codex (`~/.agents/skills`), for agents that work without
+Orbit. Name a folder for another agent. It uses the token of step 3 below. It first shows the changes, and `--write` makes them.
+Your own skills and files that you edited there stay as they are. A skill that would run a command while an agent loads it
+(`` !`command` `` in Claude Code) is refused, so that access to Orbit never becomes a shell on your computer.
+
+### Bitwarden (optional)
+
+`orbit-link vault` counts reused, weak and old passwords on your own computer and sends **only the numbers**. The endpoint
+refuses a report with any other field, and Orbit has no way to open the vault. Items of an organization are left out. Do not
+use it with an office account.
+
+1. Install [Bitwarden's command line program](https://bitwarden.com/help/cli/), a version that knows `bw report password-health`,
+   and run `bw login` once. For bitwarden.eu or your own server, run `bw config server <address>` before that.
+2. `orbit-link setup` on the same computer, if you have not done it for Orbit Link.
+3. In `worker/`: `node scripts/admin.mjs agent-token mac vault,skills` prints a token that can send these numbers and read the
+   skill library, and nothing else. Keep it with `orbit-link set ORBIT_COMPUTER_TOKEN`.
+4. `orbit-link vault --no-send` shows what would be sent. `orbit-link vault` sends it. Bitwarden asks for the master password
+   itself, and the vault is locked again at the end, also for other terminals. `--list` names the logins in this terminal only.
+   `--leaks` also asks Have I Been Pwned about each password, with the first 5 characters of a hash.
+
+Orbit reminds you after 30 days. **Open in Bitwarden** on a renewal or an MCP account holds only the ID of an item, on
+vault.bitwarden.com or vault.bitwarden.eu.
 
 ## 7. Cut over
 

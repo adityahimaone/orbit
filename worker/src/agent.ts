@@ -3,6 +3,7 @@
 // write (and, in production, a Cloudflare Access service token).
 import type { Services, Timer, Unit } from './modules/apps.ts'
 import type { Node } from './modules/devices.ts'
+import { counts, type Counts, saveCheck } from './modules/vault.ts'
 import type { Registry } from './registry.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 
@@ -90,3 +91,15 @@ export const pushDevices = (reg: Registry, req: Request) => push(reg, req, 'devi
 
 export const pushServices = (reg: Registry, req: Request) => push(reg, req, 'apps', 'services', (b) =>
   (b.services === undefined ? [] : [part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services)]))
+
+/** Sent by hand from the owner's own computer, with a token that can do nothing else. */
+export async function pushVault(reg: Registry, req: Request) {
+  let sent: ReturnType<typeof part> | undefined
+  const res = await push(reg, req, 'vault', 'vault', (b) => {
+    const v = b.vault as Part & Record<string, unknown>
+    if (Object.keys(b).join() !== 'vault' || typeof v !== 'object' || v === null || 'error' in v) throw new HttpError(400, 'bad_snapshot')
+    return [(sent = part(reg, 'bitwarden', v, counts))]
+  })
+  if (sent && 'payload' in sent) await saveCheck(reg, sent.at!, sent.payload as Counts)
+  return res
+}

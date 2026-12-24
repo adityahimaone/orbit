@@ -12,6 +12,7 @@ const pages = {
   '/devices': lazy(() => import('./pages/Devices')),
   '/cloudflare': lazy(() => import('./pages/Cloudflare')),
   '/github': lazy(() => import('./pages/GitHub')),
+  '/passwords': lazy(() => import('./pages/Vault')),
   '/renewal': lazy(() => import('./pages/Renewal')),
   '/tools': lazy(() => import('./pages/Tools')),
   '/tools/callback': lazy(() => import('./pages/SignInDone')),

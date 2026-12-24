@@ -7,6 +7,7 @@ import type { SkillInfo, Tools } from '../types'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
 import { Card, Empty, Load, Status } from '../ui/kit'
+import { Copy } from './Copy'
 
 const SkillForm = lazy(() => import('./SkillForm'))
 
@@ -42,6 +43,7 @@ export default function Skills({ data }: { data: Tools }) {
             </ul>
           ))}
         </Load>
+        {!!q.data?.skills.length && <div className="pad"><p className="m">{t('skills.computer')}</p><Copy text={t('skills.command')} label={t('vault.terminal')} /></div>}
       </Card>
       {open !== null && <Suspense fallback={null}><SkillForm name={open} onClose={() => setOpen(null)} /></Suspense>}
     </>

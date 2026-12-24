@@ -6,6 +6,7 @@ import { t } from '../i18n'
 import { useLive } from '../live'
 import { connectionStatus, installed, signedOut } from '../mcp'
 import Approvals from '../parts/Approvals'
+import { VaultLink } from '../parts/VaultLink'
 import type { Connection, NewApp, Tools as Data } from '../types'
 import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
@@ -15,6 +16,8 @@ import { NavLink } from '../ui/link'
 
 const Accounts = lazy(() => import('../parts/Accounts'))
 const Agents = lazy(() => import('../parts/Agents'))
+
+const ApiForm = lazy(() => import('../parts/ApiForm'))
 const Calls = lazy(() => import('../parts/Calls'))
 const Catalogue = lazy(() => import('../parts/Catalogue'))
 const ConnectionForm = lazy(() => import('../parts/ConnectionForm'))
@@ -27,7 +30,7 @@ const ToolTable = lazy(() => import('../parts/ToolTable'))
 
 const TABS = ['apps', 'agents', 'accounts', 'tools', 'skills', 'activity', 'computers'] as const
 type Tab = (typeof TABS)[number]
-type Open = { edit: Connection } | { add: NewApp } | { paste: true } | { signIn: Connection }
+type Open = { edit: Connection } | { add: NewApp } | { paste: true } | { api: Connection | null } | { signIn: Connection }
 
 /** Every app agents can reach through Orbit, like a shelf of cards. */
 function Shelf({ data, go }: { data: Data; go: (to: string) => void }) {
@@ -79,6 +82,8 @@ function Detail({ data, wanted, open, go }: { data: Data; wanted: string; open: 
                 <div className="row">
                   {signedOut(c) ? <Button type="button" className="primary small" onClick={() => open({ signIn: c })}>{t('mcp.signIn')}</Button>
                     : <Button type="button" className="btn small" disabled={!c.enabled} onClick={() => send(`/api/m/tools/connections/${c.id}/sync`, 'POST', undefined, t('tools.synced'))}><Icon name="sync" size={15} />{t('tools.sync')}</Button>}
+                  <VaultLink url={c.vault_url} />
+                  {c.kind === 'api' && <Button type="button" className="btn small" onClick={() => open({ api: c })}>{t('api.operations')}</Button>}
                   <Button type="button" className="btn small" onClick={() => open({ edit: c })}>{t('common.edit')}</Button>
                 </div>
               </li>
@@ -112,12 +117,12 @@ export default function Tools({ go, url }: PageProps) {
       <Load q={q} rows={6}>
         {(data) => (
           <>
-            <Approvals data={data} />
+            <Approvals data={data} wanted={query.get('approval')} />
             {!data.vault && <p className="note">{t('tools.noVault')}</p>}
             {(app || adding) && <div className="row"><Button type="button" className="btn small" onClick={() => go('/tools')}><Icon name="left" size={15} />{t('mcp.tabs.apps')}</Button></div>}
             <Suspense fallback={<Skeleton rows={6} />}>
               {app ? <Detail data={data} wanted={app} open={setOpen} go={go} />
-                : adding ? <Catalogue data={data} full={full} onAdd={(add) => setOpen({ add })} onOpen={(id) => go(`/tools?app=${id}`)} onCustom={() => setOpen({ paste: true })} />
+                : adding ? <Catalogue data={data} full={full} onAdd={(add) => setOpen({ add })} onOpen={(id) => go(`/tools?app=${id}`)} onCustom={() => setOpen({ paste: true })} onApi={() => setOpen({ api: null })} />
                 : tab === 'apps' ? <Shelf data={data} go={go} />
                 : tab === 'agents' ? <Agents data={data} />
                 : tab === 'accounts' ? <Accounts data={data} onSignIn={(signIn) => setOpen({ signIn })} onEdit={(edit) => setOpen({ edit })} />
@@ -129,6 +134,7 @@ export default function Tools({ go, url }: PageProps) {
             {open && (
               <Suspense fallback={null}>
                 {'edit' in open ? <ConnectionForm connection={open.edit} vault={data.vault} onClose={close} />
+                  : 'api' in open ? <ApiForm connection={open.api ?? undefined} vault={data.vault} onClose={close} />
                   : 'paste' in open ? <Paste data={data} onClose={close} onAdd={(add) => setOpen({ add })} />
                   : <SignIn key={'add' in open ? open.add.url : open.signIn.id} {...('add' in open ? { app: open.add } : { connection: open.signIn })} data={data} onClose={close} />}
               </Suspense>

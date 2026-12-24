@@ -1,5 +1,6 @@
 // The skill library. The owner writes or imports a skill; agents only read it.
 import { MAX_SKILL, parseSkill, SECRET, SKILL_NAME } from '../../web/src/skill.ts'
+import { authAgent } from './agent.ts'
 import { record } from './audit.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
@@ -21,6 +22,15 @@ export function rawGithub(v: unknown) {
   const path = u.hostname === 'github.com' ? /^\/([\w.-]+\/[\w.-]+)\/(?:blob|raw)\/(.+)$/.exec(u.pathname) : null
   if (path) return `https://raw.githubusercontent.com/${path[1]}/${path[2]}`
   return u.protocol === 'https:' && u.hostname === 'raw.githubusercontent.com' && !u.username && !u.port ? `https://raw.githubusercontent.com${u.pathname}` : null
+}
+
+/** The library for the owner's own computers, where `orbit-link skills` writes the files. */
+export async function sendSkills(reg: Registry, req: Request) {
+  const id = await authAgent(reg, req, 'skills')
+  if (!(await reg.enabled('tools'))) throw new HttpError(403, 'module_off')
+  const { results } = await reg.db.prepare('SELECT name, description, body FROM skills WHERE enabled = 1 ORDER BY name').all()
+  await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
+  return json({ skills: results })
 }
 
 export const skillReads: Read[] = [

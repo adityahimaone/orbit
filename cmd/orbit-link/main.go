@@ -28,6 +28,18 @@ orbit-link check       start every server in link.json and show which tools woul
 orbit-link import      show the MCP servers that other agents on this computer use
 orbit-link import FILE the same for one settings file
     --write            add the ones that run here to link.json
+orbit-link skills      show how the skills in Orbit differ from those of the agents here
+orbit-link skills DIR  the same for the skills folder of another agent
+    --write            copy them; your own skills and local edits stay
+orbit-link vault       count reused, weak and old passwords in Bitwarden and send the numbers
+    --list             also show here which logins they are
+    --leaks            also ask Have I Been Pwned, with 5 characters of a hash per password
+    --no-send          only show the numbers
+
+orbit-link tools WORDS    find tools of the hub
+orbit-link describe TOOL  show what a tool does and its input
+orbit-link call TOOL JSON run a tool; - reads the input from stdin
+orbit-link resume ID      run a call after you approved it in Orbit
 
 On a Mac or a Windows PC also:
 orbit-link setup       enter the address of Orbit and the Access service token, make the key
@@ -63,6 +75,12 @@ func run(args []string) error {
 		return check(p)
 	case "import":
 		return importServers(p, args[1:])
+	case "vault":
+		return checkVault(p, args[1:])
+	case "tools", "describe", "call", "resume":
+		return useHub(p, command, args[1:])
+	case "skills":
+		return syncSkills(p, args[1:])
 	case "setup":
 		return setup(p)
 	case "set":

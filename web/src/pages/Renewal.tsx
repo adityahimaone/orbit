@@ -3,6 +3,7 @@ import { send } from '../actions'
 import { date } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
+import { VaultField, VaultLink } from '../parts/VaultLink'
 import type { Renewal as Item, Renewals } from '../types'
 import { Button } from '../ui/button'
 import { DateField } from '../ui/date'
@@ -11,11 +12,11 @@ import { Icon } from '../ui/icons'
 import { Card, Confirm, Empty, Load, Modal, PageHeader, Status } from '../ui/kit'
 import { Picker } from '../ui/picker'
 
-const empty = { id: 0, name: '', due: '', cycle: 'monthly' as Item['cycle'], amount: '', days: 0 }
+const empty = { id: 0, name: '', due: '', cycle: 'monthly' as Item['cycle'], amount: '', days: 0, vault_url: '' }
 
 function Form({ item, onClose }: { item: Item; onClose: () => void }) {
   const [form, setForm] = useState(item)
-  const set = (k: 'name' | 'due' | 'amount' | 'cycle') => (v: string) => setForm((f) => ({ ...f, [k]: v }))
+  const set = (k: 'name' | 'due' | 'amount' | 'cycle' | 'vault_url') => (v: string) => setForm((f) => ({ ...f, [k]: v }))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const ok = item.id ? await send(`/api/m/renewal/items/${item.id}`, 'PUT', form) : await send('/api/m/renewal/items', 'POST', form)
@@ -28,6 +29,7 @@ function Form({ item, onClose }: { item: Item; onClose: () => void }) {
         <DateField label={t('renewal.due')} value={form.due} onChange={set('due')} required hint />
         <Picker label={t('renewal.cycle')} value={form.cycle} onChange={set('cycle')} options={[['monthly', t('renewal.monthly')], ['yearly', t('renewal.yearly')], ['once', t('renewal.once')]]} />
         <TextField label={t('renewal.amount')} value={form.amount} onChange={set('amount')} />
+        <VaultField value={form.vault_url} onChange={set('vault_url')} />
         <div className="row end"><Button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" className="primary" disabled={!form.due}>{t('common.save')}</Button></div>
       </form>
     </Modal>
@@ -57,6 +59,7 @@ export default function Renewal() {
                     <p className="m">{date(i.due)} · {relative(i.days)} · {t(`renewal.${i.cycle}`)}{i.amount && ` · ${i.amount}`}</p>
                   </div>
                   <div className="row">
+                    <VaultLink url={i.vault_url} />
                     {i.cycle !== 'once' && <Button type="button" className="btn small" onClick={() => send(`/api/m/renewal/items/${i.id}/renew`, 'POST', undefined, t('renewal.renewedToast'))}>{t('renewal.renewed')}</Button>}
                     <Button type="button" className="btn small" onClick={() => setEditing(i)}>{t('common.edit')}</Button>
                     <Button type="button" className="btn small" onClick={() => setRemoving(i)}>{t('common.delete')}</Button>

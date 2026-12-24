@@ -198,7 +198,7 @@ names; it cannot recognise every renamed server, so the last check is yours.
 |---|---|---|
 | One endpoint for all agents | Built, one address per agent | |
 | Remote servers over Streamable HTTP | Built | |
-| Older SSE servers | Copy, read-compatible only. The protocol has deprecated it | 3 |
+| Older SSE servers | Built: tried when an address refuses the current transport | |
 | Command (stdio) servers | **Better:** on every machine, not only the one Executor runs on | 1, 2 |
 | Login: none, bearer | Built | |
 | Login: API key in a header or address | Built (PR 13). A key in the address comes with a warning | |
@@ -211,13 +211,13 @@ names; it cannot recognise every renamed server, so the last check is yours.
 | Suggested rules from the server's own hints | Built (PR 13). It only selects the tools, you decide | |
 | Health check, expired login | Built (PR 12), with Telegram alerts | |
 | Approval in the browser and `resume` | Built (PR 10). **Better:** exact input, passkey, works once | |
-| Approval inside the agent | Copy as a link to Orbit. The agent can never approve its own call | 5 |
+| Approval inside the agent | Built as a link that opens the exact request. The agent can never approve its own call | |
 | Direct mode, showing real tools instead of `search` and `call` | Built (PR 13), up to 40 tools per agent | |
 | "Did you mean", short type descriptions, paging | Built (PR 13) | |
-| Command line: `call`, `tools` | Copy as `orbit call` | 5 |
-| `skills` tool | Built: a library in Orbit, read as tools and offered as MCP prompts. Sync to disk is not built | |
+| Command line: `call`, `tools` | Built as `orbit-link tools`, `describe`, `call` and `resume` | |
+| `skills` tool | Built: a library in Orbit, read as tools and offered as MCP prompts. `orbit-link skills` copies it to disk | |
 | Managing Executor through Executor | Read only. An agent may *propose* a change, which waits for you | 6 |
-| OpenAPI, GraphQL | Copy. You pick operations by hand | 7 |
+| OpenAPI, GraphQL | Built: you pick operations by hand, or paste named GraphQL queries | |
 | Google and Microsoft presets | Calendar and Drive read only; no mail sending | 7 |
 | Catalogue of integrations | Built (PR 12, 13): short checked list, plus search in the official MCP registry | |
 | Code mode (`execute`) | Copy, on Cloudflare Dynamic Workers | 8 |
@@ -344,15 +344,15 @@ not continue halfway.
 | **1. Link on the VPS** | **Built.** (a) machine identity, Durable Object, protocol, tests. (b) `orbit-link` with command, address and socket servers. (c) machine page and setup guide | Claude Code on the Mac searches your notes and Social Vault through Orbit; a write to Vault is refused by the VPS even when Orbit allows it |
 | **1b. Apps** (new, next) | **Built.** Catalogue, browser sign-in with renewal, several accounts, new page layout, registry search | Notion or Gmail works after one sign-in and still works the next day |
 | **2. Mac, Windows, import** | **Built, not yet run on your machines.** There is no undo, because import never changes another agent's settings. (a) background service and secret storage on both. (b) import with preview, backup and undo | Every server you have is listed, and each agent has one MCP entry |
-| **3. Add anything** | Detection, API keys, SSE | A pasted address, command or JSON block is recognised |
+| **3. Add anything** | **Built.** Detection, API keys, SSE | A pasted address, command or JSON block is recognised |
 | **4. Order** | (a) accounts and toolkits. (b) pattern rules and suggestions. (c) health and alerts | Muse and Claude see different tools; an expired login sends one Telegram message |
-| **5. More agents** | **Direct mode and browser sign-in through Access are built.** claude.ai waits for a fix outside Orbit. (a) `/connect`. (b) direct mode and approval links. (c) `orbit call` | claude.ai on your phone reads a Studio board |
-| **6. Orbit's own tools and skills** | **Built, without sync to disk.** (a) nine read-only tools in `worker/src/builtin.ts`. (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
-| **7. APIs and catalogue** | (a) OpenAPI. (b) GraphQL. (c) registry search and presets | An API without MCP becomes three chosen tools |
+| **5. More agents** | **Built.** claude.ai waits for a fix outside Orbit. (a) `/connect`. (b) direct mode and approval links. (c) `orbit call` | claude.ai on your phone reads a Studio board |
+| **6. Orbit's own tools and skills** | **Built.** (a) nine read-only tools in `worker/src/builtin.ts`. (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
+| **7. APIs and catalogue** | **Built.** Sign-in through a browser for an API without MCP, such as Spotify, is not. (a) OpenAPI. (b) GraphQL. (c) registry search and presets | An API without MCP becomes three chosen tools |
 | **8. Code mode** | After your yes to Workers Paid | One program uses three tools, and an "ask" tool still waits |
 | **9. Views, schedules, caution mode** | Each separately | A saved view opens with fresh data |
 
-Phases 1 to 3 deliver your request. Bitwarden moves after phase 6; nothing in it changes.
+Phases 1 to 3 deliver your request. Bitwarden is built as `orbit-link vault` instead of a separate `orbit-vault`, so that it shares the setup and the Keychain; see `docs/DEPLOY.md`.
 
 **What you do for phase 1:** install `orbit-link` on the VPS, list Notes and Social Vault in its file, and enter the machine's
 public key in Orbit. The earlier setup in `docs/DEPLOY.md` step 6 (vault key and the Access application for `mcp`) is

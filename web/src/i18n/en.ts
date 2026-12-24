@@ -2,7 +2,7 @@
 export default {
   app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry' },
   nav: {
-    hub: 'Hub', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', tools: 'MCP hub', logs: 'Log', settings: 'Settings',
+    hub: 'Hub', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', logs: 'Log', settings: 'Settings',
     monitor: 'Monitor', manage: 'Manage', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',
     needsAttention_one: '{{count}} item needs attention', needsAttention_other: '{{count}} items need attention',
     session: 'Passkey session', autoLock: 'Locks itself after 15 idle minutes.', lockNow: 'Lock now', signOut: 'Sign out',
@@ -102,8 +102,17 @@ export default {
     removeTitle: 'Delete {{name}}?', removeText: 'This date is removed from Orbit. It cannot be undone.', removed: 'Deleted.',
     prevMonth: 'Previous month', nextMonth: 'Next month',
   },
+  vault: {
+    lead: 'How healthy your Bitwarden vault is. Orbit only gets numbers and cannot open the vault.', logins_one: '{{count}} login', logins_other: '{{count}} logins', counted: 'Counted on your computer {{date}}, {{age}}. Shared items of an organization are left out.',
+    colWhat: 'What', colCount: 'Logins', colChange: 'Since the check before', colTrend: 'Trend', trend: '{{name}} over {{count}} checks', notChecked: 'not checked',
+    leaked: 'Leaked', leakedNote: 'The password is in a known data leak. Change these first.', reused: 'Reused', reusedNote: 'The same password on more than one site.', weak: 'Weak', weakNote: 'Below 3 of 4 on Bitwarden\'s scale.', old: 'Older than a year', oldNote: 'The password was not changed for a year.',
+    plain_http: 'Address without encryption', plain_httpNote: 'Saved with a public http address.', no_totp: 'No second step in Bitwarden', no_totpNote: 'No code and no passkey stored. You may keep it in another app.',
+    start: 'First check', again: 'Check again', empty: 'No check yet.', how: 'Run this in a terminal on your own computer. Bitwarden asks for your master password there, and the vault is locked again at the end.', terminal: 'In a terminal', command: 'orbit-link vault --list',
+    privacy: '--list shows the logins in your terminal only. --leaks also asks Have I Been Pwned. The first-time setup is in docs/DEPLOY.md, "Bitwarden".',
+    link: 'Bitwarden item, optional', linkNote: 'Paste the address of the item from the web vault. Orbit keeps only its ID.', open: 'Open in Bitwarden',
+  },
   approvals: {
-    title: 'Waiting for you', note: 'Approving runs exactly this call, once.', wants: '{{agent}} wants to run {{tool}}', on: 'On {{server}} · {{age}} · until {{time}}', input: 'Input', noInput: 'No input.', approve: 'Approve', deny: 'Refuse', approved: 'Approved. The agent can run it once.', denied: 'Refused.',
+    gone: 'The request from this link was already answered or has expired.', title: 'Waiting for you', note: 'Approving runs exactly this call, once.', wants: '{{agent}} wants to run {{tool}}', on: 'On {{server}} · {{age}} · until {{time}}', input: 'Input', noInput: 'No input.', approve: 'Approve', deny: 'Refuse', approved: 'Approved. The agent can run it once.', denied: 'Refused.',
     dangerous: 'You marked this tool as dangerous. Approving asks for your passkey.', changed: 'The server changed this tool after the question, so it cannot run.', unreadable: 'The input cannot be read because the vault key changed. You can only refuse.',
   },
   agents: {
@@ -119,10 +128,15 @@ export default {
     outcomes: { ok: 'Done', tool_error: 'Tool reported an error', refused: 'Refused', needs_approval: 'Asked you', input_required: 'Wants an answer from a person' },
   },
   skills: {
+    computer: 'To copy them to the agents on your own computer, run this there. It shows the changes first.', command: 'orbit-link skills',
     title: 'Skills', note: 'Instructions in the SKILL.md format. Agents read them through Orbit, so you edit them in one place.', add: 'Add a skill', empty: 'No skill yet.', changed: 'changed {{age}}',
     needsOrbit: 'Agents reach skills through the Orbit app, which is not added yet.', addOrbit: 'Add Orbit', github: 'Import from GitHub, optional', githubExample: 'https://github.com/owner/repo/blob/main/SKILL.md', fetch: 'Fetch', fetched: 'Fetched. Read it before you save.',
     nameExample: 'code-review', use: 'Agents may read it', when: 'When to use it', body: 'Instructions', bodyExample: 'Write here, or paste a whole SKILL.md.', badName: 'Use lower case letters, digits and dashes for the name.', noSecrets: 'Every agent that may use Orbit can read this, so keep keys and passwords out.', review: 'Someone else wrote this. Read all of it: agents will follow it.',
     copy: 'Copy as SKILL.md', removeTitle: 'Delete the skill {{name}}?', removeText: 'Agents can no longer read it.', removed: 'Skill deleted.',
+  },
+  api: {
+    title: 'Add an API', edit: 'Operations of {{name}}', source: 'API description or GraphQL queries', sourceExample: 'https://api.example.com/openapi.json', read: 'Read', fetched: 'Description fetched.', note: 'An address or the text of an OpenAPI file, or named GraphQL queries. Each operation you pick becomes a tool.', unknown: 'No operations found in this.',
+    search: 'Search operations', picked: '{{count}} of {{total}} picked', operations: 'Operations', reads: 'reads', writes: 'can change data', base: 'Address of the API',
   },
   machines: {
     title: 'Computers', note: 'A computer connects out to Orbit and shares the MCP servers you list on it. Orbit cannot start anything else there.', add: 'Add a computer', empty: 'No computer connected. Use Orbit Link for servers that have no public address; the steps are in docs/DEPLOY.md.',
@@ -177,7 +191,7 @@ export default {
     changePin: 'Change PIN', createPin: 'Create PIN', pinNote: 'Unlocks a screen locked after 15 idle minutes. A PIN cannot sign you in.', newPin: 'New PIN, at least 6 characters', savePin: 'Save PIN', pinSaved: 'PIN saved.',
     current: 'This session', stepUp: 'Adding or deleting a passkey asks for your passkey again when you signed in more than 5 minutes ago.',
     modulesNote: 'Switched off: not polled, not readable, and gone from the attention list.', moduleSwitch: 'Module {{name}}', moduleSaved: 'Module updated.',
-    about: { apps: 'Checks your apps every minute and shows services and timers of the VPS. It never restarts anything.', devices: 'Reads tailnet status. Its only write is the map location, in the Orbit database.', cloudflare: 'Reads zones, DNS, Workers, R2 and checks sites.', github: 'Reads pull requests, CI and Dependabot findings.', renewal: 'Dates you enter yourself.', tools: 'Reads which tools your MCP servers offer and keeps your rules for them. Tokens are stored encrypted.' },
+    about: { apps: 'Checks your apps every minute and shows services and timers of the VPS. It never restarts anything.', devices: 'Reads tailnet status. Its only write is the map location, in the Orbit database.', cloudflare: 'Reads zones, DNS, Workers, R2 and checks sites.', github: 'Reads pull requests, CI and Dependabot findings.', renewal: 'Dates you enter yourself.', vault: 'Keeps numbers that your own computer counted in Bitwarden. It cannot open your vault.', tools: 'Reads which tools your MCP servers offer and keeps your rules for them. Tokens are stored encrypted.' },
     dataSources: 'Data sources', dataSourcesNote: 'When each last succeeded, and why it failed.', moduleOff: 'module switched off', every: 'every {{count}} min', pushed: 'sent by agent', refetch: 'Fetch again', refetched: '{{source}} fetched again.',
     integrations: 'Integrations', integrationsNote: 'Tokens are stored as Worker secrets and never sent to the browser.', configured: '{{name}}: configured', notConfigured: '{{name}}: not configured', permission: 'Permission: {{scope}}',
     integration: {
@@ -229,6 +243,8 @@ export default {
     cert_expiry_one: 'Certificate of {{name}} expires in {{count}} day', cert_expiry_other: 'Certificate of {{name}} expires in {{count}} days', cert_expired: 'Certificate of {{name}} has expired',
     token_expiry_one: 'Cloudflare token expires in {{count}} day', token_expiry_other: 'Cloudflare token expires in {{count}} days',
     alerts_one: '{{count}} high finding in {{repo}}', alerts_other: '{{count}} high findings in {{repo}}', ci_failed: 'CI failed in {{repo}}',
+    vault_leaked_one: '{{count}} password is in a known data leak', vault_leaked_other: '{{count}} passwords are in known data leaks',
+    vault_old_one: 'Passwords were last checked {{count}} day ago', vault_old_other: 'Passwords were last checked {{count}} days ago',
     renewal_overdue_one: '{{name}} is {{count}} day overdue', renewal_overdue_other: '{{name}} is {{count}} days overdue', renewal_today: '{{name}} is due today',
     renewal_due_one: '{{name}} is due in {{count}} day', renewal_due_other: '{{name}} is due in {{count}} days',
     lastSeen: 'Last seen {{date}}', due: 'Due {{date}}',
@@ -244,7 +260,7 @@ export default {
     register_failed: 'Registration failed.', login_failed: 'Sign-in failed.', pin_length: 'The PIN needs at least 6 characters.', not_locked: 'There is no locked session.', pin_locked_out: 'Too many wrong PINs. Sign in with your passkey again.',
     wrong_pin: 'Wrong PIN.', not_found: 'Not found.', label_length: 'A name needs 1 to 64 characters.', last_passkey: 'The last passkey cannot be deleted.', bad_request: 'The request was not valid.', read_only: 'This data is read only.',
     bad_origin: 'Request blocked: wrong origin.', access_required: 'Cloudflare Access sign-in is required. Reload the page.', not_configured: 'The server is not configured.', internal: 'Something went wrong on the server.',
-    no_access_identity: 'This needs Cloudflare Access in front of Orbit.', github_only: 'Use the address of a file in a public GitHub repository.', skill_too_long: 'A skill can have at most 60,000 characters.', looks_like_secret: 'This text seems to hold a real key. Take it out first.', too_many_skills: 'At most 100 skills can be kept.', invalid_pattern: 'Write a pattern like server/tool, with * for any text.', too_many_rules: 'At most 50 rules can be kept.', invalid_input: 'Some fields are not valid.', cannot_renew: 'A one-off item cannot be renewed.', invalid_location: 'That location is not valid.', no_passkey: 'No passkey is registered yet.', ceremony_expired: 'That attempt expired. Try again.',
+    not_vault_link: 'Paste the address of one item from vault.bitwarden.com or vault.bitwarden.eu.', spec_too_large: 'This description is larger than 6 MB.', no_access_identity: 'This needs Cloudflare Access in front of Orbit.', github_only: 'Use the address of a file in a public GitHub repository.', skill_too_long: 'A skill can have at most 60,000 characters.', looks_like_secret: 'This text seems to hold a real key. Take it out first.', too_many_skills: 'At most 100 skills can be kept.', invalid_pattern: 'Write a pattern like server/tool, with * for any text.', too_many_rules: 'At most 50 rules can be kept.', invalid_input: 'Some fields are not valid.', cannot_renew: 'A one-off item cannot be renewed.', invalid_location: 'That location is not valid.', no_passkey: 'No passkey is registered yet.', ceremony_expired: 'That attempt expired. Try again.',
     not_verified: 'The passkey could not be verified.', unknown_passkey: 'This passkey is not registered.',
   },
 }
