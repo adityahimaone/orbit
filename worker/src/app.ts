@@ -15,6 +15,7 @@ import { github } from './modules/github.ts'
 import { renewal } from './modules/renewal.ts'
 import { tools } from './modules/tools.ts'
 import { vault } from './modules/vault.ts'
+import { sendSkills } from './skills.ts'
 import { clientDocument } from './oauth.ts'
 import { Passkeys } from './passkey.ts'
 import { setPin, verifyPin } from './pin.ts'
@@ -303,6 +304,7 @@ export function createApp(deps: Deps = realDeps) {
       if (url.pathname === '/api/agent/devices' && req.method === 'POST') return pushDevices(reg, req)
       if (url.pathname === '/api/agent/services' && req.method === 'POST') return pushServices(reg, req)
       if (url.pathname === '/api/agent/vault' && req.method === 'POST') return pushVault(reg, req)
+      if (url.pathname === '/api/agent/skills' && req.method === 'GET') return sendSkills(reg, req)
       if (url.pathname === '/api/agent/link' && req.method === 'GET') return connectMachine(reg, req)
       throw new HttpError(404, 'not_found')
     }

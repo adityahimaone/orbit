@@ -254,6 +254,14 @@ Only on your own computer, never on one from the office. The program runs as you
 
 While the computer sleeps, its servers show as offline and calls to them fail at once.
 
+### Skills on your own computer (optional)
+
+Agents read your skills through Orbit already. `orbit-link skills` also puts them into the folders of Claude Code
+(`~/.claude/skills`), Antigravity (`~/.gemini/config/skills`) and Codex (`~/.agents/skills`), for agents that work without
+Orbit. Name a folder for another agent. It uses the token of step 3 below. It first shows the changes, and `--write` makes them.
+Your own skills and files that you edited there stay as they are. A skill that would run a command while an agent loads it
+(`` !`command` `` in Claude Code) is refused, so that access to Orbit never becomes a shell on your computer.
+
 ### Bitwarden (optional)
 
 `orbit-link vault` counts reused, weak and old passwords on your own computer and sends **only the numbers**. The endpoint
@@ -263,8 +271,8 @@ use it with an office account.
 1. Install [Bitwarden's command line program](https://bitwarden.com/help/cli/), a version that knows `bw report password-health`,
    and run `bw login` once. For bitwarden.eu or your own server, run `bw config server <address>` before that.
 2. `orbit-link setup` on the same computer, if you have not done it for Orbit Link.
-3. In `worker/`: `node scripts/admin.mjs agent-token mac vault` prints a token that can send these numbers and nothing else.
-   Keep it with `orbit-link set ORBIT_VAULT_TOKEN`.
+3. In `worker/`: `node scripts/admin.mjs agent-token mac vault,skills` prints a token that can send these numbers and read the
+   skill library, and nothing else. Keep it with `orbit-link set ORBIT_COMPUTER_TOKEN`.
 4. `orbit-link vault --no-send` shows what would be sent. `orbit-link vault` sends it. Bitwarden asks for the master password
    itself, and the vault is locked again at the end, also for other terminals. `--list` names the logins in this terminal only.
    `--leaks` also asks Have I Been Pwned about each password, with the first 5 characters of a hash.

@@ -128,6 +128,7 @@ export default {
     outcomes: { ok: 'Done', tool_error: 'Tool reported an error', refused: 'Refused', needs_approval: 'Asked you', input_required: 'Wants an answer from a person' },
   },
   skills: {
+    computer: 'To copy them to the agents on your own computer, run this there. It shows the changes first.', command: 'orbit-link skills',
     title: 'Skills', note: 'Instructions in the SKILL.md format. Agents read them through Orbit, so you edit them in one place.', add: 'Add a skill', empty: 'No skill yet.', changed: 'changed {{age}}',
     needsOrbit: 'Agents reach skills through the Orbit app, which is not added yet.', addOrbit: 'Add Orbit', github: 'Import from GitHub, optional', githubExample: 'https://github.com/owner/repo/blob/main/SKILL.md', fetch: 'Fetch', fetched: 'Fetched. Read it before you save.',
     nameExample: 'code-review', use: 'Agents may read it', when: 'When to use it', body: 'Instructions', bodyExample: 'Write here, or paste a whole SKILL.md.', badName: 'Use lower case letters, digits and dashes for the name.', noSecrets: 'Every agent that may use Orbit can read this, so keep keys and passwords out.', review: 'Someone else wrote this. Read all of it: agents will follow it.',

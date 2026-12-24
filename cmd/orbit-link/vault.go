@@ -18,9 +18,6 @@ import (
 	"github.com/adityahimaone/orbit/internal/vault"
 )
 
-// vaultToken may only send the numbers of vault.Report. It is not the token of the VPS.
-const vaultToken = "ORBIT_VAULT_TOKEN"
-
 // checkVault counts the weak points of the owner's Bitwarden vault and sends the numbers. It
 // runs only when the owner types it: nothing that arrives from Orbit can start it.
 func checkVault(p link.Places, args []string) (err error) {
@@ -43,22 +40,8 @@ func checkVault(p link.Places, args []string) (err error) {
 	}
 	var cfg agent.Config
 	if !keep {
-		store := link.Store(p)
-		for name, to := range map[string]*string{link.OrbitURL: &cfg.URL, link.AccessID: &cfg.AccessClientID, link.AccessSecret: &cfg.AccessSecret, vaultToken: &cfg.Token} {
-			if *to = os.Getenv(name); *to != "" {
-				continue
-			}
-			v, ok, err := store.Get(name)
-			if err != nil {
-				return err
-			}
-			if !ok && name == vaultToken {
-				return fmt.Errorf("save the token for this first: orbit-link set %s", vaultToken)
-			}
-			*to = v
-		}
-		if err := cfg.Validate(); err != nil {
-			return fmt.Errorf("%w (orbit-link setup asks for the address and the Access token)", err)
+		if cfg, err = connection(p); err != nil {
+			return err
 		}
 	}
 

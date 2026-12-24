@@ -36,6 +36,17 @@ describe('Bitwarden counts', () => {
     expect((await push()).status).toBe(403)
   })
 
+  it('gives the skills that are on to a computer with that scope only', async () => {
+    await addToken('vault')
+    const get = () => h.call('GET', '/api/agent/skills', undefined, { 'Cf-Access-Jwt-Assertion': h.agentJWT, Authorization: `Bearer ${TOKEN}`, Origin: '', Cookie: '' })
+    for (const [name, enabled] of [['deploy', true], ['draft', false]] as const) await h.call('PUT', `/api/m/tools/skills/${name}`, { description: 'd', body: 'b', enabled })
+    expect((await get()).status).toBe(403)
+    await h.db.prepare("UPDATE agent_tokens SET scopes = 'vault,skills'").run()
+    expect((await get()).data).toEqual({ skills: [{ name: 'deploy', description: 'd', body: 'b' }] })
+    await h.call('PUT', '/api/modules/tools', { enabled: false })
+    expect((await get()).status).toBe(403)
+  })
+
   it('says when the last check is too old', async () => {
     await addToken('vault')
     await push()

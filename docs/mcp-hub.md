@@ -215,7 +215,7 @@ names; it cannot recognise every renamed server, so the last check is yours.
 | Direct mode, showing real tools instead of `search` and `call` | Built (PR 13), up to 40 tools per agent | |
 | "Did you mean", short type descriptions, paging | Built (PR 13) | |
 | Command line: `call`, `tools` | Copy as `orbit call` | 5 |
-| `skills` tool | Built: a library in Orbit, read as tools and offered as MCP prompts. Sync to disk is not built | |
+| `skills` tool | Built: a library in Orbit, read as tools and offered as MCP prompts. `orbit-link skills` copies it to disk | |
 | Managing Executor through Executor | Read only. An agent may *propose* a change, which waits for you | 6 |
 | OpenAPI, GraphQL | Built: you pick operations by hand, or paste named GraphQL queries | |
 | Google and Microsoft presets | Calendar and Drive read only; no mail sending | 7 |
@@ -347,7 +347,7 @@ not continue halfway.
 | **3. Add anything** | Detection, API keys, SSE | A pasted address, command or JSON block is recognised |
 | **4. Order** | (a) accounts and toolkits. (b) pattern rules and suggestions. (c) health and alerts | Muse and Claude see different tools; an expired login sends one Telegram message |
 | **5. More agents** | **Direct mode and browser sign-in through Access are built.** claude.ai waits for a fix outside Orbit. (a) `/connect`. (b) direct mode and approval links. (c) `orbit call` | claude.ai on your phone reads a Studio board |
-| **6. Orbit's own tools and skills** | **Built, without sync to disk.** (a) nine read-only tools in `worker/src/builtin.ts`. (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
+| **6. Orbit's own tools and skills** | **Built.** (a) nine read-only tools in `worker/src/builtin.ts`. (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
 | **7. APIs and catalogue** | **Built.** Sign-in through a browser for an API without MCP, such as Spotify, is not. (a) OpenAPI. (b) GraphQL. (c) registry search and presets | An API without MCP becomes three chosen tools |
 | **8. Code mode** | After your yes to Workers Paid | One program uses three tools, and an "ask" tool still waits |
 | **9. Views, schedules, caution mode** | Each separately | A saved view opens with fresh data |

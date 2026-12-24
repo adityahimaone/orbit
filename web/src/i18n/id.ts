@@ -129,6 +129,7 @@ export default {
     outcomes: { ok: 'Selesai', tool_error: 'Tool melaporkan error', refused: 'Ditolak', needs_approval: 'Bertanya ke kamu', input_required: 'Minta jawaban dari orang' },
   },
   skills: {
+    computer: 'Untuk menyalinnya ke agen di komputermu, jalankan ini di sana. Perubahannya ditampilkan dulu.', command: 'orbit-link skills',
     title: 'Skill', note: 'Instruksi dalam format SKILL.md. Agen membacanya lewat Orbit, jadi kamu mengubahnya di satu tempat.', add: 'Tambah skill', empty: 'Belum ada skill.', changed: 'diubah {{age}}',
     needsOrbit: 'Agen membaca skill lewat aplikasi Orbit, yang belum ditambahkan.', addOrbit: 'Tambah Orbit', github: 'Impor dari GitHub, opsional', githubExample: 'https://github.com/owner/repo/blob/main/SKILL.md', fetch: 'Ambil', fetched: 'Sudah diambil. Baca dulu sebelum disimpan.',
     nameExample: 'code-review', use: 'Agen boleh membacanya', when: 'Kapan dipakai', body: 'Instruksi', bodyExample: 'Tulis di sini, atau tempel satu SKILL.md utuh.', badName: 'Pakai huruf kecil, angka, dan tanda hubung untuk namanya.', noSecrets: 'Semua agen yang boleh memakai Orbit bisa membaca ini, jadi jangan taruh kunci atau kata sandi.', review: 'Ini ditulis orang lain. Baca semuanya: agen akan mengikutinya.',
