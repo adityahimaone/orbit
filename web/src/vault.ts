@@ -1,5 +1,5 @@
 // Links to Bitwarden items. The Worker checks with this too, so that only an item id is ever stored.
-const ITEM = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+export const ITEM = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** The address of one item on Bitwarden's own site, without anything else; null when it is not that. */
 export function vaultLink(text: string): string | null {

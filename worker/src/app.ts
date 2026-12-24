@@ -1,7 +1,7 @@
 // Guards and routes. Order for every request: Cloudflare Access JWT, then for the API:
 // passkey session, origin check on writes, module switch, audit.
 import { accessClaims } from './access.ts'
-import { pushDevices, pushServices, pushVault } from './agent.ts'
+import { pushDevices, pushServices, pushVault, sendVault } from './agent.ts'
 import { configured, readConfig, sendTest, writeConfig } from './alerts.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
@@ -304,6 +304,7 @@ export function createApp(deps: Deps = realDeps) {
       if (url.pathname === '/api/agent/devices' && req.method === 'POST') return pushDevices(reg, req)
       if (url.pathname === '/api/agent/services' && req.method === 'POST') return pushServices(reg, req)
       if (url.pathname === '/api/agent/vault' && req.method === 'POST') return pushVault(reg, req)
+      if (url.pathname === '/api/agent/vault' && req.method === 'GET') return sendVault(reg, req)
       if (url.pathname === '/api/agent/skills' && req.method === 'GET') return sendSkills(reg, req)
       if (url.pathname === '/api/agent/link' && req.method === 'GET') return connectMachine(reg, req)
       throw new HttpError(404, 'not_found')

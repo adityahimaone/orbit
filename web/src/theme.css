@@ -590,3 +590,23 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 @media(prefers-reduced-motion:reduce){::view-transition-new(root){animation:none}}
 .fill{height:100%}
 .tall-nav{overflow-y:auto;overscroll-behavior:contain}
+/* Passwords */
+.gen{display:flex;flex-direction:column;gap:14px;max-width:560px}
+.generated{font-family:var(--mono);font-size:17px;user-select:all}
+.options{display:flex;flex-wrap:wrap;gap:10px 18px}
+.option{display:inline-flex;align-items:center;gap:8px}
+.strength{display:flex;flex-direction:column;gap:4px}
+.rangehead{display:flex;justify-content:space-between}
+.rangehead strong{font-variant-numeric:tabular-nums}
+.range [data-slot=slider-control]{position:relative;display:flex;align-items:center;height:28px;cursor:pointer;touch-action:none}
+.range [data-slot=slider-track]{position:relative;flex:1;height:6px;border-radius:99px;background:var(--s2)}
+.range [data-slot=slider-indicator]{height:100%;border-radius:99px;background:var(--act)}
+.range [data-slot=slider-thumb]{width:20px;height:20px;border-radius:50%;background:var(--ink);box-shadow:var(--edge)}
+.range [data-slot=slider-thumb]:focus-within{outline:2px solid var(--act);outline-offset:2px}
+.goal{min-width:120px}
+.goal .meter{margin:6px 0 2px}
+.list li.fix{flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start}
+.list li.fix>.check{flex:none;margin-top:2px}
+.list li.fix>div{flex:1;min-width:0}
+.warnink{color:var(--wrnink,var(--wrn))}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}

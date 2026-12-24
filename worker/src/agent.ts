@@ -3,7 +3,7 @@
 // write (and, in production, a Cloudflare Access service token).
 import type { Services, Timer, Unit } from './modules/apps.ts'
 import type { Node } from './modules/devices.ts'
-import { counts, type Counts, saveCheck } from './modules/vault.ts'
+import { counts, type Counts, saveCheck, summary } from './modules/vault.ts'
 import type { Registry } from './registry.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 
@@ -68,7 +68,9 @@ function part<P extends Part>(reg: Registry, source: string, p: P, build: (p: P)
   return { source, at: Math.min(at, reg.now()), payload: build(p) }
 }
 
-async function push(reg: Registry, req: Request, moduleId: string, scope: string, parts: (b: Record<string, unknown>) => ReturnType<typeof part>[]) {
+async function push(reg: Registry, req: Request, moduleId: string, scope: string, parts: (b: Record<string, unknown>) => ReturnType<typeof part>[],
+  /** Extra rows that attention reads, so they are written before it is worked out. */
+  keep?: () => Promise<unknown>) {
   const id = await authAgent(reg, req, scope)
   const module = reg.module(moduleId)!
   if (!(await reg.enabled(moduleId))) throw new HttpError(403, 'module_off')
@@ -81,6 +83,7 @@ async function push(reg: Registry, req: Request, moduleId: string, scope: string
     if ((old?.ok_at ?? 0) > w.at) continue // replayed or out of order
     await reg.succeed(w.source, w.payload, w.at, 'agent')
   }
+  await keep?.()
   await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
   await reg.settle(module, 'agent')
   return json({ ok: true, cron_at: await reg.cronAt() })
@@ -95,11 +98,20 @@ export const pushServices = (reg: Registry, req: Request) => push(reg, req, 'app
 /** Sent by hand from the owner's own computer, with a token that can do nothing else. */
 export async function pushVault(reg: Registry, req: Request) {
   let sent: ReturnType<typeof part> | undefined
-  const res = await push(reg, req, 'vault', 'vault', (b) => {
+  return push(reg, req, 'vault', 'vault', (b) => {
     const v = b.vault as Part & Record<string, unknown>
     if (Object.keys(b).join() !== 'vault' || typeof v !== 'object' || v === null || 'error' in v) throw new HttpError(400, 'bad_snapshot')
     return [(sent = part(reg, 'bitwarden', v, counts))]
-  })
-  if (sent && 'payload' in sent) await saveCheck(reg, sent.at!, sent.payload as Counts)
-  return res
+  }, async () => { if (sent && 'payload' in sent) await saveCheck(reg, sent.at!, sent.payload as Counts) })
+}
+
+/**
+ * Read-only numbers for the planned browser extension. Its token has a scope of its own that
+ * sends nothing, so losing it gives away counts and nothing more.
+ */
+export async function sendVault(reg: Registry, req: Request) {
+  const id = await authAgent(reg, req, 'vault-read')
+  if (!(await reg.enabled('vault'))) throw new HttpError(403, 'module_off')
+  await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
+  return json(await summary(reg))
 }
