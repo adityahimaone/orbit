@@ -44,7 +44,7 @@ adit showed their own Executor account and asked for almost the same. So signing
 | Executor screen | Orbit |
 |---|---|
 | Apps, with linked accounts | MCP hub > Apps. Several accounts per app |
-| App catalogue | MCP hub > Add app. 20 checked entries to start; search in the official MCP registry is next |
+| App catalogue | MCP hub > Add app. 20 checked entries, and search in the official MCP registry |
 | Connections, one address per agent | MCP hub > Agents |
 | Accounts, OAuth clients | MCP hub > Accounts |
 | Approvals | On top of every hub tab, and in the Hub's Attention list |
@@ -342,7 +342,7 @@ not continue halfway.
 |---|---|---|
 | **0. Approvals** | **Built** | A write waits for your yes |
 | **1. Link on the VPS** | **Built.** (a) machine identity, Durable Object, protocol, tests. (b) `orbit-link` with command, address and socket servers. (c) machine page and setup guide | Claude Code on the Mac searches your notes and Social Vault through Orbit; a write to Vault is refused by the VPS even when Orbit allows it |
-| **1b. Apps** (new, next) | **Built.** Catalogue, browser sign-in with renewal, several accounts, new page layout. Then: registry search | Notion or Gmail works after one sign-in and still works the next day |
+| **1b. Apps** (new, next) | **Built.** Catalogue, browser sign-in with renewal, several accounts, new page layout, registry search | Notion or Gmail works after one sign-in and still works the next day |
 | **2. Mac, Windows, import** | (a) background service and secret storage on both. (b) import with preview, backup and undo | Every server you have is listed, and each agent has one MCP entry |
 | **3. Add anything** | Detection, API keys, SSE | A pasted address, command or JSON block is recognised |
 | **4. Order** | (a) accounts and toolkits. (b) pattern rules and suggestions. (c) health and alerts | Muse and Claude see different tools; an expired login sends one Telegram message |

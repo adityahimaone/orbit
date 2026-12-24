@@ -6,6 +6,7 @@ import { record } from '../audit.ts'
 import { appOf, catalogue, forbiddenHost } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
 import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
+import { registryReads, registryWrites } from '../mcpregistry.ts'
 import { type Definition, discover, type Found, McpError } from '../mcp.ts'
 import { accessToken, callbackUrl, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
@@ -126,6 +127,7 @@ const ID = '([a-z0-9][a-z0-9-]{0,39})'
 const reads: Read[] = [
   ...agentReads,
   ...approvalReads,
+  ...registryReads,
   { path: new RegExp(`^connections/${ID}/tools/([^/]+)$`), run: async (reg, [id, name]) => {
     const t = await reg.db.prepare('SELECT * FROM tools WHERE connection = ? AND name = ?').bind(id, decode(name)).first<ToolRow>()
     if (!t) throw new HttpError(404, 'not_found')
@@ -156,6 +158,7 @@ const ok = () => json({ ok: true })
 const writes: Write[] = [
   ...agentWrites,
   ...approvalWrites,
+  ...registryWrites,
   ...machineWrites(async (reg, id) => sync(reg, await one(reg, id)), MAX_CONNECTIONS),
   ...oauthWrites(async (reg, id) => sync(reg, await one(reg, id))),
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {

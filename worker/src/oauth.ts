@@ -71,7 +71,7 @@ async function challenge(reg: Registry, url: string) {
 const slashless = (v: string) => v.replace(/\/$/, '')
 
 /** Finds out where to sign in for an MCP server, as the 2026-07-28 protocol describes. */
-async function inspect(reg: Registry, url: string): Promise<Server> {
+export async function inspect(reg: Registry, url: string): Promise<Server> {
   const at = new URL(url)
   const path = slashless(at.pathname)
   const asked = await challenge(reg, url)

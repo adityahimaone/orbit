@@ -1,16 +1,25 @@
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { t, tx } from '../i18n'
 import type { CatalogueApp, Tools } from '../types'
 import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { SearchBox } from '../ui/form'
-import { Card, Empty } from '../ui/kit'
+import { Card, Empty, Skeleton } from '../ui/kit'
+
+const RegistrySearch = lazy(() => import('./RegistrySearch'))
 
 export default function Catalogue({ data, full, onAdd, onOpen, onCustom }: { data: Tools; full: boolean; onAdd: (a: CatalogueApp) => void; onOpen: (id: string) => void; onCustom: () => void }) {
   const [text, setText] = useState('')
+  // The registry is asked when typing pauses, not for every letter.
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    const later = setTimeout(() => setQuery(text.trim().slice(0, 60)), 500)
+    return () => clearTimeout(later)
+  }, [text])
   const about = (a: CatalogueApp) => tx(`mcp.about.${a.id}`, a.url)
   const shown = data.catalogue.filter((a) => `${a.name} ${about(a)}`.toLowerCase().includes(text.trim().toLowerCase()))
   return (
+    <>
     <Card title={t('mcp.catalogue')} note={t('mcp.catalogueNote')} actions={<Button type="button" className="btn small" disabled={full} onClick={onCustom}>{t('mcp.byAddress')}</Button>}>
       <div className="toolbar"><SearchBox label={t('mcp.searchCatalogue')} placeholder={t('mcp.searchCatalogue')} value={text} onChange={setText} /><span className="m">{t('mcp.apps', { count: shown.length })}</span></div>
       {!shown.length ? <Empty>{t('mcp.noApp')}</Empty> : (
@@ -32,5 +41,7 @@ export default function Catalogue({ data, full, onAdd, onOpen, onCustom }: { dat
         </ul>
       )}
     </Card>
+    {query.length > 1 && <Suspense fallback={<Skeleton rows={3} />}><RegistrySearch key={query} query={query} full={full} onAdd={onAdd} /></Suspense>}
+    </>
   )
 }

@@ -125,7 +125,7 @@ export default function Tools({ go, url }: PageProps) {
             {open && (
               <Suspense fallback={null}>
                 {'edit' in open ? <ConnectionForm connection={open.edit} vault={data.vault} onClose={close} onSignIn={(c) => setOpen({ signIn: c })} />
-                  : <SignIn key={'add' in open ? open.add.id : open.signIn.id} {...('add' in open ? { app: open.add } : { connection: open.signIn })} data={data} onClose={close} />}
+                  : <SignIn key={'add' in open ? open.add.url : open.signIn.id} {...('add' in open ? { app: open.add } : { connection: open.signIn })} data={data} onClose={close} />}
               </Suspense>
             )}
           </>
