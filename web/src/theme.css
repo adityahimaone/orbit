@@ -376,6 +376,7 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .pasted.local{display:block}
 .field .area{width:100%;background:var(--s0);color:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.5 var(--mono);resize:vertical;min-height:96px}
 .copyhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.viewtext{max-height:320px;margin:0 var(--pad) var(--pad)}
 .definition{margin:0;padding:12px;font-size:12.5px;line-height:1.55;background:var(--s2);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .definition span{display:block;padding-left:1.4em;border-radius:4px}
 .definition i{display:inline-block;width:1.4em;margin-left:-1.4em;font-style:normal}

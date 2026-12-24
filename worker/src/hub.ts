@@ -5,10 +5,8 @@ import { matches } from '../../web/src/pattern.ts'
 import { approvalPath, ask, look, take } from './approvals.ts'
 import { record } from './audit.ts'
 import { SELF } from './builtin.ts'
-import { demoMode } from './env.ts'
-import { callTool, type Definition, McpError, MODERN } from './mcp.ts'
-import { refused } from './oauth.ts'
-import { type Connection, credential, outlet, type ToolRow, verdict } from './modules/tools.ts'
+import { type Definition, MODERN } from './mcp.ts'
+import { callLog, type Content, runTool, type ToolRow, verdict } from './modules/tools.ts'
 import type { Registry } from './registry.ts'
 import { type Rule, ruleQuery } from './rules.ts'
 import { listSkills, readSkill } from './skills.ts'
@@ -18,7 +16,6 @@ import { body, HttpError, sha256 } from './util.ts'
 type Agent = { id: string; name: string; connections: string; only_tools: string; direct: number; only: string[]; rules: Rule[]; cautious: number; outside_until: number; careful: boolean; enabled: number; expires_at: number | null }
 type Row = ToolRow & { server_name: string; url: string; outside: number }
 type Rpc = { id?: unknown; method?: unknown; params?: Record<string, unknown> }
-type Content = { content: unknown[]; structuredContent?: unknown; isError?: boolean }
 
 const OLDER = ['2025-11-25', '2025-06-18', '2025-03-26']
 const MAX_BODY = 256 * 1024
@@ -183,43 +180,17 @@ const answers = {
   used: 'This approval was already used. Use call again for another run.',
 }
 
-function logger(reg: Registry, agent: Agent, t: Row | null, asked: unknown) {
-  const start = reg.deps.now()
-  return (outcome: string, bytes = 0) => reg.db.prepare('INSERT INTO tool_calls (at, agent, connection, tool, outcome, ms, bytes) VALUES (?,?,?,?,?,?,?)')
-    .bind(reg.now(), agent.id, t?.connection ?? '', t?.name ?? String(asked ?? '').slice(0, 170), outcome, reg.deps.now() - start, bytes).run()
-}
+const logger = (reg: Registry, agent: Agent, t: Row | null, asked: unknown) => callLog(reg, agent.id, t?.connection ?? '', t?.name ?? String(asked ?? '').slice(0, 170))
 
 /** Runs a tool that passed every check. */
 async function execute(reg: Registry, agent: Agent, t: Row, args: Record<string, unknown>, approval?: string): Promise<Content> {
-  const log = logger(reg, agent, t, t.name)
-  let token: string | null = null
-  let c: Connection | undefined
-  // The answer must not hand the credential to the agent, wherever the server put it.
-  const escaped = () => JSON.stringify(token).slice(1, -1)
   const definition = JSON.parse(t.definition) as Definition
   // Anything that does not claim to only read may change something, so it goes in the audit chain. No entry, no call.
   if (approval || definition.annotations?.readOnlyHint !== true) await record(reg.db, reg.now(), `agent:${agent.id}`, 'tools.call', `${t.connection}/${t.name}${approval ? ` #${approval}` : ''}`)
   // Before the call, so that a second call at the same moment is already careful.
   if (agent.cautious && t.outside) await reg.db.prepare('UPDATE agents SET outside_until = ? WHERE id = ?').bind(reg.now() + CAREFUL, agent.id).run()
-  try {
-    c = (await reg.db.prepare('SELECT * FROM connections WHERE id = ?').bind(t.connection).first<Connection>())!
-    token = await credential(reg, c)
-    const result: Record<string, unknown> = demoMode(reg.env) && c.url !== SELF ? say(`Sample answer of ${t.name}`)
-      : await callTool({ url: c.url, token, place: c.place, protocol: c.protocol }, t.name, args, definition.inputSchema, outlet(reg, c))
-    const out: Content = { content: Array.isArray(result.content) ? result.content : [] }
-    if (result.structuredContent !== undefined) out.structuredContent = result.structuredContent
-    if (result.isError === true) out.isError = true
-    const raw = JSON.stringify(out)
-    await log(out.isError ? 'tool_error' : 'ok', raw.length)
-    return token && raw.includes(escaped()) ? JSON.parse(raw.replaceAll(escaped(), '***')) : out
-  } catch (e) {
-    const code = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
-    await log(code)
-    if (e instanceof McpError && e.spent && c) await refused(reg, c)
-    if (code === 'failed') console.error('tool call failed', t.connection, t.name)
-    const detail = e instanceof McpError && e.detail ? `: ${token ? e.detail.replaceAll(token, '***') : e.detail}` : ''
-    return say(`The server did not run the tool (${code})${detail}`, true)
-  }
+  const r = await runTool(reg, agent.id, t, args)
+  return 'error' in r ? say(`The server did not run the tool (${r.error})${r.detail ? `: ${r.detail}` : ''}`, true) : r
 }
 
 /** The tools themselves under names every client accepts, for an agent that is set up that way. */

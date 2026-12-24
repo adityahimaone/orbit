@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { api } from '../api'
 import { t } from '../i18n'
 import type { Tool, ToolDefinition } from '../types'
 import { Button } from '../ui/button'
 import { ErrorState, Skeleton } from '../ui/kit'
 import { SidePanel } from '../ui/sheet'
+import { example } from '../view'
+
+const ViewForm = lazy(() => import('./ViewForm'))
 
 type Policy = Tool['policy']
 const lines = (d: ToolDefinition) => JSON.stringify(d, null, 2).split('\n')
@@ -26,6 +29,7 @@ function Definition({ of, other, mark }: { of: ToolDefinition; other: ToolDefini
 export default function ToolDetail({ tool, onClose, onRule }: { tool: Tool; onClose: () => void; onRule: (policy: Policy, dangerous?: boolean) => void }) {
   const [d, setD] = useState<{ hash: string; definition: ToolDefinition; approved: ToolDefinition | null } | null>(null)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   useEffect(() => {
     let current = true
     api<NonNullable<typeof d>>(`/api/m/tools/connections/${tool.connection}/tools/${encodeURIComponent(tool.name)}`).then((x) => { if (current) { setD(x); setError('') } }, (e) => current && setError(e.message))
@@ -49,6 +53,13 @@ export default function ToolDetail({ tool, onClose, onRule }: { tool: Tool; onCl
           <span className="m">{t('tools.dangerousNote')}</span>
         </div>
       )}
+      {tool.read_only && tool.verdict === 'allow' && (
+        <div className="row">
+          <Button type="button" className="btn small" disabled={!ready} onClick={() => setSaving(true)}>{t('views.save')}</Button>
+          <span className="m">{t('views.saveNote')}</span>
+        </div>
+      )}
+      {saving && d && <Suspense fallback={null}><ViewForm connection={tool.connection} tool={tool.name} start={{ name: tool.name, args: example(d.definition.inputSchema), every: 3600 }} onClose={() => setSaving(false)} /></Suspense>}
       {error ? <ErrorState message={error} /> : !d ? <Skeleton /> : (
         <>
           {d.approved && <><h3>{t('tools.before')}</h3><Definition of={d.approved} other={d.definition} mark="−" /></>}

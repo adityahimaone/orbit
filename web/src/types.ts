@@ -41,6 +41,7 @@ export type ToolDefinition = { title?: string; description: string; inputSchema:
 export type HubAgent = { id: string; name: string; connections: string[]; only_tools: string[]; direct: boolean; cautious: boolean; browser: boolean; enabled: boolean; expired: boolean; expires_at: number | null; used_at: number; created_at: number; calls: number }
 export type Approval = { id: string; agent: string; connection: string; tool: string; dangerous: boolean; caution: boolean; changed: boolean; created_at: number; expires_at: number; args: Record<string, unknown> | null }
 export type ToolCall = { id: number; at: number; agent: string; connection: string; tool: string; outcome: string; ms: number; bytes: number }
+export type SavedView = { id: string; name: string; connection: string; tool: string; every: number; tried_at: number; ok_at: number; error: string; stale: boolean }
 export type Machine = { id: string; name: string; enabled: boolean; online: boolean; version: string; seen_at: number; created_at: number; servers: { name: string; kind: 'command' | 'http' | 'socket'; hash: string; connection: string | null; changed: boolean }[] }
 export type CatalogueApp = { id: string; name: string; url: string; access: 'oauth' | 'client' | 'document' | 'token' | 'none' | 'later'; help?: string }
 /** An app to add. One that was pasted brings its key and where that goes. */

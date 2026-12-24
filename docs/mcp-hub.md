@@ -222,8 +222,8 @@ names; it cannot recognise every renamed server, so the last check is yours.
 | Catalogue of integrations | Built (PR 12, 13): short checked list, plus search in the official MCP registry | |
 | Code mode (`execute`) | Copy, on Cloudflare Dynamic Workers | 8 |
 | Large results kept aside | Copy | 8 |
-| Saved dashboards made by an agent | Copy, as saved views in Orbit | 9 |
-| Schedules | Copy, read-only tools only | 9 |
+| Saved dashboards made by an agent | Saved views, made by you from a tool; an agent cannot make them yet | 9, built |
+| Schedules | Built for tools that only read and that your rules allow without asking | 9, built |
 | Webhooks, workflows, custom apps | Later, only when a real need appears | |
 | 1Password, desktop app, teams, billing, SDK | Skip | |
 
@@ -350,7 +350,7 @@ not continue halfway.
 | **6. Orbit's own tools and skills** | **Built.** (a) nine read-only tools in `worker/src/builtin.ts`. (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
 | **7. APIs and catalogue** | **Built.** Sign-in through a browser for an API without MCP, such as Spotify, is not. (a) OpenAPI. (b) GraphQL. (c) registry search and presets | An API without MCP becomes three chosen tools |
 | **8. Code mode** | After your yes to Workers Paid | One program uses three tools, and an "ask" tool still waits |
-| **9. Views, schedules, caution mode** | Each separately | A saved view opens with fresh data |
+| **9. Views, schedules, caution mode** (built) | Each separately | A saved view shows its last result with its age, and runs on its schedule |
 
 Phases 1 to 3 deliver your request. Bitwarden is built as `orbit-link vault` instead of a separate `orbit-vault`, so that it shares the setup and the Keychain; see `docs/DEPLOY.md`.
 
