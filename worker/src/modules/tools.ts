@@ -3,12 +3,14 @@
 import { agentReads, agentWrites, listAgents, pruneCalls } from '../agents.ts'
 import { approvalReads, approvalWrites, pruneApprovals, waiting } from '../approvals.ts'
 import { record } from '../audit.ts'
+import { SELF, selfFetch } from '../builtin.ts'
 import { appOf, catalogue, forbiddenHost } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
 import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
 import { registryReads, registryWrites } from '../mcpregistry.ts'
 import { type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
 import { accessToken, callbackUrl, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
+import { skillReads, skillWrites } from '../skills.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
 import { type Rule, ruleQuery, ruleWrites, strictest } from '../rules.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
@@ -67,14 +69,14 @@ async function one(reg: Registry, id: string) {
 export const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : c.auth === 'oauth' ? accessToken(reg, c) : unseal(reg.env, c.id, c.url, c as Sealed))
 
 /** How to reach a server: over HTTPS, or through the computer that shares it. */
-export const outlet = (reg: Registry, url: string) => (machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
+export const outlet = (reg: Registry, url: string) => (url === SELF ? selfFetch(reg) : machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
 
 /** Reads the tool list. A failure is stored with the connection and keeps the last known tools. */
 async function sync(reg: Registry, c: Connection) {
   const now = reg.now()
   let found: Awaited<ReturnType<typeof discover>>
   try {
-    found = demoMode(reg.env) ? demo(c.id) : await discover(c.url, await credential(reg, c), outlet(reg, c.url), c.place)
+    found = demoMode(reg.env) && c.url !== SELF ? demo(c.id) : await discover(c.url, await credential(reg, c), outlet(reg, c.url), c.place)
   } catch (e) {
     const code = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
     if (e instanceof McpError && e.spent) await refused(reg, c)
@@ -135,6 +137,7 @@ const reads: Read[] = [
   ...agentReads,
   ...approvalReads,
   ...registryReads,
+  ...skillReads,
   { path: new RegExp(`^connections/${ID}/tools/([^/]+)$`), run: async (reg, [id, name]) => {
     const t = await reg.db.prepare('SELECT * FROM tools WHERE connection = ? AND name = ?').bind(id, decode(name)).first<ToolRow>()
     if (!t) throw new HttpError(404, 'not_found')
@@ -150,14 +153,15 @@ const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
 async function input(reg: Registry, req: Request) {
   const b = await body(req, 16 * 1024)
-  const url = publicUrl(str(b.url))
+  const own = str(b.url) === SELF
+  const url = own ? SELF : publicUrl(str(b.url))
   const name = str(b.name)
   const token = str(b.token)
   const place = str(b.place)
-  if (!name || name.length > 60 || !url || /[?#]/.test(url) || !['none', 'bearer', 'oauth'].includes(b.auth as string) || typeof b.enabled !== 'boolean' || !PLACE.test(place)
+  if (!name || name.length > 60 || !url || /[?#]/.test(url) || !['none', 'bearer', 'oauth'].includes(b.auth as string) || typeof b.enabled !== 'boolean' || (own && b.auth !== 'none') || !PLACE.test(place)
     || (token && !/^[\x21-\x7e]{1,4096}$/.test(token)) || !(b.expires_at === null || (Number.isInteger(b.expires_at) && (b.expires_at as number) > 0))) throw new HttpError(400, 'invalid_input')
   const host = new URL(url).hostname
-  if (forbiddenHost(host) || host === new URL(reg.env.ORBIT_ORIGIN!).hostname) throw new HttpError(400, 'forbidden_server')
+  if (!own && (forbiddenHost(host) || host === new URL(reg.env.ORBIT_ORIGIN!).hostname)) throw new HttpError(400, 'forbidden_server')
   return { name, url, auth: b.auth as Connection['auth'], token, place: b.auth === 'bearer' ? place : '', enabled: b.enabled, expires_at: b.auth !== 'bearer' ? null : (b.expires_at as number | null) }
 }
 
@@ -168,6 +172,7 @@ const writes: Write[] = [
   ...approvalWrites,
   ...registryWrites,
   ...ruleWrites,
+  ...skillWrites,
   ...machineWrites(async (reg, id) => sync(reg, await one(reg, id)), MAX_CONNECTIONS),
   ...oauthWrites(async (reg, id) => sync(reg, await one(reg, id))),
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {
@@ -187,14 +192,14 @@ const writes: Write[] = [
   { method: 'PUT', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id], req) => {
     const old = await one(reg, id)
     // The computer says how a shared server is reached, and a sign-in belongs to one address, so only the name and switch can change here.
-    if (machineOf(old.url) || old.auth === 'oauth') {
+    if (old.url === SELF || machineOf(old.url) || old.auth === 'oauth') {
       const b = await body(req)
       if (!str(b.name) || str(b.name).length > 60 || typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid_input')
       await reg.db.prepare('UPDATE connections SET name = ?, enabled = ? WHERE id = ?').bind(str(b.name), b.enabled ? 1 : 0, id).run()
       return ok()
     }
     const i = await input(reg, req)
-    if (i.auth === 'oauth') throw new HttpError(400, 'invalid_input')
+    if (i.auth === 'oauth' || i.url === SELF) throw new HttpError(400, 'invalid_input')
     let s: Partial<Sealed> | null = i.auth === 'bearer' ? old : null
     if (i.auth === 'bearer' && i.token) s = await seal(reg.env, id, i.url, i.token)
     // A saved token only ever goes to the host it was entered for.

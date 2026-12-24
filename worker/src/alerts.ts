@@ -70,7 +70,7 @@ const clock = (at: number, now: number) => {
   return now - at < 86400 / 2 ? iso.slice(11, 16) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`
 }
 
-function title(lang: Lang, code: string, params: string) {
+export function title(lang: Lang, code: string, params: string) {
   const p = JSON.parse(params) as Record<string, string | number>
   const t = words[lang].titles
   const text = t[code] ?? t[`${code}_${p.count === 1 ? 'one' : 'other'}`] ?? code
