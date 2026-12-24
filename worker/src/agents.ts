@@ -57,11 +57,14 @@ export const agentWrites: Write[] = [
   { method: 'POST', path: new RegExp(`^agents/${ID}/token$`), own: true, fresh: true, run: async (reg, [id]) => {
     const secret = token()
     await note(reg, 'tools.agent_token', id)
+    // Whoever held the old token must not leave requests behind.
+    await reg.db.prepare('DELETE FROM approvals WHERE agent = ?').bind(id).run()
     one(await reg.db.prepare('UPDATE agents SET token_hash = ? WHERE id = ?').bind(sha256(secret), id).run())
     return json({ ok: true, id, token: secret })
   } },
   { method: 'DELETE', path: new RegExp(`^agents/${ID}$`), own: true, run: async (reg, [id]) => {
     await note(reg, 'tools.agent_removed', id)
+    await reg.db.prepare('DELETE FROM approvals WHERE agent = ?').bind(id).run()
     one(await reg.db.prepare('DELETE FROM agents WHERE id = ?').bind(id).run())
     return json({ ok: true })
   } },

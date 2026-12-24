@@ -45,6 +45,9 @@ export function attentionDetail(i: { code: string; params: Params; detail: strin
   return i.detail
 }
 
+/** Shows characters that are invisible or turn the text around, which could hide what is being approved. */
+export const visible = (v: string) => v.replace(/[\p{Cf}\p{Cc}\p{Zl}\p{Zp}\p{Co}\p{Cs}]/gu, (c) => (c === '\n' ? c : `\\u{${c.codePointAt(0)!.toString(16)}}`))
+
 export const actionName = (action: string) => tx(`actions.${action.replaceAll('.', '_')}`, action)
 
 export const certDays = (expires: number, now: number) => (expires ? Math.floor((expires - now / 1000) / 86400) : null)

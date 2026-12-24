@@ -142,7 +142,7 @@ describe('protocol', () => {
     expect((await raw({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })).data.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'orbit' } })
     expect((await raw({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '1999-01-01' } })).data.result.protocolVersion).toBe('2025-11-25')
     expect((await raw({ jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202)
-    expect((await older('tools/list')).data.result.tools.map((t: any) => t.name)).toEqual(['search', 'describe', 'call'])
+    expect((await older('tools/list')).data.result.tools.map((t: any) => t.name)).toEqual(['search', 'describe', 'call', 'resume'])
     expect((await older('nope')).data.error.code).toBe(-32601)
   })
 
@@ -203,7 +203,7 @@ describe('tools', () => {
     ]
     for (const [why, prepare, outcome] of cases) {
       await prepare()
-      expect((await run('studio/create_task')).error, why).toBe(true)
+      expect((await run('studio/create_task')).error, why).toBe(outcome === 'refused')
       expect((await history())[0], why).toEqual([why === 'server off' ? 'studio/create_task' : 'create_task', outcome])
     }
     expect(calls).toEqual([])

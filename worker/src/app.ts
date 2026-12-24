@@ -271,7 +271,7 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
   for (const w of module.writes!) {
     const match = w.method === c.req.method && w.path.exec(rest)
     if (!match) continue
-    if (w.fresh) await fresh(c)
+    if (typeof w.fresh === 'function' ? await w.fresh(c.reg, match.slice(1)) : w.fresh) await fresh(c)
     const res = await w.run(c.reg, match.slice(1), c.req)
     if (!w.own) for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s, 'user')
     await c.reg.settle(module, 'user')

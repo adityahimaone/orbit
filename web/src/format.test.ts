@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { actionName, age, attentionDetail, attentionTitle, pct, status, type Node } from './format'
+import { actionName, age, attentionDetail, attentionTitle, pct, status, visible, type Node } from './format'
 import { setLang } from './i18n'
 
 const node: Node = { name: 'a', os: 'linux', online: true, load_avg: null, mem_pct: null, disk_pct: null, lat: null, lon: null, self: false }
@@ -13,6 +13,10 @@ describe('format', () => {
     expect(status({ ...node, online: null })).toBe('unknown')
     expect(status({ ...node, online: false })).toBe('off')
     expect(status({ ...node, disk_pct: 93 })).toBe('danger')
+  })
+
+  it('makes hidden characters visible', () => {
+    expect(visible('a\u202eb\u200bc\n\u{e0041}é✓')).toBe('a\\u{202e}b\\u{200b}c\n\\u{e0041}é✓')
   })
 
   it('writes relative ages in the chosen language', async () => {

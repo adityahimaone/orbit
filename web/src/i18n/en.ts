@@ -102,6 +102,10 @@ export default {
     removeTitle: 'Delete {{name}}?', removeText: 'This date is removed from Orbit. It cannot be undone.', removed: 'Deleted.',
     prevMonth: 'Previous month', nextMonth: 'Next month',
   },
+  approvals: {
+    title: 'Waiting for you', note: 'Approving runs exactly this call, once.', wants: '{{agent}} wants to run {{tool}}', on: 'On {{server}} · {{age}} · until {{time}}', input: 'Input', noInput: 'No input.', approve: 'Approve', deny: 'Refuse', approved: 'Approved. The agent can run it once.', denied: 'Refused.',
+    dangerous: 'You marked this tool as dangerous. Approving asks for your passkey.', changed: 'The server changed this tool after the question, so it cannot run.', unreadable: 'The input cannot be read because the vault key changed. You can only refuse.',
+  },
   agents: {
     title: 'Agents', note: 'Each agent has its own token and sees only the servers you pick.', add: 'Add an agent', empty: 'No agent connected yet.', setup: 'Agents cannot reach Orbit yet. Create the Cloudflare Access application for /mcp and set ORBIT_ACCESS_MCP_AUD; the steps are in docs/DEPLOY.md.',
     allowed: 'Allowed', neverUsed: 'Not used yet', expired: 'Expired', notReady: 'Waits for setup', noServers: 'No servers', calls_one: '{{count}} call in 24 hours', calls_other: '{{count}} calls in 24 hours', used: 'last seen {{age}}',
@@ -109,7 +113,7 @@ export default {
     made: 'Token made.', tokenTitle: 'Connect the agent', tokenOnce: 'This token is shown once. Keep it in the keychain of the computer the agent runs on, not in a chat or a repository.', accessNote: 'ORBIT_MCP_ACCESS_ID and ORBIT_MCP_ACCESS_SECRET are the service token you made in Cloudflare Access.', command: 'Claude Code', done: 'Done',
     copy: 'Copy', copied: 'Copied.', copyFailed: 'The browser did not allow copying. Select the text instead.', newToken: 'New token', newTokenTitle: 'Make a new token for {{name}}?', newTokenText: 'The old token stops working at once.', removeTitle: 'Remove {{name}}?', removeText: 'Its token stops working at once.', removed: 'Agent removed.',
     history: 'Recent calls', historyNote: 'Kept for 30 days, without the input or the answer.', noCalls: 'No calls yet.', tool: 'Tool', outcome: 'Result', agent: 'Agent', when: 'When', took: 'Took',
-    outcomes: { ok: 'Done', tool_error: 'Tool reported an error', refused: 'Refused', needs_approval: 'Needs approval', input_required: 'Wants an answer from a person' },
+    outcomes: { ok: 'Done', tool_error: 'Tool reported an error', refused: 'Refused', needs_approval: 'Asked you', input_required: 'Wants an answer from a person' },
   },
   tools: {
     title: 'MCP tools', lead: 'The servers your agents may use through Orbit, and a rule for each of their tools.', add: 'Connect a server', connections: 'Servers', connectionsNote: 'Checked every hour.',
@@ -118,12 +122,12 @@ export default {
     addTitle: 'Connect a server', editTitle: 'Edit {{name}}', url: 'MCP address', auth: 'Sign in with', bearer: 'Token', noAuth: 'Nothing', token: 'Token', newToken: 'New token, empty keeps the saved one', expires: 'Expires, optional',
     tokenNote: 'Use a read-only token where the server has one. It is stored encrypted, goes only to this address, and is never shown again.', use: 'Use this server', on: 'On', off: 'Switched off',
     removeTitle: 'Disconnect {{name}}?', removeText: 'Its token and the rules for its tools are deleted.', removed: 'Disconnected.',
-    tools: 'Tools', toolsNote: 'Agents only run what you allow. Tools that ask are refused until Orbit can ask you.', search: 'Search tools', filter: 'Show', filters: { all: 'All', review: 'To review', allow: 'Allowed', ask: 'Ask', block: 'Blocked' },
+    tools: 'Tools', toolsNote: 'Agents only run what you allow. Tools that ask wait for your approval at the top of this page.', search: 'Search tools', filter: 'Show', filters: { all: 'All', review: 'To review', allow: 'Allowed', ask: 'Ask', block: 'Blocked' },
     selected_one: '{{count}} selected', selected_other: '{{count}} selected', selectAll: 'Select all shown', select: 'Select {{name}}', ruled_one: 'Rule saved.', ruled_other: 'Rule saved for {{count}} tools.', noMatch: 'No tool matches.',
     server: 'Server', rule: 'Rule', does: 'What it says it does', dangerous: 'dangerous', readOnly: 'says read-only',
     policy: { allow: 'Allow', ask: 'Ask me', block: 'Block' }, verdict: { allow: 'Allowed', ask: 'Asks you', block: 'Blocked', review: 'Changed, review', new: 'New, asks you', gone: 'No longer offered' },
-    verdictNote: { allow: 'Agents may run this without asking.', ask: 'Agents can see this tool but not run it. Orbit cannot ask you for approval yet.', block: 'Agents cannot run this.', review: 'The server changed this tool after you set its rule. It cannot run until you choose again.', gone: 'The server no longer offers this tool.', forbidden: 'Orders, job applications, sending mail and password vaults stay blocked.' },
-    hintNote: 'The server says this tool only reads. That is its own claim.', markDangerous: 'Mark as dangerous', notDangerous: 'Not dangerous', dangerousNote: 'Will need your passkey for every call.', definition: 'Definition', before: 'What you approved', after: 'What the server says now',
+    verdictNote: { allow: 'Agents may run this without asking.', ask: 'Every call waits for your approval.', block: 'Agents cannot run this.', review: 'The server changed this tool after you set its rule. It cannot run until you choose again.', gone: 'The server no longer offers this tool.', forbidden: 'Orders, job applications, sending mail and password vaults stay blocked.' },
+    hintNote: 'The server says this tool only reads. That is its own claim.', markDangerous: 'Mark as dangerous', notDangerous: 'Not dangerous', dangerousNote: 'Every call waits for you, and approving needs a passkey login from the last 5 minutes.', definition: 'Definition', before: 'What you approved', after: 'What the server says now',
     error: { no_answer: 'No answer', unauthorized: 'Token refused', redirected: 'Address redirects elsewhere', refused: 'Request refused', not_mcp: 'Not an MCP server', too_large: 'Answer too large', vault_not_configured: 'Vault key missing', vault_key_changed: 'Vault key changed, enter the token again', vault_damaged: 'Stored token is damaged, enter it again', failed: 'Check failed' },
   },
   settings: {
@@ -170,7 +174,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Open', resolved: 'Resolved', snoozed: 'Snoozed' },
   },
   actions: {
-    tools_rule: 'Tool rule changed', tools_call: 'Tool run by an agent', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
+    tools_rule: 'Tool rule changed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
     alerts_change: 'Alert settings changed', alerts_test: 'Test message requested', alert_sent: 'Telegram message sent', alert_failed: 'Telegram message failed',
     agent_scopes: 'Agent token scopes changed', login: 'Signed in with passkey', login_denied: 'Sign-in rejected', logout: 'Signed out', lock: 'Screen locked', unlock: 'Unlocked with PIN', unlock_denied: 'Wrong PIN', pin_set: 'PIN changed', pin_locked_out: 'Wrong PIN 5 times, session ended',
     bootstrap_code: 'Enrolment code created', passkey_register: 'Passkey registered', passkey_register_denied: 'Passkey registration rejected', passkey_rename: 'Passkey renamed', passkey_delete: 'Passkey deleted', session_revoke: 'Session revoked',
@@ -178,6 +182,7 @@ export default {
     sync_ok: 'Sync succeeded', sync_failed: 'Sync failed', attention_opened: 'Alert opened', attention_resolved: 'Alert resolved', attention_snoozed: 'Alert snoozed', attention_woken: 'Alert woken', dns_added: 'Hostname added', dns_removed: 'Hostname removed',
   },
   attention: {
+    mcp_approval_one: '{{name}} waits for your approval', mcp_approval_other: '{{name}} waits for {{count}} approvals',
     mcp_failed: 'MCP server {{name}} cannot be read', mcp_review_one: '{{count}} tool of {{name}} changed and needs review', mcp_review_other: '{{count}} tools of {{name}} changed and need review',
     mcp_expiry_one: 'Token for {{name}} expires in {{count}} day', mcp_expiry_other: 'Token for {{name}} expires in {{count}} days', mcp_expired: 'Token for {{name}} has expired',
     app_app: '{{name}} has stopped on the VPS', app_route: '{{name}} runs, but its public address does not reach it', app_no_answer: '{{name}} is not answering', app_http: '{{name}} answers with an error',
@@ -196,7 +201,7 @@ export default {
     vault_not_configured: 'Set the Worker secret ORBIT_VAULT_KEY first. The steps are in docs/DEPLOY.md.', token_required: 'Enter the token for this address.', forbidden_server: 'Orbit does not connect to this server.', too_many_connections: 'At most 12 servers can be connected.',
     tool_changed: 'This tool changed in the meantime. Look at it again.', tool_forbidden: 'This kind of tool stays blocked.', connection_off: 'This server is switched off.',
     telegram_not_configured: 'Telegram is not configured yet.', telegram_failed: 'Telegram did not accept the message. The reason is shown on this page.',
-    missing_scope: 'This agent token may not send that data.', too_many_monitors: 'At most 12 apps can be checked at once. Pause one first.', name_taken: 'That name is already used.', too_many_agents: 'At most 20 agents can be connected.', generic: 'Request failed ({{status}})', network: 'Cannot reach Orbit. Check your connection.',
+    missing_scope: 'This agent token may not send that data.', too_many_monitors: 'At most 12 apps can be checked at once. Pause one first.', name_taken: 'That name is already used.', approval_gone: 'This request was already answered or has expired.', too_many_agents: 'At most 20 agents can be connected.', generic: 'Request failed ({{status}})', network: 'Cannot reach Orbit. Check your connection.',
     unauthorized: 'Sign in again.', locked: 'The session is locked.', reauth: 'Confirm with your passkey first.', module_off: 'This module is switched off.', unknown_source: 'Unknown source.', unknown_module: 'Unknown module.',
     pushed_source: 'This source is sent by the agent on the VPS.', bad_snapshot: 'The snapshot was rejected.', rate_limited: 'Too many attempts. Wait a moment.', bad_code: 'That code is not valid.',
     register_failed: 'Registration failed.', login_failed: 'Sign-in failed.', pin_length: 'The PIN needs at least 6 characters.', not_locked: 'There is no locked session.', pin_locked_out: 'Too many wrong PINs. Sign in with your passkey again.',

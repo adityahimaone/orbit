@@ -160,8 +160,9 @@ for v in ORBIT_MCP_TOKEN ORBIT_MCP_ACCESS_ID ORBIT_MCP_ACCESS_SECRET; do
 done
 ```
 
-`claude mcp list` must then say `orbit … Connected`. Only tools set to "allow" run. "Ask" is refused until Orbit can ask
-for approval. To stop an agent, switch it off or remove it on the same page; the next call already fails. The module
+`claude mcp list` must then say `orbit … Connected`. Tools set to "allow" run at once. For "ask", the agent gets an approval
+id; you approve or refuse on the MCP tools page within 15 minutes, and the agent then runs it once with `resume`. With
+alerts on, Telegram says when something waits. Approvals need `ORBIT_VAULT_KEY`, because the input is stored encrypted. To stop an agent, switch it off or remove it on the same page; the next call already fails. The module
 switch in Settings stops all agents.
 
 ## 7. Cut over

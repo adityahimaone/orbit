@@ -24,7 +24,7 @@ export type Item = { key: string; module: string; severity: 'danger' | 'warn'; c
 export type State = { source: string; state: 'live' | 'stale' | 'never'; ok_at: number; tried_at: number; error?: string; payload?: unknown }
 
 /** `own`: the write fetched what it needs itself, so the module's sources are not pulled after it. `fresh`: needs a recent passkey login. */
-export type Write = { method: string; path: RegExp; own?: boolean; fresh?: boolean; run: (reg: Registry, match: string[], req: Request) => Promise<Response> }
+export type Write = { method: string; path: RegExp; own?: boolean; fresh?: boolean | ((reg: Registry, match: string[]) => Promise<boolean>); run: (reg: Registry, match: string[], req: Request) => Promise<Response> }
 
 /** GET paths next to `list`. */
 export type Read = { path: RegExp; run: (reg: Registry, match: string[], query: URLSearchParams) => Promise<unknown> }
