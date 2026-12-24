@@ -11,13 +11,15 @@ import { cloudflare } from './modules/cloudflare.ts'
 import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
 import { renewal } from './modules/renewal.ts'
+import { tools } from './modules/tools.ts'
 import { Passkeys } from './passkey.ts'
 import { setPin, verifyPin } from './pin.ts'
 import { Registry } from './registry.ts'
 import { LIFETIME, Sessions } from './session.ts'
 import { body, HttpError, json } from './util.ts'
+import { hasKey } from './vault.ts'
 
-export const modules = [apps, devices, cloudflare, github, renewal]
+export const modules = [apps, devices, cloudflare, github, renewal, tools]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -239,6 +241,7 @@ const routes: Route[] = [
       { id: 'agent', name: 'VPS agent (Tailscale, Tailmon)', configured: !!(await c.reg.db.prepare('SELECT 1 FROM agent_tokens WHERE revoked_at = 0').first()), env: '/etc/orbit/agent.env on the VPS', scope: 'write device and service snapshots only' },
       { id: 'cloudflare', name: 'Cloudflare', configured: !!e.ORBIT_CF_TOKEN, env: 'ORBIT_CF_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Zone, DNS, SSL and Certificates, Workers Scripts, R2: Read' },
       { id: 'github', name: 'GitHub', configured: !!e.ORBIT_GITHUB_TOKEN, env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
+      { id: 'vault', name: 'MCP credentials', configured: hasKey(e), env: 'ORBIT_VAULT_KEY', scope: 'encrypts the tokens of MCP servers' },
       { id: 'telegram', name: 'Telegram', configured: configured(e), env: 'ORBIT_TELEGRAM_TOKEN, ORBIT_TELEGRAM_CHAT', scope: 'send messages to one chat' },
     ]
   }),
@@ -268,7 +271,7 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
     const match = w.method === c.req.method && w.path.exec(rest)
     if (!match) continue
     const res = await w.run(c.reg, match.slice(1), c.req)
-    for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s, 'user')
+    if (!w.own) for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s, 'user')
     await c.reg.settle(module, 'user')
     return res
   }

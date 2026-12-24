@@ -1,0 +1,227 @@
+// MCP connections and the rules for their tools. Nothing here calls a tool yet: this part
+// decides which server is trusted with which credential, and what an agent may later run.
+import { record } from '../audit.ts'
+import { demoMode, type Env } from '../env.ts'
+import { type Definition, discover, type Found, McpError } from '../mcp.ts'
+import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
+import { body, HttpError, json, sha256 } from '../util.ts'
+import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
+import { publicUrl } from './apps.ts'
+
+export type Policy = 'allow' | 'ask' | 'block'
+type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer'; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string }
+type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number }
+
+const MAX_CONNECTIONS = 12
+const HOUR = 3600
+const DAY = 86400
+const WARN_EXPIRY = 14 * DAY
+
+/** Office systems and password managers stay outside, whatever a form says. */
+const FORBIDDEN_HOST = /(^|\.)(fast-8\.com|bitwarden\.(com|eu|net))$/
+/**
+ * Never allowed, on any server: orders, job applications, sending mail, reading a vault.
+ * Matching names is a safety net under the rules, not a replacement for a read-only token.
+ */
+const FORBIDDEN_TOOL = /bitwarden|vaultwarden|send_?e?mail|(place|submit|create)_?(stock_?|trade_?|buy_?|sell_?)?order|submit_?(job_?)?application|apply_?(to_?)?job/i
+export const forbidden = (name: string) => FORBIDDEN_TOOL.test(name.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/[-./:]/g, '_'))
+
+export type Verdict = Policy | 'review'
+/** The one place that says what happens when an agent calls a tool. */
+export function verdict(t: Pick<ToolRow, 'name' | 'definition' | 'approved' | 'policy' | 'gone'>): Verdict {
+  if (t.gone || t.policy === 'block' || forbidden(t.name)) return 'block'
+  if (t.approved === null) return 'ask'
+  // Someone changed what was approved, so the old answer no longer counts.
+  return t.approved === t.definition ? t.policy : 'review'
+}
+
+/** Checks one connection a run, the one that has waited longest, so a run stays small. */
+const connections: Source = {
+  name: 'connections', interval: 300, staleAfter: 1800,
+  fetch: async (reg) => {
+    const c = await reg.db.prepare('SELECT * FROM connections WHERE enabled = 1 AND checked_at <= ? ORDER BY checked_at LIMIT 1').bind(reg.now() - HOUR).first<Connection>()
+    if (c) await sync(reg, c)
+    return { payload: null, at: reg.now() }
+  },
+}
+
+async function one(reg: Registry, id: string) {
+  const c = await reg.db.prepare('SELECT * FROM connections WHERE id = ?').bind(id).first<Connection>()
+  if (!c) throw new HttpError(404, 'not_found')
+  return c
+}
+
+const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : unseal(reg.env, c.id, c.url, c as Sealed))
+
+/** Reads the tool list. A failure is stored with the connection and keeps the last known tools. */
+async function sync(reg: Registry, c: Connection) {
+  const now = reg.now()
+  let found: Awaited<ReturnType<typeof discover>>
+  try {
+    found = demoMode(reg.env) ? demo(c.id) : await discover(c.url, await credential(reg, c), reg.deps.fetch)
+  } catch (e) {
+    const code = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
+    await reg.db.prepare('UPDATE connections SET checked_at = ?, error = ? WHERE id = ?').bind(now, code, c.id).run()
+    return
+  }
+  const { results } = await reg.db.prepare('SELECT name, hash, gone FROM tools WHERE connection = ?').bind(c.id).all<{ name: string; hash: string; gone: number }>()
+  const known = new Map(results.map((r) => [r.name, r]))
+  const names = new Set(found.tools.map((t) => t.name))
+  await reg.db.batch([
+    reg.db.prepare("UPDATE connections SET checked_at = ?1, ok_at = ?1, error = '', protocol = ?2, server = ?3 WHERE id = ?4").bind(now, found.protocol, found.server, c.id),
+    ...found.tools.filter((t) => known.get(t.name)?.hash !== t.hash || known.get(t.name)?.gone).map((t) =>
+      reg.db.prepare('INSERT INTO tools (connection, name, definition, hash) VALUES (?,?,?,?) ON CONFLICT(connection, name) DO UPDATE SET definition = excluded.definition, hash = excluded.hash, gone = 0').bind(c.id, t.name, t.definition, t.hash)),
+    // The row stays, so that a blocked tool can not come back as a new one.
+    ...results.filter((r) => !names.has(r.name) && !r.gone).map((r) => reg.db.prepare('UPDATE tools SET gone = 1 WHERE connection = ? AND name = ?').bind(c.id, r.name)),
+  ])
+}
+
+const state = (t: ToolRow) => (t.gone ? 'gone' : t.approved === null ? 'new' : t.approved === t.definition ? 'ok' : 'changed')
+
+async function view(reg: Registry) {
+  const [cs, ts] = await reg.db.batch<any>([
+    reg.db.prepare('SELECT * FROM connections ORDER BY name'),
+    reg.db.prepare('SELECT * FROM tools ORDER BY connection, name'),
+  ])
+  const { payload: _, ...source } = await reg.state(connections)
+  return {
+    vault: hasKey(reg.env),
+    max_connections: MAX_CONNECTIONS,
+    sources: [source],
+    connections: (cs.results as Connection[]).map((c) => ({
+      id: c.id, name: c.name, url: c.url, auth: c.auth, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
+      protocol: c.protocol, server: c.server, checked_at: c.checked_at, ok_at: c.ok_at, error: c.error,
+    })),
+    tools: (ts.results as ToolRow[]).map((t) => {
+      const d = JSON.parse(t.definition) as Definition
+      return {
+        connection: t.connection, name: t.name, description: d.description.slice(0, 200), hash: t.hash, policy: t.policy, dangerous: !!t.dangerous,
+        // The server says so itself: a hint for the owner, never a permission.
+        read_only: d.annotations?.readOnlyHint === true, state: state(t), verdict: verdict(t), forbidden: forbidden(t.name),
+      }
+    }),
+  }
+}
+
+const ID = '([a-z0-9][a-z0-9-]{0,39})'
+const reads: Read[] = [
+  { path: new RegExp(`^connections/${ID}/tools/([^/]+)$`), run: async (reg, [id, name]) => {
+    const t = await reg.db.prepare('SELECT * FROM tools WHERE connection = ? AND name = ?').bind(id, decode(name)).first<ToolRow>()
+    if (!t) throw new HttpError(404, 'not_found')
+    return { name: t.name, hash: t.hash, state: state(t), definition: JSON.parse(t.definition), approved: t.approved === null || t.approved === t.definition ? null : JSON.parse(t.approved) }
+  } },
+]
+
+function decode(v: string) {
+  try { return decodeURIComponent(v) } catch { throw new HttpError(400, 'bad_request') }
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+
+async function input(reg: Registry, req: Request) {
+  const b = await body(req, 16 * 1024)
+  const url = publicUrl(str(b.url))
+  const name = str(b.name)
+  const token = str(b.token)
+  if (!name || name.length > 60 || !url || /[?#]/.test(url) || (b.auth !== 'none' && b.auth !== 'bearer') || typeof b.enabled !== 'boolean'
+    || (token && !/^[\x21-\x7e]{1,4096}$/.test(token)) || !(b.expires_at === null || (Number.isInteger(b.expires_at) && (b.expires_at as number) > 0))) throw new HttpError(400, 'invalid_input')
+  const host = new URL(url).hostname
+  if (FORBIDDEN_HOST.test(host) || /bitwarden|vaultwarden/i.test(host) || host === new URL(reg.env.ORBIT_ORIGIN!).hostname) throw new HttpError(400, 'forbidden_server')
+  return { name, url, auth: b.auth as Connection['auth'], token, enabled: b.enabled, expires_at: b.auth === 'none' ? null : (b.expires_at as number | null) }
+}
+
+const ok = () => json({ ok: true })
+
+const writes: Write[] = [
+  { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {
+    const i = await input(reg, req)
+    if (i.auth === 'bearer' && !i.token) throw new HttpError(400, 'token_required')
+    const n = await reg.db.prepare('SELECT COUNT(*) AS n FROM connections').first<{ n: number }>()
+    if (n!.n >= MAX_CONNECTIONS) throw new HttpError(409, 'too_many_connections')
+    const id = i.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '')
+    if (!id) throw new HttpError(400, 'invalid_input')
+    const s = i.auth === 'bearer' ? await seal(reg.env, id, i.url, i.token) : null
+    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, secret, nonce, key_id, expires_at, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(id, i.name, i.url, i.auth, s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now()).run()
+    if (r.meta.changes !== 1) throw new HttpError(409, 'name_taken')
+    if (i.enabled) await sync(reg, await one(reg, id))
+    return json({ ok: true, id })
+  } },
+  { method: 'PUT', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id], req) => {
+    const i = await input(reg, req)
+    const old = await one(reg, id)
+    let s: Partial<Sealed> | null = i.auth === 'bearer' ? old : null
+    if (i.auth === 'bearer' && i.token) s = await seal(reg.env, id, i.url, i.token)
+    // A saved token only ever goes to the host it was entered for.
+    else if (i.auth === 'bearer' && (!old.secret || new URL(old.url).origin !== new URL(i.url).origin)) throw new HttpError(400, 'token_required')
+    const moved = old.url !== i.url
+    await reg.db.batch([
+      reg.db.prepare('UPDATE connections SET name = ?, url = ?, auth = ?, secret = ?, nonce = ?, key_id = ?, expires_at = ?, enabled = ? WHERE id = ?')
+        .bind(i.name, i.url, i.auth, s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
+      // Another address is another server: approvals start again, blocks stay.
+      ...(moved ? [reg.db.prepare("UPDATE tools SET approved = NULL, policy = CASE policy WHEN 'block' THEN 'block' ELSE 'ask' END WHERE connection = ?").bind(id)] : []),
+    ])
+    if (i.enabled) await sync(reg, await one(reg, id))
+    return ok()
+  } },
+  { method: 'DELETE', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id]) => {
+    await one(reg, id)
+    await reg.db.batch([reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id), reg.db.prepare('DELETE FROM connections WHERE id = ?').bind(id)])
+    return ok()
+  } },
+  { method: 'POST', path: new RegExp(`^connections/${ID}/sync$`), own: true, run: async (reg, [id]) => {
+    const c = await one(reg, id)
+    if (!c.enabled) throw new HttpError(409, 'connection_off')
+    await sync(reg, c)
+    return ok()
+  } },
+  // Rules name the hash that was on screen, so a definition that changed meanwhile is not approved unseen.
+  { method: 'PUT', path: new RegExp(`^connections/${ID}/tools$`), own: true, run: async (reg, [id], req) => {
+    const b = await body(req, 64 * 1024)
+    const picked = b.tools as { name?: unknown; hash?: unknown }[]
+    if (!Array.isArray(picked) || !picked.length || picked.length > 300 || picked.some((t) => typeof t?.name !== 'string' || typeof t.hash !== 'string')
+      || !['allow', 'ask', 'block'].includes(b.policy as string) || !(b.dangerous === undefined || typeof b.dangerous === 'boolean')) throw new HttpError(400, 'invalid_input')
+    const { results } = await reg.db.prepare('SELECT name, hash, gone FROM tools WHERE connection = ?').bind(id).all<{ name: string; hash: string; gone: number }>()
+    const known = new Map(results.map((r) => [r.name, r]))
+    for (const t of picked) {
+      const k = known.get(t.name as string)
+      if (!k || k.gone) throw new HttpError(404, 'not_found')
+      if (k.hash !== t.hash) throw new HttpError(409, 'tool_changed')
+      if (b.policy !== 'block' && forbidden(k.name)) throw new HttpError(403, 'tool_forbidden')
+    }
+    await record(reg.db, reg.now(), 'owner', 'tools.rule', `${id}: ${b.policy}${b.dangerous === undefined ? '' : b.dangerous ? ', dangerous' : ', not dangerous'}: ${picked.map((t) => t.name).join(', ')}`.slice(0, 2000))
+    const r = await reg.db.batch(picked.map((t) => reg.db.prepare('UPDATE tools SET policy = ?, approved = definition, dangerous = COALESCE(?, dangerous) WHERE connection = ? AND name = ? AND hash = ?')
+      .bind(b.policy, b.dangerous === undefined ? null : b.dangerous ? 1 : 0, id, t.name, t.hash)))
+    if (r.some((x) => x.meta.changes !== 1)) throw new HttpError(409, 'tool_changed')
+    return ok()
+  } },
+]
+
+async function attention(reg: Registry) {
+  const now = reg.now()
+  const [cs, changed] = await reg.db.batch<any>([
+    reg.db.prepare('SELECT id, name, error, expires_at FROM connections WHERE enabled = 1'),
+    reg.db.prepare("SELECT connection, COUNT(*) AS n FROM tools WHERE gone = 0 AND policy <> 'block' AND approved IS NOT NULL AND approved <> definition GROUP BY connection"),
+  ])
+  const review = new Map((changed.results as { connection: string; n: number }[]).map((r) => [r.connection, r.n]))
+  const out: Item[] = []
+  for (const c of cs.results as Connection[]) {
+    const item = (kind: string, severity: Item['severity'], code: string, params: Item['params'] = {}, detail?: string) => out.push({ key: `tools:${kind}:${c.id}`, module: 'tools', severity, code, params: { name: c.name, ...params }, detail })
+    if (c.error) item('failed', 'warn', 'mcp_failed', {}, c.error)
+    if (review.has(c.id)) item('review', 'warn', 'mcp_review', { count: review.get(c.id)! })
+    if (c.expires_at !== null && c.expires_at - now < WARN_EXPIRY) item('expiry', c.expires_at <= now ? 'danger' : 'warn', c.expires_at <= now ? 'mcp_expired' : 'mcp_expiry', { count: Math.max(1, Math.ceil((c.expires_at - now) / DAY)) })
+  }
+  return out
+}
+
+export const tools: Module = { id: 'tools', sources: (_: Env) => [connections], read: view, reads, writes, attention }
+
+/** Sample tools for local development, where no server is contacted. */
+function demo(id: string) {
+  const text: Record<string, string> = { list_boards: 'List boards', list_tasks: 'List tasks on a board, optionally by status', get_task: 'Get a task by id', create_task: 'Create a task', delete_task: 'Delete a task', get_telemetry: 'Run counts and durations', send_email: 'Send an email' }
+  const tools = Object.entries(text).map(([name, description]): Found => {
+    const definition = JSON.stringify({ ...(/^(list|get)_/.test(name) ? { annotations: { readOnlyHint: true } } : {}), description, inputSchema: { properties: { id: { type: 'string' } }, type: 'object' } })
+    return { name, definition, hash: sha256(definition) }
+  })
+  return { protocol: '2026-07-28', server: `${id} (demo)`, tools }
+}

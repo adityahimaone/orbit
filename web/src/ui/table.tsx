@@ -19,3 +19,5 @@ export const Body = (props: ComponentProps<'tbody'>) => <tbody {...props} />
 export const Row = ({ selected, ...props }: ComponentProps<'tr'> & { selected?: boolean }) => <tr aria-selected={selected} {...props} />
 export const RowHead = (props: ComponentProps<'th'>) => <th scope="row" {...props} />
 export const Cell = (props: Omit<ComponentProps<'td'>, 'title'>) => <td {...props} />
+export const HeadCell = (props: Omit<ComponentProps<'th'>, 'title'>) => <th scope="col" {...props} />
+export const TopRow = ({ children }: { children: ReactNode }) => <thead><tr>{children}</tr></thead>

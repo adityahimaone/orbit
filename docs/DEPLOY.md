@@ -26,6 +26,7 @@ listed here, never into git or chat.
 | `ORBIT_CF_TOKEN`, `ORBIT_CF_ACCOUNT_ID` | Worker secrets, optional | read-only API token: Zone, DNS, SSL and Certificates, Workers Scripts, Workers R2 Storage (all Read) |
 | `ORBIT_GITHUB_TOKEN` | Worker secret, optional | fine-grained, read only: Metadata, Pull requests, Actions, Dependabot alerts |
 | `ORBIT_TELEGRAM_TOKEN`, `ORBIT_TELEGRAM_CHAT` | Worker secrets, optional | bot token and chat id for alerts (step 6) |
+| `ORBIT_VAULT_KEY` | Worker secret, optional | `openssl rand -hex 32`; encrypts the tokens of MCP servers (step 6) |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions secret | deploy token: Account > Workers Scripts: Edit, Account > D1: Edit |
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions secret | account ID |
 | `ORBIT_D1_ID` | GitHub Actions **variable** | database id from step 1 |
@@ -124,6 +125,19 @@ contain app and service names, so use a private chat.
 
 Orbit can not report its own outage. The agent package therefore installs `orbit-watch.timer`, which uses the VPS's own
 `vps-notify.sh` when Orbit has not accepted data for 15 minutes. Check it with `systemctl list-timers orbit-watch.timer`.
+
+### MCP servers
+
+```sh
+openssl rand -hex 32 | npx wrangler secret put ORBIT_VAULT_KEY --name orbit
+```
+
+Nobody needs to know this key. If it is lost or replaced, enter each server's token again; nothing else is affected.
+
+Then MCP tools > Connect a server. For Switchyard Studio, create a token on the VPS with
+`switchyard-studio token create --name orbit --scope read --db <its database>`, and enter it with the address
+`https://<studio host>/mcp`. Every tool starts as "ask". Agents can not connect to Orbit yet, so the rules have no
+effect until the next part of the hub.
 
 ## 7. Cut over
 
