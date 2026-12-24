@@ -10,6 +10,8 @@ export interface Env {
   ORBIT_CF_TOKEN?: string
   ORBIT_CF_ACCOUNT_ID?: string
   ORBIT_GITHUB_TOKEN?: string
+  /** 64 hex characters. Encrypts the credentials of MCP connections. */
+  ORBIT_VAULT_KEY?: string
   /** Bot token and chat for alerts. */
   ORBIT_TELEGRAM_TOKEN?: string
   ORBIT_TELEGRAM_CHAT?: string

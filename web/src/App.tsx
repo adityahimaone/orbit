@@ -13,6 +13,7 @@ const pages = {
   '/cloudflare': lazy(() => import('./pages/Cloudflare')),
   '/github': lazy(() => import('./pages/GitHub')),
   '/renewal': lazy(() => import('./pages/Renewal')),
+  '/tools': lazy(() => import('./pages/Tools')),
   '/logs': lazy(() => import('./pages/Logs')),
   '/settings': lazy(() => import('./pages/Settings')),
 }

@@ -39,6 +39,7 @@ export function attentionTitle(code: string, p: Params = {}): string {
 }
 
 export function attentionDetail(i: { code: string; params: Params; detail: string }): string {
+  if (i.code === 'mcp_failed') return tx(`tools.error.${i.detail}`, i.detail)
   if (i.code === 'node_down' && i.params.seen && !String(i.params.seen).startsWith('0001')) return t('attention.lastSeen', { date: dateTime(i.params.seen) })
   if (i.params.due) return t('attention.due', { date: date(String(i.params.due)) })
   return i.detail
@@ -52,7 +53,7 @@ export type Mark = 'ok' | 'warn' | 'danger' | 'off' | 'unknown'
 export const rank: Record<Mark, number> = { danger: 0, warn: 1, unknown: 2, off: 3, ok: 4 }
 
 export const moduleName = (id: string) => tx(`nav.${id}`, id)
-export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal' }
+export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal', tools: '/tools' }
 
 export const appMark: Record<'up' | 'degraded' | 'down' | 'unknown' | 'paused', Mark> = { up: 'ok', degraded: 'warn', down: 'danger', unknown: 'unknown', paused: 'off' }
 

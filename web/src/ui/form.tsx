@@ -31,7 +31,7 @@ export function SecretField({ label, value, onChange, fresh, autoFocus }: { labe
       <FieldLabel>{label}</FieldLabel>
       <PasswordInput className="secret" value={value} onValueChange={(v) => onChange(v)} autoComplete={fresh ? 'new-password' : 'off'}>
         <PasswordInputControl autoFocus={autoFocus} />
-        <PasswordInputToggle className="btn small" aria-label={t('settings.showPin')}>{(s) => (s.visible ? t('common.hide') : t('common.show'))}</PasswordInputToggle>
+        <PasswordInputToggle className="btn small">{(s) => (s.visible ? t('common.hide') : t('common.show'))}</PasswordInputToggle>
       </PasswordInput>
     </Field>
   )

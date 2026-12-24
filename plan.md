@@ -241,7 +241,7 @@ it can send custom headers.
 
 ### 4.4 Tool policies
 
-- A new tool starts as **ask**. You can allow all tools marked read-only with one action.
+- A new tool starts as **ask**. Several tools can be selected and changed in one action.
 - A server's own `readOnlyHint` is a suggestion for you, not a permission. The server wrote it.
 - **Tool definitions are pinned by hash.** If a description or schema changes, the tool returns to review and shows a
   diff. This stops a server from quietly changing what an approved tool does.
@@ -272,6 +272,14 @@ it can send custom headers.
   refresh while the others wait.
 
 ### 4.7 Data model
+
+`connections` and `tools` are built in `worker/migrations/0005_tools.sql`. Two changes from the sketch below. The
+credential is bound to the server's origin as well as the connection id. A tool keeps its approved definition, not only a
+hash, so a change can be shown side by side.
+
+The MCP client is about 170 lines in `worker/src/mcp.ts` instead of the official package, whose client alone is 96 KB
+gzip in the Worker. Checked against a locally built Switchyard Studio (protocol 2025-11-25, 67 tools) and the official
+TypeScript server (2026-07-28).
 
 ```sql
 CREATE TABLE connections (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL, auth TEXT NOT NULL, secret BLOB, nonce BLOB, key_version INTEGER, expires_at INTEGER, secret_ref TEXT, enabled INTEGER NOT NULL DEFAULT 1, checked_at INTEGER, error TEXT NOT NULL DEFAULT '');
@@ -390,7 +398,7 @@ Each phase ships on its own, behind its module switch, with tests and both langu
 |---|---|---|
 | **1. Apps** | (a) migration, token scopes, probe step, module reads, API. (b) Apps page, hub widget. (c) agent units and timers. (d) detail page with bklit | A stopped app shows as down within 4 minutes with the right cause, a removed Caddy route shows as a route problem, and a silent agent never shows as up |
 | **2. Alerts** | Telegram for down, recovered, stale IDX data and failed backup, with grouping and quiet hours. `orbit-watch` on the VPS for Orbit itself | One outage sends one message and one recovery |
-| **3. MCP hub** | (a) encryption, connections, tool sync, policy. (b) `/mcp/<profile>` with `search`, `describe`, `call`. (c) approvals and `resume`. (d) pages. (e) built-in Orbit tools | Claude lists Studio boards through Orbit, a write waits for you, and revoking works on the next call |
+| **3. MCP hub** | (a) encryption, connections, tool sync, policy, and their page: **built**. (b) `/mcp/<profile>` with `search`, `describe`, `call`. (c) approvals and `resume`. (d) pages for agents and approvals. (e) built-in Orbit tools | Claude lists Studio boards through Orbit, a write waits for you, and revoking works on the next call |
 | **4. Skills and OAuth** | Skills index and page, `orbit skills sync`, OAuth connections, Social Vault MCP over HTTP (in its repository) | A skill edit reaches two agents after one reviewed sync |
 | **5. Bitwarden and more sources** | `orbit-vault`, links, OpenAPI import, short catalog, 9Router usage charts | Counts appear, and a test proves names cannot be sent |
 | **6. Code mode** | Workers Paid, `execute`, limits | One program uses three tools and an "ask" tool still waits for you |
