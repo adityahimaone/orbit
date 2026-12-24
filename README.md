@@ -32,6 +32,11 @@ go vet ./... && go test ./...
 (cd web && pnpm test && pnpm build)   # build fails above 200 KB initial JS (gzip)
 ```
 
+## UI
+
+The Kokpit design system lives in `web/src/theme.css` (tokens and component styles) and `web/src/ui/`.
+Behaviour comes from [UI SDK](https://ui-sdk.dev) (`@ui-sdk/react`, headless, pinned beta); the looks are ours.
+
 ## Not done yet
 
 Outbound notifications, R2 backup freshness and cost, Cloudflare analytics and WAF events.

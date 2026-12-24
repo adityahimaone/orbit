@@ -140,6 +140,9 @@ func (r *Registry) Poll(ctx context.Context, m Module, p Poller) error {
 	if err := r.Refresh(ctx, m); err != nil {
 		return err
 	}
+	if err := r.sample(ctx, m); err != nil {
+		return err
+	}
 	if r.Changed != nil {
 		r.Changed()
 	}

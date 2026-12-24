@@ -1,29 +1,53 @@
-import { Sources } from '../parts/Sources'
-import { Hosts } from '../parts/views'
-import { useLive, type Cloudflare as Data } from '../useLive'
+import { certDays, date, dateTime } from '../format'
+import { useLive } from '../live'
+import type { Cloudflare as Data } from '../types'
+import { Card, Empty, Load, Sources, Status } from '../ui/kit'
 
 export default function Cloudflare() {
-  const { data, error, now } = useLive<Data>('/api/m/cloudflare/list')
-  if (!data) return error ? <p role="alert">{error}</p> : <p className="m">Memuat</p>
-  const a = data.account
+  const q = useLive<Data>('/api/m/cloudflare/list')
+  const now = Date.now()
   return (
     <>
-      <h1>Cloudflare</h1>
-      <Sources sources={data.sources} now={now} error={error} />
-      <section className="card"><h2>Situs dan sertifikat</h2><Hosts data={data} /></section>
-      {a && (
-        <>
-          <section className="card pad">
-            <h2>Zona</h2>
-            <p>{a.zones.map((z) => `${z.name} (${z.status})`).join(', ') || '—'}</p>
-          </section>
-          <section className="card">
-            <h2>Workers</h2>
-            <ul className="list">{a.workers.map((w) => <li key={w.name}><span>{w.name}</span><span className="m">deploy terakhir {w.deployed_at ? new Date(w.deployed_at).toLocaleString('id-ID') : '—'}</span></li>)}</ul>
-          </section>
-          <section className="card pad"><h2>Bucket R2</h2><p>{a.buckets.join(', ') || '—'}</p></section>
-        </>
-      )}
+      <div className="headline"><div><h1>Cloudflare</h1><p className="m">DNS, sertifikat, Workers, dan R2. Baca saja.</p></div></div>
+      <Load q={q} rows={6}>
+        {({ account, hosts, sources }) => (
+          <>
+            <Sources sources={sources} now={now} />
+            <Card title="Situs dan sertifikat" note="dicek dari server Orbit">
+              {!hosts.length && <Empty>Belum ada hasil cek. Tambahkan token Cloudflare atau ORBIT_EXTRA_HOSTS.</Empty>}
+              <div className="tiles">
+                {hosts.map((h) => {
+                  const days = certDays(h.cert_expires, now)
+                  const down = !h.status || h.status >= 500
+                  return (
+                    <a key={h.name} className="tile" href={`https://${h.name}`} target="_blank" rel="noreferrer">
+                      <strong>{h.name}</strong>
+                      <Status s={down ? 'danger' : 'ok'} label={h.status ? `HTTP ${h.status}` : 'Tidak menjawab'} />
+                      <Status s={days === null ? 'unknown' : days < 3 ? 'danger' : days < 14 ? 'warn' : 'ok'} label={days === null ? 'Sertifikat tidak diketahui' : `Sertifikat ${days} hari lagi`} />
+                    </a>
+                  )
+                })}
+              </div>
+            </Card>
+            {account && (
+              <div className="cols">
+                <Card title="Workers" note="deploy terakhir">
+                  <ul className="list">
+                    {account.workers.map((w) => <li key={w.name}><span>{w.name}</span><span className="m">{w.deployed_at ? dateTime(w.deployed_at) : '—'}</span></li>)}
+                  </ul>
+                </Card>
+                <Card title="Akun">
+                  <dl>
+                    <dt>Zona</dt><dd>{account.zones.map((z) => `${z.name} (${z.status})`).join(', ') || '—'}</dd>
+                    <dt>Bucket R2</dt><dd>{account.buckets.join(', ') || '—'}</dd>
+                    <dt>Token Orbit habis</dt><dd>{account.token_expires_on ? date(account.token_expires_on.slice(0, 10)) : 'tidak diatur'}</dd>
+                  </dl>
+                </Card>
+              </div>
+            )}
+          </>
+        )}
+      </Load>
     </>
   )
 }

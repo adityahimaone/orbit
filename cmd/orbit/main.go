@@ -84,10 +84,15 @@ func run() error {
 	}
 	hub := httpapi.NewHub()
 	reg := &module.Registry{DB: db, Changed: hub.Publish}
-	reg.Register(devices.New(devices.Options{
+	nodes := devices.New(devices.Options{
+		DB:           db,
 		TailscaleBin: cfg.TailscaleBin, TailmonURL: cfg.TailmonURL, TailmonToken: cfg.TailmonToken, Demo: cfg.Demo,
 		Important: strings.FieldsFunc(cmp(os.Getenv("ORBIT_IMPORTANT_NODES"), demoImportant(cfg.Demo)), func(r rune) bool { return r == ',' || r == ' ' }),
-	}, reg))
+	}, reg)
+	if err := nodes.Seed(ctx, reg.Record); err != nil {
+		return err
+	}
+	reg.Register(nodes)
 	reg.Register(cloudflare.New(cloudflare.Options{Token: cfg.CFToken, AccountID: cfg.CFAccountID, ExtraHosts: cfg.ExtraHosts, Demo: cfg.Demo}, reg))
 	reg.Register(github.New(cfg.GitHubToken, cfg.Demo, reg))
 	renewals := &renewal.Module{DB: db, Demo: cfg.Demo}
@@ -103,6 +108,12 @@ func run() error {
 		Origin: cfg.Origin, Secure: strings.HasPrefix(cfg.Origin, "https://"), Demo: cfg.Demo,
 		Sessions: auth.Sessions{DB: db}, Pin: auth.Pin{DB: db, Pepper: []byte(cfg.PinPepper)},
 		Passkeys: passkeys, Audit: log, Registry: reg, Static: static, Hub: hub,
+		Integrations: []httpapi.Integration{
+			{ID: "tailscale", Name: "Tailscale", Configured: true, Env: "perintah tailscale di server", Scope: "status --json, baca saja"},
+			{ID: "tailmon", Name: "Tailmon", Configured: cfg.TailmonURL != "", Env: "ORBIT_TAILMON_URL, ORBIT_TAILMON_TOKEN", Scope: "GET /api/devices.json"},
+			{ID: "cloudflare", Name: "Cloudflare", Configured: cfg.CFToken != "", Env: "ORBIT_CF_TOKEN, ORBIT_CF_ACCOUNT_ID", Scope: "Zone, DNS, Workers Scripts, R2: Read"},
+			{ID: "github", Name: "GitHub", Configured: cfg.GitHubToken != "", Env: "ORBIT_GITHUB_TOKEN", Scope: "Metadata, Pull requests, Actions, Dependabot alerts: Read"},
+		},
 	}
 	if !cfg.Dev {
 		s.Access = httpapi.AccessCheck{Access: &auth.Access{TeamDomain: cfg.AccessTeamDomain, Aud: cfg.AccessAud}}

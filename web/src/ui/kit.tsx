@@ -1,0 +1,112 @@
+import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@ui-sdk/react/alert-dialog'
+import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import type { ReactNode } from 'react'
+import { age, type Mark, type SourceState } from '../format'
+import type { Live } from '../live'
+
+const labels: Record<Mark, string> = { danger: 'Bahaya', warn: 'Awas', ok: 'Sehat', off: 'Mati', unknown: 'Tidak diketahui' }
+
+/** Shape and text carry the status, not colour alone. */
+export const Dot = ({ s }: { s: Mark }) => <i className={`dot ${s}`} aria-hidden="true" />
+export const Status = ({ s, label }: { s: Mark; label?: string }) => <span className="status"><Dot s={s} />{label ?? labels[s]}</span>
+
+export function Card({ title, note, actions, children, className = '' }: { title?: string; note?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`card ${className}`} aria-label={title}>
+      {title && <header className="cardhead"><div><h2>{title}</h2>{note && <p className="m">{note}</p>}</div>{actions}</header>}
+      {children}
+    </section>
+  )
+}
+
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return (
+    <SegmentedControl className="seg" aria-label={label} value={value as string} onValueChange={(v) => typeof v === 'string' && onChange(v as T)}>
+      <SegmentedControlIndicator />
+      {options.map(([v, text]) => <SegmentedControlItem key={v} value={v as string}>{text}</SegmentedControlItem>)}
+    </SegmentedControl>
+  )
+}
+
+export const Empty = ({ children }: { children: ReactNode }) => <p className="empty m">{children}</p>
+export const Skeleton = ({ rows = 3 }: { rows?: number }) => <div className="skeleton" role="status" aria-label="Memuat">{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>
+
+/** Loading, error, module-off and stale states in one place. */
+export function Load<T>({ q, rows, children }: { q: Live<T>; rows?: number; children: (data: T) => ReactNode }) {
+  if (q.data === null) return q.error ? <p role="alert" className="empty">{q.error}</p> : <Skeleton rows={rows} />
+  return (
+    <>
+      {q.error && <p role="alert" className="banner">Gagal memperbarui. Yang tampil data lama. {q.error}</p>}
+      {children(q.data)}
+    </>
+  )
+}
+
+export function Sources({ sources, now }: { sources: SourceState[]; now: number }) {
+  if (!sources.length) return <p className="m">Sumber belum diatur. Lihat Pengaturan, Sumber.</p>
+  return (
+    <ul className="sources">
+      {sources.map((s) => (
+        <li key={s.source}>
+          <Dot s={s.state === 'live' ? 'ok' : 'unknown'} />
+          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ' (STALE)'}{s.error && `, gagal: ${s.error}`}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Mounted means open; closing calls onClose. */
+export function Modal({ title, onClose, children, className = '', hideTitle }: { title: string; onClose: () => void; children: ReactNode; className?: string; hideTitle?: boolean }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogBackdrop />
+      <DialogContent className={`modal ${className}`}>
+        <DialogTitle className={hideTitle ? 'sr' : undefined}>{title}</DialogTitle>
+        {children}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function Confirm({ title, text, action, onYes, onClose }: { title: string; text: string; action: string; onYes: () => void; onClose: () => void }) {
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open, details) => {
+        if (open) return
+        if (details.returnValue === 'confirm') onYes()
+        onClose()
+      }}
+    >
+      <AlertDialogBackdrop />
+      <AlertDialogContent className="modal">
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription className="m">{text}</AlertDialogDescription>
+        <div className="row end">
+          <AlertDialogClose className="btn">Batal</AlertDialogClose>
+          <AlertDialogClose className="danger" value="confirm">{action}</AlertDialogClose>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** Line and area over real points. Fewer than two points draws nothing. */
+export function Spark({ points, max, limit, label, className = 'spark' }: { points?: [number, number][]; max?: number; limit?: number; label?: string; className?: string }) {
+  if (!points || points.length < 2) return null
+  const t0 = points[0][0], span = points[points.length - 1][0] - t0 || 1
+  const values = points.map((p) => p[1])
+  const lo = max ? Math.max(0, Math.min(...values) - 10) : Math.min(...values) - 1
+  const hi = max ?? Math.max(...values) + 1
+  const y = (v: number) => (100 - ((v - lo) / (hi - lo || 1)) * 90 - 5).toFixed(1)
+  const line = points.map(([t, v], i) => `${i ? 'L' : 'M'}${(((t - t0) / span) * 100).toFixed(1)} ${y(v)}`).join('')
+  return (
+    <svg className={className} viewBox="0 0 100 100" preserveAspectRatio="none" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <path d={`${line}L100 100L0 100Z`} className="area" />
+      <path d={line} className="line" />
+      {limit !== undefined && limit > lo && limit < hi && <path d={`M0 ${y(limit)}H100`} className="limit" />}
+    </svg>
+  )
+}

@@ -11,7 +11,9 @@ func node(name, os string, on bool) Node {
 }
 
 func demoStatus(context.Context) (any, time.Time, error) {
-	return []Node{node("vps-sg", "linux", true), node("tokyo", "linux", false), node("germany", "linux", true),
+	self := node("vps-sg", "linux", true)
+	self.Self = true
+	return []Node{self, node("tokyo", "linux", false), node("germany", "linux", true),
 		node("macbook", "macOS", true), node("windows", "windows", true), node("us-sandbox", "linux", false)}, time.Now(), nil
 }
 
