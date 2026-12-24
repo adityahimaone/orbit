@@ -2,6 +2,7 @@
 // passkey session, origin check on writes, module switch, audit.
 import { accessClaims } from './access.ts'
 import { pushDevices, pushServices } from './agent.ts'
+import { configured, readConfig, sendTest, writeConfig } from './alerts.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
 import { exportLog, facets, search } from './log.ts'
@@ -217,6 +218,18 @@ const routes: Route[] = [
     await c.reg.db.prepare("INSERT INTO prefs VALUES ('lang', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(lang).run()
     return ok()
   }),
+  read('alerts', (c) => readConfig(c.reg)),
+  route('PUT', 'alerts', async (c) => {
+    const b = await body(c.req)
+    await c.audit('alerts.change', b.enabled === false ? 'off' : 'on')
+    await writeConfig(c.reg, b)
+    return ok()
+  }),
+  route('POST', 'alerts/test', async (c) => {
+    await c.audit('alerts.test')
+    await sendTest(c.reg)
+    return ok()
+  }, { limited: true }),
   read('sources', (c) => c.reg.sourceList()),
   read('history', (c) => c.reg.history()),
   read('activity', (c) => c.reg.activity(40)),
@@ -226,6 +239,7 @@ const routes: Route[] = [
       { id: 'agent', name: 'VPS agent (Tailscale, Tailmon)', configured: !!(await c.reg.db.prepare('SELECT 1 FROM agent_tokens WHERE revoked_at = 0').first()), env: '/etc/orbit/agent.env on the VPS', scope: 'write device and service snapshots only' },
       { id: 'cloudflare', name: 'Cloudflare', configured: !!e.ORBIT_CF_TOKEN, env: 'ORBIT_CF_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Zone, DNS, SSL and Certificates, Workers Scripts, R2: Read' },
       { id: 'github', name: 'GitHub', configured: !!e.ORBIT_GITHUB_TOKEN, env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
+      { id: 'telegram', name: 'Telegram', configured: configured(e), env: 'ORBIT_TELEGRAM_TOKEN, ORBIT_TELEGRAM_CHAT', scope: 'send messages to one chat' },
     ]
   }),
   route('POST', 'sources/([^/]+)/refresh', async (c) => {
@@ -300,7 +314,7 @@ export function createApp(deps: Deps = realDeps) {
       const match = r.method === req.method && r.path.exec(url.pathname)
       if (!match) continue
       c.params = match.slice(1)
-      if (r.limited) await limit(c, r.path.source.includes('sources') ? 'refresh' : 'auth')
+      if (r.limited) await limit(c, /sources|alerts/.test(r.path.source) ? 'refresh' : 'auth')
       if (r.session) await requireSession()
       return r.run(c)
     }

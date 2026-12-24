@@ -1,5 +1,6 @@
 // The contract every Orbit feature implements, plus polling, attention items and the
 // per-module kill switch.
+import { dispatch } from './alerts.ts'
 import { type Deps, type Env, seconds } from './env.ts'
 import { type Actor, type Event, insertEvent, KEEP_EVENTS } from './events.ts'
 import { HttpError } from './util.ts'
@@ -34,6 +35,11 @@ export interface Module {
   reads?: Read[]
   writes?: Write[]
   attention: (reg: Registry) => Promise<Item[]>
+  /**
+   * Modules with this send alerts. An item can also leave the list because nobody can see it
+   * any more, so this says what became of it: fixed, no longer watched, or not known yet.
+   */
+  settled?: (reg: Registry, key: string) => Promise<'ok' | 'gone' | 'unknown'>
   samples?: (reg: Registry) => Promise<Record<string, number>>
 }
 
@@ -73,6 +79,11 @@ export class Registry {
   /** Tells open tabs that something changed. */
   changed() {
     return this.db.prepare("INSERT INTO meta VALUES ('rev', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1").run()
+  }
+
+  /** When the last cron run got through its checks and alerts. The agent watches this. */
+  async cronAt() {
+    return (await this.db.prepare("SELECT value FROM meta WHERE key = 'cron'").first<{ value: number }>())?.value ?? 0
   }
 
   async rev() {
@@ -276,7 +287,12 @@ export class Registry {
         if (JSON.stringify(await this.open()) !== before) await this.changed()
       }
     }
-    await this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - KEEP_EVENTS).run()
+    // Ahead of the slower sources, so that they can not hold an alert back.
+    await dispatch(this)
+    await this.db.batch([
+      this.db.prepare("INSERT INTO meta VALUES ('cron', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(this.now()),
+      this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - KEEP_EVENTS),
+    ])
     if (best) await this.poll(best.module, best.source, 'cron')
   }
 }

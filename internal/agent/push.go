@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -67,15 +70,17 @@ func Snapshot(ctx context.Context, sources map[string]Source) map[string]part {
 // Never follow redirects: an Access login redirect must not receive the secrets.
 var client = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-// Push sends one snapshot; kind is "devices" or "services".
-func Push(ctx context.Context, c Config, kind string, snapshot any) error {
+// Push sends one snapshot; kind is "devices" or "services". It returns when Orbit's own
+// checks last ran, or the zero time when Orbit does not say.
+func Push(ctx context.Context, c Config, kind string, snapshot any) (time.Time, error) {
+	var none time.Time
 	b, err := json.Marshal(snapshot)
 	if err != nil {
-		return err
+		return none, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(c.URL, "/")+"/api/agent/"+kind, bytes.NewReader(b))
 	if err != nil {
-		return err
+		return none, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.Token)
@@ -85,11 +90,32 @@ func Push(ctx context.Context, c Config, kind string, snapshot any) error {
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return err
+		return none, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("push %s: status %d", kind, res.StatusCode)
+		return none, fmt.Errorf("push %s: status %d", kind, res.StatusCode)
 	}
-	return nil
+	var reply struct {
+		CronAt int64 `json:"cron_at"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&reply); err != nil {
+		return none, fmt.Errorf("push %s: unexpected answer", kind)
+	}
+	if reply.CronAt == 0 {
+		return none, nil
+	}
+	return time.Unix(reply.CronAt, 0), nil
+}
+
+// Mark records in dir that Orbit took the data and is still running its checks. orbit-watch
+// reads the file's age. A Worker that answers but no longer checks anything leaves no mark.
+func Mark(dir string, cronAt, now time.Time) error {
+	if dir == "" {
+		return nil
+	}
+	if !cronAt.IsZero() && now.Sub(cronAt) > 10*time.Minute {
+		return fmt.Errorf("orbit answers, but its checks last ran at %s", cronAt.UTC().Format(time.RFC3339))
+	}
+	return os.WriteFile(filepath.Join(dir, "accepted"), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o644)
 }

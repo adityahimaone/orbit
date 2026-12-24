@@ -25,6 +25,7 @@ listed here, never into git or chat.
 | `ORBIT_EXTRA_HOSTS` | Worker secret, optional | extra hostnames to check |
 | `ORBIT_CF_TOKEN`, `ORBIT_CF_ACCOUNT_ID` | Worker secrets, optional | read-only API token: Zone, DNS, SSL and Certificates, Workers Scripts, Workers R2 Storage (all Read) |
 | `ORBIT_GITHUB_TOKEN` | Worker secret, optional | fine-grained, read only: Metadata, Pull requests, Actions, Dependabot alerts |
+| `ORBIT_TELEGRAM_TOKEN`, `ORBIT_TELEGRAM_CHAT` | Worker secrets, optional | bot token and chat id for alerts (step 6) |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions secret | deploy token: Account > Workers Scripts: Edit, Account > D1: Edit |
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions secret | account ID |
 | `ORBIT_D1_ID` | GitHub Actions **variable** | database id from step 1 |
@@ -107,6 +108,22 @@ ORBIT_TIMERS=vps-backup,vps-verify-backup,vps-idx-collect,vps-idx-eod,vps-idx-al
 
 Check it with `journalctl -u orbit-agent -n 20`: `push services: status 403` means the scope from step 1 is missing.
 Without these steps the public checks still work; Orbit then cannot tell a stopped app from a broken route.
+
+### Telegram alerts
+
+You can use the bot that already sends the VPS watchdog's messages, or make a new one with @BotFather and send it
+`/start` once. The token and chat id of the existing bot are in `/etc/vps-env/alerts.env` on the VPS. In `worker/`:
+
+```sh
+npx wrangler secret put ORBIT_TELEGRAM_TOKEN --name orbit
+npx wrangler secret put ORBIT_TELEGRAM_CHAT --name orbit    # the numeric chat id
+```
+
+Then Settings > Alerts > Send a test. Anything that is broken at that moment is reported by the next run. Messages
+contain app and service names, so use a private chat.
+
+Orbit can not report its own outage. The agent package therefore installs `orbit-watch.timer`, which uses the VPS's own
+`vps-notify.sh` when Orbit has not accepted data for 15 minutes. Check it with `systemctl list-timers orbit-watch.timer`.
 
 ## 7. Cut over
 

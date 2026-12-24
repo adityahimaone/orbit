@@ -327,8 +327,8 @@ const writes: Write[] = [
     const i = await input(req)
     if (i.enabled) await room(reg)
     const id = i.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '')
-    // These words are paths of this API.
-    if (!id || ['list', 'monitors', 'maintenance'].includes(id)) throw new HttpError(400, 'invalid_input')
+    // These words are paths of this API or keys of attention items.
+    if (!id || ['list', 'monitors', 'maintenance', 'vps'].includes(id)) throw new HttpError(400, 'invalid_input')
     const r = await reg.db.prepare(`INSERT INTO monitors (id, name, grp, url, unit, expect, slow_ms, fail_after, enabled, position, created_at)
       VALUES (?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(position), 0) + 1 FROM monitors),?) ON CONFLICT(id) DO NOTHING`)
       .bind(id, i.name, i.grp, i.url, i.unit, JSON.stringify(i.expect), i.slow_ms, i.fail_after, i.enabled ? 1 : 0, reg.now()).run()
@@ -387,6 +387,32 @@ async function attention(reg: Registry) {
   return out
 }
 
+/** An item leaves the list when it is fixed, but also when the agent goes silent or an app is paused. */
+async function settled(reg: Registry, key: string): Promise<'ok' | 'gone' | 'unknown'> {
+  const c = await current(reg)
+  const [, kind, name] = /^apps:(?:(source|unit|timer):)?(.+)$/.exec(key)!
+  if (kind === 'source') {
+    const s = c.sources.find((x) => x.source === name)
+    return s?.state === 'live' && !s.error ? 'ok' : 'unknown'
+  }
+  const monitors = (await reg.db.prepare(monitorsSQL).all<Record<string, unknown>>()).results.map(parse).filter((m) => m.enabled)
+  if (kind) {
+    if (!c.reportLive) return 'unknown'
+    const unit = kind === 'unit' ? c.report.units.find((u) => u.name === name) : undefined
+    const timer = kind === 'timer' ? c.report.timers.find((t) => t.name === name) : undefined
+    if ((!unit && !timer) || (unit && monitors.some((m) => m.unit === name))) return 'gone'
+    return (unit ? unitOk(unit) : timerOk(timer!)) ? 'ok' : 'unknown'
+  }
+  if (name === 'vps') {
+    const onVps = monitors.filter((m) => m.unit)
+    if (!onVps.length) return 'gone'
+    return onVps.some((m) => ['up', 'degraded'].includes(c.live[m.id]?.state)) ? 'ok' : 'unknown'
+  }
+  const state = c.live[name]?.state
+  if (!monitors.some((m) => m.id === name) || state === 'paused') return 'gone'
+  return state === 'up' ? 'ok' : 'unknown'
+}
+
 function demoCheck(m: Monitor, now: number): Check {
   if (m.id === 'job-agent') return { r: 2, ms: null, cause: 'no_answer', detail: 'HTTP 502', net: true }
   if (m.id === 'idx') return { r: 1, ms: 240, cause: 'stale', detail: '2026-12-18' }
@@ -400,6 +426,7 @@ export const apps: Module = {
   reads,
   writes,
   attention,
+  settled,
   samples: async (reg): Promise<Record<string, number>> => {
     const states = Object.values((await current(reg)).live).filter((l) => l.state !== 'unknown' && l.state !== 'paused')
     return states.length ? { 'apps.up': states.filter((l) => l.state !== 'down').length } : {}

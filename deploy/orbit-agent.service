@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 DynamicUser=yes
+RuntimeDirectory=orbit-agent
 EnvironmentFile=/etc/orbit/agent.env
 ExecStart=/usr/local/bin/orbit-agent
 Restart=always

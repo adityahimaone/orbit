@@ -100,7 +100,12 @@ problem is, which one viewpoint cannot:
   worth a second server.
 
 Orbit cannot report its own outage. The VPS already has a watchdog that sends Telegram messages, so it gets one more
-check: Orbit's last accepted agent push. This is a small change in `vps-infra`.
+check: Orbit's last accepted agent push. Built as `deploy/orbit-watch.sh`, which ships with the agent and sends through
+the VPS's `vps-notify.sh`, so `vps-infra` does not change.
+
+**Alerts, as built.** Down is sent at once; a warning (stale IDX data, failed backup, silent agent) after 5 minutes.
+Everything due in the same minute is one message. In quiet hours (22:00 to 07:00 WIB, adjustable) down arrives without
+a sound and warnings wait. Pausing an app, maintenance and a silent agent are never reported as a recovery.
 
 ### 3.4 Data model
 
@@ -384,7 +389,7 @@ Each phase ships on its own, behind its module switch, with tests and both langu
 | Phase | Pull requests | Done when |
 |---|---|---|
 | **1. Apps** | (a) migration, token scopes, probe step, module reads, API. (b) Apps page, hub widget. (c) agent units and timers. (d) detail page with bklit | A stopped app shows as down within 4 minutes with the right cause, a removed Caddy route shows as a route problem, and a silent agent never shows as up |
-| **2. Alerts** | Telegram for down, recovered, stale IDX data and failed backup, with grouping and quiet hours. Orbit check in the VPS watchdog | One outage sends one message and one recovery |
+| **2. Alerts** | Telegram for down, recovered, stale IDX data and failed backup, with grouping and quiet hours. `orbit-watch` on the VPS for Orbit itself | One outage sends one message and one recovery |
 | **3. MCP hub** | (a) encryption, connections, tool sync, policy. (b) `/mcp/<profile>` with `search`, `describe`, `call`. (c) approvals and `resume`. (d) pages. (e) built-in Orbit tools | Claude lists Studio boards through Orbit, a write waits for you, and revoking works on the next call |
 | **4. Skills and OAuth** | Skills index and page, `orbit skills sync`, OAuth connections, Social Vault MCP over HTTP (in its repository) | A skill edit reaches two agents after one reviewed sync |
 | **5. Bitwarden and more sources** | `orbit-vault`, links, OpenAPI import, short catalog, 9Router usage charts | Counts appear, and a test proves names cannot be sent |

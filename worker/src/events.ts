@@ -3,7 +3,7 @@
 export type Actor = 'cron' | 'agent' | 'user' | 'system'
 
 export type Event = {
-  kind: 'sync' | 'attention' | 'dns'
+  kind: 'sync' | 'attention' | 'dns' | 'alert'
   module: string
   source?: string
   actor: Actor

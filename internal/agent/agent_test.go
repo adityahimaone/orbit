@@ -3,8 +3,11 @@ package agent
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +52,9 @@ func TestPush(t *testing.T) {
 		body, auth, id = string(b[:n]), r.Header.Get("Authorization"), r.Header.Get("CF-Access-Client-Id")
 		if r.URL.Path != "/api/agent/devices" {
 			http.Redirect(w, r, "https://login.example", http.StatusFound)
+			return
 		}
+		io.WriteString(w, `{"ok":true,"cron_at":120}`)
 	}))
 	defer srv.Close()
 	snap := Snapshot(context.Background(), map[string]Source{
@@ -58,13 +63,33 @@ func TestPush(t *testing.T) {
 			return nil, time.Time{}, errors.New("tailmon: unreachable")
 		},
 	})
-	if err := Push(context.Background(), Config{URL: srv.URL, Token: "tok", AccessClientID: "cid", AccessSecret: "sec"}, "devices", snap); err != nil {
-		t.Fatal(err)
+	if at, err := Push(context.Background(), Config{URL: srv.URL, Token: "tok", AccessClientID: "cid", AccessSecret: "sec"}, "devices", snap); err != nil || at.Unix() != 120 {
+		t.Fatal(at, err)
 	}
 	if auth != "Bearer tok" || id != "cid" || !strings.Contains(body, `"error":"tailmon: unreachable"`) || !strings.Contains(body, `"collected_at":"1970-01-01T00:00:00Z"`) {
 		t.Fatalf("auth=%q id=%q body=%s", auth, id, body)
 	}
-	if err := Push(context.Background(), Config{URL: srv.URL + "/elsewhere"}, "devices", snap); err == nil || !strings.Contains(err.Error(), "302") {
+	if _, err := Push(context.Background(), Config{URL: srv.URL + "/elsewhere"}, "devices", snap); err == nil || !strings.Contains(err.Error(), "302") {
 		t.Fatalf("redirect must not be followed: %v", err)
+	}
+}
+
+func TestMark(t *testing.T) {
+	dir, now := t.TempDir(), time.Unix(10_000, 0)
+	file := filepath.Join(dir, "accepted")
+	if err := Mark(dir, now.Add(-11*time.Minute), now); err == nil {
+		t.Fatal("stopped checks must not count as working")
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Fatal("no mark expected")
+	}
+	if err := Mark(dir, now.Add(-time.Minute), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mark("", time.Time{}, now); err != nil {
+		t.Fatal(err)
 	}
 }
