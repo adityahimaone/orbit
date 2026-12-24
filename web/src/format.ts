@@ -39,7 +39,7 @@ export function attentionTitle(code: string, p: Params = {}): string {
 }
 
 export function attentionDetail(i: { code: string; params: Params; detail: string }): string {
-  if (i.code === 'mcp_failed') return tx(`tools.error.${i.detail}`, i.detail)
+  if (i.code === 'mcp_failed' || i.code === 'mcp_view') return tx(`tools.error.${i.detail}`, i.detail)
   if (i.code === 'node_down' && i.params.seen && !String(i.params.seen).startsWith('0001')) return t('attention.lastSeen', { date: dateTime(i.params.seen) })
   if (i.params.due) return t('attention.due', { date: date(String(i.params.due)) })
   return i.detail

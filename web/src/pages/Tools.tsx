@@ -27,8 +27,9 @@ const Rules = lazy(() => import('../parts/Rules'))
 const SignIn = lazy(() => import('../parts/SignIn'))
 const Skills = lazy(() => import('../parts/Skills'))
 const ToolTable = lazy(() => import('../parts/ToolTable'))
+const Views = lazy(() => import('../parts/Views'))
 
-const TABS = ['apps', 'agents', 'accounts', 'tools', 'skills', 'activity', 'computers'] as const
+const TABS = ['apps', 'agents', 'accounts', 'tools', 'views', 'skills', 'activity', 'computers'] as const
 type Tab = (typeof TABS)[number]
 type Open = { edit: Connection } | { add: NewApp } | { paste: true } | { api: Connection | null } | { signIn: Connection }
 
@@ -127,6 +128,7 @@ export default function Tools({ go, url }: PageProps) {
                 : tab === 'agents' ? <Agents data={data} />
                 : tab === 'accounts' ? <Accounts data={data} onSignIn={(signIn) => setOpen({ signIn })} onEdit={(edit) => setOpen({ edit })} />
                 : tab === 'tools' ? <><Rules data={data} /><ToolTable tools={data.tools} /></>
+                : tab === 'views' ? <Views data={data} onTools={() => show('tools')} />
                 : tab === 'skills' ? <Skills data={data} />
                 : tab === 'activity' ? <Calls data={data} />
                 : <Machines data={data} />}

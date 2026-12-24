@@ -14,6 +14,8 @@ export type Source = {
   /** Runs on every cron tick, next to the one most overdue source. */
   always?: boolean
   /** Pulled by the cron trigger. Sources without it are pushed by the agent. */
+  /** Says whether there is work at all, so that an idle source does not take the turn of another. */
+  due?: (reg: Registry) => Promise<boolean>
   fetch?: (reg: Registry) => Promise<{ payload: unknown; at: number }>
   /** Events worth logging when new data replaces old. */
   diff?: (before: unknown, after: unknown) => Omit<Event, 'actor' | 'module' | 'source'>[]
@@ -274,7 +276,7 @@ export class Registry {
         if (!source.fetch || source.always) continue
         // 5 s of slack so a 1-minute source is not skipped by cron jitter.
         const late = this.now() - (tried.get(source.name) ?? 0) - source.interval + 5
-        if (late >= 0 && (!best || late / source.interval > best.late)) best = { module, source, late: late / source.interval }
+        if (late >= 0 && (!best || late / source.interval > best.late) && (!source.due || (await source.due(this)))) best = { module, source, late: late / source.interval }
       }
     }
     for (const module of this.modules) {

@@ -9,12 +9,13 @@ import { appOf, catalogue, forbiddenHost, reachable } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
 import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
 import { registryReads, registryWrites } from '../mcpregistry.ts'
-import { type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
+import { callTool, type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
 import { accessToken, callbackUrl, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
 import { skillReads, skillWrites } from '../skills.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
 import { type Rule, ruleQuery, ruleWrites, strictest } from '../rules.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
+import { anyDue, type RunReader, runDue, viewReads, viewWrites } from '../views.ts'
 import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
 import { vaultLink } from '../../../web/src/vault.ts'
@@ -62,6 +63,16 @@ const connections: Source = {
   },
 }
 
+/** Runs saved views that are due, one at a time. */
+const views: Source = {
+  name: 'views', interval: 60, staleAfter: 1800, optional: true,
+  due: anyDue,
+  fetch: async (reg) => {
+    await runDue(reg, reader)
+    return { payload: null, at: reg.now() }
+  },
+}
+
 async function one(reg: Registry, id: string) {
   const c = await reg.db.prepare('SELECT * FROM connections WHERE id = ?').bind(id).first<Connection>()
   if (!c) throw new HttpError(404, 'not_found')
@@ -72,6 +83,52 @@ export const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ?
 
 /** How to reach a server: over HTTPS, or through the computer that shares it. */
 export const outlet = (reg: Registry, { id, url, kind }: Pick<Connection, 'id' | 'url' | 'kind'>) => (kind === 'api' ? apiFetch(reg, id, url) : url === SELF ? selfFetch(reg) : machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
+
+export type Content = { content: unknown[]; structuredContent?: unknown; isError?: boolean }
+
+export function callLog(reg: Registry, who: string, connection: string, tool: string) {
+  const start = reg.deps.now()
+  return (outcome: string, bytes = 0) => reg.db.prepare('INSERT INTO tool_calls (at, agent, connection, tool, outcome, ms, bytes) VALUES (?,?,?,?,?,?,?)')
+    .bind(reg.now(), who, connection, tool, outcome, reg.deps.now() - start, bytes).run()
+}
+
+/** Runs one tool and writes it in the history. Whoever calls this has checked the rules. */
+export async function runTool(reg: Registry, who: string, t: Pick<ToolRow, 'connection' | 'name' | 'definition'>, args: Record<string, unknown>): Promise<Content | { error: string; detail: string }> {
+  const log = callLog(reg, who, t.connection, t.name)
+  let token: string | null = null
+  let c: Connection | undefined
+  // The answer must not hand the credential to anyone, wherever the server put it.
+  const escaped = () => JSON.stringify(token).slice(1, -1)
+  try {
+    c = await one(reg, t.connection)
+    token = await credential(reg, c)
+    const result: Record<string, unknown> = demoMode(reg.env) && c.url !== SELF ? { content: [{ type: 'text', text: `Sample answer of ${t.name}` }] }
+      : await callTool({ url: c.url, token, place: c.place, protocol: c.protocol }, t.name, args, (JSON.parse(t.definition) as Definition).inputSchema, outlet(reg, c))
+    const out: Content = { content: Array.isArray(result.content) ? result.content : [] }
+    if (result.structuredContent !== undefined) out.structuredContent = result.structuredContent
+    if (result.isError === true) out.isError = true
+    const raw = JSON.stringify(out)
+    await log(out.isError ? 'tool_error' : 'ok', raw.length)
+    return token && raw.includes(escaped()) ? JSON.parse(raw.replaceAll(escaped(), '***')) : out
+  } catch (e) {
+    const error = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
+    await log(error)
+    if (e instanceof McpError && e.spent && c) await refused(reg, c)
+    if (error === 'failed') console.error('tool call failed', t.connection, t.name)
+    return { error, detail: e instanceof McpError && e.detail ? (token ? e.detail.replaceAll(token, '***') : e.detail) : '' }
+  }
+}
+
+/** For saved views: only a tool that says it reads, and only while the rules let it run without asking. */
+const reader: RunReader = async (reg, view, connection, name, args) => {
+  const [ts, rs] = await reg.db.batch<any>([
+    reg.db.prepare('SELECT t.*, c.url FROM tools t JOIN connections c ON c.id = t.connection WHERE c.enabled = 1 AND t.connection = ? AND t.name = ?').bind(connection, name),
+    ruleQuery(reg),
+  ])
+  const t = ts.results[0] as (ToolRow & { url: string }) | undefined
+  if (!t || (JSON.parse(t.definition) as Definition).annotations?.readOnlyHint !== true || verdict(t, rs.results as Rule[]) !== 'allow') return { error: 'view_not_allowed' }
+  return runTool(reg, `view:${view}`, t, args)
+}
 
 /** Reads the tool list. A failure is stored with the connection and keeps the last known tools. */
 async function sync(reg: Registry, c: Connection) {
@@ -145,6 +202,7 @@ const reads: Read[] = [
   ...approvalReads,
   ...registryReads,
   ...skillReads,
+  ...viewReads,
   { path: new RegExp(`^connections/${ID}/tools/([^/]+)$`), run: async (reg, [id, name]) => {
     const t = await reg.db.prepare('SELECT * FROM tools WHERE connection = ? AND name = ?').bind(id, decode(name)).first<ToolRow>()
     if (!t) throw new HttpError(404, 'not_found')
@@ -182,6 +240,7 @@ const writes: Write[] = [
   ...registryWrites,
   ...ruleWrites,
   ...skillWrites,
+  ...viewWrites(reader),
   ...machineWrites(async (reg, id) => sync(reg, await one(reg, id)), MAX_CONNECTIONS),
   ...oauthWrites(async (reg, id) => sync(reg, await one(reg, id))),
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {
@@ -253,6 +312,7 @@ const writes: Write[] = [
     await reg.db.batch([reg.db.prepare('DELETE FROM oauth_flows WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM apis WHERE connection = ?').bind(id),
+      reg.db.prepare('DELETE FROM views WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM approvals WHERE connection = ?').bind(id),
       // A new server under the same name must not be visible to agents that could see this one.
       reg.db.prepare('UPDATE agents SET connections = (SELECT json_group_array(value) FROM json_each(connections) WHERE value <> ?1) WHERE EXISTS (SELECT 1 FROM json_each(connections) WHERE value = ?1)').bind(id), reg.db.prepare('DELETE FROM connections WHERE id = ?').bind(id)])
@@ -290,13 +350,15 @@ const writes: Write[] = [
 
 async function attention(reg: Registry) {
   const now = reg.now()
-  const [cs, changed, asked] = await reg.db.batch<any>([
+  const [cs, changed, asked, broken] = await reg.db.batch<any>([
     reg.db.prepare('SELECT id, name, error, expires_at FROM connections WHERE enabled = 1'),
     reg.db.prepare("SELECT connection, COUNT(*) AS n FROM tools WHERE gone = 0 AND policy <> 'block' AND approved IS NOT NULL AND approved <> definition GROUP BY connection"),
     waiting(reg),
+    reg.db.prepare("SELECT v.id, v.name, v.error FROM views v JOIN connections c ON c.id = v.connection WHERE v.every > 0 AND v.error <> '' AND c.enabled = 1 AND c.error = ''"),
   ])
   const review = new Map((changed.results as { connection: string; n: number }[]).map((r) => [r.connection, r.n]))
   const out: Item[] = (asked.results as { agent: string; name: string; n: number }[]).map((a) => ({ key: `tools:approval:${a.agent}`, module: 'tools', severity: 'warn', code: 'mcp_approval', params: { name: a.name, count: a.n } }))
+  for (const v of broken.results as { id: string; name: string; error: string }[]) out.push({ key: `tools:view:${v.id}`, module: 'tools', severity: 'warn', code: 'mcp_view', params: { name: v.name }, detail: v.error })
   for (const c of cs.results as Connection[]) {
     const item = (kind: string, severity: Item['severity'], code: string, params: Item['params'] = {}, detail?: string) => out.push({ key: `tools:${kind}:${c.id}`, module: 'tools', severity, code, params: { name: c.name, ...params }, detail })
     // Not signed in yet is the owner's own next step, not a fault.
@@ -308,7 +370,7 @@ async function attention(reg: Registry) {
   return out
 }
 
-export const tools: Module = { id: 'tools', sources: (_: Env) => [connections], read: view, reads, writes, attention }
+export const tools: Module = { id: 'tools', sources: (_: Env) => [connections, views], read: view, reads, writes, attention }
 
 /** Sample tools for local development, where no server is contacted. */
 function demo(id: string) {

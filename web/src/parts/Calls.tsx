@@ -15,13 +15,15 @@ export default function Calls({ data }: { data: Tools }) {
   const calls = useLive<{ calls: ToolCall[] }>('/api/m/tools/calls')
   const [text, setText] = useState('')
   const now = Date.now()
-  const agent = new Map(data.agents.map((a) => [a.id, a.name]))
+  const names = new Map(data.agents.map((a) => [a.id, a.name]))
+  // A colon never occurs in the id of an agent.
+  const who = (id: string) => names.get(id) ?? (id.startsWith('view:') ? t('views.one') : id)
   const account = new Map(data.connections.map((c) => [c.id, c.name]))
   return (
     <Card title={t('agents.history')} note={t('agents.historyNote')}>
       <Load q={calls} rows={3}>
         {(d) => {
-          const shown = d.calls.filter((c) => `${c.tool} ${c.connection} ${account.get(c.connection) ?? ''} ${agent.get(c.agent) ?? c.agent} ${result(c)}`.toLowerCase().includes(text.trim().toLowerCase()))
+          const shown = d.calls.filter((c) => `${c.tool} ${c.connection} ${account.get(c.connection) ?? ''} ${who(c.agent)} ${result(c)}`.toLowerCase().includes(text.trim().toLowerCase()))
           if (!d.calls.length) return <Empty>{t('agents.noCalls')}</Empty>
           return (
             <>
@@ -34,7 +36,7 @@ export default function Calls({ data }: { data: Tools }) {
                       <Table.Row key={c.id}>
                         <Table.RowHead>{c.tool || '—'}{c.connection && <span className="m"> {account.get(c.connection) ?? c.connection}</span>}</Table.RowHead>
                         <Table.Cell><Status s={callMark(c.outcome)} label={result(c)} /></Table.Cell>
-                        <Table.Cell className="m">{agent.get(c.agent) ?? c.agent}</Table.Cell>
+                        <Table.Cell className="m">{who(c.agent)}</Table.Cell>
                         <Table.Cell className="m">{age(c.at, now)}</Table.Cell>
                         <Table.Cell className="m">{ms(c.ms)}</Table.Cell>
                       </Table.Row>
