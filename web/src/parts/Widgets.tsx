@@ -1,48 +1,113 @@
-import { useState, type DragEvent, type ReactNode } from 'react'
-import { move, restore, type Widget } from '../layout'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { move, nextSize, restore, type Widget } from '../layout'
+import { Icon } from '../ui/icons'
+import { Button } from '../ui/button'
 
-const KEY = 'orbit.layout'
+const KEY = 'orbit.layout.v2'
 
-/** Reorder, resize and hide. Every drag action also has a button (WCAG 2.5.7). */
-export function Widgets({ items }: { items: Record<string, { title: string; body: ReactNode }> }) {
-  const ids = Object.keys(items)
-  const [list, setList] = useState<Widget[]>(() => restore(localStorage.getItem(KEY), ids))
-  const [edit, setEdit] = useState(false)
+export type Body = { title: string; source: string; body: (w: Widget) => ReactNode }
+
+/** Drag by the handle, or use arrows and buttons (WCAG 2.5.7). */
+export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: Record<string, Body>; edit: boolean }) {
+  const [list, setList] = useState<Widget[]>(() => restore(localStorage.getItem(KEY), defaults))
   const [drag, setDrag] = useState('')
+  const [say, setSay] = useState('')
+  const grid = useRef<HTMLDivElement>(null)
+  const before = useRef(new Map<string, DOMRect>())
+  const current = useRef(list)
+  current.current = list
 
-  const save = (next: Widget[]) => { setList(next); localStorage.setItem(KEY, JSON.stringify(next)) }
-  const patch = (id: string, p: Partial<Widget>) => save(list.map((w) => (w.id === id ? { ...w, ...p } : w)))
-  const at = (id: string) => list.findIndex((w) => w.id === id)
-  const over = (id: string) => (e: DragEvent) => {
-    if (!drag) return
-    e.preventDefault()
-    if (drag !== id) save(move(list, at(drag), at(id)))
+  const cards = () => [...(grid.current?.querySelectorAll<HTMLElement>('[data-w]') ?? [])]
+  const save = (next: Widget[], message = '') => {
+    before.current = new Map(cards().map((c) => [c.dataset.w!, c.getBoundingClientRect()]))
+    current.current = next
+    setList(next)
+    setSay(message)
+    localStorage.setItem(KEY, JSON.stringify(next))
   }
-  const hidden = list.filter((w) => w.hidden)
+  // Cards slide from their old place to the new one.
+  useLayoutEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    for (const c of cards()) {
+      const a = before.current.get(c.dataset.w!), b = c.getBoundingClientRect()
+      if (a && (a.left !== b.left || a.top !== b.top)) c.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(0.23,1,0.32,1)' })
+    }
+    before.current.clear()
+  }, [list])
+
+  const shown = list.filter((w) => !w.hidden && items[w.id])
+  const hidden = list.filter((w) => w.hidden && items[w.id])
+  const at = (id: string) => current.current.findIndex((w) => w.id === id)
+  const step = (id: string, by: number) => {
+    const next = shown[shown.findIndex((w) => w.id === id) + by]
+    if (next) save(move(current.current, at(id), at(next.id)), `${items[id].title} dipindah.`)
+  }
+  const patch = (id: string, f: (w: Widget) => Widget, message: string) => save(current.current.map((w) => (w.id === id ? f(w) : w)), message)
+
+  const down = (id: string) => (e: PointerEvent) => {
+    if (e.button) return
+    e.preventDefault()
+    setDrag(id)
+    let last = 0
+    const over = (m: globalThis.PointerEvent) => {
+      if (m.timeStamp - last < 160) return
+      const hit = cards().find((c) => {
+        const r = c.getBoundingClientRect()
+        return c.dataset.w !== id && m.clientX > r.left && m.clientX < r.right && m.clientY > r.top && m.clientY < r.bottom
+      })
+      if (!hit) return
+      last = m.timeStamp
+      save(move(current.current, at(id), at(hit.dataset.w!)))
+    }
+    const up = () => {
+      removeEventListener('pointermove', over)
+      removeEventListener('pointerup', up)
+      removeEventListener('pointercancel', up)
+      setDrag('')
+    }
+    addEventListener('pointermove', over)
+    addEventListener('pointerup', up)
+    addEventListener('pointercancel', up)
+  }
+  const keys = (id: string) => (e: KeyboardEvent) => {
+    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]
+    if (by) { e.preventDefault(); step(id, by) }
+  }
 
   return (
     <section aria-label="Widget" className="widgets">
-      <div className="row tools">
-        {edit && hidden.map((w) => <button key={w.id} className="btn" onClick={() => patch(w.id, { hidden: false })}>Tambah {items[w.id].title}</button>)}
-        <button className="btn end" aria-pressed={edit} onClick={() => setEdit(!edit)}>{edit ? 'Selesai' : 'Atur widget'}</button>
+      {edit && (
+        <div className="row tools">
+          <span>Tambah:</span>
+          {hidden.map((w) => <Button key={w.id} type="button" className="dashed" onClick={() => patch(w.id, (x) => ({ ...x, hidden: false }), `${items[w.id].title} ditambahkan.`)}><Icon name="plus" size={15} />{items[w.id].title}</Button>)}
+          {!hidden.length && <span className="m">semua widget sudah dipasang</span>}
+          <span className="grow" />
+          <Button type="button" className="btn" onClick={() => save(defaults.map((w) => ({ ...w })), 'Susunan awal dikembalikan.')}>Susunan awal</Button>
+        </div>
+      )}
+      <div className={`wgrid${edit ? ' editing' : ''}`} ref={grid}>
+        {shown.map((w) => {
+          const { title, source, body } = items[w.id]
+          return (
+            <article key={w.id} data-w={w.id} className={`card widget w${w.w} h${w.h}${drag === w.id ? ' dragging' : ''}`} aria-label={title}>
+              <header>
+                <div><h3>{title}</h3><p className="m">{source}</p></div>
+                {edit && <Button type="button" className="icon grip" aria-label={`Geser ${title}, pakai tombol panah`} onPointerDown={down(w.id)} onKeyDown={keys(w.id)}><Icon name="grip" /></Button>}
+              </header>
+              <div className="wbody">{body(w)}</div>
+              {edit && (
+                <div className="wtools">
+                  <Button type="button" className="icon" aria-label={`Pindahkan ${title} ke depan`} onClick={() => step(w.id, -1)}><Icon name="left" size={16} /></Button>
+                  <Button type="button" className="icon" aria-label={`Pindahkan ${title} ke belakang`} onClick={() => step(w.id, 1)}><Icon name="right" size={16} /></Button>
+                  <Button type="button" className="icon" aria-label={`Ubah ukuran ${title}`} onClick={() => patch(w.id, nextSize, `Ukuran ${title} diubah.`)}><Icon name="size" size={16} /></Button>
+                  <Button type="button" className="icon" aria-label={`Sembunyikan ${title}`} onClick={() => patch(w.id, (x) => ({ ...x, hidden: true }), `${title} disembunyikan.`)}><Icon name="x" size={16} /></Button>
+                </div>
+              )}
+            </article>
+          )
+        })}
       </div>
-      <div className="grid">
-        {list.filter((w) => !w.hidden).map((w) => (
-          <article key={w.id} className={`card${w.wide ? ' wide' : ''}${drag === w.id ? ' dragging' : ''}`} draggable={edit}
-            onDragStart={(e) => { e.dataTransfer.setData('text/plain', w.id); setDrag(w.id) }} onDragOver={over(w.id)} onDragEnd={() => setDrag('')}>
-            <h2>{items[w.id].title}</h2>
-            {items[w.id].body}
-            {edit && (
-              <div className="row edit">
-                <button className="btn" aria-label={`Pindahkan ${items[w.id].title} ke depan`} onClick={() => save(move(list, at(w.id), at(w.id) - 1))}>Naik</button>
-                <button className="btn" aria-label={`Pindahkan ${items[w.id].title} ke belakang`} onClick={() => save(move(list, at(w.id), at(w.id) + 1))}>Turun</button>
-                <button className="btn" onClick={() => patch(w.id, { wide: !w.wide })}>{w.wide ? 'Kecilkan' : 'Lebarkan'}</button>
-                <button className="btn" onClick={() => patch(w.id, { hidden: true })}>Sembunyikan</button>
-              </div>
-            )}
-          </article>
-        ))}
-      </div>
+      <p className="sr" role="status">{say}</p>
     </section>
   )
 }

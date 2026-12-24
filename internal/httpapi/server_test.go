@@ -18,6 +18,7 @@ import (
 	"github.com/adityahimaone/orbit/internal/audit"
 	"github.com/adityahimaone/orbit/internal/auth"
 	"github.com/adityahimaone/orbit/internal/module"
+	"github.com/adityahimaone/orbit/internal/modules/cloudflare"
 	"github.com/adityahimaone/orbit/internal/modules/devices"
 	"github.com/adityahimaone/orbit/internal/modules/renewal"
 	"github.com/adityahimaone/orbit/internal/store"
@@ -230,12 +231,13 @@ func TestModuleWritesAreGuardedAndAudited(t *testing.T) {
 	e := setup(t)
 	db := e.s.Sessions.DB
 	e.s.Registry.Register(&renewal.Module{DB: db})
+	e.s.Registry.Register(cloudflare.New(cloudflare.Options{}, e.s.Registry)) // read only
 	e.h = e.s.Handler()
 	body := `{"name":"Domain","due":"2020-01-31","cycle":"monthly"}`
 	want(t, e.do("POST", "/api/m/renewal/items", "", body), 401)
 	tok := e.login(t)
 	want(t, e.do("POST", "/api/m/renewal/items", tok, body, "Origin", "https://evil.test"), 403)
-	want(t, e.do("POST", "/api/m/devices/list", tok, "{}"), 405)
+	want(t, e.do("POST", "/api/m/cloudflare/list", tok, "{}"), 405)
 	want(t, e.do("POST", "/api/m/renewal/items", tok, body), 200)
 	if got := e.do("GET", "/api/attention", tok, "").Body.String(); !strings.Contains(got, "Domain lewat") {
 		t.Fatal("no overdue item:", got)

@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -45,12 +46,17 @@ func digest(v string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (s Sessions) Create(ctx context.Context) (string, error) {
+func (s Sessions) Create(ctx context.Context, agent ...string) (string, error) {
 	t, now := token(), s.now()
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now.Unix()); err != nil {
 		return "", err
 	}
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO sessions VALUES (?,?,?,?)`, digest(t), now.Unix(), now.Add(Lifetime).Unix(), now.Unix())
+	ua := strings.Join(agent, " ")
+	if len(ua) > 200 {
+		ua = ua[:200]
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO sessions (token_hash, created_at, expires_at, last_seen_at, agent) VALUES (?,?,?,?,?)`,
+		digest(t), now.Unix(), now.Add(Lifetime).Unix(), now.Unix(), ua)
 	return t, err
 }
 
@@ -86,5 +92,66 @@ func (s Sessions) Unlock(ctx context.Context, t string) error {
 
 func (s Sessions) Delete(ctx context.Context, t string) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, digest(t))
+	return err
+}
+
+// FreshFor is how long after a passkey login account changes are allowed.
+const FreshFor = 5 * time.Minute
+
+// Fresh reports whether the passkey login behind t is recent. A PIN unlock
+// does not renew it.
+func (s Sessions) Fresh(ctx context.Context, t string) bool {
+	var created int64
+	err := s.DB.QueryRowContext(ctx, `SELECT created_at FROM sessions WHERE token_hash = ?`, digest(t)).Scan(&created)
+	return err == nil && s.now().Unix()-created < int64(FreshFor.Seconds())
+}
+
+type Session struct {
+	ID      string `json:"id"`
+	Agent   string `json:"agent"`
+	Created int64  `json:"created_at"`
+	Seen    int64  `json:"last_seen_at"`
+	Expires int64  `json:"expires_at"`
+	Current bool   `json:"current"`
+}
+
+// List returns live sessions. The id is a prefix of the token digest.
+func (s Sessions) List(ctx context.Context, current string) ([]Session, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT token_hash, agent, created_at, last_seen_at, expires_at FROM sessions WHERE expires_at > ? ORDER BY last_seen_at DESC`, s.now().Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Session{}
+	for rows.Next() {
+		var v Session
+		var h string
+		if err := rows.Scan(&h, &v.Agent, &v.Created, &v.Seen, &v.Expires); err != nil {
+			return nil, err
+		}
+		v.ID, v.Current = h[:16], h == digest(current)
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (s Sessions) Revoke(ctx context.Context, id string) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE substr(token_hash, 1, 16) = ?`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// RevokeOthers ends every session except the current one.
+func (s Sessions) RevokeOthers(ctx context.Context, current string) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash <> ?`, digest(current))
+	return err
+}
+
+// Lock makes the session ask for the PIN or a passkey again.
+func (s Sessions) Lock(ctx context.Context, t string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE sessions SET last_seen_at = 0 WHERE token_hash = ?`, digest(t))
 	return err
 }

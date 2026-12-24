@@ -5,6 +5,7 @@ package devices
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +34,9 @@ type Node struct {
 	LoadAvg   *string  `json:"load_avg"`
 	MemPct    *float64 `json:"mem_pct"`
 	DiskPct   *float64 `json:"disk_pct"`
+	Lat       *float64 `json:"lat"`
+	Lon       *float64 `json:"lon"`
+	Self      bool     `json:"self"` // the host Orbit runs on
 }
 
 type Module struct {
@@ -40,16 +44,19 @@ type Module struct {
 	// Important lists node names whose outage needs attention.
 	Important []string
 	sources   module.Sources
+	db        *sql.DB
+	demo      bool
 }
 
 type Options struct {
 	TailscaleBin, TailmonURL, TailmonToken string
 	Demo                                   bool
 	Important                              []string
+	DB                                     *sql.DB // stores map positions; optional
 }
 
 func New(o Options, src module.Sources) *Module {
-	m := &Module{Important: o.Important, sources: src}
+	m := &Module{Important: o.Important, sources: src, db: o.DB, demo: o.Demo}
 	status, mon := tailscaleStatus(o.TailscaleBin), tailmon(o.TailmonURL, o.TailmonToken)
 	if o.Demo {
 		status, mon = demoStatus, demoTailmon
@@ -83,7 +90,7 @@ func parseStatus(b []byte) ([]Node, error) {
 	out := []Node{}
 	add := func(p *peer, self bool) {
 		on := p.Online || self
-		out = append(out, Node{Name: p.HostName, OS: p.OS, Online: &on, LastSeen: p.LastSeen, KeyExpiry: p.KeyExpiry})
+		out = append(out, Node{Name: p.HostName, OS: p.OS, Online: &on, LastSeen: p.LastSeen, KeyExpiry: p.KeyExpiry, Self: self})
 	}
 	add(s.Self, true)
 	for _, p := range s.Peer {
@@ -221,6 +228,9 @@ func (m *Module) view(ctx context.Context, src module.Sources) (View, error) {
 			}
 		}
 	}
+	if err := m.place(ctx, byName); err != nil {
+		return v, err
+	}
 	for _, n := range byName {
 		v.Nodes = append(v.Nodes, *n)
 	}
@@ -257,6 +267,9 @@ func (m *Module) Attention(ctx context.Context, src module.Sources) ([]module.It
 	}
 	for _, n := range v.Nodes {
 		important := slices.ContainsFunc(m.Important, func(i string) bool { return strings.EqualFold(i, n.Name) })
+		if t, err := time.Parse(time.RFC3339, n.KeyExpiry); err == nil && time.Until(t) < 14*24*time.Hour {
+			add("devices:key:"+n.Name, "warn", "Kunci Tailscale "+n.Name+" hampir habis", "Kedaluwarsa "+n.KeyExpiry)
+		}
 		switch {
 		case important && n.Online != nil && !*n.Online:
 			add("devices:node:"+n.Name, "danger", n.Name+" mati", "Terakhir terlihat "+n.LastSeen)

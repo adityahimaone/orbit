@@ -30,6 +30,8 @@ type Server struct {
 	Static   fs.FS
 	Hub      *Hub
 
+	Integrations []Integration
+
 	limit limiter
 }
 
@@ -101,7 +103,7 @@ func (s *Server) session(h http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) bool {
-	t, err := s.Sessions.Create(r.Context())
+	t, err := s.Sessions.Create(r.Context(), r.UserAgent())
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "session")
 		return false
@@ -139,6 +141,9 @@ func (s *Server) Handler() http.Handler {
 		}
 		if s.Sessions.Check(r.Context(), s.token(r), false) == nil {
 			in.Code = ""
+			if !s.fresh(w, r) {
+				return
+			}
 		} else if !s.Passkeys.CodeValid(r.Context(), in.Code) {
 			s.record(w, r, "passkey.register.denied", "")
 			fail(w, http.StatusUnauthorized, "kode tidak berlaku")
@@ -307,6 +312,7 @@ func (s *Server) Handler() http.Handler {
 		reply(w, 200, map[string]bool{"ok": true})
 	}))
 	api.HandleFunc("GET /api/events", s.session(s.events))
+	s.accountRoutes(api, auths)
 
 	for _, m := range s.Registry.Modules() {
 		read, write, id := http.NewServeMux(), http.NewServeMux(), m.ID()

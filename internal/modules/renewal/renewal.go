@@ -136,6 +136,15 @@ func (m *Module) WriteRoutes(mux *http.ServeMux) {
 		res, err := m.DB.ExecContext(r.Context(), `INSERT INTO renewals (name, due, cycle, amount) VALUES (?,?,?,?)`, i.Name, i.Due, i.Cycle, i.Amount)
 		done(w, res, err)
 	})
+	mux.HandleFunc("PUT /api/m/renewal/items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var i Item
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&i) != nil || !valid(&i) {
+			respond(w, 400, map[string]string{"error": "isian tidak valid"})
+			return
+		}
+		res, err := m.DB.ExecContext(r.Context(), `UPDATE renewals SET name = ?, due = ?, cycle = ?, amount = ? WHERE id = ?`, i.Name, i.Due, i.Cycle, i.Amount, r.PathValue("id"))
+		done(w, res, err)
+	})
 	mux.HandleFunc("POST /api/m/renewal/items/{id}/renew", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		var due, cycle string
