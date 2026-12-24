@@ -343,10 +343,10 @@ not continue halfway.
 | **0. Approvals** | **Built** | A write waits for your yes |
 | **1. Link on the VPS** | **Built.** (a) machine identity, Durable Object, protocol, tests. (b) `orbit-link` with command, address and socket servers. (c) machine page and setup guide | Claude Code on the Mac searches your notes and Social Vault through Orbit; a write to Vault is refused by the VPS even when Orbit allows it |
 | **1b. Apps** (new, next) | **Built.** Catalogue, browser sign-in with renewal, several accounts, new page layout, registry search | Notion or Gmail works after one sign-in and still works the next day |
-| **2. Mac, Windows, import** | (a) background service and secret storage on both. (b) import with preview, backup and undo | Every server you have is listed, and each agent has one MCP entry |
+| **2. Mac, Windows, import** | **Built, not yet run on your machines.** There is no undo, because import never changes another agent's settings. (a) background service and secret storage on both. (b) import with preview, backup and undo | Every server you have is listed, and each agent has one MCP entry |
 | **3. Add anything** | Detection, API keys, SSE | A pasted address, command or JSON block is recognised |
 | **4. Order** | (a) accounts and toolkits. (b) pattern rules and suggestions. (c) health and alerts | Muse and Claude see different tools; an expired login sends one Telegram message |
-| **5. More agents** | (a) `/connect`. (b) direct mode and approval links. (c) `orbit call` | claude.ai on your phone reads a Studio board |
+| **5. More agents** | **Direct mode and browser sign-in through Access are built.** claude.ai waits for a fix outside Orbit. (a) `/connect`. (b) direct mode and approval links. (c) `orbit call` | claude.ai on your phone reads a Studio board |
 | **6. Orbit's own tools and skills** | **Built, without sync to disk.** (a) nine read-only tools in `worker/src/builtin.ts`. (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
 | **7. APIs and catalogue** | (a) OpenAPI. (b) GraphQL. (c) registry search and presets | An API without MCP becomes three chosen tools |
 | **8. Code mode** | After your yes to Workers Paid | One program uses three tools, and an "ask" tool still waits |

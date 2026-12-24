@@ -56,7 +56,8 @@ func Load(file string) ([]Server, error) {
 		return nil, err
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err == nil && st.Mode().Perm()&0o022 != 0 {
+	// Windows has no such bits. There the folder of the user keeps others out.
+	if st, err := f.Stat(); !windows && err == nil && st.Mode().Perm()&0o022 != 0 {
 		return nil, fmt.Errorf("%s can be changed by other users: chmod go-w it", file)
 	}
 	var c struct {

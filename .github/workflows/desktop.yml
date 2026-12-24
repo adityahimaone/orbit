@@ -1,0 +1,22 @@
+# Tests Orbit Link where it uses the Keychain and Windows. Only when it changes, because
+# these machines count more minutes.
+name: desktop
+on:
+  pull_request:
+    paths: ['internal/link/**', 'cmd/orbit-link/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: go vet ./cmd/orbit-link ./internal/link
+      - run: go test ./cmd/orbit-link ./internal/link

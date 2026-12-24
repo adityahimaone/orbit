@@ -1,74 +1,268 @@
 // Command orbit-link shares MCP servers of this computer with Orbit. It opens one outgoing
-// connection and listens on nothing.
-//
-//	orbit-link          keep the connection open
-//	orbit-link key      print the public key to enter in Orbit; makes the key the first time
-//	orbit-link check    start every server in link.json and show which tools would be shared
+// connection and listens on nothing. Run "orbit-link help" for its commands.
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/adityahimaone/orbit/internal/link"
 )
 
-func env(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
+const help = `orbit-link             keep the connection to Orbit open
+orbit-link key         print the public key to enter in Orbit; makes the key the first time
+orbit-link check       start every server in link.json and show which tools would be shared
+orbit-link import      show the MCP servers that other agents on this computer use
+orbit-link import FILE the same for one settings file
+    --write            add the ones that run here to link.json
+
+On a Mac or a Windows PC also:
+orbit-link setup       enter the address of Orbit and the Access service token, make the key
+orbit-link set NAME    save a secret for a server in the Keychain, or encrypted on Windows
+orbit-link install     start now and at every login
+orbit-link uninstall   stop, and do not start again
+`
+
+var errServer = errors.New("this command is for a Mac or a Windows PC. On a server systemd does this, see docs/DEPLOY.md")
 
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		slog.Error(err.Error())
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	command := ""
-	if len(os.Args) > 1 {
-		command = os.Args[1]
-	}
-	if command == "key" || command == "" {
-		// Systemd sets STATE_DIRECTORY; the installer uses the same folder.
-		key, err := link.Key(env("ORBIT_LINK_KEY", filepath.Join(env("STATE_DIRECTORY", "/var/lib/orbit-link"), "key")))
-		if err != nil {
-			return err
-		}
-		if command == "key" {
-			fmt.Println(link.Public(key))
-			return nil
-		}
-		return serve(key)
-	}
-	if command == "check" {
-		return check()
-	}
-	return fmt.Errorf("unknown command %q: use key, check or nothing", command)
-}
-
-func servers() ([]link.Server, error) {
-	return link.Load(env("ORBIT_LINK_CONFIG", "/etc/orbit/link.json"))
-}
-
-func serve(key []byte) error {
-	list, err := servers()
+func run(args []string) error {
+	p, err := link.Where()
 	if err != nil {
 		return err
 	}
-	c := link.Client{URL: os.Getenv("ORBIT_URL"), AccessClientID: os.Getenv("CF_ACCESS_CLIENT_ID"), AccessSecret: os.Getenv("CF_ACCESS_CLIENT_SECRET"), Key: key, Pool: link.NewPool(list, nil)}
+	command := ""
+	if len(args) > 0 {
+		command = args[0]
+	}
+	switch command {
+	case "":
+		return serve(p)
+	case "key":
+		return printKey(p)
+	case "check":
+		return check(p)
+	case "import":
+		return importServers(p, args[1:])
+	case "setup":
+		return setup(p)
+	case "set":
+		if len(args) != 2 || !link.ValidName(args[1]) {
+			return errors.New("name one variable, for example: orbit-link set NOTES_TOKEN")
+		}
+		return ask(link.Store(p), args[1], args[1], true)
+	case "install", "uninstall", "start":
+		return login(p, command)
+	case "help", "-h", "--help":
+		fmt.Print(help)
+		return nil
+	}
+	return fmt.Errorf("unknown command %q, see orbit-link help", command)
+}
+
+func printKey(p link.Places) error {
+	key, err := link.Key(p.Key)
+	if err != nil {
+		return err
+	}
+	fmt.Println(link.Public(key))
+	return nil
+}
+
+func login(p link.Places, command string) error {
+	bin, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if bin, err = filepath.EvalSymlinks(bin); err != nil {
+		return err
+	}
+	switch command {
+	case "start":
+		return background(bin, p)
+	case "uninstall":
+		return uninstall(p)
+	}
+	// Errors at login end in a log that nobody reads, so they are shown now.
+	list, err := link.Load(p.Config)
+	if err != nil {
+		return err
+	}
+	missing, err := link.LoadSecrets(link.Store(p), list)
+	if err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("no value yet for %s: use orbit-link set NAME", strings.Join(missing, ", "))
+	}
+	if err := install(bin, p); err != nil {
+		return err
+	}
+	fmt.Printf("Running, and it starts at every login. Keep the program at %s. Log: %s\n", bin, p.Log)
+	return nil
+}
+
+var input = bufio.NewReader(os.Stdin)
+
+// ask reads one value and saves it. Nothing is saved for an empty line.
+func ask(store link.Secrets, name, question string, hidden bool) error {
+	fmt.Printf("%s: ", question)
+	read := func() (string, error) { return input.ReadString('\n') }
+	line, err := "", error(nil)
+	if hidden {
+		line, err = quiet(read)
+	} else {
+		line, err = read()
+	}
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return errors.Join(err, fmt.Errorf("no value for %s, nothing saved", name))
+	}
+	return store.Set(name, line)
+}
+
+func setup(p link.Places) error {
+	if !link.Desktop {
+		return errServer
+	}
+	store := link.Store(p)
+	for _, q := range []struct {
+		name, question string
+		hidden         bool
+	}{
+		{link.OrbitURL, "Address of Orbit, for example https://orbit.example.com", false},
+		{link.AccessID, "Cloudflare Access client ID, the service token of /api/agent", false},
+		{link.AccessSecret, "Cloudflare Access client secret, not shown", true},
+	} {
+		if _, ok, err := store.Get(q.name); err != nil {
+			return err
+		} else if ok {
+			fmt.Printf("%s is already set. Change it with: orbit-link set %s\n", q.name, q.name)
+			continue
+		}
+		if err := ask(store, q.name, q.question, q.hidden); err != nil {
+			return err
+		}
+	}
+	if _, err := os.Stat(p.Config); errors.Is(err, fs.ErrNotExist) {
+		if _, err := link.Import(p, store, nil); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("\nServers to share go in %s, or use: orbit-link import --write\n", p.Config)
+	fmt.Println("Public key of this computer, for MCP hub > Computers > Add a computer:")
+	return printKey(p)
+}
+
+func importServers(p link.Places, args []string) error {
+	write := false
+	files := []string{}
+	for _, a := range args {
+		if a == "--write" {
+			write = true
+		} else if strings.HasPrefix(a, "-") {
+			return fmt.Errorf("unknown option %s", a)
+		} else {
+			files = append(files, a)
+		}
+	}
+	named := len(files) > 0
+	if !named {
+		files = link.AgentFiles()
+	}
+	var all []link.Found
+	for _, f := range files {
+		found, err := link.Look(f)
+		if errors.Is(err, fs.ErrNotExist) && !named {
+			continue
+		}
+		if err != nil {
+			fmt.Printf("%s: %v\n", f, err)
+			continue
+		}
+		all = append(all, found...)
+	}
+	if len(all) == 0 {
+		fmt.Println("No MCP servers found. Name a settings file to look in another place.")
+		return nil
+	}
+	did := map[string]string{}
+	if write {
+		var err error
+		if did, err = link.Import(p, link.Store(p), all); err != nil {
+			return err
+		}
+	}
+	for _, f := range all {
+		// Never the command itself: its arguments may hold a key.
+		state := ""
+		switch {
+		case f.Problem != "":
+			state = "not possible: " + f.Problem
+		case f.Remote != "" && len(f.Keys) > 0:
+			state = "add in Orbit: " + f.Remote + ", key in " + strings.Join(f.Keys, ", ")
+		case f.Remote != "":
+			state = "add in Orbit: " + f.Remote
+		case did[f.Name] != "":
+			state = did[f.Name]
+		default:
+			state = "can be shared from here"
+			if len(f.Server.Secrets) > 0 {
+				state += ", with " + strings.Join(f.Server.Secrets, ", ")
+			}
+		}
+		fmt.Printf("%-24s %s\n%-24s   %s\n", f.Name, state, "", f.From)
+	}
+	if write {
+		fmt.Printf("\nSaved %s. Limit \"tools\" there to what Orbit may see, then run: orbit-link check\n", p.Config)
+	} else {
+		fmt.Println("\nNothing changed. To share the ones that run here: orbit-link import --write")
+	}
+	return nil
+}
+
+// servers reads link.json and puts the secrets it names in place.
+func servers(p link.Places) ([]link.Server, error) {
+	list, err := link.Load(p.Config)
+	if err != nil {
+		return nil, err
+	}
+	missing, err := link.LoadSecrets(link.Store(p), list)
+	if len(missing) > 0 {
+		slog.Warn("these variables have no value", "names", strings.Join(missing, ", "))
+	}
+	return list, err
+}
+
+func serve(p link.Places) error {
+	key, err := link.Key(p.Key)
+	if err != nil {
+		return err
+	}
+	list, err := servers(p)
+	if err != nil {
+		return err
+	}
+	c := link.Client{URL: os.Getenv(link.OrbitURL), AccessClientID: os.Getenv(link.AccessID), AccessSecret: os.Getenv(link.AccessSecret), Key: key, Pool: link.NewPool(list, nil)}
 	u, err := url.Parse(c.URL)
 	if err != nil || u.Hostname() == "" {
 		return fmt.Errorf("ORBIT_URL is not a URL")
@@ -88,8 +282,8 @@ func serve(key []byte) error {
 }
 
 // check runs on this computer only and sends nothing to Orbit.
-func check() error {
-	list, err := servers()
+func check(p link.Places) error {
+	list, err := servers(p)
 	if err != nil {
 		return err
 	}
