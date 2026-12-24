@@ -14,6 +14,8 @@ type Config struct {
 	AccessTeamDomain, AccessAud         string
 	PinPepper, TailmonURL, TailmonToken string
 	TailscaleBin                        string
+	CFToken, CFAccountID, GitHubToken   string
+	ExtraHosts                          []string
 	// Dev skips Cloudflare Access validation. Only valid on loopback + localhost.
 	Dev, Demo bool
 }
@@ -36,6 +38,10 @@ func Load() (Config, error) {
 		TailmonURL:       env("ORBIT_TAILMON_URL", ""),
 		TailmonToken:     env("ORBIT_TAILMON_TOKEN", ""),
 		TailscaleBin:     env("ORBIT_TAILSCALE_BIN", "tailscale"),
+		CFToken:          env("ORBIT_CF_TOKEN", ""),
+		CFAccountID:      env("ORBIT_CF_ACCOUNT_ID", ""),
+		GitHubToken:      env("ORBIT_GITHUB_TOKEN", ""),
+		ExtraHosts:       strings.FieldsFunc(env("ORBIT_EXTRA_HOSTS", ""), func(r rune) bool { return r == ',' || r == ' ' }),
 		Dev:              env("ORBIT_DEV", "") == "1",
 		Demo:             env("ORBIT_DEMO", "") == "1",
 	}

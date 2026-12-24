@@ -19,6 +19,7 @@ import (
 	"github.com/adityahimaone/orbit/internal/auth"
 	"github.com/adityahimaone/orbit/internal/module"
 	"github.com/adityahimaone/orbit/internal/modules/devices"
+	"github.com/adityahimaone/orbit/internal/modules/renewal"
 	"github.com/adityahimaone/orbit/internal/store"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -223,4 +224,27 @@ func TestAccessJWT(t *testing.T) {
 		}
 	}
 	want(t, e.do("GET", "/api/auth/state", "", "", "Cf-Access-Jwt-Assertion", sign(key, "aud", team, time.Hour)), 200)
+}
+
+func TestModuleWritesAreGuardedAndAudited(t *testing.T) {
+	e := setup(t)
+	db := e.s.Sessions.DB
+	e.s.Registry.Register(&renewal.Module{DB: db})
+	e.h = e.s.Handler()
+	body := `{"name":"Domain","due":"2020-01-31","cycle":"monthly"}`
+	want(t, e.do("POST", "/api/m/renewal/items", "", body), 401)
+	tok := e.login(t)
+	want(t, e.do("POST", "/api/m/renewal/items", tok, body, "Origin", "https://evil.test"), 403)
+	want(t, e.do("POST", "/api/m/devices/list", tok, "{}"), 405)
+	want(t, e.do("POST", "/api/m/renewal/items", tok, body), 200)
+	if got := e.do("GET", "/api/attention", tok, "").Body.String(); !strings.Contains(got, "Domain lewat") {
+		t.Fatal("no overdue item:", got)
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM audit WHERE action = 'module.write'`).Scan(&n)
+	if n != 1 {
+		t.Fatal("audit entries", n)
+	}
+	want(t, e.do("PUT", "/api/modules/renewal", tok, `{"enabled":false}`), 200)
+	want(t, e.do("POST", "/api/m/renewal/items", tok, body), 403)
 }

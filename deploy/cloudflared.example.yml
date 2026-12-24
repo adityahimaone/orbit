@@ -1,0 +1,7 @@
+# /etc/cloudflared/config.yml
+tunnel: <tunnel-id>
+credentials-file: /etc/cloudflared/<tunnel-id>.json
+ingress:
+  - hostname: orbit.example.com
+    service: http://127.0.0.1:8790
+  - service: http_status:404

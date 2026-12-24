@@ -23,7 +23,10 @@ import (
 	"github.com/adityahimaone/orbit/internal/config"
 	"github.com/adityahimaone/orbit/internal/httpapi"
 	"github.com/adityahimaone/orbit/internal/module"
+	"github.com/adityahimaone/orbit/internal/modules/cloudflare"
 	"github.com/adityahimaone/orbit/internal/modules/devices"
+	"github.com/adityahimaone/orbit/internal/modules/github"
+	"github.com/adityahimaone/orbit/internal/modules/renewal"
 	"github.com/adityahimaone/orbit/internal/store"
 	"github.com/adityahimaone/orbit/web"
 )
@@ -85,6 +88,13 @@ func run() error {
 		TailscaleBin: cfg.TailscaleBin, TailmonURL: cfg.TailmonURL, TailmonToken: cfg.TailmonToken, Demo: cfg.Demo,
 		Important: strings.FieldsFunc(cmp(os.Getenv("ORBIT_IMPORTANT_NODES"), demoImportant(cfg.Demo)), func(r rune) bool { return r == ',' || r == ' ' }),
 	}, reg))
+	reg.Register(cloudflare.New(cloudflare.Options{Token: cfg.CFToken, AccountID: cfg.CFAccountID, ExtraHosts: cfg.ExtraHosts, Demo: cfg.Demo}, reg))
+	reg.Register(github.New(cfg.GitHubToken, cfg.Demo, reg))
+	renewals := &renewal.Module{DB: db, Demo: cfg.Demo}
+	if err := renewals.Seed(ctx); err != nil {
+		return err
+	}
+	reg.Register(renewals)
 	static, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
 		return err

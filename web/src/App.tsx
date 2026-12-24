@@ -5,6 +5,9 @@ import { Shell } from './Shell'
 
 const Hub = lazy(() => import('./pages/Hub'))
 const Devices = lazy(() => import('./pages/Devices'))
+const Cloudflare = lazy(() => import('./pages/Cloudflare'))
+const GitHub = lazy(() => import('./pages/GitHub'))
+const Renewal = lazy(() => import('./pages/Renewal'))
 const Settings = lazy(() => import('./pages/Settings'))
 
 export type Auth = { authed: boolean; locked: boolean; has_passkey: boolean; has_pin: boolean; demo: boolean }
@@ -44,7 +47,7 @@ export function App() {
   if (!auth.authed) return <Gate auth={auth} done={load} />
 
   const go = (to: string) => { history.pushState(null, '', to); setPath(to) }
-  const Page = path === '/perangkat' ? Devices : path === '/pengaturan' ? Settings : Hub
+  const Page = { '/perangkat': Devices, '/cloudflare': Cloudflare, '/github': GitHub, '/renewal': Renewal, '/pengaturan': Settings }[path] ?? Hub
   return (
     <Shell path={path} go={go} demo={auth.demo}>
       <Suspense fallback={<p className="m">Memuat</p>}>

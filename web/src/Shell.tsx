@@ -11,7 +11,7 @@ export const Logo = () => (
   </span>
 )
 
-const links = [['/', 'Hub'], ['/perangkat', 'Perangkat'], ['/pengaturan', 'Pengaturan']] as const
+const links = [['/', 'Hub'], ['/perangkat', 'Perangkat'], ['/cloudflare', 'Cloudflare'], ['/github', 'GitHub'], ['/renewal', 'Renewal'], ['/pengaturan', 'Pengaturan']] as const
 
 export function Shell({ path, go, demo, children }: { path: string; go: (p: string) => void; demo: boolean; children: ReactNode }) {
   const click = (to: string) => (e: MouseEvent) => {

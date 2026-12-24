@@ -35,6 +35,12 @@ type Module interface {
 	Attention(ctx context.Context, src Sources) ([]Item, error)
 }
 
+// Writer is implemented by modules that change Orbit's own data. External
+// systems stay read only.
+type Writer interface {
+	WriteRoutes(mux *http.ServeMux)
+}
+
 type State struct {
 	Source  string          `json:"source"`
 	State   string          `json:"state"` // live | stale | never
