@@ -135,9 +135,33 @@ openssl rand -hex 32 | npx wrangler secret put ORBIT_VAULT_KEY --name orbit
 
 Nobody needs to know this key. If it is lost or replaced, enter each server's token again; nothing else is affected.
 
-Then MCP tools > Connect a server. For Switchyard Studio, create a token on the VPS with
+Then MCP hub > Add app > Use an MCP address. For Switchyard Studio, create a token on the VPS with
 `switchyard-studio token create --name orbit --scope read --db <its database>`, and enter it with the address
 `https://<studio host>/mcp`. Every tool starts as "ask".
+
+### Sign in to apps
+
+MCP hub > Add app. Most apps need nothing here: Orbit registers itself and you approve in the browser. Three cases differ.
+Never sign in with an office account.
+
+**Google (Gmail, Drive, Calendar, Docs, Sheets, Slides, Tasks).** Google wants a client of your own, once for all of them
+([Google's guide](https://developers.google.com/workspace/guides/configure-mcp-servers)):
+
+1. Google Cloud console: make a project. Enable the API of each product and its MCP service, for example
+   `gcloud services enable gmail.googleapis.com gmailmcp.googleapis.com`.
+2. Google Auth Platform: audience External, and add yourself as a test user.
+3. Clients > Create: type **Web application**, tick **Use this client for an AI-powered agent**, redirect address
+   `https://orbit.example.com/tools/callback`.
+4. Enter the client ID and secret in Orbit when it asks. They are stored encrypted.
+
+While the Google app is in "Testing", Google ends each sign-in after 7 days and Orbit asks you to sign in again. Orbit only
+requests reading scopes, so Google itself refuses to send, change or delete.
+
+**GitHub.** Make a fine-grained token with read permissions. Orbit uses GitHub's read-only MCP address.
+
+**Vercel.** It looks up who Orbit is at `https://orbit.example.com/oauth/client.json`. In Zero Trust, add a self-hosted application for
+exactly that path with a **Bypass / Everyone** policy, then set `ORBIT_OAUTH_DOCUMENT` to `1` with `npx wrangler secret put`.
+The address shows Orbit's name and redirect address, nothing else, and is off until you set this.
 
 ### Agents
 
@@ -148,7 +172,7 @@ An agent needs two things: a Cloudflare Access service token, which opens `/mcp`
 2. Applications > Add > Self-hosted, domain `orbit.example.com`, **path `mcp`**. One policy, action **Service Auth**,
    include that service token. Do not reuse the `api/agent` application.
 3. `npx wrangler secret put ORBIT_ACCESS_MCP_AUD --name orbit` with the AUD of this application.
-4. MCP tools > Add an agent. The page shows the Orbit token once, and the command for Claude Code.
+4. MCP hub > Agents > Add an agent. The page shows the Orbit token once, and the command for Claude Code.
 
 Keep the three values in the keychain of the computer where the agent runs. On a Mac:
 
@@ -161,7 +185,7 @@ done
 ```
 
 `claude mcp list` must then say `orbit … Connected`. Tools set to "allow" run at once. For "ask", the agent gets an approval
-id; you approve or refuse on the MCP tools page within 15 minutes, and the agent then runs it once with `resume`. With
+id; you approve or refuse on the MCP hub page within 15 minutes, and the agent then runs it once with `resume`. With
 alerts on, Telegram says when something waits. Approvals need `ORBIT_VAULT_KEY`, because the input is stored encrypted. To stop an agent, switch it off or remove it on the same page; the next call already fails. The module
 switch in Settings stops all agents.
 
@@ -186,7 +210,7 @@ On the VPS, from the unpacked release:
 sudo systemd-run -q --pipe --wait -p User=orbit-link -p EnvironmentFile=/etc/orbit/link.env /usr/local/bin/orbit-link check
 ```
 
-5. MCP tools > Add a computer: a name and the public key. This asks for your passkey.
+5. MCP hub > Add a computer: a name and the public key. This asks for your passkey.
 6. `sudo systemctl enable --now orbit-link`. The page must say "Connected"; if not, see `journalctl -u orbit-link -n 20`.
 7. Choose **Use** next to a server, then set the rules of its tools as usual, and tick the server for your agents.
 

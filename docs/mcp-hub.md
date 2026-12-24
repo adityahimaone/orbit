@@ -37,6 +37,25 @@ ones to share, and every agent can use them through one entry, with your rules a
 
 Nothing up to phase 7 is planned to need a paid plan. Code mode (phase 8) needs Workers Paid, and I will ask when we get there.
 
+### Changed on 2026-12-24, 20:34: apps come first
+
+adit showed their own Executor account and asked for almost the same. So signing in to apps moved ahead of Mac, Windows and import.
+
+| Executor screen | Orbit |
+|---|---|
+| Apps, with linked accounts | MCP hub > Apps. Several accounts per app |
+| App catalogue | MCP hub > Add app. 20 checked entries to start; search in the official MCP registry is next |
+| Connections, one address per agent | MCP hub > Agents |
+| Accounts, OAuth clients | MCP hub > Accounts |
+| Approvals | On top of every hub tab, and in the Hub's Attention list |
+| Activity | MCP hub > Activity |
+| Groups, billing | Left out, you are one person |
+
+Checked with the services: Google runs official MCP servers for Workspace, but needs an OAuth client made by you. Figma only admits
+apps it has approved, so it cannot be added; its desktop app may work through Orbit Link on the Mac. Vercel needs one public address. GitHub
+needs a token. Instagram, WhatsApp, Spotify, LinkedIn and Facebook are in Executor through its own adapters for their APIs. In Orbit they
+belong to phase 7, and writing there stays behind approval.
+
 ## 2. What existed before this plan
 
 | Part | State |
@@ -237,8 +256,8 @@ It reads names, addresses and *which* secrets are needed. It never prints or sen
 `~/.claude.json`, `.mcp.json`, `~/.cursor/mcp.json`, `~/.gemini/settings.json`, Antigravity's `mcp_config.json` and
 `~/.codex/config.toml`. To confirm on your machines: these paths, and where Muse and DSH keep theirs.
 
-**Screens.** "MCP tools" becomes four tabs: **Servers** (with machine and state), **Tools** (search and rules), **Agents** (toolkit and
-setup), and **Activity** (approvals and calls). Approvals stay in the Hub's Attention list.
+**Screens.** The MCP hub has six tabs: Apps, Agents, Accounts, Tools, Activity and Computers. Approvals wait on top of each and in the
+Hub's Attention list.
 
 ## 8. How the parts are built
 
@@ -273,16 +292,18 @@ CREATE TABLE rules (id TEXT PRIMARY KEY, pattern TEXT NOT NULL, action TEXT NOT 
 GET    /api/agent/link                WebSocket for a machine: Access service token and signature (built)
 POST   /api/m/tools/machines          passkey; /:id/on, /:id/off, /:id/servers/:name, DELETE /:id (built)
 POST   /api/m/tools/detect            what is this address, command or JSON?
-GET    /api/m/tools/oauth/callback    end of an OAuth sign-in
-GET    /oauth/client.json             public description of Orbit as an OAuth client
+/tools/callback                       page where a sign-in ends; it hands the code to the API with your session (built)
+POST   /api/m/tools/connections/:id/sign-in   passkey; /sign-out, and /api/m/tools/sign-in/finish (built)
+GET    /oauth/client.json             public description of Orbit as an OAuth client, off by default (built)
 /connect/<agent>                      for claude.ai and other apps that sign in through a browser
 ```
 
-### 8.4 OAuth to other services (phase 3)
+### 8.4 OAuth to other services (built in phase 1b, `worker/src/oauth.ts`)
 
 - Registration order: a public client description (CIMD), then automatic registration (DCR), then a client id you enter. The
   July 2026 protocol prefers the first and deprecates the second, but many servers still offer only the second.
-- `/oauth/client.json` must be readable without Access, because the other service fetches it. It holds no secret. It will be the
+- An owner's own client comes before all three when one is saved.
+- `/oauth/client.json` is off by default. When on, it must be readable without Access, because the other service fetches it. It holds no secret. It will be the
   only public path.
 - PKCE always; the issuer is checked; registrations are never reused for another issuer.
 - Refresh tokens often change on use. One row in D1 acts as a lock so two calls cannot spoil each other's login.
@@ -321,8 +342,9 @@ not continue halfway.
 |---|---|---|
 | **0. Approvals** | **Built** | A write waits for your yes |
 | **1. Link on the VPS** | **Built.** (a) machine identity, Durable Object, protocol, tests. (b) `orbit-link` with command, address and socket servers. (c) machine page and setup guide | Claude Code on the Mac searches your notes and Social Vault through Orbit; a write to Vault is refused by the VPS even when Orbit allows it |
+| **1b. Apps** (new, next) | **Built.** Catalogue, browser sign-in with renewal, several accounts, new page layout. Then: registry search | Notion or Gmail works after one sign-in and still works the next day |
 | **2. Mac, Windows, import** | (a) background service and secret storage on both. (b) import with preview, backup and undo | Every server you have is listed, and each agent has one MCP entry |
-| **3. Add anything** | (a) detection, API keys, SSE. (b) OAuth | Linear or Notion works after one sign-in and still works the next day |
+| **3. Add anything** | Detection, API keys, SSE | A pasted address, command or JSON block is recognised |
 | **4. Order** | (a) accounts and toolkits. (b) pattern rules and suggestions. (c) health and alerts | Muse and Claude see different tools; an expired login sends one Telegram message |
 | **5. More agents** | (a) `/connect`. (b) direct mode and approval links. (c) `orbit call` | claude.ai on your phone reads a Studio board |
 | **6. Orbit's own tools and skills** | (a) built-in read-only tools. (b) skills index, page and sync | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
