@@ -331,3 +331,20 @@ describe('finding a tool', () => {
     expect([second.tools[0].tool, second.next_offset]).toEqual(['studio/list_boards', undefined])
   })
 })
+
+describe('browser sign-in', () => {
+  const as = async (sub: string | undefined, over = {}) => older('tools/list', {}, { Authorization: 'Bearer opaque-token-of-access-123', 'Cf-Access-Jwt-Assertion': await h.jwt({ sub }, { aud: 'aud-mcp' }), ...over })
+  it('admits only the person who set it up, and ends the token', async () => {
+    expect((await as('me')).status).toBe(401)
+    expect((await h.call('POST', `${M}/agents/claude-code/browser`, undefined, { 'Cf-Access-Jwt-Assertion': await h.jwt({ sub: 'me' }) })).status).toBe(200)
+    expect((await as('me')).status).toBe(200)
+    expect((await as('other')).status).toBe(401)
+    expect((await as(undefined)).status).toBe(403)
+    expect((await as('me', { Origin: 'https://evil.example' })).status).toBe(403)
+    expect((await older('tools/list')).status).toBe(401)
+    expect((await h.call('GET', `${M}/list`)).data.agents[0]).toMatchObject({ browser: true })
+    expect(JSON.stringify((await h.call('GET', `${M}/list`)).data.agents)).not.toContain('"me"')
+    agentToken = (await h.call('POST', `${M}/agents/claude-code/token`)).data.token
+    expect([(await as('me')).status, (await older('tools/list')).status]).toEqual([401, 200])
+  })
+})

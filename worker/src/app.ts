@@ -340,14 +340,17 @@ export function createApp(deps: Deps = realDeps) {
     if (url.pathname === '/oauth/client.json' && req.method === 'GET' && env.ORBIT_OAUTH_DOCUMENT === '1') return clientDocument(env)
     const hub = /^\/mcp(\/|$)/.test(url.pathname)
     const agent = hub || url.pathname.startsWith('/api/agent/')
+    let person: string | null = null
     if (!dev) {
       // Agent paths sit behind their own Access application, which only admits a service token.
       const aud = hub ? env.ORBIT_ACCESS_MCP_AUD : agent ? env.ORBIT_ACCESS_AGENT_AUD : env.ORBIT_ACCESS_AUD
       const claims = await accessClaims(req.headers.get('Cf-Access-Jwt-Assertion'), env.ORBIT_ACCESS_TEAM_DOMAIN!, aud ?? '', deps.accessKey)
-      // Service tokens carry common_name; people do not. Neither may use the other's paths.
-      if (!claims || !!claims.common_name !== agent) return json({ error: 'access_required' }, 403)
+      // Service tokens carry common_name; people do not. Neither may use the other's paths,
+      // except that a person can sign in for an agent that was set up that way.
+      person = hub && claims && !claims.common_name && typeof claims.sub === 'string' ? claims.sub : null
+      if (!claims || (!!claims.common_name !== agent && !person)) return json({ error: 'access_required' }, 403)
     }
-    if (hub) return serveAgent(new Registry(env, deps, modules), req, url.pathname.slice('/mcp/'.length))
+    if (hub) return serveAgent(new Registry(env, deps, modules), req, url.pathname.slice('/mcp/'.length), person)
     if (!url.pathname.startsWith('/api/')) {
       const res = await env.ASSETS.fetch(req)
       const out = new Response(res.body, res)
