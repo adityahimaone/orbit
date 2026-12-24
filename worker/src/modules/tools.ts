@@ -17,9 +17,10 @@ import { type Rule, ruleQuery, ruleWrites, strictest } from '../rules.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
+import { vaultLink } from '../../../web/src/vault.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
-export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; kind: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number }
+export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; kind: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number; vault_url: string }
 export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number; seen: string }
 
 const MAX_CONNECTIONS = 24
@@ -119,7 +120,7 @@ async function view(reg: Registry) {
     sources: [source],
     rules,
     connections: (cs.results as Connection[]).map((c) => ({
-      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, place: c.place, kind: c.kind, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
+      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, place: c.place, kind: c.kind, vault_url: c.vault_url, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
       protocol: c.protocol, server: c.server, checked_at: c.checked_at, ok_at: c.ok_at, error: c.error,
     })),
     tools: (ts.results as (ToolRow & { url: string })[]).map((t) => {
@@ -227,6 +228,15 @@ const writes: Write[] = [
       ...(i.operations ? [reg.db.prepare('INSERT OR REPLACE INTO apis VALUES (?,?)').bind(id, JSON.stringify(i.operations))] : []),
     ])
     if (i.enabled) await sync(reg, await one(reg, id))
+    return ok()
+  } },
+  // Where the owner keeps the token of this account. Only a link: Orbit never reads Bitwarden.
+  { method: 'PUT', path: new RegExp(`^connections/${ID}/vault$`), own: true, run: async (reg, [id], req) => {
+    const text = str((await body(req)).url)
+    const url = text && vaultLink(text)
+    if (url === null) throw new HttpError(400, 'not_vault_link')
+    const r = await reg.db.prepare('UPDATE connections SET vault_url = ? WHERE id = ?').bind(url, id).run()
+    if (r.meta.changes !== 1) throw new HttpError(404, 'not_found')
     return ok()
   } },
   { method: 'DELETE', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id]) => {

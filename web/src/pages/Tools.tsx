@@ -6,6 +6,7 @@ import { t } from '../i18n'
 import { useLive } from '../live'
 import { connectionStatus, installed, signedOut } from '../mcp'
 import Approvals from '../parts/Approvals'
+import { VaultLink } from '../parts/VaultLink'
 import type { Connection, NewApp, Tools as Data } from '../types'
 import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
@@ -15,6 +16,7 @@ import { NavLink } from '../ui/link'
 
 const Accounts = lazy(() => import('../parts/Accounts'))
 const Agents = lazy(() => import('../parts/Agents'))
+
 const ApiForm = lazy(() => import('../parts/ApiForm'))
 const Calls = lazy(() => import('../parts/Calls'))
 const Catalogue = lazy(() => import('../parts/Catalogue'))
@@ -80,6 +82,7 @@ function Detail({ data, wanted, open, go }: { data: Data; wanted: string; open: 
                 <div className="row">
                   {signedOut(c) ? <Button type="button" className="primary small" onClick={() => open({ signIn: c })}>{t('mcp.signIn')}</Button>
                     : <Button type="button" className="btn small" disabled={!c.enabled} onClick={() => send(`/api/m/tools/connections/${c.id}/sync`, 'POST', undefined, t('tools.synced'))}><Icon name="sync" size={15} />{t('tools.sync')}</Button>}
+                  <VaultLink url={c.vault_url} />
                   {c.kind === 'api' && <Button type="button" className="btn small" onClick={() => open({ api: c })}>{t('api.operations')}</Button>}
                   <Button type="button" className="btn small" onClick={() => open({ edit: c })}>{t('common.edit')}</Button>
                 </div>

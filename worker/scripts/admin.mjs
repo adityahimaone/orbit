@@ -3,6 +3,8 @@
 //
 //   node scripts/admin.mjs bootstrap              one-time code for the first passkey
 //   node scripts/admin.mjs agent-token <label>    new token for the VPS agent (scopes: devices,services)
+//   node scripts/admin.mjs agent-token <label> vault
+//                                                 token that may only send Bitwarden counts
 //   node scripts/admin.mjs agent-scopes <label> <scopes>
 //                                                 change what an existing token may send
 //   node scripts/admin.mjs verify                 check the audit hash chain
@@ -37,7 +39,7 @@ function audit(action, target) {
 
 function checkAgent() {
   if (!/^[\w .-]{1,40}$/.test(label)) throw new Error('label: letters, digits, space, dot, dash; at most 40')
-  if (!/^(devices|services)(,(devices|services))?$/.test(scopes)) throw new Error('scopes: devices, services or both, separated by a comma')
+  if (!/^(vault|(devices|services)(,(devices|services))?)$/.test(scopes)) throw new Error('scopes: devices, services or both, separated by a comma; or vault alone')
 }
 
 if (command === 'bootstrap') {
@@ -51,7 +53,8 @@ if (command === 'bootstrap') {
   const id = token(9)
   audit('agent.token', `${label} ${scopes}`)
   sql(`INSERT INTO agent_tokens (id, label, token_hash, created_at, scopes) VALUES (${quote(id)}, ${quote(label)}, ${quote(sha256(secret))}, ${now}, ${quote(scopes)})`)
-  console.log(`Agent token "${label}" (shown once). Put it in /etc/orbit/agent.env as ORBIT_AGENT_TOKEN:\n${secret}`)
+  const place = scopes === 'vault' ? 'On your own computer run "orbit-link set ORBIT_VAULT_TOKEN" and paste it there' : 'Put it in /etc/orbit/agent.env as ORBIT_AGENT_TOKEN'
+  console.log(`Agent token "${label}" (shown once). ${place}:\n${secret}`)
 } else if (command === 'agent-scopes') {
   checkAgent()
   const found = sql(`SELECT id FROM agent_tokens WHERE label = ${quote(label)} AND revoked_at = 0`)

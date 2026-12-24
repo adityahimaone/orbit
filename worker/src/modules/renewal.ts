@@ -2,8 +2,9 @@
 // database and never pays anything.
 import type { Item, Module, Registry, Write } from '../registry.ts'
 import { body, HttpError, json } from '../util.ts'
+import { vaultLink } from '../../../web/src/vault.ts'
 
-type Row = { id: number; name: string; due: string; cycle: string; amount: string }
+type Row = { id: number; name: string; due: string; cycle: string; amount: string; vault_url: string }
 
 /** Today in the owner's time zone (WIB). */
 const today = (now: number) => new Date((now + 7 * 3600) * 1000).toISOString().slice(0, 10)
@@ -24,7 +25,7 @@ export function next(due: string, cycle: string): string | null {
 }
 
 async function items(reg: Registry) {
-  const { results } = await reg.db.prepare('SELECT id, name, due, cycle, amount FROM renewals ORDER BY due, id').all<Row>()
+  const { results } = await reg.db.prepare('SELECT id, name, due, cycle, amount, vault_url FROM renewals ORDER BY due, id').all<Row>()
   const t = parse(today(reg.now()))!
   return results.map((r) => ({ ...r, days: Math.round(((parse(r.due) ?? t) - t) / 86_400_000) }))
 }
@@ -32,11 +33,12 @@ async function items(reg: Registry) {
 async function input(req: Request) {
   const b = await body(req)
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-  const i = { name: str(b.name), due: str(b.due), cycle: str(b.cycle), amount: str(b.amount) }
+  const i = { name: str(b.name), due: str(b.due), cycle: str(b.cycle), amount: str(b.amount), vault_url: str(b.vault_url) && vaultLink(str(b.vault_url)) }
   if (!i.name || i.name.length > 100 || i.amount.length > 40 || parse(i.due) === null || !['once', 'monthly', 'yearly'].includes(i.cycle)) {
     throw new HttpError(400, 'invalid_input')
   }
-  return i
+  if (i.vault_url === null) throw new HttpError(400, 'not_vault_link')
+  return { ...i, vault_url: i.vault_url }
 }
 
 const done = (r: D1Result) => {
@@ -47,12 +49,12 @@ const done = (r: D1Result) => {
 const writes: Write[] = [
   { method: 'POST', path: /^items$/, run: async (reg, _, req) => {
     const i = await input(req)
-    await reg.db.prepare('INSERT INTO renewals (name, due, cycle, amount) VALUES (?,?,?,?)').bind(i.name, i.due, i.cycle, i.amount).run()
+    await reg.db.prepare('INSERT INTO renewals (name, due, cycle, amount, vault_url) VALUES (?,?,?,?,?)').bind(i.name, i.due, i.cycle, i.amount, i.vault_url).run()
     return json({ ok: true })
   } },
   { method: 'PUT', path: /^items\/(\d+)$/, run: async (reg, [id], req) => {
     const i = await input(req)
-    return done(await reg.db.prepare('UPDATE renewals SET name = ?, due = ?, cycle = ?, amount = ? WHERE id = ?').bind(i.name, i.due, i.cycle, i.amount, id).run())
+    return done(await reg.db.prepare('UPDATE renewals SET name = ?, due = ?, cycle = ?, amount = ?, vault_url = ? WHERE id = ?').bind(i.name, i.due, i.cycle, i.amount, i.vault_url, id).run())
   } },
   { method: 'POST', path: /^items\/(\d+)\/renew$/, run: async (reg, [id]) => {
     const r = await reg.db.prepare('SELECT due, cycle FROM renewals WHERE id = ?').bind(id).first<Row>()

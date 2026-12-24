@@ -128,6 +128,9 @@ tr[aria-selected=true]{background:var(--s2)}
 .kpitop{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .kpi strong,.big{font-size:var(--t-2xl);line-height:1.2;font-weight:600;letter-spacing:-.025em;margin:0}
 .spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:42px}
+.rowspark{display:block;width:96px;height:28px}
+td p.wrap,th p.wrap{white-space:normal;min-width:130px;margin:2px 0 8px}
+th:has(p.wrap){padding-top:8px}
 .area{fill:var(--s2);opacity:.8}
 .line{fill:none;stroke:var(--ink2);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .limit{fill:none;stroke:var(--dng);stroke-width:1.5;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}

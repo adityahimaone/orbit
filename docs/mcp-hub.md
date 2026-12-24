@@ -352,7 +352,7 @@ not continue halfway.
 | **8. Code mode** | After your yes to Workers Paid | One program uses three tools, and an "ask" tool still waits |
 | **9. Views, schedules, caution mode** | Each separately | A saved view opens with fresh data |
 
-Phases 1 to 3 deliver your request. Bitwarden moves after phase 6; nothing in it changes.
+Phases 1 to 3 deliver your request. Bitwarden is built as `orbit-link vault` instead of a separate `orbit-vault`, so that it shares the setup and the Keychain; see `docs/DEPLOY.md`.
 
 **What you do for phase 1:** install `orbit-link` on the VPS, list Notes and Social Vault in its file, and enter the machine's
 public key in Orbit. The earlier setup in `docs/DEPLOY.md` step 6 (vault key and the Access application for `mcp`) is

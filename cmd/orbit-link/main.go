@@ -28,6 +28,10 @@ orbit-link check       start every server in link.json and show which tools woul
 orbit-link import      show the MCP servers that other agents on this computer use
 orbit-link import FILE the same for one settings file
     --write            add the ones that run here to link.json
+orbit-link vault       count reused, weak and old passwords in Bitwarden and send the numbers
+    --list             also show here which logins they are
+    --leaks            also ask Have I Been Pwned, with 5 characters of a hash per password
+    --no-send          only show the numbers
 
 On a Mac or a Windows PC also:
 orbit-link setup       enter the address of Orbit and the Access service token, make the key
@@ -63,6 +67,8 @@ func run(args []string) error {
 		return check(p)
 	case "import":
 		return importServers(p, args[1:])
+	case "vault":
+		return checkVault(p, args[1:])
 	case "setup":
 		return setup(p)
 	case "set":

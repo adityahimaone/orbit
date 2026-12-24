@@ -3,7 +3,7 @@ import type en from './en'
 export default {
   app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi' },
   nav: {
-    hub: 'Hub', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', tools: 'Hub MCP', logs: 'Log', settings: 'Pengaturan',
+    hub: 'Hub', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', logs: 'Log', settings: 'Pengaturan',
     monitor: 'Pantau', manage: 'Kelola', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
     needsAttention_one: '{{count}} perlu perhatian', needsAttention_other: '{{count}} perlu perhatian',
     session: 'Sesi passkey', autoLock: 'Terkunci otomatis setelah diam 15 menit.', lockNow: 'Kunci sekarang', signOut: 'Keluar',
@@ -103,6 +103,15 @@ export default {
     removeTitle: 'Hapus {{name}}?', removeText: 'Tanggal ini dihapus dari Orbit. Tidak bisa dibatalkan.', removed: 'Dihapus.',
     prevMonth: 'Bulan sebelumnya', nextMonth: 'Bulan berikutnya',
   },
+  vault: {
+    lead: 'Seberapa sehat brankas Bitwarden kamu. Orbit hanya menerima angka dan tidak bisa membuka brankas.', logins_one: '{{count}} login', logins_other: '{{count}} login', counted: 'Dihitung di komputermu {{date}}, {{age}}. Item bersama milik organisasi tidak ikut dihitung.',
+    colWhat: 'Masalah', colCount: 'Login', colChange: 'Sejak pemeriksaan sebelumnya', colTrend: 'Tren', trend: '{{name}} dalam {{count}} pemeriksaan', notChecked: 'tidak diperiksa',
+    leaked: 'Bocor', leakedNote: 'Kata sandi ada di kebocoran data. Ganti ini lebih dulu.', reused: 'Dipakai ulang', reusedNote: 'Kata sandi yang sama di lebih dari satu situs.', weak: 'Lemah', weakNote: 'Di bawah 3 dari 4 pada skala Bitwarden.', old: 'Lebih dari setahun', oldNote: 'Kata sandi tidak diganti selama setahun.',
+    plain_http: 'Alamat tanpa enkripsi', plain_httpNote: 'Tersimpan dengan alamat http publik.', no_totp: 'Tanpa langkah kedua di Bitwarden', no_totpNote: 'Tidak ada kode atau passkey tersimpan. Mungkin kamu menyimpannya di aplikasi lain.',
+    start: 'Pemeriksaan pertama', again: 'Periksa lagi', empty: 'Belum ada pemeriksaan.', how: 'Jalankan ini di terminal komputermu sendiri. Bitwarden meminta kata sandi utama di sana, dan brankas dikunci lagi di akhir.', terminal: 'Di terminal', command: 'orbit-link vault --list',
+    privacy: '--list menampilkan login hanya di terminalmu. --leaks juga bertanya ke Have I Been Pwned. Cara menyiapkannya ada di docs/DEPLOY.md, "Bitwarden".',
+    link: 'Item Bitwarden, opsional', linkNote: 'Tempel alamat item dari web vault. Orbit hanya menyimpan ID-nya.', open: 'Buka di Bitwarden',
+  },
   approvals: {
     title: 'Menunggu kamu', note: 'Menyetujui berarti menjalankan panggilan ini saja, satu kali.', wants: '{{agent}} mau menjalankan {{tool}}', on: 'Di {{server}} · {{age}} · sampai {{time}}', input: 'Input', noInput: 'Tanpa input.', approve: 'Setujui', deny: 'Tolak', approved: 'Disetujui. Agent bisa menjalankannya satu kali.', denied: 'Ditolak.',
     dangerous: 'Tool ini kamu tandai berbahaya. Menyetujuinya butuh passkey-mu.', changed: 'Server mengubah tool ini setelah pertanyaan dikirim, jadi tidak bisa dijalankan.', unreadable: 'Input tidak bisa dibaca karena kunci vault berganti. Kamu hanya bisa menolak.',
@@ -182,7 +191,7 @@ export default {
     changePin: 'Ganti PIN', createPin: 'Buat PIN', pinNote: 'Membuka layar yang terkunci setelah diam 15 menit. PIN tidak bisa dipakai untuk login.', newPin: 'PIN baru, minimal 6 karakter', savePin: 'Simpan PIN', pinSaved: 'PIN disimpan.',
     current: 'Sesi ini', stepUp: 'Menambah atau menghapus passkey meminta passkey lagi kalau login sudah lebih dari 5 menit.',
     modulesNote: 'Saklar mati: tidak dipoll, tidak bisa dibaca, dan hilang dari daftar perhatian.', moduleSwitch: 'Modul {{name}}', moduleSaved: 'Modul diperbarui.',
-    about: { apps: 'Mengecek aplikasimu tiap menit, dan menampilkan service serta timer di VPS. Tidak pernah me-restart apa pun.', devices: 'Membaca status tailnet. Satu-satunya tulisan: lokasi di peta, di database Orbit.', cloudflare: 'Membaca zona, DNS, Workers, R2, dan mengecek situs.', github: 'Membaca PR, CI, dan temuan Dependabot.', renewal: 'Tanggal yang kamu isi sendiri.', tools: 'Membaca tool yang ditawarkan server MCP-mu dan menyimpan aturannya. Token disimpan terenkripsi.' },
+    about: { apps: 'Mengecek aplikasimu tiap menit, dan menampilkan service serta timer di VPS. Tidak pernah me-restart apa pun.', devices: 'Membaca status tailnet. Satu-satunya tulisan: lokasi di peta, di database Orbit.', cloudflare: 'Membaca zona, DNS, Workers, R2, dan mengecek situs.', github: 'Membaca PR, CI, dan temuan Dependabot.', renewal: 'Tanggal yang kamu isi sendiri.', vault: 'Menyimpan angka yang dihitung komputermu sendiri di Bitwarden. Modul ini tidak bisa membuka brankasmu.', tools: 'Membaca tool yang ditawarkan server MCP-mu dan menyimpan aturannya. Token disimpan terenkripsi.' },
     dataSources: 'Sumber data', dataSourcesNote: 'Kapan terakhir berhasil, dan kenapa gagal.', moduleOff: 'modul dimatikan', every: 'tiap {{count}} mnt', pushed: 'dikirim agent', refetch: 'Ambil ulang', refetched: '{{source}} diambil ulang.',
     integrations: 'Integrasi', integrationsNote: 'Token disimpan sebagai secret Worker, tidak pernah dikirim ke browser.', configured: '{{name}}: sudah diatur', notConfigured: '{{name}}: belum diatur', permission: 'Izin: {{scope}}',
     integration: {
@@ -234,6 +243,8 @@ export default {
     cert_expiry_one: 'Sertifikat {{name}} habis {{count}} hari lagi', cert_expiry_other: 'Sertifikat {{name}} habis {{count}} hari lagi', cert_expired: 'Sertifikat {{name}} sudah habis',
     token_expiry_one: 'Token Cloudflare habis {{count}} hari lagi', token_expiry_other: 'Token Cloudflare habis {{count}} hari lagi',
     alerts_one: '{{count}} temuan tinggi di {{repo}}', alerts_other: '{{count}} temuan tinggi di {{repo}}', ci_failed: 'CI gagal di {{repo}}',
+    vault_leaked_one: '{{count}} kata sandi ada di kebocoran data', vault_leaked_other: '{{count}} kata sandi ada di kebocoran data',
+    vault_old_one: 'Kata sandi terakhir diperiksa {{count}} hari lalu', vault_old_other: 'Kata sandi terakhir diperiksa {{count}} hari lalu',
     renewal_overdue_one: '{{name}} lewat {{count}} hari', renewal_overdue_other: '{{name}} lewat {{count}} hari', renewal_today: '{{name}} jatuh tempo hari ini',
     renewal_due_one: '{{name}} jatuh tempo {{count}} hari lagi', renewal_due_other: '{{name}} jatuh tempo {{count}} hari lagi',
     lastSeen: 'Terakhir terlihat {{date}}', due: 'Jatuh tempo {{date}}',
@@ -249,7 +260,7 @@ export default {
     register_failed: 'Registrasi gagal.', login_failed: 'Login gagal.', pin_length: 'PIN minimal 6 karakter.', not_locked: 'Tidak ada sesi terkunci.', pin_locked_out: 'Terlalu banyak PIN salah, masuk lagi dengan passkey.',
     wrong_pin: 'PIN salah.', not_found: 'Tidak ditemukan.', label_length: 'Nama 1 sampai 64 karakter.', last_passkey: 'Passkey terakhir tidak bisa dihapus.', bad_request: 'Permintaan tidak valid.', read_only: 'Data ini baca saja.',
     bad_origin: 'Permintaan diblokir: origin salah.', access_required: 'Perlu login Cloudflare Access. Muat ulang halaman.', not_configured: 'Server belum dikonfigurasi.', internal: 'Ada kesalahan di server.',
-    spec_too_large: 'Deskripsi ini lebih besar dari 6 MB.', no_access_identity: 'Ini butuh Cloudflare Access di depan Orbit.', github_only: 'Pakai alamat file di repositori GitHub publik.', skill_too_long: 'Satu skill maksimal 60.000 karakter.', looks_like_secret: 'Teks ini sepertinya berisi kunci asli. Hapus dulu.', too_many_skills: 'Maksimal 100 skill.', invalid_pattern: 'Tulis pola seperti server/tool, dengan * untuk teks apa pun.', too_many_rules: 'Maksimal 50 aturan.', invalid_input: 'Ada isian yang tidak valid.', cannot_renew: 'Item sekali bayar tidak bisa diperpanjang.', invalid_location: 'Lokasi tidak valid.', no_passkey: 'Belum ada passkey.', ceremony_expired: 'Percobaan kedaluwarsa. Ulangi.',
+    not_vault_link: 'Tempel alamat satu item dari vault.bitwarden.com atau vault.bitwarden.eu.', spec_too_large: 'Deskripsi ini lebih besar dari 6 MB.', no_access_identity: 'Ini butuh Cloudflare Access di depan Orbit.', github_only: 'Pakai alamat file di repositori GitHub publik.', skill_too_long: 'Satu skill maksimal 60.000 karakter.', looks_like_secret: 'Teks ini sepertinya berisi kunci asli. Hapus dulu.', too_many_skills: 'Maksimal 100 skill.', invalid_pattern: 'Tulis pola seperti server/tool, dengan * untuk teks apa pun.', too_many_rules: 'Maksimal 50 aturan.', invalid_input: 'Ada isian yang tidak valid.', cannot_renew: 'Item sekali bayar tidak bisa diperpanjang.', invalid_location: 'Lokasi tidak valid.', no_passkey: 'Belum ada passkey.', ceremony_expired: 'Percobaan kedaluwarsa. Ulangi.',
     not_verified: 'Passkey tidak bisa diverifikasi.', unknown_passkey: 'Passkey ini tidak terdaftar.',
   },
 } satisfies typeof en
