@@ -1,9 +1,10 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import type { PageProps } from '../App'
+import { Boundary } from '../Boundary'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import { Fields } from '../settings/Fields'
-import { find, pages, place } from '../settings/menu'
+import { find, groups, pages, place } from '../settings/menu'
 import { label, note } from '../settings/words'
 import type { Setting } from '../types'
 import { SearchBox } from '../ui/form'
@@ -31,14 +32,12 @@ function Results({ query, go }: { query: string; go: (to: string) => void }) {
 }
 
 export default function Settings(props: PageProps) {
-  const { group, list, page, at, hit } = find(props.url)
+  const { page, at, hit } = find(props.url)
   const [query, setQuery] = useState('')
   const panel = useRef<HTMLDivElement>(null)
   const first = useRef(true)
-  const name = t(`nav.set.${group}`)
-  const many = list.length > 1
 
-  // On a phone the pressed link disappears with the list, so focus goes to what replaced it.
+  // On a phone the pressed link disappears with the menu, so focus goes to what replaced it.
   useEffect(() => {
     if (!first.current && at && matchMedia('(max-width:800px)').matches) panel.current?.focus({ preventScroll: true })
     first.current = false
@@ -48,25 +47,28 @@ export default function Settings(props: PageProps) {
   const Panel = page.panel
   return (
     <>
-      <PageHeader title={name} lead={many ? undefined : t(page.lead)}>
+      <PageHeader title={t('nav.settings')}>
         <SearchBox label={t('settings.find')} placeholder={t('settings.find')} value={query} onChange={setQuery} />
       </PageHeader>
       {query.trim() ? <Results query={query} go={go} /> : (
-        <div className={many ? 'settings' : undefined} data-list={(many && !at) || undefined}>
-          {many && (
-            <nav className="submenu" aria-label={name}>
-              <ul>{list.map((p) => <li key={p.id}><NavLink to={`/settings/${group}/${p.id}`} go={go} current={p === page}><span>{t(p.label)}</span><Icon name="right" size={14} /></NavLink></li>)}</ul>
-            </nav>
-          )}
+        <div className="settings" data-list={!at || undefined}>
+          <nav className="submenu" aria-label={t('nav.settings')}>
+            {(Object.keys(groups) as (keyof typeof groups)[]).map((g) => (
+              <section key={g} aria-labelledby={`set-${g}`}>
+                <h2 id={`set-${g}`}>{t(`nav.set.${g}`)}</h2>
+                <ul>{pages.filter((p) => p.group === g).map((p) => <li key={p.id}><NavLink to={p.to} go={go} current={p === page}><span>{t(p.label)}</span><Icon name="right" size={14} /></NavLink></li>)}</ul>
+              </section>
+            ))}
+          </nav>
           <div className="settingspage" ref={panel} tabIndex={-1}>
-            {many && (
-              <header>
-                <NavLink className="narrow-only back" to={`/settings/${group}`} go={go}><Icon name="left" size={14} />{name}</NavLink>
-                <h2>{t(page.label)}</h2><p className="m">{t(page.lead)}</p>
-              </header>
-            )}
-            <Suspense fallback={<Skeleton rows={4} />}>{Panel && <Panel key={page.id} {...props} go={go} />}</Suspense>
-            <Fields key={`${group}.${page.id}`} page={`${group}.${page.id}`} hit={hit} />
+            <header>
+              <NavLink className="narrow-only back" to="/settings" go={go}><Icon name="left" size={14} />{t('nav.settings')}</NavLink>
+              <h2>{t(page.label)}</h2><p className="m">{t(page.lead)}</p>
+            </header>
+            <Boundary key={page.to}>
+              <Suspense fallback={<Skeleton rows={4} />}>{Panel && <Panel {...props} go={go} />}</Suspense>
+              <Fields page={`${page.group}.${page.id}`} hit={hit} />
+            </Boundary>
           </div>
         </div>
       )}

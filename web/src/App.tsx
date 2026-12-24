@@ -74,7 +74,7 @@ export function App() {
   return (
     <Fragment key={language}>
       <Shell url={url} go={go} auth={auth} reloadAuth={load}>
-        <Boundary key={path.split('/').slice(0, 3).join('/')}>
+        <Boundary key={path.startsWith('/settings') ? '/settings' : path}>
           <Suspense fallback={<Skeleton rows={6} />}>
             <Page go={go} url={url} hasPin={auth.has_pin} reloadAuth={load} />
           </Suspense>

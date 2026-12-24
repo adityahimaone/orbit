@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { coverAfter, pingGap } from './guard'
 import { settingsWords } from './i18n'
-import { menu } from './nav'
 import { find, groups, pages, place } from './settings/menu'
 import { clock, loosens, show } from './settings/words'
 import type { Setting } from './types'
@@ -11,18 +10,18 @@ beforeAll(settingsWords)
 const idle: Setting = { key: 'security.lock.idle', options: [60, 300, 900], default: 900, value: 300, unit: 'duration', safer: 'first', ignored: false }
 
 describe('settings menu', () => {
-  it('has a page for every group in the sidebar, and no other group', () => {
-    const inMenu = menu.flatMap((g) => g.entries).find((e) => e.id === 'settings')!.children!.map((c) => c.to.split('/')[2])
-    expect(Object.keys(groups)).toEqual(inMenu)
+  it('has pages in every group, each with its own address', () => {
+    for (const list of Object.values(groups)) expect(list.length).toBeGreaterThan(0)
     expect(new Set(pages.map((p) => p.to)).size).toBe(pages.length)
   })
 
   it('finds the page of an address and of a single setting', () => {
-    expect(find('/settings/security')).toMatchObject({ group: 'security', page: { id: 'lock' }, at: undefined })
+    expect(find('/settings')).toMatchObject({ page: { id: 'language' }, at: undefined })
+    expect(find('/settings/nonsense')).toMatchObject({ page: { id: 'language' }, at: undefined })
+    expect(find('/settings/security')).toMatchObject({ page: { group: 'security', id: 'lock' }, at: 'lock' })
     expect(find('/settings/security/pin')).toMatchObject({ page: { id: 'pin' }, at: 'pin' })
-    expect(find('/settings/security/nonsense')).toMatchObject({ page: { id: 'lock' }, at: undefined })
-    expect(find('/settings/nonsense')).toMatchObject({ group: 'security' })
-    expect(find(place('security.lock.idle'))).toMatchObject({ group: 'security', at: 'lock', hit: 'security.lock.idle' })
+    expect(find('/settings/security/nonsense')).toMatchObject({ page: { id: 'lock' }, at: 'lock' })
+    expect(find(place('security.lock.idle'))).toMatchObject({ page: { group: 'security' }, at: 'lock', hit: 'security.lock.idle' })
   })
 })
 

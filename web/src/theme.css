@@ -594,12 +594,14 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 /* Settings: a submenu next to the page, and one after the other on a phone. */
 [data-covered] body{visibility:hidden}
 .settings{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;align-items:start}
-.submenu{position:sticky;top:16px}
+.submenu{position:sticky;top:72px;display:grid;gap:14px;max-height:calc(100dvh - 90px);overflow-y:auto;scrollbar-width:none}
+.submenu h2{padding:0 12px 4px;font-size:12px;font-weight:500;color:var(--ink3)}
 .submenu ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .submenu a{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 12px;border-radius:9px;color:var(--ink2);font-weight:500;text-decoration:none}
 .submenu a .ic{display:none}
 .submenu a:hover{color:var(--ink);background:var(--s1)}
 .submenu [aria-current]{color:var(--ink);background:var(--s2)}
+.submenu a:focus-visible{outline-offset:-2px}
 .settingspage{display:grid;gap:16px;min-width:0;max-width:860px;outline:0}
 .settingspage>header h2{font-size:19px}
 .settingspage>header p{margin-top:4px;max-width:64ch;font-size:14px}
@@ -613,6 +615,8 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 @media(max-width:800px){
   .settings{display:block}
   .settings:not([data-list]) .submenu,.settings[data-list] .settingspage{display:none}
+  .submenu{max-height:none;gap:20px;overflow:visible}
+  .submenu h2{padding:0 4px 8px;font-size:13px}
   .submenu ul{gap:0;background:var(--s0);border-radius:14px;box-shadow:0 0 0 1px var(--line);overflow:clip}
   .submenu a{min-height:52px;padding:0 16px;border-radius:0;font-size:15px;color:var(--ink)}
   .submenu li+li a{border-top:1px solid var(--line)}
