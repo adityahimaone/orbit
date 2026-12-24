@@ -1,5 +1,7 @@
-// The only thing the VPS agent can do: replace the devices snapshot. It authenticates
-// with its own revocable token (and, in production, a Cloudflare Access service token).
+// The only thing the VPS agent can do: replace the devices and services snapshots. It
+// authenticates with its own revocable token, whose scopes say which of the two it may
+// write (and, in production, a Cloudflare Access service token).
+import type { Services, Timer, Unit } from './modules/apps.ts'
 import type { Node } from './modules/devices.ts'
 import type { Registry } from './registry.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
@@ -26,36 +28,65 @@ function nodes(v: unknown): Node[] {
   })
 }
 
-export async function authAgent(reg: Registry, req: Request) {
+const NAME = /^[\w@.-]{1,80}$/
+const MAX_UNITS = 40
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null)
+
+/** Same rule for units and timers: known fields only, so no log line or command can slip in. */
+function services(p: { units?: unknown; timers?: unknown }): Services {
+  const bad = new HttpError(400, 'bad_snapshot')
+  const each = <T>(v: unknown, build: (x: any) => T): T[] => {
+    if (!Array.isArray(v) || v.length > MAX_UNITS) throw bad
+    return v.map((x) => {
+      if (typeof x?.name !== 'string' || !NAME.test(x.name) || !text(x.active, 20)) throw bad
+      return build(x)
+    })
+  }
+  return {
+    units: each(p.units, (u): Unit => ({ name: u.name, active: u.active, sub: text(u.sub, 40) ?? '', since: num(u.since), restarts: num(u.restarts), memory: num(u.memory) })),
+    timers: each(p.timers, (t): Timer => ({ name: t.name, active: t.active, result: text(t.result, 40) ?? '', last: num(t.last), next: num(t.next) })),
+  }
+}
+
+export async function authAgent(reg: Registry, req: Request, scope: string) {
   const bearer = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get('Authorization') ?? '')?.[1]
-  const row = bearer && (await reg.db.prepare('SELECT id FROM agent_tokens WHERE token_hash = ? AND revoked_at = 0').bind(sha256(bearer)).first<{ id: string }>())
+  const row = bearer && (await reg.db.prepare('SELECT id, scopes FROM agent_tokens WHERE token_hash = ? AND revoked_at = 0').bind(sha256(bearer)).first<{ id: string; scopes: string }>())
   if (!row) throw new HttpError(401, 'unauthorized')
+  if (!row.scopes.split(',').includes(scope)) throw new HttpError(403, 'missing_scope')
   return row.id
 }
 
-export async function pushDevices(reg: Registry, req: Request) {
-  const id = await authAgent(reg, req)
-  const module = reg.module('devices')!
-  if (!(await reg.enabled('devices'))) throw new HttpError(403, 'module_off')
-  const b = await body(req, MAX_BODY)
-  const parts = (['tailscale', 'tailmon'] as const).filter((k) => b[k] !== undefined)
-  if (!parts.length) throw new HttpError(400, 'bad_snapshot')
+type Part = { collected_at?: unknown; error?: unknown }
+
+/** An error the agent reported, or the collection time and the validated payload. */
+function part<P extends Part>(reg: Registry, source: string, p: P, build: (p: P) => unknown) {
+  if (typeof p?.error === 'string') return { source, error: p.error }
+  const at = Math.floor(Date.parse(text(p?.collected_at, 40) ?? '') / 1000)
+  if (!at) throw new HttpError(400, 'bad_snapshot')
+  // A clock ahead of ours must not make a snapshot look fresher than it is.
+  return { source, at: Math.min(at, reg.now()), payload: build(p) }
+}
+
+async function push(reg: Registry, req: Request, moduleId: string, scope: string, parts: (b: Record<string, unknown>) => ReturnType<typeof part>[]) {
+  const id = await authAgent(reg, req, scope)
+  const module = reg.module(moduleId)!
+  if (!(await reg.enabled(moduleId))) throw new HttpError(403, 'module_off')
   // Validate everything before writing anything.
-  const writes = parts.map((source) => {
-    const p = b[source] as { collected_at?: unknown; nodes?: unknown; error?: unknown }
-    if (typeof p?.error === 'string') return { source, error: p.error }
-    const at = Math.floor(Date.parse(text(p?.collected_at, 40) ?? '') / 1000)
-    // A clock ahead of ours must not make a snapshot look fresher than it is.
-    if (!at) throw new HttpError(400, 'bad_snapshot')
-    return { source, at: Math.min(at, reg.now()), nodes: nodes(p.nodes) }
-  })
+  const writes = parts(await body(req, MAX_BODY))
+  if (!writes.length) throw new HttpError(400, 'bad_snapshot')
   for (const w of writes) {
     if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); continue }
     const old = await reg.db.prepare('SELECT ok_at FROM source_state WHERE source = ?').bind(w.source).first<{ ok_at: number | null }>()
     if ((old?.ok_at ?? 0) > w.at) continue // replayed or out of order
-    await reg.succeed(w.source, w.nodes, w.at, 'agent')
+    await reg.succeed(w.source, w.payload, w.at, 'agent')
   }
   await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
   await reg.settle(module, 'agent')
   return json({ ok: true })
 }
+
+export const pushDevices = (reg: Registry, req: Request) => push(reg, req, 'devices', 'devices', (b) =>
+  (['tailscale', 'tailmon'] as const).filter((k) => b[k] !== undefined).map((k) => part(reg, k, b[k] as Part & { nodes?: unknown }, (p) => nodes(p.nodes))))
+
+export const pushServices = (reg: Registry, req: Request) => push(reg, req, 'apps', 'services', (b) =>
+  (b.services === undefined ? [] : [part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services)]))

@@ -8,7 +8,7 @@ const BASE = `WITH a AS (
   SELECT 'a:' || seq AS id, seq AS n, at, 'audit' AS log,
     CASE WHEN action IN ('module.enable', 'module.disable') THEN target
          WHEN action = 'module.write' THEN substr(rest, 1, instr(rest, '/') - 1)
-         WHEN action = 'source.refresh' THEN CASE target WHEN 'uptime' THEN 'cloudflare' WHEN 'tailscale' THEN 'devices' WHEN 'tailmon' THEN 'devices' ELSE target END
+         WHEN action = 'source.refresh' THEN CASE target WHEN 'probes' THEN 'apps' WHEN 'uptime' THEN 'cloudflare' WHEN 'tailscale' THEN 'devices' WHEN 'tailmon' THEN 'devices' ELSE target END
          ELSE '' END AS module,
     CASE WHEN action = 'source.refresh' THEN target ELSE '' END AS source,
     'user' AS actor, action,
