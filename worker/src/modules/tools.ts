@@ -7,7 +7,7 @@ import { appOf, catalogue, forbiddenHost } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
 import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
 import { registryReads, registryWrites } from '../mcpregistry.ts'
-import { type Definition, discover, type Found, McpError } from '../mcp.ts'
+import { type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
 import { accessToken, callbackUrl, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
@@ -15,7 +15,7 @@ import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
-export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number }
+export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number }
 export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number }
 
 const MAX_CONNECTIONS = 24
@@ -70,7 +70,7 @@ async function sync(reg: Registry, c: Connection) {
   const now = reg.now()
   let found: Awaited<ReturnType<typeof discover>>
   try {
-    found = demoMode(reg.env) ? demo(c.id) : await discover(c.url, await credential(reg, c), outlet(reg, c.url))
+    found = demoMode(reg.env) ? demo(c.id) : await discover(c.url, await credential(reg, c), outlet(reg, c.url), c.place)
   } catch (e) {
     const code = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
     if (e instanceof McpError && e.spent) await refused(reg, c)
@@ -109,7 +109,7 @@ async function view(reg: Registry) {
     document_ready: reg.env.ORBIT_OAUTH_DOCUMENT === '1',
     sources: [source],
     connections: (cs.results as Connection[]).map((c) => ({
-      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
+      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, place: c.place, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
       protocol: c.protocol, server: c.server, checked_at: c.checked_at, ok_at: c.ok_at, error: c.error,
     })),
     tools: (ts.results as (ToolRow & { url: string })[]).map((t) => {
@@ -146,11 +146,12 @@ async function input(reg: Registry, req: Request) {
   const url = publicUrl(str(b.url))
   const name = str(b.name)
   const token = str(b.token)
-  if (!name || name.length > 60 || !url || /[?#]/.test(url) || !['none', 'bearer', 'oauth'].includes(b.auth as string) || typeof b.enabled !== 'boolean'
+  const place = str(b.place)
+  if (!name || name.length > 60 || !url || /[?#]/.test(url) || !['none', 'bearer', 'oauth'].includes(b.auth as string) || typeof b.enabled !== 'boolean' || !PLACE.test(place)
     || (token && !/^[\x21-\x7e]{1,4096}$/.test(token)) || !(b.expires_at === null || (Number.isInteger(b.expires_at) && (b.expires_at as number) > 0))) throw new HttpError(400, 'invalid_input')
   const host = new URL(url).hostname
   if (forbiddenHost(host) || host === new URL(reg.env.ORBIT_ORIGIN!).hostname) throw new HttpError(400, 'forbidden_server')
-  return { name, url, auth: b.auth as Connection['auth'], token, enabled: b.enabled, expires_at: b.auth !== 'bearer' ? null : (b.expires_at as number | null) }
+  return { name, url, auth: b.auth as Connection['auth'], token, place: b.auth === 'bearer' ? place : '', enabled: b.enabled, expires_at: b.auth !== 'bearer' ? null : (b.expires_at as number | null) }
 }
 
 const ok = () => json({ ok: true })
@@ -169,8 +170,8 @@ const writes: Write[] = [
     const id = i.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '')
     if (!id) throw new HttpError(400, 'invalid_input')
     const s = i.auth === 'bearer' ? await seal(reg.env, id, i.url, i.token) : null
-    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, app, secret, nonce, key_id, expires_at, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-      .bind(id, i.name, i.url, i.auth, appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now()).run()
+    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, place, app, secret, nonce, key_id, expires_at, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(id, i.name, i.url, i.auth, i.place, appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now()).run()
     if (r.meta.changes !== 1) throw new HttpError(409, 'name_taken')
     if (i.enabled) await sync(reg, await one(reg, id))
     return json({ ok: true, id })
@@ -192,8 +193,8 @@ const writes: Write[] = [
     else if (i.auth === 'bearer' && (!old.secret || new URL(old.url).origin !== new URL(i.url).origin)) throw new HttpError(400, 'token_required')
     const moved = old.url !== i.url
     await reg.db.batch([
-      reg.db.prepare('UPDATE connections SET name = ?, url = ?, auth = ?, app = ?, secret = ?, nonce = ?, key_id = ?, expires_at = ?, enabled = ? WHERE id = ?')
-        .bind(i.name, i.url, i.auth, appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
+      reg.db.prepare('UPDATE connections SET name = ?, url = ?, auth = ?, place = ?, app = ?, secret = ?, nonce = ?, key_id = ?, expires_at = ?, enabled = ? WHERE id = ?')
+        .bind(i.name, i.url, i.auth, i.place, appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
       ...(moved ? [startOver(reg, id)] : []),
     ])
     if (i.enabled) await sync(reg, await one(reg, id))

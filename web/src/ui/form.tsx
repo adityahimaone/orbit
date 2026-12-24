@@ -1,6 +1,7 @@
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/react/password-input'
+import { Textarea } from '@ui-sdk/react/textarea'
 import type { ComponentProps } from 'react'
 import { t } from '../i18n'
 import { Icon } from './icons'
@@ -12,6 +13,15 @@ export function TextField({ label, value, onChange, ...rest }: Props) {
     <Field className="field">
       <FieldLabel>{label}</FieldLabel>
       <Input {...rest} value={value} onValueChange={(v) => onChange(v)} />
+    </Field>
+  )
+}
+
+export function TextArea({ label, placeholder, value, onChange, autoFocus }: { label: string; placeholder: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <Field className="field">
+      <FieldLabel>{label}</FieldLabel>
+      <Textarea className="area" placeholder={placeholder} value={value} onValueChange={(v: string) => onChange(v)} autoFocus={autoFocus} spellCheck={false} autoComplete="off" rows={5} />
     </Field>
   )
 }

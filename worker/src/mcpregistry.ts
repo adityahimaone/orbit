@@ -1,6 +1,7 @@
 // Search in the official MCP registry. Anyone can publish there, so an entry is only an
 // address and somebody's own description of it: the owner decides, and every tool asks first.
 import { type Access, catalogue, reachable } from './catalogue.ts'
+import { demoMode } from './env.ts'
 import { discover } from './mcp.ts'
 import { inspect } from './oauth.ts'
 import type { Read, Registry, Write } from './registry.ts'
@@ -42,6 +43,7 @@ export const registryReads: Read[] = [
 
 /** How a server wants to be used: a browser sign-in if it offers one, nothing if it is open, else a token. */
 async function detect(reg: Registry, url: string): Promise<Access> {
+  if (demoMode(reg.env)) return 'none'
   if (await inspect(reg, url).catch(() => null)) return 'oauth'
   return discover(url, null, reg.deps.fetch).then(() => 'none' as const, (e) => {
     if (e.message === 'unauthorized') return 'token' as const

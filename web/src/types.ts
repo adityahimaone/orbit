@@ -34,7 +34,7 @@ export type Passkey = { id: string; label: string; created_at: number; used_at: 
 export type Session = { id: string; agent: string; created_at: number; last_seen_at: number; current: boolean }
 export type Source = SourceState & { module: string; enabled: boolean; interval_seconds: number; push?: boolean }
 export type Agent = { id: string; label: string; scopes: string; created_at: number; used_at: number }
-export type Connection = { id: string; name: string; url: string; machine: string | null; auth: 'none' | 'bearer' | 'oauth'; app: string; created_at: number; has_secret: boolean; expires_at: number | null; enabled: boolean; protocol: string; server: string; checked_at: number; ok_at: number; error: string }
+export type Connection = { id: string; name: string; url: string; machine: string | null; auth: 'none' | 'bearer' | 'oauth'; place: string; app: string; created_at: number; has_secret: boolean; expires_at: number | null; enabled: boolean; protocol: string; server: string; checked_at: number; ok_at: number; error: string }
 export type Tool = { connection: string; name: string; description: string; hash: string; policy: 'allow' | 'ask' | 'block'; dangerous: boolean; read_only: boolean; state: 'new' | 'ok' | 'changed' | 'gone'; verdict: 'allow' | 'ask' | 'block' | 'review'; forbidden: boolean }
 export type ToolDefinition = { title?: string; description: string; inputSchema: unknown; annotations?: Record<string, unknown> }
 export type HubAgent = { id: string; name: string; connections: string[]; enabled: boolean; expired: boolean; expires_at: number | null; used_at: number; created_at: number; calls: number }
@@ -42,6 +42,8 @@ export type Approval = { id: string; agent: string; connection: string; tool: st
 export type ToolCall = { id: number; at: number; agent: string; connection: string; tool: string; outcome: string; ms: number; bytes: number }
 export type Machine = { id: string; name: string; enabled: boolean; online: boolean; version: string; seen_at: number; created_at: number; servers: { name: string; kind: 'command' | 'http' | 'socket'; hash: string; connection: string | null; changed: boolean }[] }
 export type CatalogueApp = { id: string; name: string; url: string; access: 'oauth' | 'client' | 'document' | 'token' | 'none' | 'later'; help?: string }
+/** An app to add. One that was pasted brings its key and where that goes. */
+export type NewApp = CatalogueApp & { token?: string; place?: string }
 export type OAuthClient = { issuer: string; client_id: string; source: 'auto' | 'manual'; created_at: number }
 export type Tools = { catalogue: CatalogueApp[]; clients: OAuthClient[]; callback: string; document_ready: boolean; machines: Machine[]; vault: boolean; agents_ready: boolean; agents: HubAgent[]; max_connections: number; connections: Connection[]; tools: Tool[]; sources: SourceState[] }
 export type AlertConfig = { configured: boolean; enabled: boolean; quiet: boolean; quiet_from: number; quiet_to: number; sent_at: number; error: string }

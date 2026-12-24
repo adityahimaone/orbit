@@ -23,7 +23,10 @@ class Refused extends McpError {}
 export type Definition = { title?: string; description: string; inputSchema: unknown; annotations?: Record<string, unknown> }
 export type Found = { name: string; definition: string; hash: string }
 
-type Peer = { timeout?: number; url: string; token: string | null; fetch: typeof fetch; version: string; session?: string; next: number }
+/** Where the token goes: '' is the Authorization header, else 'header:Name' or 'query:name'. */
+export const PLACE = /^$|^header:(?!(host|cookie|origin|accept|connection|content-.*|transfer-.*|mcp-.*|cf-.*)$)[a-z][\w-]{0,63}$|^query:[\w.-]{1,64}$/i
+
+type Peer = { timeout?: number; url: string; token: string | null; place?: string; fetch: typeof fetch; version: string; session?: string; next: number }
 type Reply = { id?: unknown; result?: Record<string, unknown>; error?: { code?: number; message?: unknown } }
 
 const client = { name: 'orbit', version: '1' }
@@ -60,12 +63,20 @@ async function answer(res: Response, id: number): Promise<Reply | null> {
   return null
 }
 
+/** The address and headers that carry the token. */
+function keyed({ url, token, place = '' }: Peer): { url: string; headers: Record<string, string> } {
+  if (!token) return { url, headers: {} }
+  const [kind, name] = place.split(':')
+  if (kind === 'query') return { url: `${url}?${new URLSearchParams({ [name]: token })}`, headers: {} }
+  return { url, headers: kind === 'header' ? { [name]: token } : { Authorization: `Bearer ${token}` } }
+}
+
 async function post(peer: Peer, method: string, params: Record<string, unknown>, o: { notification?: boolean; headers?: Record<string, string> } = {}) {
   const notification = !!o.notification
   const modern = peer.version === MODERN
   const id = peer.next++
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...o.headers }
-  if (peer.token) headers.Authorization = `Bearer ${peer.token}`
+  const key = keyed(peer)
+  const headers: Record<string, string> = { ...key.headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...o.headers }
   if (method !== 'initialize') headers['MCP-Protocol-Version'] = peer.version
   if (peer.session) headers['Mcp-Session-Id'] = peer.session
   if (modern) {
@@ -76,7 +87,7 @@ async function post(peer: Peer, method: string, params: Record<string, unknown>,
   let res: Response
   try {
     // Never follow a redirect: it could lead the credential to another host.
-    res = await peer.fetch(peer.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(peer.timeout ?? TIMEOUT), headers, body: JSON.stringify({ jsonrpc: '2.0', ...(notification ? {} : { id }), method, params }) })
+    res = await peer.fetch(key.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(peer.timeout ?? TIMEOUT), headers, body: JSON.stringify({ jsonrpc: '2.0', ...(notification ? {} : { id }), method, params }) })
   } catch (e) {
     throw e instanceof McpError ? e : new McpError('no_answer')
   }
@@ -146,20 +157,21 @@ async function withSession<T>(peer: Peer, work: (server: string) => Promise<T>):
     return await work(label(result.serverInfo))
   } finally {
     if (session) {
-      await peer.fetch(peer.url, { method: 'DELETE', redirect: 'manual', signal: AbortSignal.timeout(5000), headers: { 'Mcp-Session-Id': session, 'MCP-Protocol-Version': peer.version, ...(peer.token ? { Authorization: `Bearer ${peer.token}` } : {}) } })
+      const key = keyed(peer)
+      await peer.fetch(key.url, { method: 'DELETE', redirect: 'manual', signal: AbortSignal.timeout(5000), headers: { ...key.headers, 'Mcp-Session-Id': session, 'MCP-Protocol-Version': peer.version } })
         .then((r) => r.body?.cancel(), () => {})
     }
   }
 }
 
 /** Connects and reads every tool. */
-export async function discover(url: string, token: string | null, fetcher: typeof fetch): Promise<{ protocol: string; server: string; tools: Found[] }> {
+export async function discover(url: string, token: string | null, fetcher: typeof fetch, place = ''): Promise<{ protocol: string; server: string; tools: Found[] }> {
   try {
-    return { protocol: MODERN, server: '', tools: await list({ url, token, fetch: fetcher, version: MODERN, next: 1 }) }
+    return { protocol: MODERN, server: '', tools: await list({ url, token, place, fetch: fetcher, version: MODERN, next: 1 }) }
   } catch (e) {
     if (!(e instanceof Refused)) throw e
   }
-  const peer: Peer = { url, token, fetch: fetcher, version: LEGACY, next: 1 }
+  const peer: Peer = { url, token, place, fetch: fetcher, version: LEGACY, next: 1 }
   return withSession(peer, async (server) => ({ protocol: peer.version, server, tools: await list(peer) }))
 }
 
@@ -182,9 +194,9 @@ export function mirrored(schema: unknown): Mirrored[] | null {
 }
 
 /** Runs one tool and returns the server's result as it is. */
-export async function callTool(c: { url: string; token: string | null; protocol: string }, name: string, args: Record<string, unknown>, schema: unknown, fetcher: typeof fetch) {
+export async function callTool(c: { url: string; token: string | null; place?: string; protocol: string }, name: string, args: Record<string, unknown>, schema: unknown, fetcher: typeof fetch) {
   const modern = c.protocol === MODERN
-  const peer: Peer = { url: c.url, token: c.token, fetch: fetcher, version: modern ? MODERN : LEGACY, next: 1, timeout: CALL_TIMEOUT }
+  const peer: Peer = { url: c.url, token: c.token, place: c.place, fetch: fetcher, version: modern ? MODERN : LEGACY, next: 1, timeout: CALL_TIMEOUT }
   const params = { name, arguments: args }
   if (!modern) return withSession(peer, async () => (await post(peer, 'tools/call', params)).result)
   const headers: Record<string, string> = {}
