@@ -3,16 +3,18 @@
 import { agentReads, agentWrites, listAgents, pruneCalls } from '../agents.ts'
 import { approvalReads, approvalWrites, pruneApprovals, waiting } from '../approvals.ts'
 import { record } from '../audit.ts'
+import { appOf, catalogue, forbiddenHost } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
 import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
 import { type Definition, discover, type Found, McpError } from '../mcp.ts'
+import { accessToken, callbackUrl, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
-export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer'; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string }
+export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number }
 export type ToolRow = { connection: string; name: string; definition: string; hash: string; approved: string | null; policy: Policy; dangerous: number; gone: number }
 
 const MAX_CONNECTIONS = 24
@@ -20,19 +22,19 @@ const HOUR = 3600
 const DAY = 86400
 const WARN_EXPIRY = 14 * DAY
 
-/** Office systems and password managers stay outside, whatever a form says. */
-const FORBIDDEN_HOST = /(^|\.)(fast-8\.com|bitwarden\.(com|eu|net))$/
 /**
  * Never allowed, on any server: orders, job applications, sending mail, reading a vault.
  * Matching names is a safety net under the rules, not a replacement for a read-only token.
  */
 const FORBIDDEN_TOOL = /bitwarden|vaultwarden|send_?e?mail|(place|submit|create)_?(stock_?|trade_?|buy_?|sell_?)?order|submit_?(job_?)?application|apply_?(to_?)?job/i
-export const forbidden = (name: string) => FORBIDDEN_TOOL.test(name.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/[-./:]/g, '_'))
+export const forbidden = (name: string, url: string) => FORBIDDEN_TOOL.test(name.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/[-./:]/g, '_'))
+  // Gmail's own names for sending mail do not mention mail.
+  || (appOf(url)?.id === 'gmail' && /^(send|reply|forward)/i.test(name))
 
 export type Verdict = Policy | 'review'
 /** The one place that says what happens when an agent calls a tool. */
-export function verdict(t: Pick<ToolRow, 'name' | 'definition' | 'approved' | 'policy' | 'dangerous' | 'gone'>): Verdict {
-  if (t.gone || t.policy === 'block' || forbidden(t.name)) return 'block'
+export function verdict(t: Pick<ToolRow, 'name' | 'definition' | 'approved' | 'policy' | 'dangerous' | 'gone'> & { url: string }): Verdict {
+  if (t.gone || t.policy === 'block' || forbidden(t.name, t.url)) return 'block'
   if (t.approved === null) return 'ask'
   // Someone changed what was approved, so the old answer no longer counts.
   if (t.approved !== t.definition) return 'review'
@@ -57,7 +59,7 @@ async function one(reg: Registry, id: string) {
   return c
 }
 
-export const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : unseal(reg.env, c.id, c.url, c as Sealed))
+export const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : c.auth === 'oauth' ? accessToken(reg, c) : unseal(reg.env, c.id, c.url, c as Sealed))
 
 /** How to reach a server: over HTTPS, or through the computer that shares it. */
 export const outlet = (reg: Registry, url: string) => (machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
@@ -70,6 +72,7 @@ async function sync(reg: Registry, c: Connection) {
     found = demoMode(reg.env) ? demo(c.id) : await discover(c.url, await credential(reg, c), outlet(reg, c.url))
   } catch (e) {
     const code = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
+    if (e instanceof McpError && e.spent) await refused(reg, c)
     await reg.db.prepare('UPDATE connections SET checked_at = ?, error = ? WHERE id = ?').bind(now, code, c.id).run()
     return
   }
@@ -90,7 +93,7 @@ const state = (t: ToolRow) => (t.gone ? 'gone' : t.approved === null ? 'new' : t
 async function view(reg: Registry) {
   const [cs, ts] = await reg.db.batch<any>([
     reg.db.prepare('SELECT * FROM connections ORDER BY name'),
-    reg.db.prepare('SELECT * FROM tools ORDER BY connection, name'),
+    reg.db.prepare('SELECT t.*, c.url FROM tools t JOIN connections c ON c.id = t.connection ORDER BY t.connection, t.name'),
   ])
   const { payload: _, ...source } = await reg.state(connections)
   return {
@@ -99,17 +102,21 @@ async function view(reg: Registry) {
     agents_ready: demoMode(reg.env) || !!reg.env.ORBIT_ACCESS_MCP_AUD,
     agents: await listAgents(reg),
     machines: await listMachines(reg, cs.results as Connection[]),
+    catalogue: catalogue.map(({ id, name, url, access, help }) => ({ id, name, url, access, help })),
+    clients: await listClients(reg),
+    callback: callbackUrl(reg.env),
+    document_ready: reg.env.ORBIT_OAUTH_DOCUMENT === '1',
     sources: [source],
     connections: (cs.results as Connection[]).map((c) => ({
-      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
+      id: c.id, name: c.name, url: c.url, machine: machineOf(c.url), auth: c.auth, app: c.app, created_at: c.created_at, has_secret: !!c.secret, expires_at: c.expires_at, enabled: !!c.enabled,
       protocol: c.protocol, server: c.server, checked_at: c.checked_at, ok_at: c.ok_at, error: c.error,
     })),
-    tools: (ts.results as ToolRow[]).map((t) => {
+    tools: (ts.results as (ToolRow & { url: string })[]).map((t) => {
       const d = JSON.parse(t.definition) as Definition
       return {
         connection: t.connection, name: t.name, description: d.description.slice(0, 200), hash: t.hash, policy: t.policy, dangerous: !!t.dangerous,
         // The server says so itself: a hint for the owner, never a permission.
-        read_only: d.annotations?.readOnlyHint === true, state: state(t), verdict: verdict(t), forbidden: forbidden(t.name),
+        read_only: d.annotations?.readOnlyHint === true, state: state(t), verdict: verdict(t), forbidden: forbidden(t.name, t.url),
       }
     }),
   }
@@ -137,11 +144,11 @@ async function input(reg: Registry, req: Request) {
   const url = publicUrl(str(b.url))
   const name = str(b.name)
   const token = str(b.token)
-  if (!name || name.length > 60 || !url || /[?#]/.test(url) || (b.auth !== 'none' && b.auth !== 'bearer') || typeof b.enabled !== 'boolean'
+  if (!name || name.length > 60 || !url || /[?#]/.test(url) || !['none', 'bearer', 'oauth'].includes(b.auth as string) || typeof b.enabled !== 'boolean'
     || (token && !/^[\x21-\x7e]{1,4096}$/.test(token)) || !(b.expires_at === null || (Number.isInteger(b.expires_at) && (b.expires_at as number) > 0))) throw new HttpError(400, 'invalid_input')
   const host = new URL(url).hostname
-  if (FORBIDDEN_HOST.test(host) || /bitwarden|vaultwarden/i.test(host) || host === new URL(reg.env.ORBIT_ORIGIN!).hostname) throw new HttpError(400, 'forbidden_server')
-  return { name, url, auth: b.auth as Connection['auth'], token, enabled: b.enabled, expires_at: b.auth === 'none' ? null : (b.expires_at as number | null) }
+  if (forbiddenHost(host) || host === new URL(reg.env.ORBIT_ORIGIN!).hostname) throw new HttpError(400, 'forbidden_server')
+  return { name, url, auth: b.auth as Connection['auth'], token, enabled: b.enabled, expires_at: b.auth !== 'bearer' ? null : (b.expires_at as number | null) }
 }
 
 const ok = () => json({ ok: true })
@@ -150,6 +157,7 @@ const writes: Write[] = [
   ...agentWrites,
   ...approvalWrites,
   ...machineWrites(async (reg, id) => sync(reg, await one(reg, id)), MAX_CONNECTIONS),
+  ...oauthWrites(async (reg, id) => sync(reg, await one(reg, id))),
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {
     const i = await input(reg, req)
     if (i.auth === 'bearer' && !i.token) throw new HttpError(400, 'token_required')
@@ -158,41 +166,44 @@ const writes: Write[] = [
     const id = i.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '')
     if (!id) throw new HttpError(400, 'invalid_input')
     const s = i.auth === 'bearer' ? await seal(reg.env, id, i.url, i.token) : null
-    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, secret, nonce, key_id, expires_at, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-      .bind(id, i.name, i.url, i.auth, s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now()).run()
+    const r = await reg.db.prepare('INSERT INTO connections (id, name, url, auth, app, secret, nonce, key_id, expires_at, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(id, i.name, i.url, i.auth, appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, reg.now()).run()
     if (r.meta.changes !== 1) throw new HttpError(409, 'name_taken')
     if (i.enabled) await sync(reg, await one(reg, id))
     return json({ ok: true, id })
   } },
   { method: 'PUT', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id], req) => {
     const old = await one(reg, id)
-    // The computer says how a shared server is reached, so only its name and switch can change here.
-    if (machineOf(old.url)) {
+    // The computer says how a shared server is reached, and a sign-in belongs to one address, so only the name and switch can change here.
+    if (machineOf(old.url) || old.auth === 'oauth') {
       const b = await body(req)
       if (!str(b.name) || str(b.name).length > 60 || typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid_input')
       await reg.db.prepare('UPDATE connections SET name = ?, enabled = ? WHERE id = ?').bind(str(b.name), b.enabled ? 1 : 0, id).run()
       return ok()
     }
     const i = await input(reg, req)
+    if (i.auth === 'oauth') throw new HttpError(400, 'invalid_input')
     let s: Partial<Sealed> | null = i.auth === 'bearer' ? old : null
     if (i.auth === 'bearer' && i.token) s = await seal(reg.env, id, i.url, i.token)
     // A saved token only ever goes to the host it was entered for.
     else if (i.auth === 'bearer' && (!old.secret || new URL(old.url).origin !== new URL(i.url).origin)) throw new HttpError(400, 'token_required')
     const moved = old.url !== i.url
     await reg.db.batch([
-      reg.db.prepare('UPDATE connections SET name = ?, url = ?, auth = ?, secret = ?, nonce = ?, key_id = ?, expires_at = ?, enabled = ? WHERE id = ?')
-        .bind(i.name, i.url, i.auth, s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
+      reg.db.prepare('UPDATE connections SET name = ?, url = ?, auth = ?, app = ?, secret = ?, nonce = ?, key_id = ?, expires_at = ?, enabled = ? WHERE id = ?')
+        .bind(i.name, i.url, i.auth, appOf(i.url)?.id ?? '', s?.secret ?? null, s?.nonce ?? null, s?.key_id ?? null, i.expires_at, i.enabled ? 1 : 0, id),
       ...(moved ? [startOver(reg, id)] : []),
     ])
     if (i.enabled) await sync(reg, await one(reg, id))
     return ok()
   } },
   { method: 'DELETE', path: new RegExp(`^connections/${ID}$`), own: true, run: async (reg, [id]) => {
-    await one(reg, id)
-    await reg.db.batch([reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id),
+    const c = await one(reg, id)
+    await reg.db.batch([reg.db.prepare('DELETE FROM oauth_flows WHERE connection = ?').bind(id),
+      reg.db.prepare('DELETE FROM tools WHERE connection = ?').bind(id),
       reg.db.prepare('DELETE FROM approvals WHERE connection = ?').bind(id),
       // A new server under the same name must not be visible to agents that could see this one.
       reg.db.prepare('UPDATE agents SET connections = (SELECT json_group_array(value) FROM json_each(connections) WHERE value <> ?1) WHERE EXISTS (SELECT 1 FROM json_each(connections) WHERE value = ?1)').bind(id), reg.db.prepare('DELETE FROM connections WHERE id = ?').bind(id)])
+    if (c.auth === 'oauth') await revoke(reg, c)
     return ok()
   } },
   { method: 'POST', path: new RegExp(`^connections/${ID}/sync$`), own: true, run: async (reg, [id]) => {
@@ -207,13 +218,14 @@ const writes: Write[] = [
     const picked = b.tools as { name?: unknown; hash?: unknown }[]
     if (!Array.isArray(picked) || !picked.length || picked.length > 300 || picked.some((t) => typeof t?.name !== 'string' || typeof t.hash !== 'string')
       || !['allow', 'ask', 'block'].includes(b.policy as string) || !(b.dangerous === undefined || typeof b.dangerous === 'boolean')) throw new HttpError(400, 'invalid_input')
+    const { url } = await one(reg, id)
     const { results } = await reg.db.prepare('SELECT name, hash, gone FROM tools WHERE connection = ?').bind(id).all<{ name: string; hash: string; gone: number }>()
     const known = new Map(results.map((r) => [r.name, r]))
     for (const t of picked) {
       const k = known.get(t.name as string)
       if (!k || k.gone) throw new HttpError(404, 'not_found')
       if (k.hash !== t.hash) throw new HttpError(409, 'tool_changed')
-      if (b.policy !== 'block' && forbidden(k.name)) throw new HttpError(403, 'tool_forbidden')
+      if (b.policy !== 'block' && forbidden(k.name, url)) throw new HttpError(403, 'tool_forbidden')
     }
     await record(reg.db, reg.now(), 'owner', 'tools.rule', `${id}: ${b.policy}${b.dangerous === undefined ? '' : b.dangerous ? ', dangerous' : ', not dangerous'}: ${picked.map((t) => t.name).join(', ')}`.slice(0, 2000))
     const r = await reg.db.batch(picked.map((t) => reg.db.prepare('UPDATE tools SET policy = ?, approved = definition, dangerous = COALESCE(?, dangerous) WHERE connection = ? AND name = ? AND hash = ?')
@@ -234,7 +246,9 @@ async function attention(reg: Registry) {
   const out: Item[] = (asked.results as { agent: string; name: string; n: number }[]).map((a) => ({ key: `tools:approval:${a.agent}`, module: 'tools', severity: 'warn', code: 'mcp_approval', params: { name: a.name, count: a.n } }))
   for (const c of cs.results as Connection[]) {
     const item = (kind: string, severity: Item['severity'], code: string, params: Item['params'] = {}, detail?: string) => out.push({ key: `tools:${kind}:${c.id}`, module: 'tools', severity, code, params: { name: c.name, ...params }, detail })
-    if (c.error) item('failed', 'warn', 'mcp_failed', {}, c.error)
+    // Not signed in yet is the owner's own next step, not a fault.
+    if (c.error === 'sign_in_again') item('sign_in', 'warn', 'mcp_sign_in')
+    else if (c.error && c.error !== 'sign_in_needed') item('failed', 'warn', 'mcp_failed', {}, c.error)
     if (review.has(c.id)) item('review', 'warn', 'mcp_review', { count: review.get(c.id)! })
     if (c.expires_at !== null && c.expires_at - now < WARN_EXPIRY) item('expiry', c.expires_at <= now ? 'danger' : 'warn', c.expires_at <= now ? 'mcp_expired' : 'mcp_expiry', { count: Math.max(1, Math.ceil((c.expires_at - now) / DAY)) })
   }

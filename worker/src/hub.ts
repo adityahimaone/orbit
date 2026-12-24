@@ -5,6 +5,7 @@ import { ask, look, take } from './approvals.ts'
 import { record } from './audit.ts'
 import { demoMode } from './env.ts'
 import { callTool, type Definition, McpError, MODERN } from './mcp.ts'
+import { refused } from './oauth.ts'
 import { type Connection, credential, outlet, type ToolRow, verdict } from './modules/tools.ts'
 import type { Registry } from './registry.ts'
 import { body, HttpError, sha256 } from './util.ts'
@@ -63,8 +64,8 @@ async function authenticate(reg: Registry, req: Request, id: string): Promise<Ag
 /** What this agent can see at all. Blocked and changed tools do not exist for it. */
 const visible = `SELECT t.*, c.name AS server_name, c.url FROM tools t JOIN connections c ON c.id = t.connection
   WHERE c.enabled = 1 AND t.gone = 0 AND t.connection IN (SELECT value FROM json_each(?))`
-const usable = (t: ToolRow) => { const v = verdict(t); return v === 'allow' || v === 'ask' }
-const how = (t: ToolRow) => (verdict(t) === 'allow' ? 'runs at once' : 'needs approval')
+const usable = (t: Row) => { const v = verdict(t); return v === 'allow' || v === 'ask' }
+const how = (t: Row) => (verdict(t) === 'allow' ? 'runs at once' : 'needs approval')
 
 async function find(reg: Registry, agent: Agent, name: unknown) {
   const [, connection, tool] = (typeof name === 'string' && /^([a-z0-9-]+)\/(.+)$/.exec(name)) || []
@@ -155,13 +156,14 @@ function logger(reg: Registry, agent: Agent, t: Row | null, asked: unknown) {
 async function execute(reg: Registry, agent: Agent, t: Row, args: Record<string, unknown>, approval?: string): Promise<Content> {
   const log = logger(reg, agent, t, t.name)
   let token: string | null = null
+  let c: Connection | undefined
   // The answer must not hand the credential to the agent, wherever the server put it.
   const escaped = () => JSON.stringify(token).slice(1, -1)
   const definition = JSON.parse(t.definition) as Definition
   // Anything that does not claim to only read may change something, so it goes in the audit chain. No entry, no call.
   if (approval || definition.annotations?.readOnlyHint !== true) await record(reg.db, reg.now(), `agent:${agent.id}`, 'tools.call', `${t.connection}/${t.name}${approval ? ` #${approval}` : ''}`)
   try {
-    const c = (await reg.db.prepare('SELECT * FROM connections WHERE id = ?').bind(t.connection).first<Connection>())!
+    c = (await reg.db.prepare('SELECT * FROM connections WHERE id = ?').bind(t.connection).first<Connection>())!
     token = await credential(reg, c)
     const result: Record<string, unknown> = demoMode(reg.env) ? say(`Sample answer of ${t.name}`)
       : await callTool({ url: c.url, token, protocol: c.protocol }, t.name, args, definition.inputSchema, outlet(reg, c.url))
@@ -174,6 +176,7 @@ async function execute(reg: Registry, agent: Agent, t: Row, args: Record<string,
   } catch (e) {
     const code = e instanceof McpError || e instanceof HttpError ? e.message : 'failed'
     await log(code)
+    if (e instanceof McpError && e.spent && c) await refused(reg, c)
     if (code === 'failed') console.error('tool call failed', t.connection, t.name)
     const detail = e instanceof McpError && e.detail ? `: ${token ? e.detail.replaceAll(token, '***') : e.detail}` : ''
     return say(`The server did not run the tool (${code})${detail}`, true)

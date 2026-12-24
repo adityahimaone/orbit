@@ -12,7 +12,11 @@ const MAX_PAGES = 10
 export const MAX_TOOLS = 300
 
 /** `detail` is the server's own text. It is only for the agent that made the call, with the credential removed. */
-export class McpError extends Error { detail = '' }
+export class McpError extends Error {
+  detail = ''
+  /** The server did not accept the token itself, as opposed to what was asked with it. */
+  spent = false
+}
 /** The server answered, but not with a result. */
 class Refused extends McpError {}
 
@@ -78,7 +82,7 @@ async function post(peer: Peer, method: string, params: Record<string, unknown>,
   }
   const stop = async (e: McpError) => { await res.body?.cancel().catch(() => {}); return e }
   if (res.status >= 300 && res.status < 400) throw await stop(new McpError('redirected'))
-  if (res.status === 401 || res.status === 403) throw await stop(new McpError('unauthorized'))
+  if (res.status === 401 || res.status === 403) throw await stop(Object.assign(new McpError('unauthorized'), { spent: res.status === 401 }))
   if (res.status >= 500 || res.status === 429) throw await stop(new McpError(`http_${res.status}`))
   if (notification) { await res.body?.cancel(); return { res, result: {} } }
   let reply: Reply | null
