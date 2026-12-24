@@ -1,0 +1,62 @@
+:root{--bg:#0D0D0F;--s0:#111113;--s1:#161618;--s2:#212124;--ink:#F4F1EA;--ink2:#A3A19D;--line:#28282C;--act:#A3B0FF;--onact:#101014;--ok:#6FDDA6;--wrn:#F4C64A;--dng:#FF8B62;--land:#4A4A50;color-scheme:dark}
+:root[data-th=siang]{--bg:#F4EDDD;--s0:#F8F2E5;--s1:#FFFBF2;--s2:#EBE1CC;--ink:#17181F;--ink2:#5B5866;--line:#DDD1B8;--act:#3049CE;--onact:#FFFBF2;--ok:#1E6E49;--wrn:#785900;--dng:#A83506;--land:#B9AC90;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.025em;margin:0;text-wrap:balance}
+h2{font-size:16px;margin:0;padding:16px 20px 8px}
+.pad h2{padding:0}
+.m{color:var(--ink2)}
+p{margin:4px 0}
+button,input{font:inherit;color:inherit;min-height:44px;border-radius:10px}
+button{cursor:pointer;padding:0 16px;font-weight:500}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.5;cursor:default}
+input:not([type=checkbox]){background:var(--s0);border:1px solid var(--line);padding:0 12px;width:100%}
+.btn{background:none;border:1px solid var(--line)}
+.primary{background:var(--act);color:var(--onact);border:0;font-weight:600}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+@media(hover:hover) and (pointer:fine){.btn:hover,nav a:hover{background:var(--s2)}}
+.logo{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:600}
+.center{min-height:100dvh;display:grid;place-items:center;padding:24px}
+.gate{width:min(360px,100%)}
+.gate h1{margin:20px 0}
+.gate form,form.card{display:flex;flex-direction:column;gap:10px}
+.gate .primary{width:100%}
+.err,.banner{color:var(--dng)}
+.banner{border:1px solid var(--dng);border-radius:12px;padding:10px 14px}
+.shell{display:flex;min-height:100dvh}
+nav{width:220px;flex:none;background:var(--s0);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:2px}
+nav .logo{padding:0 10px 16px}
+nav a{color:var(--ink2);text-decoration:none;font-weight:500;padding:0 12px;min-height:44px;display:flex;align-items:center;border-radius:10px}
+nav a[aria-current]{background:var(--s2);color:var(--ink)}
+nav .demo{margin-top:auto;padding:0 12px}
+main:not(.center){flex:1;min-width:0;padding:24px 32px 40px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:18px;min-width:0}
+.card.pad{padding:18px 20px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.anchor{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px}
+.globe{min-height:360px;position:relative}
+.globe canvas{position:absolute;inset:0;width:100%;height:100%}
+.item{display:flex;gap:12px;align-items:center;padding:12px 20px;border-top:1px solid var(--line)}
+.item div{flex:1;min-width:0;overflow-wrap:anywhere}
+.pad.m{padding:0 20px 16px}
+.sources{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;list-style:none;color:var(--ink2);font-size:13px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;flex:none}
+.dot.ok{background:var(--ok)}
+.dot.warn{width:0;height:0;border-radius:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid var(--wrn)}
+.dot.danger{background:var(--dng);border-radius:0;transform:rotate(45deg)}
+.dot.off{border:1.5px solid var(--ink2)}
+.dot.unknown{border:1.5px dashed var(--ink2)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:12px 20px;border-top:1px solid var(--line);white-space:nowrap}
+thead th{color:var(--ink2);font-weight:500}
+.switch{display:flex;align-items:center;gap:10px;min-height:44px}
+@media(max-width:800px){
+  .shell{flex-direction:column-reverse;justify-content:flex-end}
+  nav{width:auto;flex-direction:row;position:sticky;bottom:0;border-right:0;border-top:1px solid var(--line);padding:6px 8px max(6px,env(safe-area-inset-bottom));justify-content:space-around;margin-top:auto}
+  nav .logo,nav .demo{display:none}
+  main:not(.center){padding:16px 16px 24px}
+  .anchor{grid-template-columns:minmax(0,1fr)}
+  .item{flex-wrap:wrap}
+}
