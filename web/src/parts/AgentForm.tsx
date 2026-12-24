@@ -31,6 +31,7 @@ export default function AgentForm({ agent: a, data: { connections, tools }, onCl
   const [servers, setServers] = useState<ReadonlySet<string>>(new Set(a?.connections ?? connections.map((c) => c.id)))
   const [only, setOnly] = useState((a?.only_tools ?? []).join('\n'))
   const [direct, setDirect] = useState(a?.direct ?? false)
+  const [cautious, setCautious] = useState(a?.cautious ?? true)
   const [expires, setExpires] = useState(day(a?.expires_at ?? null))
   const [enabled, setEnabled] = useState(a?.enabled ?? true)
   const [asking, setAsking] = useState<'remove' | 'token' | 'browser' | null>(null)
@@ -42,7 +43,7 @@ export default function AgentForm({ agent: a, data: { connections, tools }, onCl
   const make = (path: string, body?: unknown) => act(async () => setMade(await api<{ id: string; token?: string }>(path, 'POST', body)), t('common.saved'))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const input = { name, connections: [...servers], only_tools: patterns, direct, enabled, expires_at: expires ? Date.parse(expires) / 1000 : null }
+    const input = { name, connections: [...servers], only_tools: patterns, direct, cautious, enabled, expires_at: expires ? Date.parse(expires) / 1000 : null }
     if (!a) await make(base, input)
     else if (await send(`${base}/${a.id}`, 'PUT', input)) onClose()
   }
@@ -87,6 +88,8 @@ export default function AgentForm({ agent: a, data: { connections, tools }, onCl
           <p className="m wide">{bad ? t('agents.badPattern', { pattern: bad }) : t('agents.reach', { count: reach })}</p>
           <Picker label={t('agents.shape')} value={direct ? 'direct' : 'search'} onChange={(v) => setDirect(v === 'direct')} options={[['search', t('agents.shapes.search')], ['direct', t('agents.shapes.direct')]]} />
           {direct && <p className={reach > 40 ? 'note wide' : 'm wide'}>{t('agents.directNote')}</p>}
+          <Picker label={t('agents.caution')} value={cautious ? 'on' : 'off'} onChange={(v) => setCautious(v === 'on')} options={[['on', t('agents.cautions.on')], ['off', t('agents.cautions.off')]]} />
+          <p className="m wide">{t('agents.cautionNote')}</p>
           {a && <Picker label={t('agents.access')} value={enabled ? 'on' : 'off'} onChange={(v) => setEnabled(v === 'on')} options={[['on', t('tools.on')], ['off', t('tools.off')]]} />}
         </div>
         <div className="row end">

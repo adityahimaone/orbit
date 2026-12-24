@@ -233,7 +233,7 @@ names; it cannot recognise every renamed server, so the last check is yours.
 2. **Orbit knows the machines.** "Social Vault is failing" can say "because the VPS has been offline since 14:02".
 3. **One switch to clean up agents.** Import replaces many entries in each agent with one, keeps a backup, and can undo it.
 4. **A full trail.** Who called what, which rule applied and which approval allowed it, in a log that shows tampering.
-5. **Caution after untrusted text (experiment).** When an agent has just read a web page or an issue, its next write asks, even
+5. **Caution after untrusted text (built).** When an agent has just read a web page or an issue, its next write asks, even
    if normally allowed. This targets prompt injection directly.
 
 ## 7. How it feels to use

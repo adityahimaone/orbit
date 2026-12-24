@@ -113,10 +113,11 @@ export default {
     link: 'Item Bitwarden, opsional', linkNote: 'Tempel alamat item dari web vault. Orbit hanya menyimpan ID-nya.', open: 'Buka di Bitwarden',
   },
   approvals: {
-    gone: 'Permintaan dari tautan ini sudah dijawab atau kedaluwarsa.', title: 'Menunggu kamu', note: 'Menyetujui berarti menjalankan panggilan ini saja, satu kali.', wants: '{{agent}} mau menjalankan {{tool}}', on: 'Di {{server}} · {{age}} · sampai {{time}}', input: 'Input', noInput: 'Tanpa input.', approve: 'Setujui', deny: 'Tolak', approved: 'Disetujui. Agent bisa menjalankannya satu kali.', denied: 'Ditolak.',
+    caution: 'Agen ini baru saja membaca teks dari orang lain, jadi perubahan ini bertanya dulu.', gone: 'Permintaan dari tautan ini sudah dijawab atau kedaluwarsa.', title: 'Menunggu kamu', note: 'Menyetujui berarti menjalankan panggilan ini saja, satu kali.', wants: '{{agent}} mau menjalankan {{tool}}', on: 'Di {{server}} · {{age}} · sampai {{time}}', input: 'Input', noInput: 'Tanpa input.', approve: 'Setujui', deny: 'Tolak', approved: 'Disetujui. Agent bisa menjalankannya satu kali.', denied: 'Ditolak.',
     dangerous: 'Tool ini kamu tandai berbahaya. Menyetujuinya butuh passkey-mu.', changed: 'Server mengubah tool ini setelah pertanyaan dikirim, jadi tidak bisa dijalankan.', unreadable: 'Input tidak bisa dibaca karena kunci vault berganti. Kamu hanya bisa menolak.',
   },
   agents: {
+    caution: 'Setelah membaca teks orang lain', cautions: { on: 'Perubahan bertanya dulu', off: 'Tidak ada bedanya' }, cautionNote: 'Berlaku 30 menit. Halaman web, email, atau issue bisa menyembunyikan perintah untuk agen. Di setiap aplikasi kamu memilih siapa yang bisa menulis di sana.',
     title: 'Agent', note: 'Tiap agent punya token sendiri dan hanya melihat server yang kamu pilih.', add: 'Tambah agent', empty: 'Belum ada agent yang terhubung.', setup: 'Agent belum bisa mencapai Orbit. Buat aplikasi Cloudflare Access untuk /mcp dan isi ORBIT_ACCESS_MCP_AUD; langkahnya ada di docs/DEPLOY.md.',
     allowed: 'Diizinkan', neverUsed: 'Belum dipakai', expired: 'Kedaluwarsa', notReady: 'Menunggu setup', noServers: 'Tanpa server', calls_one: '{{count}} panggilan dalam 24 jam', calls_other: '{{count}} panggilan dalam 24 jam', used: 'terakhir {{age}}',
     servers: 'Server yang boleh dipakai', serversNote: 'Aturan tiap tool berlaku untuk semua agent. Server yang tidak dipilih tidak terlihat oleh agent ini.', access: 'Akses',
@@ -165,6 +166,7 @@ export default {
     },
   },
   tools: {
+    writers: 'Siapa yang menulis isinya', others: 'Orang lain juga', onlyMe: 'Hanya saya',
     title: 'Hub MCP', lead: 'Satu tempat untuk aplikasi yang dipakai agent-mu. Kamu masuk sekali dan menentukan apa yang boleh dilakukan tiap tool.', add: 'Hubungkan server', connections: 'Server', connectionsNote: 'Dicek tiap jam.',
     empty: 'Belum ada server. Switchyard Studio bisa langsung dipakai: isi alamat /mcp-nya dan token dengan scope read.', noVault: 'Token belum bisa disimpan. Isi secret Worker ORBIT_VAULT_KEY; langkahnya ada di docs/DEPLOY.md.',
     connected: 'Terhubung', count_one: '{{count}} tool', count_other: '{{count}} tool', read: 'dibaca {{age}}', neverRead: 'belum pernah dibaca', expiresOn: 'token habis {{date}}', through: 'lewat {{name}}', sync: 'Cek sekarang', synced: 'Sudah dicek.',
@@ -225,7 +227,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Terbuka', resolved: 'Selesai', snoozed: 'Ditunda' },
   },
   actions: {
-    tools_agent_browser: 'Agen memakai masuk lewat browser', tools_skill_saved: 'Skill disimpan', tools_skill_removed: 'Skill dihapus', tools_pattern: 'Aturan banyak tool disimpan', tools_pattern_removed: 'Aturan banyak tool dihapus', tools_rule: 'Aturan tool diubah', tools_machine_added: 'Komputer ditambahkan', tools_machine_removed: 'Komputer dihapus', tools_call: 'Tool dijalankan agent', tools_approval_asked: 'Agent minta persetujuan', tools_approved: 'Panggilan tool disetujui', tools_approval_denied: 'Panggilan tool ditolak', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',
+    tools_outside: 'Penulis isi aplikasi diubah', tools_agent_browser: 'Agen memakai masuk lewat browser', tools_skill_saved: 'Skill disimpan', tools_skill_removed: 'Skill dihapus', tools_pattern: 'Aturan banyak tool disimpan', tools_pattern_removed: 'Aturan banyak tool dihapus', tools_rule: 'Aturan tool diubah', tools_machine_added: 'Komputer ditambahkan', tools_machine_removed: 'Komputer dihapus', tools_call: 'Tool dijalankan agent', tools_approval_asked: 'Agent minta persetujuan', tools_approved: 'Panggilan tool disetujui', tools_approval_denied: 'Panggilan tool ditolak', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',
     alerts_change: 'Pengaturan notifikasi diubah', alerts_test: 'Pesan tes diminta', alert_sent: 'Pesan Telegram terkirim', alert_failed: 'Pesan Telegram gagal',
     agent_scopes: 'Izin token agent diganti', login: 'Masuk dengan passkey', login_denied: 'Login ditolak', logout: 'Keluar', lock: 'Layar dikunci', unlock: 'Dibuka dengan PIN', unlock_denied: 'PIN salah', pin_set: 'PIN diganti', pin_locked_out: 'PIN salah 5 kali, sesi diakhiri',
     bootstrap_code: 'Kode pendaftaran dibuat', passkey_register: 'Passkey didaftarkan', passkey_register_denied: 'Pendaftaran passkey ditolak', passkey_rename: 'Passkey diganti nama', passkey_delete: 'Passkey dihapus', session_revoke: 'Sesi diputus',

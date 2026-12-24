@@ -12,7 +12,7 @@ const MAX_PENDING = 10
 /** Longer input can not be read before approving it. */
 const MAX_ARGS = 20_000
 
-type Approval = Sealed & { id: string; agent: string; connection: string; tool: string; hash: string; url: string; state: 'pending' | 'approved' | 'denied' | 'used'; dangerous: number; created_at: number; expires_at: number }
+type Approval = Sealed & { id: string; agent: string; connection: string; tool: string; hash: string; url: string; state: 'pending' | 'approved' | 'denied' | 'used'; dangerous: number; caution: number; created_at: number; expires_at: number }
 type Target = { connection: string; name: string; hash: string; url: string }
 
 // Connection ids have no colon, so the two kinds of sealed value can not be swapped.
@@ -21,7 +21,7 @@ const label = (a: { agent: string; connection: string; tool: string; id: string 
 const refresh = (reg: Registry, actor: 'agent' | 'user') => reg.settle(reg.module('tools')!, actor)
 
 /** Stores the call and tells the owner. The same call asked twice stays one request. */
-export async function ask(reg: Registry, agent: { id: string; name: string }, t: Target, args: Record<string, unknown>): Promise<string> {
+export async function ask(reg: Registry, agent: { id: string; name: string }, t: Target, args: Record<string, unknown>, caution = false): Promise<string> {
   const now = reg.now()
   const text = JSON.stringify(args)
   if (text.length > MAX_ARGS) throw new HttpError(400, 'too_long_to_review')
@@ -35,8 +35,8 @@ export async function ask(reg: Registry, agent: { id: string; name: string }, t:
   const id = token(9)
   const s = await seal(reg.env, bound(id), t.url, text)
   await record(reg.db, now, `agent:${agent.id}`, 'tools.approval_asked', label({ id, agent: agent.id, connection: t.connection, tool: t.name }))
-  await reg.db.prepare('INSERT INTO approvals (id, agent, connection, tool, hash, url, args_hash, secret, nonce, key_id, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, agent.id, t.connection, t.name, t.hash, t.url, hash, s.secret, s.nonce, s.key_id, now, now + LASTS).run()
+  await reg.db.prepare('INSERT INTO approvals (id, agent, connection, tool, hash, url, args_hash, secret, nonce, key_id, created_at, expires_at, caution) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, agent.id, t.connection, t.name, t.hash, t.url, hash, s.secret, s.nonce, s.key_id, now, now + LASTS, caution ? 1 : 0).run()
   await refresh(reg, 'agent')
   // Whoever opens Orbit for the first one sees the others too.
   if (!results.length) await notify(reg, 'mcp_approval', { name: agent.name, count: 1 }, `${t.connection}/${t.name}`, approvalPath(id))
@@ -75,7 +75,7 @@ export const approvalReads: Read[] = [
     const { results } = await reg.db.prepare(`SELECT p.*, t.dangerous AS risky, t.hash AS current FROM approvals p LEFT JOIN tools t ON t.connection = p.connection AND t.name = p.tool
       WHERE p.state = 'pending' AND p.expires_at > ? ORDER BY p.created_at`).bind(reg.now()).all<Approval & { risky: number | null; current: string | null }>()
     return { approvals: await Promise.all(results.map(async (a) => ({
-      id: a.id, agent: a.agent, connection: a.connection, tool: a.tool, dangerous: !!a.risky, changed: a.current !== a.hash, created_at: a.created_at, expires_at: a.expires_at,
+      id: a.id, agent: a.agent, connection: a.connection, tool: a.tool, dangerous: !!a.risky, caution: !!a.caution, changed: a.current !== a.hash, created_at: a.created_at, expires_at: a.expires_at,
       // Null when the vault key was replaced meanwhile. It can only be denied then.
       args: await unseal(reg.env, bound(a.id), a.url, a).then((v) => JSON.parse(v), () => null),
     }))) }

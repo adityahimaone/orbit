@@ -112,10 +112,11 @@ export default {
     link: 'Bitwarden item, optional', linkNote: 'Paste the address of the item from the web vault. Orbit keeps only its ID.', open: 'Open in Bitwarden',
   },
   approvals: {
-    gone: 'The request from this link was already answered or has expired.', title: 'Waiting for you', note: 'Approving runs exactly this call, once.', wants: '{{agent}} wants to run {{tool}}', on: 'On {{server}} · {{age}} · until {{time}}', input: 'Input', noInput: 'No input.', approve: 'Approve', deny: 'Refuse', approved: 'Approved. The agent can run it once.', denied: 'Refused.',
+    caution: 'This agent read text from other people a short while ago, so this change asks first.', gone: 'The request from this link was already answered or has expired.', title: 'Waiting for you', note: 'Approving runs exactly this call, once.', wants: '{{agent}} wants to run {{tool}}', on: 'On {{server}} · {{age}} · until {{time}}', input: 'Input', noInput: 'No input.', approve: 'Approve', deny: 'Refuse', approved: 'Approved. The agent can run it once.', denied: 'Refused.',
     dangerous: 'You marked this tool as dangerous. Approving asks for your passkey.', changed: 'The server changed this tool after the question, so it cannot run.', unreadable: 'The input cannot be read because the vault key changed. You can only refuse.',
   },
   agents: {
+    caution: 'After reading text from others', cautions: { on: 'Changes ask first', off: 'No difference' }, cautionNote: 'Lasts 30 minutes. A web page, a mail or an issue can hide instructions for an agent. For each app you choose who can write in it.',
     title: 'Agents', note: 'Each agent has its own token and sees only the servers you pick.', add: 'Add an agent', empty: 'No agent connected yet.', setup: 'Agents cannot reach Orbit yet. Create the Cloudflare Access application for /mcp and set ORBIT_ACCESS_MCP_AUD; the steps are in docs/DEPLOY.md.',
     allowed: 'Allowed', neverUsed: 'Not used yet', expired: 'Expired', notReady: 'Waits for setup', noServers: 'No servers', calls_one: '{{count}} call in 24 hours', calls_other: '{{count}} calls in 24 hours', used: 'last seen {{age}}',
     servers: 'Servers it may use', serversNote: 'The rule of each tool applies to every agent. A server you leave out does not exist for this agent.', access: 'Access',
@@ -164,6 +165,7 @@ export default {
     },
   },
   tools: {
+    writers: 'Who writes what it returns', others: 'Other people too', onlyMe: 'Only me',
     title: 'MCP hub', lead: 'One place for the apps your agents use. You sign in once and decide what each tool may do.', add: 'Connect a server', connections: 'Servers', connectionsNote: 'Checked every hour.',
     empty: 'No server connected yet. Switchyard Studio works as it is: use its /mcp address and a token with read scope.', noVault: 'Tokens cannot be stored yet. Set the Worker secret ORBIT_VAULT_KEY; the steps are in docs/DEPLOY.md.',
     connected: 'Connected', count_one: '{{count}} tool', count_other: '{{count}} tools', read: 'read {{age}}', neverRead: 'never read', expiresOn: 'token expires {{date}}', through: 'through {{name}}', sync: 'Check now', synced: 'Checked.',
@@ -224,7 +226,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Open', resolved: 'Resolved', snoozed: 'Snoozed' },
   },
   actions: {
-    tools_agent_browser: 'Agent uses browser sign-in', tools_skill_saved: 'Skill saved', tools_skill_removed: 'Skill deleted', tools_pattern: 'Rule for many tools saved', tools_pattern_removed: 'Rule for many tools removed', tools_rule: 'Tool rule changed', tools_machine_added: 'Computer added', tools_machine_removed: 'Computer removed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
+    tools_outside: 'Who writes in an app changed', tools_agent_browser: 'Agent uses browser sign-in', tools_skill_saved: 'Skill saved', tools_skill_removed: 'Skill deleted', tools_pattern: 'Rule for many tools saved', tools_pattern_removed: 'Rule for many tools removed', tools_rule: 'Tool rule changed', tools_machine_added: 'Computer added', tools_machine_removed: 'Computer removed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
     alerts_change: 'Alert settings changed', alerts_test: 'Test message requested', alert_sent: 'Telegram message sent', alert_failed: 'Telegram message failed',
     agent_scopes: 'Agent token scopes changed', login: 'Signed in with passkey', login_denied: 'Sign-in rejected', logout: 'Signed out', lock: 'Screen locked', unlock: 'Unlocked with PIN', unlock_denied: 'Wrong PIN', pin_set: 'PIN changed', pin_locked_out: 'Wrong PIN 5 times, session ended',
     bootstrap_code: 'Enrolment code created', passkey_register: 'Passkey registered', passkey_register_denied: 'Passkey registration rejected', passkey_rename: 'Passkey renamed', passkey_delete: 'Passkey deleted', session_revoke: 'Session revoked',

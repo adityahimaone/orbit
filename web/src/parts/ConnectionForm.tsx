@@ -21,6 +21,7 @@ export default function ConnectionForm({ connection: c, vault, onClose }: { conn
   const [expires, setExpires] = useState(day(c.expires_at))
   const [enabled, setEnabled] = useState(c.enabled)
   const [link, setLink] = useState(c.vault_url)
+  const [outside, setOutside] = useState(c.outside)
   const [removing, setRemoving] = useState(false)
   const fixed = !!c.machine || c.app === 'orbit' || c.auth === 'oauth'
   const path = `/api/m/tools/connections/${c.id}`
@@ -28,6 +29,7 @@ export default function ConnectionForm({ connection: c, vault, onClose }: { conn
     e.preventDefault()
     if (await act(async () => {
       if (link !== c.vault_url) await api(`${path}/vault`, 'PUT', { url: link })
+      if (outside !== c.outside) await api(`${path}/outside`, 'PUT', { outside })
       await api(path, 'PUT', { name, url, auth, token: auth === 'bearer' ? token : '', place: c.place, expires_at: expires ? Date.parse(expires) / 1000 : null, enabled })
     })) onClose()
   }
@@ -47,6 +49,7 @@ export default function ConnectionForm({ connection: c, vault, onClose }: { conn
             </>
           )}
           <Picker label={t('tools.use')} value={enabled ? 'on' : 'off'} onChange={(v) => setEnabled(v === 'on')} options={[['on', t('tools.on')], ['off', t('tools.off')]]} />
+          {c.app !== 'orbit' && <Picker label={t('tools.writers')} value={outside ? 'others' : 'me'} onChange={(v) => setOutside(v === 'others')} options={[['others', t('tools.others')], ['me', t('tools.onlyMe')]]} />}
           {auth !== 'none' && <VaultField value={link} onChange={setLink} />}
         </div>
         <div className="row end">
