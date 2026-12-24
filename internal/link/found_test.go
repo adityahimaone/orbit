@@ -131,3 +131,13 @@ func TestStore(t *testing.T) {
 		}
 	}
 }
+
+func TestWrap(t *testing.T) {
+	for v, plain := range map[string]bool{"token-1": true, `a "b" \ $c`: true, "6869": true, "é": false, "a\tb": false, "base64:x": false} {
+		w := wrap(v)
+		got, err := unwrap(w)
+		if got != v || err != nil || (w == v) != plain {
+			t.Errorf("%q: %q %q %v", v, w, got, err)
+		}
+	}
+}

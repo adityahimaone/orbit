@@ -24,13 +24,14 @@ func (keychain) Get(name string) (string, bool, error) {
 	if err != nil {
 		return "", false, fmt.Errorf("the Keychain did not give %s: %w", name, err)
 	}
-	return strings.TrimSuffix(string(out), "\n"), true, nil
+	v, err := unwrap(strings.TrimSuffix(string(out), "\n"))
+	return v, true, err
 }
 
 func (keychain) Set(name, value string) error {
 	// Through its input, because arguments are visible to other programs.
 	cmd := exec.Command("/usr/bin/security", "-i")
-	cmd.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -U -s %s -a %s -X %s\n", service, name, hex.EncodeToString([]byte(value))))
+	cmd.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -U -s %s -a %s -X %s\n", service, name, hex.EncodeToString([]byte(wrap(value)))))
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("the Keychain did not save %s: %w", name, err)
 	}

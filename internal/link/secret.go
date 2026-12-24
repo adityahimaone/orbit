@@ -1,8 +1,10 @@
 package link
 
 import (
+	"encoding/base64"
 	"errors"
 	"os"
+	"strings"
 )
 
 // Settings of this program that are kept with the secrets.
@@ -50,6 +52,34 @@ func LoadSecrets(store Secrets, servers []Server) (missing []string, err error) 
 		}
 	}
 	return missing, nil
+}
+
+const wrapped = "base64:"
+
+// wrap keeps a value in plain ASCII. The Mac's security command prints any other value in
+// hexadecimal without saying so.
+func wrap(v string) string {
+	for _, c := range []byte(v) {
+		if c < ' ' || c > '~' {
+			return wrapped + base64.StdEncoding.EncodeToString([]byte(v))
+		}
+	}
+	if strings.HasPrefix(v, wrapped) {
+		return wrapped + base64.StdEncoding.EncodeToString([]byte(v))
+	}
+	return v
+}
+
+func unwrap(v string) (string, error) {
+	code, ok := strings.CutPrefix(v, wrapped)
+	if !ok {
+		return v, nil
+	}
+	b, err := base64.StdEncoding.DecodeString(code)
+	if err != nil {
+		return "", errors.New("a saved secret can not be read, save it again")
+	}
+	return string(b), nil
 }
 
 // ValidName says whether a secret can have this name.
