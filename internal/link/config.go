@@ -1,0 +1,207 @@
+// Package link shares MCP servers of this computer with Orbit over one outgoing connection.
+// Orbit can only name a server from the local file. It can never send a command, change the
+// file or widen what is shared.
+package link
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Server is one entry of link.json. Exactly one of Command, URL and Socket is set.
+type Server struct {
+	Name string `json:"name"`
+	// Command starts a stdio server. Env holds plain settings, Secrets the names of variables
+	// that are passed on from this program's own environment.
+	Command []string          `json:"command,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	Secrets []string          `json:"secrets,omitempty"`
+	// URL is a Streamable HTTP address on this computer or in the private network.
+	URL string `json:"url,omitempty"`
+	// Socket is a Unix socket that answers MCP over HTTP at Path (default /mcp).
+	Socket string `json:"socket,omitempty"`
+	Path   string `json:"path,omitempty"`
+	// Bearer names the variable that holds the token for URL or Socket.
+	Bearer string `json:"bearer,omitempty"`
+	// Tools lists what Orbit may see and run, for example "search_*". Everything else stays here.
+	Tools []string `json:"tools"`
+}
+
+const maxServers = 30
+
+var (
+	nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	envRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	// Vaults, office systems and remote shells are never shared, whatever the file says.
+	forbidden = regexp.MustCompile(`(?i)bitwarden|vaultwarden|glazeclip|node-agent|fast-8\.com`)
+	exact     = regexp.MustCompile(`^(@[^@/]+/)?[^@]+@\d+\.\d+\.\d+[\w.+-]*$`)
+	exactPy   = regexp.MustCompile(`^[^@=]+(@|==)\d+(\.\d+)+[\w.+-]*$`)
+)
+
+// Load reads and checks the file. One bad entry stops everything, so that a typo is noticed.
+func Load(file string) ([]Server, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Mode().Perm()&0o022 != 0 {
+		return nil, fmt.Errorf("%s can be changed by other users: chmod go-w it", file)
+	}
+	var c struct {
+		Servers []Server `json:"servers"`
+	}
+	d := json.NewDecoder(f)
+	d.DisallowUnknownFields()
+	if err := d.Decode(&c); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	if len(c.Servers) > maxServers {
+		return nil, fmt.Errorf("at most %d servers", maxServers)
+	}
+	seen := map[string]bool{}
+	for _, s := range c.Servers {
+		if err := s.check(); err != nil {
+			return nil, fmt.Errorf("server %q: %w", s.Name, err)
+		}
+		if seen[s.Name] {
+			return nil, fmt.Errorf("server %q is listed twice", s.Name)
+		}
+		seen[s.Name] = true
+	}
+	return c.Servers, nil
+}
+
+func (s Server) check() error {
+	if !nameRe.MatchString(s.Name) {
+		return errors.New("name must be lower case letters, digits and dashes")
+	}
+	if n := btoi(len(s.Command) > 0) + btoi(s.URL != "") + btoi(s.Socket != ""); n != 1 {
+		return errors.New("set exactly one of command, url and socket")
+	}
+	if forbidden.MatchString(strings.Join(append([]string{s.Name, s.URL, s.Socket}, s.Command...), " ")) {
+		return errors.New("this kind of server is never shared")
+	}
+	if len(s.Tools) == 0 {
+		return errors.New(`list the tools to share, for example ["search_*"], or ["*"] for all`)
+	}
+	for _, p := range s.Tools {
+		if _, err := path.Match(p, ""); err != nil || p == "" {
+			return fmt.Errorf("bad tool pattern %q", p)
+		}
+	}
+	if len(s.Command) > 0 {
+		if s.Bearer != "" || s.Path != "" {
+			return errors.New("bearer and path are only for url and socket")
+		}
+		for k := range s.Env {
+			if !envRe.MatchString(k) {
+				return fmt.Errorf("bad variable name %q", k)
+			}
+		}
+		for _, k := range s.Secrets {
+			if !envRe.MatchString(k) || strings.HasPrefix(k, "ORBIT_") || strings.HasPrefix(k, "CF_ACCESS_") {
+				return fmt.Errorf("variable %q can not be passed on", k)
+			}
+		}
+		return pinned(s.Command)
+	}
+	if len(s.Env) > 0 || len(s.Secrets) > 0 {
+		return errors.New("env and secrets are only for command")
+	}
+	if s.Bearer != "" && !envRe.MatchString(s.Bearer) {
+		return errors.New("bearer is the name of a variable, not the token")
+	}
+	if s.Socket != "" {
+		if !filepath.IsAbs(s.Socket) || (s.Path != "" && !strings.HasPrefix(s.Path, "/")) {
+			return errors.New("socket and path must start with /")
+		}
+		return nil
+	}
+	if s.Path != "" {
+		return errors.New("path is only for socket")
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && !(u.Scheme == "http" && private(u.Hostname()))) {
+		return errors.New("url must be https, or http inside this computer or the private network")
+	}
+	return nil
+}
+
+// private says whether plain HTTP stays on this computer or in a network of the owner.
+func private(host string) bool {
+	if host == "localhost" || strings.HasSuffix(host, ".ts.net") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	_, tailnet, _ := net.ParseCIDR("100.64.0.0/10")
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || tailnet.Contains(ip))
+}
+
+// pinned refuses package runners without an exact version: they would run new code unseen.
+func pinned(command []string) error {
+	name := strings.TrimSuffix(filepath.Base(command[0]), ".cmd")
+	want, args := exact, command[1:]
+	switch name {
+	case "npx", "bunx", "pnpx":
+	case "uvx", "pipx":
+		want = exactPy
+	case "npm", "pnpm", "yarn", "bun", "uv":
+		if !slices.ContainsFunc(args, func(a string) bool { return slices.Contains([]string{"exec", "dlx", "x", "tool"}, a) }) {
+			return nil
+		}
+		if name == "uv" {
+			want = exactPy
+		}
+	default:
+		return nil
+	}
+	if !slices.ContainsFunc(args, want.MatchString) {
+		return fmt.Errorf("%s needs an exact version, for example package@1.2.3", name)
+	}
+	return nil
+}
+
+// Kind is what Orbit shows next to the name.
+func (s Server) Kind() string {
+	switch {
+	case s.Socket != "":
+		return "socket"
+	case s.URL != "":
+		return "http"
+	}
+	return "command"
+}
+
+// Hash changes when this server is reached or run in another way. Orbit then asks its owner
+// again. It covers names of secrets, never values, and not the tool patterns: a tool that
+// becomes visible is new to Orbit anyway.
+func (s Server) Hash() string {
+	s.Tools = nil
+	b, _ := json.Marshal(s) // map keys are sorted
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:8])
+}
+
+// Shares says whether Orbit may see and run a tool.
+func (s Server) Shares(tool string) bool {
+	return slices.ContainsFunc(s.Tools, func(p string) bool { ok, _ := path.Match(p, tool); return ok || p == "*" })
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
