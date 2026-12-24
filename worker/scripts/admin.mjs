@@ -39,7 +39,7 @@ function audit(action, target) {
 
 function checkAgent() {
   if (!/^[\w .-]{1,40}$/.test(label)) throw new Error('label: letters, digits, space, dot, dash; at most 40')
-  if (!/^((devices|services)(,(devices|services))?|(vault|skills)(,(vault|skills))?)$/.test(scopes)) throw new Error('scopes: devices, services or both, separated by a comma; or vault, skills or both')
+  if (!/^((devices|services)(,(devices|services))?|(vault|skills)(,(vault|skills))?|vault-read)$/.test(scopes)) throw new Error('scopes: devices, services or both, separated by a comma; or vault, skills or both; or vault-read alone')
 }
 
 if (command === 'bootstrap') {
@@ -53,7 +53,7 @@ if (command === 'bootstrap') {
   const id = token(9)
   audit('agent.token', `${label} ${scopes}`)
   sql(`INSERT INTO agent_tokens (id, label, token_hash, created_at, scopes) VALUES (${quote(id)}, ${quote(label)}, ${quote(sha256(secret))}, ${now}, ${quote(scopes)})`)
-  const place = /vault|skills/.test(scopes) ? 'On your own computer run "orbit-link set ORBIT_COMPUTER_TOKEN" and paste it there' : 'Put it in /etc/orbit/agent.env as ORBIT_AGENT_TOKEN'
+  const place = scopes === 'vault-read' ? 'Paste it into the browser extension when it exists; keep it nowhere else' : /vault|skills/.test(scopes) ? 'On your own computer run "orbit-link set ORBIT_COMPUTER_TOKEN" and paste it there' : 'Put it in /etc/orbit/agent.env as ORBIT_AGENT_TOKEN'
   console.log(`Agent token "${label}" (shown once). ${place}:\n${secret}`)
 } else if (command === 'agent-scopes') {
   checkAgent()

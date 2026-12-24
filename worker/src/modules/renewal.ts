@@ -7,9 +7,9 @@ import { vaultLink } from '../../../web/src/vault.ts'
 type Row = { id: number; name: string; due: string; cycle: string; amount: string; vault_url: string }
 
 /** Today in the owner's time zone (WIB). */
-const today = (now: number) => new Date((now + 7 * 3600) * 1000).toISOString().slice(0, 10)
+export const today = (now: number) => new Date((now + 7 * 3600) * 1000).toISOString().slice(0, 10)
 
-const parse = (d: string) => {
+export const parse = (d: string) => {
   const t = Date.parse(`${d}T00:00:00Z`)
   return /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(t) && new Date(t).toISOString().startsWith(d) ? t : null
 }
@@ -19,6 +19,10 @@ export function next(due: string, cycle: string): string | null {
   const months = cycle === 'monthly' ? 1 : cycle === 'yearly' ? 12 : 0
   const t = parse(due)
   if (!months || t === null) return null
+  return addMonths(t, months)
+}
+
+export function addMonths(t: number, months: number): string {
   const d = new Date(t)
   const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months + 1, 0)).getUTCDate()
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, Math.min(d.getUTCDate(), last))).toISOString().slice(0, 10)

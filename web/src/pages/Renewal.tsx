@@ -3,8 +3,9 @@ import { send } from '../actions'
 import { date } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
+import { Rotations } from '../parts/Rotations'
 import { VaultField, VaultLink } from '../parts/VaultLink'
-import type { Renewal as Item, Renewals } from '../types'
+import type { Renewal as Item, Renewals, Vault } from '../types'
 import { Button } from '../ui/button'
 import { DateField } from '../ui/date'
 import { TextField } from '../ui/form'
@@ -40,6 +41,8 @@ const relative = (days: number) => (days < 0 ? t('renewal.late', { count: -days 
 
 export default function Renewal() {
   const q = useLive<Renewals>('/api/m/renewal/list')
+  // Password reminders have a date too. Nothing shows when the Passwords module is off.
+  const vault = useLive<Vault>('/api/m/vault/list')
   const [editing, setEditing] = useState<Item | null>(null)
   const [removing, setRemoving] = useState<Item | null>(null)
   return (
@@ -70,6 +73,7 @@ export default function Renewal() {
           </Card>
         )}
       </Load>
+      {!!vault.data?.rotations.length && <Rotations items={vault.data.rotations} />}
       {editing && <Form item={editing} onClose={() => setEditing(null)} />}
       {removing && <Confirm title={t('renewal.removeTitle', { name: removing.name })} text={t('renewal.removeText')} action={t('common.delete')} onClose={() => setRemoving(null)} onYes={() => send(`/api/m/renewal/items/${removing.id}`, 'DELETE', undefined, t('renewal.removed'))} />}
     </>
