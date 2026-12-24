@@ -201,6 +201,7 @@ describe('history of checks', () => {
     for (const [range, n] of [['1h', 60], ['24h', 144], ['7d', 168], ['30d', 180], ['90d', 90]] as const) {
       const s = (await h.call('GET', `/api/m/apps/one/series?range=${range}`)).data
       expect(s.points, range).toHaveLength(n)
+      expect(s.points.at(-1)[4], range).toBeGreaterThan(0) // the running hour is included
       expect(s.points.some((p: any) => p[1] === null && p[4] === 0), range).toBe(true) // a gap is not an outage
     }
     const day = (await h.call('GET', '/api/m/apps/one/series?range=24h')).data

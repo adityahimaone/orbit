@@ -22,6 +22,8 @@ const HOUR = 3600
 const DAY = 86400
 const KEEP_MINUTES = 48 * HOUR
 const KEEP_HOURS = 400 * DAY
+/** First minute that no hour row covers yet. */
+const UNFOLDED = 'COALESCE((SELECT MAX(at) FROM uptime WHERE size = 3600) + 3600, 0)'
 
 const probes: Source = { name: 'probes', interval: 60, staleAfter: 180, always: true, fetch: async (reg) => ({ payload: await run(reg), at: reg.now() }) }
 const services: Source = { name: 'services', interval: 60, staleAfter: 180, optional: true }
@@ -133,8 +135,7 @@ const addMinute = (into: Record<string, Stats>, data: string) => {
 /** Folds the oldest finished hour into its hour and day rows. One hour a run, so it also catches up. */
 async function roll(reg: Registry) {
   const now = reg.now()
-  const first = await reg.db.prepare(`SELECT MIN(at) AS at FROM probe_minutes WHERE at < ?
-    AND at >= COALESCE((SELECT MAX(at) FROM uptime WHERE size = 3600) + 3600, 0)`).bind(now - (now % HOUR)).first<{ at: number | null }>()
+  const first = await reg.db.prepare(`SELECT MIN(at) AS at FROM probe_minutes WHERE at < ? AND at >= ${UNFOLDED}`).bind(now - (now % HOUR)).first<{ at: number | null }>()
   if (!first?.at) return
   const hour = first.at - (first.at % HOUR)
   const day = wibDay(hour)
@@ -180,7 +181,7 @@ async function view(reg: Registry) {
     reg.db.prepare(monitorsSQL),
     reg.db.prepare('SELECT * FROM maintenance WHERE ends_at > ? ORDER BY starts_at').bind(now),
     reg.db.prepare('SELECT at, data FROM uptime WHERE size = 86400 AND at >= ? ORDER BY at').bind(from),
-    reg.db.prepare('SELECT at, data FROM probe_minutes WHERE at >= COALESCE((SELECT MAX(at) FROM uptime WHERE size = 3600) + 3600, 0)'),
+    reg.db.prepare(`SELECT at, data FROM probe_minutes WHERE at >= ${UNFOLDED}`),
   ])
   const perDay = new Map<number, Record<string, Stats>>(days.results.map((r) => [r.at, JSON.parse(r.data)]))
   // The running hour is not folded into a day row yet.
@@ -239,18 +240,26 @@ async function series(reg: Registry, id: string, range: string) {
   const end = slot(now)
   const start = end - r.span + r.step
   const path = `$."${id}"`
-  const { results } = r.size
-    ? await reg.db.prepare('SELECT at, json_extract(data, ?) AS v FROM uptime WHERE size = ? AND at >= ? ORDER BY at').bind(path, r.size, start).all<{ at: number; v: string | null }>()
-    : await reg.db.prepare('SELECT at, json_extract(data, ?) AS v FROM probe_minutes WHERE at >= ? ORDER BY at').bind(path, start).all<{ at: number; v: string | null }>()
+  type Row = { at: number; v: string | null }
+  // Long ranges read the folded rows, plus the minutes of the running hour.
+  const [minutes, folded] = await reg.db.batch<Row>([
+    reg.db.prepare(`SELECT at, json_extract(data, ?) AS v FROM probe_minutes WHERE at >= ${r.size ? `MAX(?, ${UNFOLDED})` : '?'}`).bind(path, start),
+    reg.db.prepare('SELECT at, json_extract(data, ?) AS v FROM uptime WHERE size = ? AND at >= ?').bind(path, r.size ?? 0, start),
+  ])
   const slots = new Map<number, Stats>()
   const total = noStats()
-  for (const row of results) {
-    if (row.v === null) continue
-    const v = JSON.parse(row.v) as number[]
-    const s = slots.get(slot(row.at)) ?? noStats()
-    slots.set(slot(row.at), s)
-    if (r.size) { merge(s, v); merge(total, v) } else { count(s, v[0] as 0, v[1]); count(total, v[0] as 0, v[1]) }
+  const each = (rows: Row[], put: (s: Stats, v: any) => void) => {
+    for (const row of rows) {
+      if (row.v === null) continue
+      const at = slot(row.at)
+      if (!slots.has(at)) slots.set(at, noStats())
+      const v = JSON.parse(row.v)
+      put(slots.get(at)!, v)
+      put(total, v)
+    }
   }
+  each(folded.results, merge)
+  each(minutes.results, (s, [r, ms]) => count(s, r, ms))
   const points = []
   for (let at = start; at <= end; at += r.step) {
     const s = slots.get(at)
