@@ -1,6 +1,6 @@
 # Orbit
 
-Personal control plane. This first slice is **read-only**: login, attention list and tailnet devices.
+Personal control plane. Devices, Cloudflare, GitHub and Renewal. External systems are **read-only**; renewal dates are entered by hand.
 
 ## Run locally with sample data
 
@@ -14,10 +14,9 @@ go run ./cmd/orbit bootstrap
 
 Open http://localhost:8790.
 
-## Production
+## Deploy
 
-Bind to loopback behind a Cloudflare Tunnel with an Access application in front. See `.env.example`.
-Orbit refuses to start without Access settings unless `ORBIT_DEV=1` on localhost.
+See [docs/DEPLOY.md](docs/DEPLOY.md). Orbit refuses to start without Cloudflare Access settings unless `ORBIT_DEV=1` on localhost.
 
 ## Security model
 
@@ -35,5 +34,5 @@ go vet ./... && go test ./...
 
 ## Not done yet
 
-Cloudflare, GitHub and Renewal modules; outbound notifications; widget drag and drop; splitting the UI onto Workers.
-Idle RAM and cold start are not checked in CI. Tailmon needs a read-only token before it should be connected.
+Outbound notifications, R2 backup freshness and cost, Cloudflare analytics and WAF events.
+Idle RAM and cold start are not checked in CI. Tailmon needs a read-only token before it is connected.

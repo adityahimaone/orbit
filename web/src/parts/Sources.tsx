@@ -4,6 +4,7 @@ export function Sources({ sources, now, error }: { sources: SourceState[]; now: 
   return (
     <>
       {error && <p role="alert" className="banner">Gagal mengambil data. Yang tampil adalah data lama, bukan data langsung. {error}</p>}
+      {!sources.length && !error && <p className="m pad">Sumber belum diatur di server.</p>}
       <ul className="sources">
         {sources.map((s) => (
           <li key={s.source}>

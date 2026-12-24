@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -308,11 +309,14 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/events", s.session(s.events))
 
 	for _, m := range s.Registry.Modules() {
-		mux, id := http.NewServeMux(), m.ID()
-		m.Routes(mux)
+		read, write, id := http.NewServeMux(), http.NewServeMux(), m.ID()
+		m.Routes(read)
+		writer, writable := m.(module.Writer)
+		if writable {
+			writer.WriteRoutes(write)
+		}
 		api.HandleFunc("/api/m/"+id+"/", s.session(func(w http.ResponseWriter, r *http.Request) {
-			// Module routes are read scope until write/dangerous phases exist.
-			if r.Method != http.MethodGet {
+			if r.Method != http.MethodGet && !writable {
 				fail(w, http.StatusMethodNotAllowed, "read only")
 				return
 			}
@@ -320,7 +324,19 @@ func (s *Server) Handler() http.Handler {
 				fail(w, http.StatusForbidden, "modul dimatikan")
 				return
 			}
-			mux.ServeHTTP(w, r)
+			if r.Method == http.MethodGet {
+				read.ServeHTTP(w, r)
+				return
+			}
+			if !s.record(w, r, "module.write", r.Method+" "+r.URL.Path) {
+				return
+			}
+			write.ServeHTTP(w, r)
+			for _, p := range m.Pollers() { // refresh attention items
+				if err := s.Registry.Poll(r.Context(), m, p); err != nil {
+					slog.Error("refresh after write", "module", id, "err", err)
+				}
+			}
 		}))
 	}
 
