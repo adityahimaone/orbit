@@ -5,8 +5,8 @@ export const reason = (code: string, fallback = code) => tx(`errors.${code}`, tx
 
 /** `code` is what the server said; `message` is its translation. */
 export class ApiError extends Error {
-  constructor(public status: number, public code: string) {
-    super(reason(code, t('errors.generic', { status })))
+  constructor(public status: number, public code: string, left?: number) {
+    super(left ? t('errors.wrong_pin_left', { left }) : reason(code, t('errors.generic', { status })))
   }
 }
 
@@ -15,7 +15,8 @@ export async function request(path: string, method = 'GET', body?: unknown): Pro
     .catch(() => { throw new ApiError(0, 'network') })
   if (!res.ok) {
     if (res.status === 401 || res.status === 423) window.dispatchEvent(new Event('orbit:auth'))
-    throw new ApiError(res.status, (await res.json().catch(() => null))?.error ?? '')
+    const said = await res.json().catch(() => null)
+    throw new ApiError(res.status, said?.error ?? '', said?.left)
   }
   return res
 }
@@ -26,8 +27,9 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
 
 type Start = { id: string; options: { publicKey: never } }
 
-export async function register(code: string) {
-  const s = await api<Start>('/api/auth/register/start', 'POST', { code })
+/** `by` is empty when the session itself is the proof. */
+export async function register(by: { code?: string; pin?: string } = {}) {
+  const s = await api<Start>('/api/auth/register/start', 'POST', by)
   const cred = (await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(s.options.publicKey) })) as PublicKeyCredential
   await api(`/api/auth/register/finish?id=${encodeURIComponent(s.id)}&label=${encodeURIComponent(navigator.platform || 'passkey')}`, 'POST', cred.toJSON())
 }

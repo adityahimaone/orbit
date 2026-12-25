@@ -1,4 +1,4 @@
-// The PIN only unlocks an existing session. The pepper is a Worker secret, not in D1, so a
+// The PIN unlocks an existing session, and lets a new device register its own passkey. The pepper is a Worker secret, not in D1, so a
 // copy of the database is not enough to brute-force a short PIN. The iteration count is low
 // on purpose: it has to fit the Worker CPU limit, and the pepper does the real protecting.
 import { createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
@@ -15,7 +15,7 @@ export async function setPin(db: D1Database, pepper: string, pin: string, now: n
     .bind(hash(pepper, pin, salt).toString('hex'), salt.toString('hex'), now).run()
 }
 
-export type PinResult = 'ok' | 'wrong' | 'too_many' | 'none'
+export type PinResult = 'ok' | 'too_many' | 'none' | { left: number }
 
 /** Counts the attempt before checking it, so parallel guesses can not exceed MAX_TRIES. */
 export async function verifyPin(db: D1Database, pepper: string, pin: string): Promise<PinResult> {
@@ -23,7 +23,7 @@ export async function verifyPin(db: D1Database, pepper: string, pin: string): Pr
   if (!r) return 'none'
   if (r.failed_count > MAX_TRIES) return 'too_many'
   if (pin.length > 64 || !timingSafeEqual(Buffer.from(r.hash, 'hex'), hash(pepper, pin, Buffer.from(r.salt, 'hex')))) {
-    return r.failed_count === MAX_TRIES ? 'too_many' : 'wrong'
+    return r.failed_count === MAX_TRIES ? 'too_many' : { left: MAX_TRIES - r.failed_count }
   }
   await db.prepare('UPDATE pin SET failed_count = 0 WHERE id = 1').run()
   return 'ok'

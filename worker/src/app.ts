@@ -4,7 +4,7 @@ import { accessClaims } from './access.ts'
 import { version } from './version.ts'
 import { pushDevices, pushServices, pushVault, sendVault } from './agent.ts'
 import { configured, readConfig, sendTest, snoozeFor, writeConfig } from './alerts.ts'
-import { markRead, mute, readNotices, unreadCount } from './notices.ts'
+import { markRead, mute, noticeStmt, readNotices, unreadCount } from './notices.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
 import { serveAgent } from './hub.ts'
@@ -83,25 +83,26 @@ async function fresh(c: Ctx) {
   if (!(await c.sessions.fresh(c.token))) throw new HttpError(403, 'reauth')
 }
 
-/** Five wrong PINs end the session and remove the PIN, wherever they were typed. */
+/** Five wrong PINs, wherever they were typed, remove the PIN and end the session they came from. */
 async function checkPin(c: Ctx, pin: string, denied: string): Promise<Response | null> {
   const result = await verifyPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin)
   if (result === 'too_many') {
     await c.audit('pin.locked_out').catch(() => {})
+    await noticeStmt(c.reg.db, c.reg.now(), { category: 'security', module: 'core', level: 'danger', code: 'pin_removed', key: 'pin:removed', href: '/settings/security/passkeys' }).run()
     await c.sessions.delete(c.token)
     await c.reg.db.prepare('DELETE FROM pin').run()
     return json({ error: 'pin_locked_out' }, 401, { 'Set-Cookie': cookie(c.secure, '', 0) })
   }
   if (result !== 'ok') {
     await c.audit(denied)
-    throw new HttpError(403, 'wrong_pin')
+    return json({ error: 'wrong_pin', ...(result === 'none' ? {} : { left: result.left }) }, 403)
   }
   return null
 }
 
 /**
  * For a write marked `confirm`: the request itself carries a PIN or a passkey signature, so an
- * open screen is not enough, however recent the login. Returns a response only to end the session.
+ * open screen is not enough, however recent the login. Returns a response only for a PIN that failed.
  */
 async function proven(c: Ctx): Promise<Response | null> {
   await limit(c, 'auth')
@@ -146,11 +147,21 @@ const routes: Route[] = [
     const pin = await c.reg.db.prepare('SELECT 1 FROM pin').first()
     return json({ authed: state === 'ok', locked: state === 'locked', has_passkey: (await c.passkeys.count()) > 0, has_pin: !!pin, demo: demoMode(c.env) })
   }, open),
+  // Who may add a passkey: a fresh session, the one-time code from the admin CLI, or, from a
+  // device that has none yet, the PIN. Finishing needs the ceremony id that only this hands out.
   route('POST', 'auth/register/start', async (c) => {
-    let code = String((await body(c.req)).code ?? '')
+    const input = await body(c.req)
+    let code = String(input.code ?? '')
     if ((await c.sessions.state(c.token)) === 'ok') {
       code = ''
       await fresh(c)
+    } else if (typeof input.pin === 'string') {
+      // The first passkey still needs the code: without one there is no owner to have set a PIN.
+      if (!(await c.passkeys.count())) throw new HttpError(401, 'no_passkey')
+      code = ''
+      const refused = await checkPin(c, input.pin, 'passkey.register.denied')
+      if (refused) return refused
+      await c.audit('passkey.register.pin')
     } else if (!(await c.passkeys.codeValid(code))) {
       await c.audit('passkey.register.denied')
       throw new HttpError(401, 'bad_code')
@@ -167,6 +178,8 @@ const routes: Route[] = [
     } catch {
       throw new HttpError(401, 'register_failed')
     }
+    // Every passkey after the first is worth a word in the bell, so one that is not yours gets seen.
+    if ((await c.passkeys.count()) > 1) await noticeStmt(c.reg.db, c.reg.now(), { category: 'security', module: 'core', level: 'warn', code: 'passkey_added', params: { label }, key: `passkey:${c.url.searchParams.get('id')}`, href: '/settings/security/passkeys' }).run()
     return start(c)
   }, guarded),
   route('POST', 'auth/login/start', async (c) => json(await c.passkeys.beginLogin()), guarded),
@@ -279,6 +292,8 @@ const routes: Route[] = [
     if (result === 'last') throw new HttpError(409, 'last_passkey')
     if (result === 'unknown') throw new HttpError(404, 'not_found')
     await c.sessions.revokeOthers(c.token)
+    // Or the removed device could register itself again with the PIN.
+    await c.reg.db.prepare('DELETE FROM pin').run()
     return ok()
   }),
   route('DELETE', 'account/sessions/([0-9a-f]{16})', async (c) => {
