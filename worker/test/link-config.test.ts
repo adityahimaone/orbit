@@ -15,6 +15,12 @@ let reply: (m: any) => Answer
 const challenge = (over: Partial<Record<'key' | 'nonce' | 'base' | 'text', string>> = {}) =>
   createHash('sha256').update(challengeText(over.key ?? 'K', over.nonce ?? 'n1', sha(over.base ?? OLD), sha(over.text ?? NEW))).digest('base64url')
 const save = (over = {}, k = key) => ({ visit: 'v1', nonce: 'n1', base: sha(OLD), text: NEW, proof: k.assert({ challenge: challenge(over) }) })
+const open = (body: object) => h.call('POST', `${P}/open`, body)
+/** A login signature, as the step before opening makes it. */
+const login = async () => {
+  const start = await h.call('POST', '/api/auth/login/start')
+  return { passkey: { id: start.data.id, response: key.assert(start.data.options.publicKey) } }
+}
 const log = async () => (await h.db.prepare("SELECT action, target FROM audit WHERE action LIKE 'link.%' ORDER BY seq").all()).results
 
 beforeEach(async () => {
@@ -31,17 +37,24 @@ beforeEach(async () => {
 afterEach(() => h.close())
 
 describe('link.json from Orbit', () => {
-  it('is only shown right after a passkey', async () => {
-    expect((await h.call('POST', `${P}/open`)).data).toEqual({ visit: 'v1', text: OLD, public_key: 'K' })
-    h.advance(400)
-    expect((await h.call('POST', `${P}/open`)).data.error).toBe('reauth')
-    expect(asked).toHaveLength(1)
-    expect(await log()).toEqual([{ action: 'link.config_opened', target: 'mac' }])
+  it('is only shown for a passkey or the PIN in the request itself', async () => {
+    expect((await open({})).data.error).toBe('confirm')
+    expect((await open({ proof: { passkey: { id: key.id, response: {} } } })).data.error).toBe('confirm')
+    expect(asked).toEqual([])
+    const proof = await login()
+    expect((await open({ proof })).data).toEqual({ visit: 'v1', text: OLD, public_key: 'K' })
+    // A signature opens the file once.
+    expect((await open({ proof })).data.error).toBe('confirm')
+    await h.call('POST', '/api/auth/pin', { pin: '246810' })
+    expect((await open({ proof: { pin: '000000' } })).data.error).toBe('wrong_pin')
+    expect((await open({ proof: { pin: '246810' } })).data).toEqual({ visit: 'v1', text: OLD, public_key: 'K' })
+    expect(asked).toHaveLength(2)
+    expect(await log()).toEqual([{ action: 'link.config_opened', target: 'mac' }, { action: 'link.config_opened', target: 'mac' }])
   })
 
   it('needs the yes of the computer, and one that is switched on', async () => {
     await h.db.prepare("UPDATE machines SET manage = ''").run()
-    expect((await h.call('POST', `${P}/open`)).data.error).toBe('config_off')
+    expect((await open({ proof: await login() })).data.error).toBe('config_off')
     await h.db.prepare("UPDATE machines SET manage = 'direct', enabled = 0").run()
     expect((await h.call('POST', `${P}/plan`, { visit: 'v1', base: sha(OLD), text: NEW })).data.error).toBe('machine_off')
     expect(asked).toEqual([])
