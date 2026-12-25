@@ -2,7 +2,7 @@ import type en from './bell.en'
 
 export default {
   bell: {
-    category: 'Kategori', tab: { all: 'Semua', security: 'Keamanan', system: 'Sistem', email: 'Email', data: 'Data', agents: 'Agen' },
+    actions: 'Aksi untuk {{title}}', viewAll: 'Lihat semua', category: 'Kategori', tab: { all: 'Semua', security: 'Keamanan', system: 'Sistem', email: 'Email', data: 'Data', agents: 'Agen' },
     markAll: 'Tandai semua dibaca', allRead: 'Semua dibaca', markRead: 'Tandai dibaca', settings: 'Atur lonceng', open: 'Masih terbuka', happened: 'Sudah terjadi', fine: 'Tidak ada masalah di sini.', quiet: 'Tidak ada yang baru dalam 30 hari.',
     openPage: 'Buka', snooze: 'Tunda', mute: 'Bisukan jenis ini', muted: 'Dibisukan', unmute: 'Bunyikan lagi', times: '{{count}} kali', new: 'baru', resolved: 'Selesai: {{title}}',
     code: {

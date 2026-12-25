@@ -30,7 +30,9 @@ const tabs = entries.filter((e) => ['hub', 'apps', 'devices', 'cloudflare'].incl
 export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go: (p: string) => void; auth: Auth; reloadAuth: () => void; children: ReactNode }) {
   const [palette, setPalette] = useState(false)
   const [bell, setBell] = useState(false)
-  const unread = useLive<{ unread: number }>('/api/notices/count').data?.unread ?? 0
+  const [bellUsed, setBellUsed] = useState(false)
+  const notices = useLive<{ unread: number; actionable: number }>('/api/notices/count').data
+  const unread = notices?.unread ?? 0
   const [more, setMore] = useState(false)
   const attention = useLive<Item[]>('/api/attention')
   const version = useLive<Version>('/api/version').data
@@ -58,10 +60,16 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
   }, [page, name])
 
   const count = (module?: string, also?: string) => (module ? openCount((attention.data ?? []).filter((i) => i.module === module || i.module === also)) : 0)
-  const open = openCount(attention.data ?? [])
+  const open = notices?.actionable ?? 0
   const out = auth.has_pin ? t('nav.lockNow') : t('nav.signOut')
   const onLock = () => { void lock(auth.has_pin, reloadAuth) }
   const live = online && !attention.error
+  // The panel is loaded on first use; then it stays, so that closing it gives the focus back to the bell.
+  const bellButton = (
+    <Button type="button" className="icon bellbtn" aria-label={[t('nav.notices'), open && t('nav.needsAttention', { count: open }), !!unread && t('nav.unread', { count: unread })].filter(Boolean).join(', ')} aria-haspopup="dialog" onClick={bellUsed ? undefined : () => { setBellUsed(true); setBell(true) }}>
+      <Icon name="bell" />{open > 0 ? <span className="count" aria-hidden="true">{open > 99 ? '99+' : open}</span> : unread > 0 && <span className="count dotonly" aria-hidden="true" />}
+    </Button>
+  )
 
   return (
     <div className="shell">
@@ -76,9 +84,7 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
           {auth.demo && <span className="chip">{t('app.demo')}</span>}
           <span className="chip wide-only" role="status"><i className={`beat${live ? '' : ' off'}`} aria-hidden="true" />{t(live ? 'nav.connected' : 'nav.disconnected')}</span>
           <Button type="button" className="icon narrow-only" aria-label={t('nav.search')} onClick={() => setPalette(true)}><Icon name="search" /></Button>
-          <Button type="button" className="icon bellbtn" aria-label={[t('nav.notices'), open && t('nav.needsAttention', { count: open }), !!unread && t('nav.unread', { count: unread })].filter(Boolean).join(', ')} aria-haspopup="dialog" onClick={() => setBell(true)}>
-            <Icon name="bell" />{open > 0 ? <span className="count" aria-hidden="true">{open > 99 ? '99+' : open}</span> : unread > 0 && <span className="count dotonly" aria-hidden="true" />}
-          </Button>
+          {bellUsed ? <Suspense fallback={bellButton}><Bell go={go} open={bell} onOpenChange={setBell}>{bellButton}</Bell></Suspense> : bellButton}
           <Button type="button" className="icon" aria-label={t('nav.theme')} onClick={(e) => theme(undefined, e.currentTarget)}><Icon name="sun" /></Button>
           <Button type="button" className="icon wide-only" aria-label={out} onClick={onLock}><Icon name="lock" /></Button>
         </header>
@@ -99,7 +105,6 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
         <Button type="button" aria-haspopup="dialog" aria-current={tabs.includes(entry) ? undefined : 'page'} onClick={() => setMore(true)}><Icon name="more" size={22} />{t('nav.more')}</Button>
       </nav>
       {more && <Suspense fallback={null}><NavDrawer url={url} go={(to) => { setMore(false); go(to) }} count={count} onClose={() => setMore(false)} onLock={onLock} hasPin={auth.has_pin} /></Suspense>}
-      {bell && <Suspense fallback={null}><Bell go={go} close={() => setBell(false)} /></Suspense>}
       {palette && <Suspense fallback={null}><Palette go={go} close={() => setPalette(false)} hasPin={auth.has_pin} reloadAuth={reloadAuth} /></Suspense>}
       <Toasts />
     </div>

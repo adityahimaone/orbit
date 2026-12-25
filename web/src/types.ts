@@ -127,6 +127,7 @@ export type NoticeView = {
   notices: { id: number; at: number; category: NoticeCategory; module: string; level: string; code: string; params: Params; times: number; href: string; unread: boolean }[]
   muted: string[]
   unread: number
+  actionable: number
 }
 
 export type DbProblem = { code: string; severity: 'danger' | 'warn' | 'info'; params?: Record<string, string | number> }

@@ -91,11 +91,7 @@ export function sourceError(error: string): string {
   return tx(`errors.${error}`, tx(`tools.error.${error}`, t('source.unknown')))
 }
 
-/** Items whose `count` is a number of things to act on. In others it is days, or there is none. */
-const COUNTED = new Set(['alerts', 'mail_urgent', 'mail_urgent_work', 'mcp_approval', 'mcp_review'])
-
-/** The one badge rule: how many open things wait for the owner. The menu and the bell both use it. */
-export const openCount = (items: { code: string; params: Params }[]) => items.reduce((n, i) => n + (COUNTED.has(i.code) ? Number(i.params.count) || 1 : 1), 0)
+export { openCount } from './counts'
 
 export function duration(seconds: number): string {
   const m = Math.max(0, Math.floor(seconds / 60))

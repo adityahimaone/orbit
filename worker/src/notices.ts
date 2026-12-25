@@ -1,5 +1,6 @@
 // The notification center: what is open now (attention items) and what happened (notices),
 // sorted into categories. A module picks its category; the shell needs no change for a new one.
+import { openCount } from '../../web/src/counts.ts'
 import type { Registry } from './registry.ts'
 import { choice, type Setting } from './settings.ts'
 
@@ -42,14 +43,18 @@ async function load(reg: Registry) {
   const notices = (rows.results as Row[])
     .filter((n) => shown.has(n.category) && !muted.has(`${n.module}/${n.code}`))
     .map(({ read_at, params, ...n }) => ({ ...n, params: JSON.parse(params) as Record<string, string | number>, unread: read_at === null }))
-  return { open, notices, muted: [...muted], unread: open.filter((i) => i.unread).length + notices.filter((n) => n.unread).length }
+  return { open, notices, muted: [...muted], actionable: openCount(open), unread: open.filter((i) => i.unread).length + notices.filter((n) => n.unread).length }
 }
 
 export async function readNotices(reg: Registry) {
   const d = await load(reg)
   return { ...d, notices: d.notices.slice(0, LIST) }
 }
-export const unreadCount = async (reg: Registry) => ({ unread: (await load(reg)).unread })
+/** What the bell shows: actionable items as the panel lists them, and what is unread. */
+export async function unreadCount(reg: Registry) {
+  const { actionable, unread } = await load(reg)
+  return { unread, actionable }
+}
 
 /** One notice, or all of them and everything open up to now. */
 export async function markRead(reg: Registry, id?: number) {
