@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
+import { share } from '../format'
 import { locale, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Usage as Data, UsageQuery } from '../types'
@@ -32,7 +33,7 @@ function Limits({ limits, now }: { limits: Data['limits']; now: number }) {
           const mark = pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok'
           return (
             <li key={l.metric}>
-              <p><span>{name(l.metric)}</span><strong>{l.used === null ? '—' : `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`}</strong></p>
+              <p><span>{name(l.metric)}</span><strong>{l.used === null ? '—' : pct >= 1 && pct < 10 ? `${pct.toFixed(1)}%` : share(pct)}</strong></p>
               <div className={`budget ${mark}`} role="meter" aria-label={name(l.metric)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(pct))}><i style={{ width: `${Math.min(100, pct)}%` }} /></div>
               <p className="m">{l.used === null ? t('usage.unknown') : `${t('usage.of', { used: show(l.metric, l.used), limit: show(l.metric, l.limit) })} · ${t(`usage.per.${l.per}`)}`}</p>
               {ahead !== null && ahead > 0 && <p className="m">{t('usage.forecast', { value: show(l.metric, ahead) })}</p>}

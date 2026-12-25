@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { actionName, age, attentionDetail, attentionTitle, pct, status, visible, type Node } from './format'
+import { actionName, age, attentionDetail, attentionTitle, pct, share, sourceError, status, visible, type Node } from './format'
 import { pageWords, setLang } from './i18n'
 
 const node: Node = { name: 'a', os: 'linux', online: true, load_avg: null, mem_pct: null, disk_pct: null, lat: null, lon: null, self: false }
@@ -48,4 +48,16 @@ describe('i18n', () => {
     expect(attentionTitle('Domain jatuh tempo', {})).toBe('Domain jatuh tempo')
     expect(attentionDetail({ code: 'source_failed', params: {}, detail: 'HTTP 500' })).toBe('HTTP 500')
   })
+})
+
+it('never shows a small share as nothing', () => {
+  expect([share(0), share(0.03), share(1), share(99.9)]).toEqual(['0%', '<1%', '1%', '99%'])
+})
+
+it('turns a source failure into a sentence, never the raw exception', () => {
+  expect(sourceError("TypeError: Cannot read properties of undefined (reading 'x')")).toBe('Orbit could not read the answer, details are in the Log')
+  expect(sourceError('status 403')).toBe('the service refused Orbit’s key or token')
+  expect(sourceError('status 502')).toBe('the service answered with status 502')
+  expect(sourceError('unreachable')).toBe('the service did not answer')
+  expect(sourceError('cut_off turso')).toBe('calls are paused after repeated failures, see Settings, Sources')
 })

@@ -19,7 +19,7 @@ export default {
   time: { never: 'belum pernah', now: 'baru saja' },
   status: { ok: 'Sehat', warn: 'Awas', danger: 'Bahaya', off: 'Mati', unknown: 'Tidak diketahui' },
   source: {
-    unset: 'Sumber belum diatur. Lihat Pengaturan, Sumber.', failed: 'gagal: {{error}}', stale: 'STALE', notSet: '{{source}}, belum diatur',
+    unset: 'Sumber belum diatur. Lihat Pengaturan, Sumber.', refused: 'layanan menolak kunci atau token Orbit', status: 'layanan menjawab dengan status {{status}}', unreachable: 'layanan tidak menjawab', cutOff: 'panggilan dijeda setelah gagal berulang, lihat Pengaturan, Sumber', unknown: 'Orbit tidak bisa membaca jawabannya, rinciannya ada di Log', retryOne: 'Coba lagi {{source}}', failed: 'gagal: {{error}}', stale: 'STALE', notSet: '{{source}}, belum diatur',
     manual: 'input manual', records: 'catatan Orbit', refreshFailed: 'Gagal memperbarui. Yang tampil data lama.',
   },
   mcp: {

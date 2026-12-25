@@ -18,7 +18,7 @@ export default {
   time: { never: 'never', now: 'just now' },
   status: { ok: 'Healthy', warn: 'Warning', danger: 'Critical', off: 'Down', unknown: 'Unknown' },
   source: {
-    unset: 'No source configured. See Settings, Sources.', failed: 'failed: {{error}}', stale: 'STALE', notSet: '{{source}}, not configured',
+    unset: 'No source configured. See Settings, Sources.', refused: 'the service refused Orbit’s key or token', status: 'the service answered with status {{status}}', unreachable: 'the service did not answer', cutOff: 'calls are paused after repeated failures, see Settings, Sources', unknown: 'Orbit could not read the answer, details are in the Log', retryOne: 'Retry {{source}}', failed: 'failed: {{error}}', stale: 'STALE', notSet: '{{source}}, not configured',
     manual: 'manual entry', records: 'Orbit records', refreshFailed: 'Refresh failed. You are looking at old data.',
   },
   mcp: {

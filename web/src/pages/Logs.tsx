@@ -5,7 +5,7 @@ import { api, request } from '../api'
 import { actionName, attentionTitle, dateTime, moduleName, number, type Mark } from '../format'
 import { t, type Key } from '../i18n'
 import { locate } from '../nav'
-import { apiQuery, exportFile, FILTERS, pageUrl, parseFilters, withFilter, type Filter } from '../logQuery'
+import { apiQuery, exportFile, FILTERS, pageUrl, parseFilters, sameLog, withFilter, type Filter } from '../logQuery'
 import type { Audit, Facets, LogEntry, LogPage } from '../types'
 import { Button } from '../ui/button'
 import { DateField } from '../ui/date'
@@ -81,7 +81,10 @@ export default function Logs({ go, url }: PageProps) {
   const pick = (key: Filter, label: Key, options: readonly (readonly [string, string])[]) => (
     <Picker label={t(label)} value={filters[key] ?? 'any'} onChange={(v) => set(key, v === 'any' ? '' : v)} options={[['any', t('logs.any')], ...options]} />
   )
-  const { data, error } = result
+  // Nothing from another log, neither its rows nor its failure.
+  const mine = result.query === query || (result.data !== null && sameLog(result.query, query))
+  const data = mine ? result.data : null
+  const error = mine ? result.error : ''
   const filtered = FILTERS.some((k) => k !== 'order' && filters[k])
   const loading = result.query !== query
 

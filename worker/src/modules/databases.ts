@@ -137,8 +137,11 @@ async function collect(reg: Registry, days: number): Promise<{ list: Database[];
     const problems = copy ? [] : judge(mine, m, r?.error ?? '', today)
     const full = cf && kind === 'd1' ? daysUntilFull(mine.filter((s) => s.bytes !== undefined).map((s) => [Date.parse(`${s.day}T00:00:00Z`) / 1000, (s.bytes! / D1_MAX) * 100])) : null
     if (full !== null && full <= 30) problems.push({ code: 'db_full_soon', severity: 'warn', params: { days: full } })
+    const named = r?.name || (id === self ? 'orbit' : '')
+    // An id is not a name: show enough of it to tell two apart.
+    const opaque = /^[0-9a-f]{32}$|^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(raw)
     return {
-      id, provider, kind, name: r?.name || (id === self ? 'orbit' : raw), named: !!r?.name || id === self || kind !== 'd1' || !cf, hidden: !!r?.hidden, apps: r ? JSON.parse(r.apps) : [],
+      id, provider, kind, name: named || (opaque ? `${kind.toUpperCase()} ${raw.slice(0, 8)}` : raw), named: !!named || !opaque, hidden: !!r?.hidden, apps: r ? JSON.parse(r.apps) : [],
       managed: !!m.sealed, copyable: id === self || (cf && kind === 'd1' && !!m.sealed), ...(copy ? { backup: backupRow(copy) } : {}),
       region: m.region, group: m.group, host: m.hostname ?? (m.url ? new URL(m.url).hostname : undefined), tables: m.tables, indexes: m.indexes, ms: m.ms, ...(r?.error ? { error: r.error } : {}),
       reads: provider === 'custom' ? null : now?.reads ?? null, writes: provider === 'custom' || kind === 'do' ? null : now?.writes ?? null, bytes: sized?.bytes ?? m.month?.bytes ?? null,
@@ -284,7 +287,7 @@ export function verdict(use: { largest: number; total: number; readsDay: number;
   // Ten backups a month write every row once each.
   const d1 = { storage: use.largest / FREE.d1.database, reads: use.readsDay / FREE.d1.readsDay, writes: use.writesDay / FREE.d1.writesDay }
   const turso = { storage: use.total / FREE.turso.storage, reads: (use.readsDay * 30) / FREE.turso.readsMonth, writes: (use.writesDay * 30 + use.rows * 10) / FREE.turso.writesMonth }
-  const pct = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 1000) / 10])) as { storage: number; reads: number; writes: number }
+  const pct = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 1e6) / 1e4])) as { storage: number; reads: number; writes: number }
   const tight = (Object.entries(d1).sort((a, b) => b[1] - a[1])[0])
   const advice = tight[1] < 0.7 ? 'stay' : Math.max(...Object.values(turso)) < 0.7 ? 'consider' : 'neither'
   return { advice: advice as 'stay' | 'consider' | 'neither', tight: tight[0] as 'storage' | 'reads' | 'writes', d1: pct(d1), turso: pct(turso) }
