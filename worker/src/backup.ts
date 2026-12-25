@@ -114,6 +114,9 @@ export function arg(v: Value): Arg {
 }
 
 type Cell = { type: string; value?: string }
+
+/** About how many bytes a row takes in a request. */
+const weigh = (row: Record<string, Value>) => Object.values(row).reduce<number>((n, v) => n + (typeof v === 'string' ? v.length : v && typeof v === 'object' ? (('byteLength' in v ? v.byteLength : v.length) * 4) / 3 : 8) + 20, 0)
 export type Answer = Cell[][]
 
 /** Runs statements on one libSQL server and gives back each one's rows. Any failed statement fails all. */
@@ -260,7 +263,9 @@ export async function step(reg: Registry, run: Run): Promise<boolean> {
       if (table.done || !sql) { table.done = true; continue }
       const flat = /WITHOUT\s+ROWID/i.test(sql)
       const columns = (await source.query(`SELECT name FROM pragma_table_info(?) ORDER BY cid`, [table.name])).map((c) => String(c.name))
-      const limit = Math.max(1, Math.min(BATCH_ROWS, Math.floor(BATCH_PARAMS / (columns.length + 1))))
+      const most = Math.max(1, Math.min(BATCH_ROWS, Math.floor(BATCH_PARAMS / (columns.length + 1))))
+      // Shrinks for a table with large rows, so that one request stays small.
+      let limit = most
       const where = SKIP_ROWS[table.name]
       while (!table.done) {
         // Leaves room for the last flush, the triggers and the check.
@@ -268,6 +273,14 @@ export async function step(reg: Registry, run: Run): Promise<boolean> {
         const rows = flat
           ? await source.query(`SELECT * FROM ${quote(table.name)}${where ? ` WHERE ${where}` : ''} ORDER BY ${columns.length > 1 ? '1, 2' : '1'} LIMIT ${limit} OFFSET ?`, [table.after])
           : await source.query(`SELECT rowid AS __rowid, * FROM ${quote(table.name)} WHERE rowid > ?${where ? ` AND ${where}` : ''} ORDER BY rowid LIMIT ${limit}`, [table.after || Number.MIN_SAFE_INTEGER])
+        // At least one row, then as many as fit in one request. The rest is read again.
+        let fit = 0
+        for (let bytes = 0; fit < rows.length; fit++) {
+          bytes += weigh(rows[fit])
+          if (fit && bytes > FLUSH_BYTES) break
+        }
+        const whole = fit === rows.length
+        if (!whole) rows.length = fit
         if (rows.length) {
           const names = flat ? columns : ['rowid', ...columns]
           const args = rows.flatMap((r) => (flat ? columns.map((c) => arg(r[c])) : [arg(r.__rowid), ...columns.map((c) => arg(r[c]))]))
@@ -277,7 +290,8 @@ export async function step(reg: Registry, run: Run): Promise<boolean> {
           table.rows += rows.length
           table.after = flat ? table.after + rows.length : Number(rows.at(-1)!.__rowid)
         }
-        if (rows.length < limit) table.done = true
+        if (whole && rows.length < limit) table.done = true
+        limit = whole ? Math.min(most, limit * 2) : fit
         if (size >= FLUSH_BYTES || pending.length >= FLUSH_STATEMENTS) await flush()
       }
     }

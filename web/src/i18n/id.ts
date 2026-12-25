@@ -19,7 +19,7 @@ export default {
   time: { never: 'belum pernah', now: 'baru saja' },
   status: { ok: 'Sehat', warn: 'Awas', danger: 'Bahaya', off: 'Mati', unknown: 'Tidak diketahui' },
   source: {
-    unset: 'Sumber belum diatur. Lihat Pengaturan, Sumber.', failed: 'gagal: {{error}}', stale: 'STALE', notSet: '{{source}}, belum diatur',
+    unset: 'Sumber belum diatur. Lihat Pengaturan, Sumber.', failed: 'gagal {{age}}: {{error}}', stale: 'STALE', notSet: '{{source}}, belum diatur',
     manual: 'input manual', records: 'catatan Orbit', refreshFailed: 'Gagal memperbarui. Yang tampil data lama.',
   },
   mcp: {
