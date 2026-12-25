@@ -1099,3 +1099,34 @@ td .spark{position:static;display:block;width:90px;height:28px}
 .headline h1:has(.brand){display:flex;align-items:center;gap:var(--sp-3)}
 .clients{flex:none;grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
 .modal .seg{flex:none;min-height:40px;max-width:100%}
+
+/* Today: what is next, in order, with why. */
+.todaymain,.todayside,.todaylist{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+.nextone{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2);padding:var(--pad)}
+.nextone h3{margin:0;font-size:var(--t-xl);line-height:1.25;letter-spacing:-.02em;overflow-wrap:anywhere}
+.why{display:flex;flex-wrap:wrap;gap:var(--sp-1);margin:var(--sp-1) 0 0;padding:0;list-style:none}
+.why li{padding:1px var(--sp-2);min-height:0;border:1px solid var(--line2);border-radius:var(--r-full);font-size:var(--t-xs);color:var(--ink2)}
+.list .why li{display:block;padding:1px var(--sp-2);border-top:1px solid var(--line2);min-height:0}
+.why li.new{border-color:var(--act);color:var(--actink)}
+.todayacts{gap:var(--sp-2)}
+.todayopen{display:inline-flex;align-items:center;min-height:36px;padding:0 var(--sp-4);text-decoration:none;color:#fff}
+.swipe{touch-action:pan-y;transition:transform .18s var(--out)}
+.swipe[data-pull=left]{box-shadow:inset -4px 0 0 var(--wrn)}
+.swipe[data-pull=right]{box-shadow:inset 4px 0 0 var(--ok)}
+.swipe:focus-visible{outline:2px solid var(--act2);outline-offset:-2px}
+.hint{margin:0;padding:var(--sp-2) var(--pad);border-top:1px solid var(--line);font-size:var(--t-xs)}
+.wide-only.hint{display:block}
+.timeline{list-style:none;margin:0;padding:var(--sp-2) 0}
+.timeline li{display:flex;gap:var(--sp-3);padding:var(--sp-1) var(--pad);border-left:2px solid transparent;overflow-wrap:anywhere}
+.timeline li[aria-current]{border-left-color:var(--act);background:var(--tint)}
+.timeline time{flex:none;width:92px;font:12px/21px var(--mono);color:var(--ink2);font-variant-numeric:tabular-nums}
+.timeline .meeting span{color:var(--ink2)}
+.over{margin:0;padding:0;list-style:none;display:grid;gap:var(--sp-2)}
+.over li{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);overflow-wrap:anywhere}
+.overhead{margin:0 0 var(--sp-2)}
+.queue li[aria-current]{background:var(--tint)}
+.calsetup{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2);border-top:1px solid var(--line)}
+.calsetup .row{align-self:stretch}
+.calsetup .grow{flex:1}
+@media(prefers-reduced-motion:reduce){.swipe{transition:none}}
+@media(pointer:coarse){.todayacts>*,.over .btn{min-height:40px}.todayacts a.btn{display:inline-flex;align-items:center}}

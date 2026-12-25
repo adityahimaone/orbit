@@ -15,6 +15,7 @@ import type pages from './pages.en'
 import type settings from './settings.en'
 import type skills from './skills.en'
 import type t3 from './t3.en'
+import type today from './today.en'
 import type usage from './usage.en'
 
 export type Lang = 'en' | 'id'
@@ -22,7 +23,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof context, 'context'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
+export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof context, 'context'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -50,6 +51,7 @@ const parts = {
   context: { en: () => import('./context.en').then((m) => m.default), id: () => import('./context.id').then((m) => m.default) },
   bell: { en: () => import('./bell.en').then((m) => m.default), id: () => import('./bell.id').then((m) => m.default) },
   db: { en: () => import('./db.en').then((m) => m.default), id: () => import('./db.id').then((m) => m.default) },
+  today: { en: () => import('./today.en').then((m) => m.default), id: () => import('./today.id').then((m) => m.default) },
   usage: { en: () => import('./usage.en').then((m) => m.default), id: () => import('./usage.id').then((m) => m.default) },
   net: { en: () => import('./net.en').then((m) => m.default), id: () => import('./net.id').then((m) => m.default) },
   link: { en: () => import('./link.en').then((m) => m.default), id: () => import('./link.id').then((m) => m.default) },
@@ -76,6 +78,8 @@ export const bellWords = () => words('bell')
 export const dbWords = () => words('db')
 /** The same for `mail.*`. */
 export const mailWords = () => words('mail')
+/** The same for `today.*`. */
+export const todayWords = () => words('today')
 /** The same for `usage.*`. */
 export const usageWords = () => words('usage')
 /** The same for `net.*`. */

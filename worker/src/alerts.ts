@@ -138,6 +138,18 @@ async function daily(reg: Registry, lang: Lang, now: number, quiet: boolean) {
   return true
 }
 
+/** The morning message of a module, once a day at its hour. */
+async function briefings(reg: Registry, lang: Lang, now: number, quiet: boolean) {
+  const day = Math.floor((now + WIB) / 86400)
+  for (const m of reg.modules) {
+    if (!m.briefing || (await reg.setting(m.briefing.at)) !== hourOf(now) || !(await reg.enabled(m.id))) continue
+    const key = `briefing:${m.id}`
+    if ((await reg.db.prepare('SELECT value FROM meta WHERE key = ?').bind(key).first<{ value: number }>())?.value === day) continue
+    await send(reg, await m.briefing.text(reg, lang), quiet)
+    await reg.db.prepare('INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, day).run()
+  }
+}
+
 const configSQL = 'SELECT * FROM alert_config WHERE id = 1'
 const langSQL = "SELECT value FROM prefs WHERE key = 'lang'"
 const toLang = (v?: unknown): Lang => (v === 'id' ? 'id' : 'en')
@@ -198,6 +210,7 @@ export async function dispatch(reg: Registry) {
   }
   if (stmts.length) await reg.db.batch(stmts)
   try {
+    await briefings(reg, language, now, quiet)
     if (await daily(reg, language, now, quiet)) await reg.db.batch(outcome(reg, 'cron', '', 0, c.error, { summary: 1 }))
   } catch (e) {
     await reg.db.batch(outcome(reg, 'cron', e instanceof SendError ? e.message : 'failed', e instanceof SendError ? e.retryAfter : 0, c.error))

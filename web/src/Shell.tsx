@@ -26,7 +26,7 @@ const onConnection = (f: () => void) => {
   addEventListener('offline', f)
   return () => { removeEventListener('online', f); removeEventListener('offline', f) }
 }
-const tabs = entries.filter((e) => ['hub', 'apps', 'devices', 'cloudflare'].includes(e.id))
+const tabs = entries.filter((e) => ['hub', 'today', 'apps', 'devices'].includes(e.id))
 
 export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go: (p: string) => void; auth: Auth; reloadAuth: () => void; children: ReactNode }) {
   const [palette, setPalette] = useState(false)

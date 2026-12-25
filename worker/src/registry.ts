@@ -60,6 +60,8 @@ export interface Module {
   /** Sends alerts unless the owner switched it off. Without it the owner has to switch it on. */
   alerts?: boolean
   samples?: (reg: Registry) => Promise<Record<string, number>>
+  /** A short message once a day, at the chosen hour. Sent with the alerts, under their switches. */
+  briefing?: { at: Setting; text: (reg: Registry, lang: 'en' | 'id') => Promise<string> }
   /** Keys start with `modules.<id>.`. They are hidden, but kept, while the module is off. */
   settings?: Setting[]
 }

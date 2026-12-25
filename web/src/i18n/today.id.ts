@@ -1,0 +1,40 @@
+export default {
+  today: {
+    title: 'Hari ini', next: 'Kerjakan ini dulu', queue: 'Lalu', queueNote: '{{count}} terbuka, sesuai urutan',
+    phase: { morning: 'Rencanamu hari ini.', day: 'Yang sekarang dan yang berikutnya.', evening: 'Yang selesai, dan yang pindah.' },
+    clear: 'Tidak ada yang menunggumu.', clearNote: 'Kartu, email mendesak, persetujuan, dan masalah muncul di sini saat datang.', openBoards: 'Buka board',
+    accept: 'Terima rencana', accepted: 'Rencana diterima. Hal baru masuk di akhir.', unaccept: 'Susun ulang', unaccepted: 'Menyusun lagi dari urutan sekarang.',
+    fresh: 'Baru', pinnedTag: 'Pertama', why: 'Alasan urutan', all: 'Tampilkan semua ({{count}})', fewer: 'Tampilkan lebih sedikit',
+    reason: {
+      pinned: 'Kamu taruh pertama', broken: 'Ada yang rusak', warning: 'Perlu dicek', overdue: 'Lewat tenggat', due_today: 'Tenggat hari ini', due_soon: 'Tenggat dekat', agent_waiting: 'Agent menunggumu',
+      review: 'Menunggu review-mu', in_progress: 'Sudah kamu mulai', priority: 'Prioritas', urgent_mail: 'Email mendesak', important_mail: 'Email penting', pull_request: 'Pull request terbuka',
+      waiting_long: 'Sudah berhari-hari', lowered: 'Aturanmu: turunkan', raised: 'Aturanmu: naikkan', jev: 'Pilihan Jev',
+    },
+    kind: { attention: 'Peringatan', mail: 'Email', card: 'Kartu', pr: 'Pull request', approval: 'Persetujuan' },
+    do: { open: 'Buka', done: 'Selesai', tomorrow: 'Besok', later: 'Nanti', pin: 'Jadikan pertama', unpin: 'Lepas', card: 'Jadikan kartu', undo: 'Urungkan', more: 'Aksi lain' },
+    said: { done: 'Ditandai selesai.', tomorrow: 'Dipindah ke besok.', later: 'Kembali tiga jam lagi.', pin: 'Sekarang pertama.', unpin: 'Dilepas.', card: 'Kartu dibuat.', undo: 'Dikembalikan.' },
+    board: 'Board', pickBoard: 'Buat kartu di board mana?', noBoard: 'Buat board dulu, lalu kartu bisa dibuat dari sini.',
+    keys: 'Tombol: J dan K pindah, Enter buka, D selesai, S besok, L nanti, P pertama, C kartu.', swipe: 'Geser kiri untuk besok, kanan untuk selesai atau jadikan pertama.',
+    plan: {
+      title: 'Rencana', fits: '{{need}} pekerjaan, {{free}} kosong', evening: 'Hari kerja sudah selesai.', over: 'Tidak muat hari ini', overNote: 'Pindahkan, atau sediakan waktu.',
+      empty: 'Tidak ada waktu kosong lagi hari ini.', meeting: 'Rapat', part: 'sebagian', allDay: 'Seharian',
+    },
+    calendar: {
+      none: 'Belum ada kalender, jadi rencana menganggap tidak ada rapat.', connect: 'Sambungkan kalender', pick: 'Kalender', use: 'Pakai', add: 'Tambah Google Calendar di hub MCP',
+      stale: 'Kalender gagal diperbarui. Rapat mungkin tidak lengkap.', error: 'Kalender tidak bisa dibaca. Rapat tidak masuk rencana ini.',
+      approve: 'Setujui tool list_events di hub MCP, bagian Tools, agar Orbit bisa membacanya.', tools: 'Buka tools', sync: 'Perbarui kalender', synced: 'Kalender diperbarui.',
+      from: '{{name}}, dibaca {{age}}', off: 'Putuskan', offDone: 'Kalender diputus.',
+    },
+    problem: { mail: 'Email belum tersinkron akhir-akhir ini, jadi yang mendesak bisa tidak muncul.', github: 'GitHub belum tersinkron akhir-akhir ini, jadi pull request bisa tidak muncul.' },
+    since: { title: 'Sejak terakhir kamu lihat', note: 'Perubahan sejak {{time}}', none: 'Tidak ada yang berubah.', opened: 'Mulai', resolved: 'Selesai', recovered: 'Pulih setelah {{count}} mnt' },
+    done: { title: 'Selesai hari ini', carry: '{{count}} dibawa ke besok.' },
+    rules: {
+      title: 'Yang Orbit pelajari', note: 'Tidak ada yang berubah sebelum kamu setuju.', active: 'Aturanmu',
+      lower: 'Kamu menunda {{what}} di {{count}} hari. Turunkan peringkatnya mulai sekarang?', raise: 'Kamu menaruh {{what}} pertama di {{count}} hari. Naikkan peringkatnya mulai sekarang?',
+      yes: 'Ya', hide: 'Sembunyikan', no: 'Tidak', saved: 'Aturan disimpan.', dismissed: 'Orbit tidak akan bertanya lagi.', remove: 'Hapus', removed: 'Aturan dihapus.',
+      effect: { hide: 'Disembunyikan', lower: 'Diturunkan', raise: 'Dinaikkan' },
+    },
+    jev: { ask: 'Tanya Jev', note: 'Dua teratas berdekatan. Jev bisa memberi pendapat kedua.', sure: 'Jev menaruhnya pertama, yakin {{pct}}.', unsure: 'Jev hanya yakin {{pct}}, jadi aturan yang memutuskan.', asked: 'Jev menjawab.' },
+    message: { title: 'Hari ini', clear: 'Tidak ada yang menunggumu.', meetings: 'Rapat hari ini: {{n}}', calendar: 'Kalender tidak bisa dibaca.', more: '{{n}} lagi di Orbit.', over: '{{n}} tidak muat hari ini.', mail: 'Email mendesak atau penting', approval: 'Agent menunggu persetujuan' },
+  },
+}

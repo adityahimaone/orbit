@@ -1,6 +1,7 @@
 const paths = {
   home: <path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6" />,
   chart: <path d="M4 20h16M7 20v-7M12 20V5M17 20v-10" />,
+  today: <path d="M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4" />,
   pulse: <path d="M3 12h4l3-7 4 14 3-7h4" />,
   board: <path d="M5 4h3v16H5zM10.5 4h3v11h-3zM16 4h3v7h-3z" />,
   dev: <><rect x="3" y="4" width="18" height="7" rx="1.5" /><rect x="3" y="13" width="18" height="7" rx="1.5" /><path d="M7 7.5h.01M7 16.5h.01" /></>,

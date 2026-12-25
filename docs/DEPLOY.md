@@ -618,6 +618,20 @@ this before adding it (docs/adr/0001-work-mail-metadata-only.md).
 - Restore: export the Turso database with `turso db shell <name> .dump > backup.sql`, make an empty D1 and load it
   with `npx wrangler d1 execute <new-db> --remote --file backup.sql`. Not tried yet.
 
+## Today
+
+The Today page needs no setup: it ranks what the other modules already stored, with the rules in
+`worker/src/today-engine.ts`. No model is involved.
+
+To plan around meetings:
+
+1. MCP hub > Apps: connect Google Calendar.
+2. MCP hub > Tools: approve `list_events`. Today calls no other tool and never writes to the calendar.
+3. Today > Plan: pick the calendar and press Connect a calendar.
+
+Optional, under Settings > Modules > Today: the working hours, the morning Telegram message (needs
+alerts on), and an Ask Jev button for close calls (needs `ORBIT_JEV_KEY`; off by default).
+
 ## 7. Cut over
 
 Dashboard > your zone > Workers Routes. If an `orbit.example.com/api/*` route with Worker "None"

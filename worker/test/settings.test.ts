@@ -18,6 +18,7 @@ const KEYS = [
   'notifications.quiet.on', 'notifications.quiet.from', 'notifications.quiet.to',
   'modules.apps.slow', 'modules.devices.disk', 'modules.cloudflare.cert', 'modules.github.ignore', 'modules.renewal.monthly', 'modules.renewal.yearly',
   'modules.jev.calls', 'modules.jev.tokens', 'modules.jev.sure',
+  'modules.today.start', 'modules.today.end', 'modules.today.minutes', 'modules.today.jev', 'modules.today.morning',
   'agents.approvals.wait', 'agents.careful.length', 'data.retention.events', 'data.retention.calls',
 ]
 const RETIRED: string[] = []
