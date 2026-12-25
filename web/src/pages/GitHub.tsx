@@ -1,3 +1,4 @@
+import { age, number, sourceError } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import type { GitHub as Data } from '../types'
@@ -11,9 +12,16 @@ export default function GitHub() {
     <>
       <PageHeader title={t('github.title')} lead={t('github.lead')} />
       <Load q={q} rows={6}>
-        {({ data, sources }) => (
+        {({ data, sources, actions }) => (
           <>
             <Sources sources={sources} now={Date.now()} />
+            {actions?.error && (
+              <p className="banner" role="status">
+                {t('github.billing', { age: age(actions.tried_at, Date.now()), error: sourceError(actions.error) })}
+                {actions.error === 'status 403' && ` ${t('github.billingFix')}`}
+              </p>
+            )}
+            {actions?.minutes != null && <p className="m">{t('github.minutes', { n: number(Math.round(actions.minutes)) })}</p>}
             {!data ? <Empty>{t('github.empty')}</Empty> : (
               <div className="cols">
                 <Card title={t('github.prs')} note={t('github.prCount', { count: data.prs.length })}>

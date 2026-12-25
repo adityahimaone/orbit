@@ -72,6 +72,7 @@ export default {
     workers: 'Workers', workersNote: 'last deploy', account: 'Account', zones: 'Zones', buckets: 'R2 buckets', tokenExpiry: 'Orbit token expires', tokenNoExpiry: 'no expiry set',
   },
   github: {
+    billing: 'Actions minutes could not be read, {{age}}: {{error}}.', billingFix: 'Add the account permission Plan: Read-only to the token in ORBIT_GITHUB_TOKEN.', minutes: 'Actions minutes this month: {{n}}',
     title: 'GitHub', lead: 'Pull requests, CI and Dependabot findings. Read only.', empty: 'No fresh GitHub data yet.', prs: 'Open pull requests',
     prCount_one: '{{count}} PR', prCount_other: '{{count}} PRs', noPrs: 'No open pull requests.', repos: 'Recent repositories',
     colRepo: 'Repository', colCi: 'CI', colFindings: 'High findings', passed: 'Passed', failed: 'Failed', noCi: 'None',

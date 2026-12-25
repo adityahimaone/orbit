@@ -2,7 +2,7 @@ import type en from './db.en'
 
 export default {
   db: {
-    lead: 'Kesehatan dan pemakaian semua database. Hanya nama dan angka: Orbit tidak menampilkan baris dan tidak punya konsol SQL. Backup menyalin baris ke Turso milikmu.',
+    unnamed: 'Sebagian database tampil dengan potongan id karena Orbit belum tahu namanya.', nameThem: 'Beri nama', lead: 'Kesehatan dan pemakaian semua database. Hanya nama dan angka: Orbit tidak menampilkan baris dan tidak punya konsol SQL. Backup menyalin baris ke Turso milikmu.',
     none: 'Belum ada database.', provider: { cloudflare: 'Cloudflare', turso: 'Turso', custom: 'Lainnya' }, kind: { d1: 'D1', r2: 'Bucket R2', do: 'Durable Object', libsql: 'libSQL', turso: 'libSQL' },
     name: 'Database', usedBy: 'Dipakai oleh', size: 'Ukuran', reads: 'Baca hari ini', writes: 'Tulis hari ini', requests: 'Permintaan', trend: '14 hari', health: 'Kondisi', last: 'Data terakhir',
     healthy: 'Sehat', noData: 'Belum ada angka', unused: 'Tidak dipakai?', hidden: 'Tersembunyi', showHidden: 'Tampilkan yang tersembunyi',
@@ -34,9 +34,9 @@ export default {
     move: {
       title: 'Pindah D1 ke Turso', note: 'Berdasarkan pemakaian 7 hari penuh terakhir dan kedua paket gratis.',
       advice: { stay: 'Belum perlu pindah', consider: 'Layak dipertimbangkan', neither: 'Kedua paket gratis tidak cukup' },
-      why: { stay: 'Batas D1 paling ketat, {{limit}}, baru {{pct}}%.', consider: '{{limit}} D1 sudah {{pct}}% dari batas gratis, dan pemakaian yang sama muat di Turso.', neither: '{{limit}} D1 sudah {{pct}}%, dan Turso juga akan sempit. Lihat paket berbayar.' },
+      why: { stay: 'Batas D1 paling ketat, {{limit}}, baru {{pct}}.', consider: '{{limit}} D1 sudah {{pct}} dari batas gratis, dan pemakaian yang sama muat di Turso.', neither: '{{limit}} D1 sudah {{pct}}, dan Turso juga akan sempit. Lihat paket berbayar.' },
       cost: 'Pindah juga berarti mengubah cara Orbit mengakses database, ada lompatan jaringan dari Worker ke Turso, dan point-in-time restore Turso gratis hanya 1 hari.',
-      pair: 'D1 {{d1}}% · Turso {{turso}}%', limit: { storage: 'penyimpanan', reads: 'baris dibaca', writes: 'baris ditulis' }, reads: '{{n}} baris dibaca per hari', writes: '{{n}} baris ditulis per hari',
+      pair: 'D1 {{d1}} · Turso {{turso}}', limit: { storage: 'penyimpanan', reads: 'baris dibaca', writes: 'baris ditulis' }, reads: '{{n}} baris dibaca per hari', writes: '{{n}} baris ditulis per hari',
       last: 'Backup terakhir {{age}}: {{status}}', noBackup: 'Belum ada backup', ready: 'Siap restore: {{name}}', notReady: 'Belum ada yang bisa di-restore',
     },
     one: {

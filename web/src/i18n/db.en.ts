@@ -1,6 +1,6 @@
 export default {
   db: {
-    lead: 'Health and use of every database. Names and numbers only: Orbit shows no rows and has no SQL console. Backups copy rows to your own Turso.',
+    unnamed: 'Some databases show part of their id because Orbit does not know their name.', nameThem: 'Name them', lead: 'Health and use of every database. Names and numbers only: Orbit shows no rows and has no SQL console. Backups copy rows to your own Turso.',
     none: 'No database yet.', provider: { cloudflare: 'Cloudflare', turso: 'Turso', custom: 'Other' }, kind: { d1: 'D1', r2: 'R2 bucket', do: 'Durable Object', libsql: 'libSQL', turso: 'libSQL' },
     name: 'Database', usedBy: 'Used by', size: 'Size', reads: 'Reads today', writes: 'Writes today', requests: 'Requests', trend: '14 days', health: 'Health', last: 'Last data',
     healthy: 'Healthy', noData: 'No numbers yet', unused: 'Unused?', hidden: 'Hidden', showHidden: 'Show hidden',
@@ -32,9 +32,9 @@ export default {
     move: {
       title: 'Moving D1 to Turso', note: 'Based on the last 7 full days of use and both free plans.',
       advice: { stay: 'No need to move', consider: 'Worth considering', neither: 'Neither free plan fits' },
-      why: { stay: 'The tightest D1 limit, {{limit}}, is at {{pct}}%.', consider: 'D1 {{limit}} is at {{pct}}% of the free limit, and the same use fits Turso.', neither: 'D1 {{limit}} is at {{pct}}%, and Turso would be tight too. Look at paid plans.' },
+      why: { stay: 'The tightest D1 limit, {{limit}}, is at {{pct}}.', consider: 'D1 {{limit}} is at {{pct}} of the free limit, and the same use fits Turso.', neither: 'D1 {{limit}} is at {{pct}}, and Turso would be tight too. Look at paid plans.' },
       cost: 'Moving also means rewriting how Orbit talks to its database, a network hop from the Worker to Turso, and 1 day of point-in-time restore on Turso free.',
-      pair: 'D1 {{d1}}% · Turso {{turso}}%', limit: { storage: 'storage', reads: 'rows read', writes: 'rows written' }, reads: '{{n}} rows read a day', writes: '{{n}} rows written a day',
+      pair: 'D1 {{d1}} · Turso {{turso}}', limit: { storage: 'storage', reads: 'rows read', writes: 'rows written' }, reads: '{{n}} rows read a day', writes: '{{n}} rows written a day',
       last: 'Last backup {{age}}: {{status}}', noBackup: 'No backup yet', ready: 'Restore ready: {{name}}', notReady: 'Nothing to restore from yet',
     },
     one: {

@@ -132,7 +132,7 @@ export default {
   integration: {
     agent: { name: 'VPS agent (Tailscale, Tailmon, systemd)', env: '/etc/orbit/agent.env on the VPS', scope: 'write device and service snapshots only' },
     cloudflare: { name: 'Cloudflare', env: 'ORBIT_CF_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Zone, DNS, SSL and Certificates, Workers Scripts, R2: Read' },
-    github: { name: 'GitHub', env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
+    github: { name: 'GitHub', env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read; account Plan: Read' },
     vault: { name: 'MCP credentials', env: 'ORBIT_VAULT_KEY', scope: 'encrypts the tokens of MCP servers' },
     telegram: { name: 'Telegram', env: 'ORBIT_TELEGRAM_TOKEN, ORBIT_TELEGRAM_CHAT', scope: 'send messages to one chat' },
   },

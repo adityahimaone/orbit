@@ -56,7 +56,7 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
     last.current = page
   }, [page, name])
 
-  const count = (module?: string) => (module ? (attention.data ?? []).filter((i) => i.module === module).length : 0)
+  const count = (module?: string, also?: string) => (module ? (attention.data ?? []).filter((i) => i.module === module || i.module === also).length : 0)
   const out = auth.has_pin ? t('nav.lockNow') : t('nav.signOut')
   const onLock = () => { void lock(auth.has_pin, reloadAuth) }
   const live = online && !attention.error
@@ -91,7 +91,7 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
         {tabs.map((e) => (
           <NavLink key={e.id} to={e.to!} go={go} current={e === entry}>
             <Icon name={e.icon} size={22} />{t(e.label)}
-            {count(e.module) > 0 && <span className="badge" aria-label={t('nav.needsAttention', { count: count(e.module) })}>{count(e.module)}</span>}
+            {count(e.module, e.also) > 0 && <span className="badge" aria-label={t('nav.needsAttention', { count: count(e.module, e.also) })}>{count(e.module, e.also)}</span>}
           </NavLink>
         ))}
         <Button type="button" aria-haspopup="dialog" aria-current={tabs.includes(entry) ? undefined : 'page'} onClick={() => setMore(true)}><Icon name="more" size={22} />{t('nav.more')}</Button>

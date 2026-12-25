@@ -20,6 +20,7 @@ describe('menu', () => {
     expect(locate('/kanban?b=b1&c=c1')).toMatchObject({ entry: { id: 'work' }, child: { to: '/kanban' } })
     expect(locate('/kanban/harness').child?.to).toBe('/kanban/harness')
     expect(locate('/t3code').entry.id).toBe('work')
+    expect(locate('/usage')).toMatchObject({ entry: { id: 'cloudflare' }, child: { to: '/usage' } })
     expect(locate('/nowhere').entry.id).toBe('hub')
   })
 

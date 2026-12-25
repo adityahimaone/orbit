@@ -79,6 +79,18 @@ export const gigabytes = (v: number) => `${number(Math.round(v / 1024 ** 3))} GB
 export const bytes = (v: number | null) => (v === null ? '—' : `${number(Math.round(v / 1024 / 1024))} MB`)
 
 /** A length of time in its two largest units. */
+/** A share out of 100, rounded down. Something above zero never reads as 0%. */
+export const share = (pct: number) => (pct <= 0 ? '0%' : pct < 1 ? '<1%' : `${number(Math.floor(pct))}%`)
+
+/** What a source said when it failed, as a sentence. The raw text stays in the Log. */
+export function sourceError(error: string): string {
+  const status = /^status (\d{3})$/.exec(error)?.[1]
+  if (status) return status === '401' || status === '403' ? t('source.refused') : t('source.status', { status })
+  if (error === 'unreachable') return t('source.unreachable')
+  if (error.startsWith('cut_off')) return t('source.cutOff')
+  return tx(`errors.${error}`, tx(`tools.error.${error}`, t('source.unknown')))
+}
+
 export function duration(seconds: number): string {
   const m = Math.max(0, Math.floor(seconds / 60))
   const parts: [number, string][] = [[Math.floor(m / 1440), 'day'], [Math.floor((m % 1440) / 60), 'hour'], [m % 60, 'minute']]

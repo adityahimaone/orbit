@@ -2,7 +2,8 @@ import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent,
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import type { CSSProperties, ReactNode } from 'react'
-import { age, type Mark, type SourceState } from '../format'
+import { send } from '../actions'
+import { age, sourceError, type Mark, type SourceState } from '../format'
 import { t } from '../i18n'
 import { reload, type Live } from '../live'
 import { Button } from './button'
@@ -78,7 +79,8 @@ export function Sources({ sources, now }: { sources: SourceState[]; now: number 
       {sources.map((s) => (
         <li key={s.source}>
           <Dot s={s.state === 'live' ? 'ok' : 'unknown'} />
-          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ` (${t('source.stale')})`}{s.error && `, ${t('source.failed', { error: s.error })}`}
+          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ` (${t('source.stale')})`}{s.error && `, ${t('source.failed', { age: age(s.tried_at, now), error: sourceError(s.error) })}`}
+          {s.error && <Button type="button" className="btn small" aria-label={t('source.retryOne', { source: s.source })} onClick={() => send(`/api/sources/${encodeURIComponent(s.source)}/refresh`, 'POST')}>{t('app.retry')}</Button>}
         </li>
       ))}
     </ul>

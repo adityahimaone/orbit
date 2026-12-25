@@ -1,5 +1,5 @@
 import { send } from '../actions'
-import { age } from '../format'
+import { age, sourceError } from '../format'
 import { locale, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Integration, Source, Upstream, Version } from '../types'
@@ -56,7 +56,7 @@ export function Sources() {
                   <Status s={!s.enabled ? 'off' : s.state === 'live' ? (s.error ? 'warn' : 'ok') : 'unknown'} label={s.source} />
                   {s.delayed && <span className="chip">{t('settings.delayed')}</span>}
                   <p className="m">{!s.enabled ? t('settings.moduleOff') : `${age(s.ok_at, now)}${s.state === 'stale' ? ` (${t('source.stale')})` : ''} · ${t('settings.every', { count: Math.round(s.interval_seconds / 60) })}`}</p>
-                  {s.error && <p className="err">{s.error}</p>}
+                  {s.error && <p className="err">{t('source.failed', { age: age(s.tried_at, Date.now()), error: sourceError(s.error) })}</p>}
                 </div>
                 {s.push
                   ? <span className="chip">{t('settings.pushed')}</span>

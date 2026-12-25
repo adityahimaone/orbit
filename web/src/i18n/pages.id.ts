@@ -73,6 +73,7 @@ export default {
     workers: 'Workers', workersNote: 'deploy terakhir', account: 'Akun', zones: 'Zona', buckets: 'Bucket R2', tokenExpiry: 'Token Orbit habis', tokenNoExpiry: 'tidak diatur',
   },
   github: {
+    billing: 'Menit Actions gagal dibaca, {{age}}: {{error}}.', billingFix: 'Tambahkan izin akun Plan: Read-only ke token di ORBIT_GITHUB_TOKEN.', minutes: 'Menit Actions bulan ini: {{n}}',
     title: 'GitHub', lead: 'PR, CI, dan temuan Dependabot. Baca saja.', empty: 'Belum ada data GitHub yang masih baru.', prs: 'PR terbuka',
     prCount_one: '{{count}} PR', prCount_other: '{{count}} PR', noPrs: 'Tidak ada PR terbuka.', repos: 'Repo terbaru',
     colRepo: 'Repo', colCi: 'CI', colFindings: 'Temuan tinggi', passed: 'Lolos', failed: 'Gagal', noCi: 'Tidak ada',

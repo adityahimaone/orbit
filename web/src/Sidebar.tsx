@@ -13,7 +13,7 @@ const MIN = 208, MAX = 380, NORMAL = 260, RAIL = 57
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const Label = ({ text }: { text: string }) => <span className="t">{text}</span>
 
-type TreeProps = { rail?: boolean; url: string; go: (to: string) => void; count: (module?: string) => number }
+type TreeProps = { rail?: boolean; url: string; go: (to: string) => void; count: (module?: string, also?: string) => number }
 
 /** Groups, pages and sections. The sidebar and the phone menu show the same tree. */
 export function Tree({ url, go, count, rail }: TreeProps) {
@@ -40,7 +40,7 @@ export function Tree({ url, go, count, rail }: TreeProps) {
     last.current = { at: active!, box }
   })
 
-  const flag = (e: Entry) => count(e.module) > 0 && <span className="badge" aria-label={t('nav.needsAttention', { count: count(e.module) })}>{count(e.module)}</span>
+  const flag = (e: Entry) => count(e.module, e.also) > 0 && <span className="badge" aria-label={t('nav.needsAttention', { count: count(e.module, e.also) })}>{count(e.module, e.also)}</span>
 
   const entry = (e: Entry) => {
     if (!e.children) {

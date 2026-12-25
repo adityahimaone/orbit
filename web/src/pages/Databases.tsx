@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { age, dateTime, fileSize, number, type Mark } from '../format'
+import { age, dateTime, fileSize, number, share, type Mark } from '../format'
 import { daysUntilFull } from '../forecast'
 import { locale, t, tx } from '../i18n'
 import { useLive } from '../live'
@@ -38,12 +38,12 @@ function Allowances({ d }: { d: DbView }) {
     <Card title={t('db.allowances')}>
       <ul className="budgets pad">
         {d.allowances.map((a) => {
-          const pct = Math.floor((a.used / a.limit) * 100)
+          const pct = (a.used / a.limit) * 100
           const name = tx(`db.metric.${a.metric}`, a.metric)
           return (
             <li key={`${a.provider}${a.metric}`}>
-              <p><span>{name} · {t(`db.per.${a.per}`)}</span><strong>{pct}%</strong></p>
-              <div className={`budget ${pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok'}`} role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pct)}><i style={{ width: `${Math.min(100, pct)}%` }} /></div>
+              <p><span>{name} · {t(`db.per.${a.per}`)}</span><strong>{share(pct)}</strong></p>
+              <div className={`budget ${pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok'}`} role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(pct))}><i style={{ width: `${Math.min(100, pct)}%` }} /></div>
               <p className="m">{a.metric.toLowerCase().endsWith('bytes') ? `${fileSize(a.used)} / ${fileSize(a.limit)}` : `${number(a.used)} / ${number(a.limit)}`}</p>
             </li>
           )
@@ -117,13 +117,14 @@ function Tree({ d, now, go }: { d: DbView; now: number; go: PageProps['go'] }) {
   )
 }
 
-function Overview({ d, go }: { d: DbView; go: PageProps['go'] }) {
+function Overview({ d, go, onName }: { d: DbView; go: PageProps['go']; onName: () => void }) {
   const [now] = useState(Date.now)
   return (
     <>
       <Sources sources={d.sources} now={now} />
       {!d.turso && <p className="m">{t('db.setup.turso')}</p>}
       {!d.cloudflare && <p className="m">{t('db.setup.cloudflare')}</p>}
+      {d.databases.some((x) => !x.named && !x.hidden) && <p className="m row">{t('db.unnamed')} <Button type="button" className="btn small" onClick={onName}>{t('db.nameThem')}</Button></p>}
       <Tree d={d} now={now} go={go} />
       <Backups d={d} now={now} />
       <Migration d={d} now={now} />
@@ -267,7 +268,7 @@ export default function Databases({ url, go }: PageProps) {
       <Load q={q} rows={6}>
         {(d) => (
           <>
-            {id ? <One key={id} id={id} view={d} go={go} /> : <Overview d={d} go={go} />}
+            {id ? <One key={id} id={id} view={d} go={go} /> : <Overview d={d} go={go} onName={() => setAdding(true)} />}
             {adding && <Suspense fallback={null}><DbAdd d={d} onClose={() => setAdding(false)} /></Suspense>}
           </>
         )}

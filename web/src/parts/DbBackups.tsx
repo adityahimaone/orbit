@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { send } from '../actions'
-import { age, dateTime, fileSize, number, type Mark } from '../format'
+import { age, dateTime, fileSize, number, share, type Mark } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Db, DbBackup, DbMigration, DbView } from '../types'
@@ -73,10 +73,10 @@ export function Migration({ d, now }: { d: DbView; now: number }) {
         {(m) => (
           <div className="pad">
             <p><Status s={m.advice === 'stay' ? 'ok' : 'warn'} label={t(`db.move.advice.${m.advice}`)} /></p>
-            <p className="m">{t(`db.move.why.${m.advice}`, { limit: t(`db.move.limit.${m.tight}`), pct: m.d1[m.tight] })}</p>
+            <p className="m">{t(`db.move.why.${m.advice}`, { limit: t(`db.move.limit.${m.tight}`), pct: share(m.d1[m.tight]) })}</p>
             <p className="m">{t('db.move.cost')}</p>
             <dl className="facts">
-              {(['storage', 'reads', 'writes'] as const).map((k) => <div key={k}><dt>{t(`db.move.limit.${k}`)}</dt><dd>{t('db.move.pair', { d1: m.d1[k], turso: m.turso[k] })}</dd></div>)}
+              {(['storage', 'reads', 'writes'] as const).map((k) => <div key={k}><dt>{t(`db.move.limit.${k}`)}</dt><dd>{t('db.move.pair', { d1: share(m.d1[k]), turso: share(m.turso[k]) })}</dd></div>)}
             </dl>
             {m.databases.map((x) => {
               const rows = x.tables.reduce((n, y) => n + y.rows, 0)
