@@ -115,7 +115,7 @@ export default function Apps({ go, url }: PageProps) {
           </>
         )}
       </Load>
-      {adding && <Suspense fallback={null}><AppForm monitor={null} onClose={() => setAdding(false)} /></Suspense>}
+      {adding && <Suspense fallback={null}><AppForm monitor={null} slow={q.data?.slow_ms} onClose={() => setAdding(false)} /></Suspense>}
     </>
   )
 }

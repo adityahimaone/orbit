@@ -3,8 +3,11 @@
 // fail without hiding the other.
 import { list } from '../env.ts'
 import { netView, type Spec } from '../net.ts'
-import type { Item, Module, Registry, State, Write } from '../registry.ts'
+import type { Item, Module, Registry, Settled, State, Write } from '../registry.ts'
+import { choice } from '../settings.ts'
 import { body, HttpError, json } from '../util.ts'
+
+const disk = choice('modules.devices.disk', { options: [70, 80, 85, 90, 95], default: 90, unit: 'percent' })
 
 export type Node = {
   name: string
@@ -56,7 +59,7 @@ async function view(reg: Registry) {
   const { results } = await reg.db.prepare('SELECT name, lat, lon FROM places').all<{ name: string; lat: number; lon: number }>()
   for (const p of results) Object.assign(byName.get(p.name) ?? {}, { lat: p.lat, lon: p.lon })
   const nodes = [...byName.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, n]) => n)
-  return { nodes, sources: states }
+  return { nodes, sources: states, disk_limit: await reg.setting(disk) }
 }
 
 async function attention(reg: Registry) {
@@ -71,9 +74,22 @@ async function attention(reg: Registry) {
     const expiry = Date.parse(n.key_expiry ?? '')
     if (expiry && expiry / 1000 - reg.now() < 14 * 86400) add(`devices:key:${n.name}`, 'warn', 'key_expiry', { name: n.name, at: n.key_expiry! })
     if (important.has(n.name.toLowerCase()) && n.online === false) add(`devices:node:${n.name}`, 'danger', 'node_down', { name: n.name, seen: n.last_seen ?? '' })
-    else if (n.disk_pct !== null && n.disk_pct >= 90) add(`devices:disk:${n.name}`, 'danger', 'disk_high', { name: n.name, pct: Math.round(n.disk_pct) })
+    else if (n.disk_pct !== null && n.disk_pct >= v.disk_limit) add(`devices:disk:${n.name}`, 'danger', 'disk_high', { name: n.name, pct: Math.round(n.disk_pct) })
   }
   return out
+}
+
+/** For alerts: an item also leaves the list when the agent goes silent, which fixes nothing. */
+async function settled(reg: Registry, key: string): Promise<Settled> {
+  const v = await view(reg)
+  const [, kind, name] = /^devices:(source|key|node|disk):(.+)$/.exec(key) ?? []
+  const live = (id: string) => v.sources.some((s) => s.source === id && s.state === 'live')
+  if (kind === 'source') return live(name) ? 'ok' : 'unknown'
+  const n = v.nodes.find((x) => x.name === name)
+  if (!n) return live('tailscale') ? 'gone' : 'unknown'
+  if (kind === 'node') return n.online === true ? 'ok' : 'unknown'
+  if (kind === 'disk') return n.disk_pct !== null && n.disk_pct < v.disk_limit ? 'ok' : 'unknown'
+  return live('tailscale') ? 'ok' : 'unknown'
 }
 
 /** Feeds the Hub charts. Stale metrics are already null in the view. */
@@ -111,5 +127,8 @@ export const devices: Module = {
   reads: [{ path: /^net\/([^/]+)$/, run: (reg, [name], query) => netView(reg, decodeURIComponent(name).toLowerCase(), query.get('range') ?? '1h') }],
   writes,
   attention,
+  settled,
+  alerts: true,
+  settings: [disk],
   samples,
 }

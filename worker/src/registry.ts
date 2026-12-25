@@ -1,10 +1,10 @@
 // The contract every Orbit feature implements, plus polling, attention items and the
 // per-module kill switch.
-import { dispatch } from './alerts.ts'
+import { alertSettings, dispatch } from './alerts.ts'
 import { type Deps, type Env, seconds } from './env.ts'
 import { type Actor, type Event, insertEvent, KEEP_EVENTS } from './events.ts'
 import { sessionSettings } from './session.ts'
-import { type Setting, Settings, type Value } from './settings.ts'
+import { choice, type Setting, Settings, type Value } from './settings.ts'
 import { HttpError } from './util.ts'
 
 export type Source = {
@@ -33,6 +33,8 @@ export type Write = { method: string; path: RegExp; own?: boolean; fresh?: boole
 /** GET paths next to `list`. */
 export type Read = { path: RegExp; run: (reg: Registry, match: string[], query: URLSearchParams) => Promise<unknown> }
 
+export type Settled = 'ok' | 'gone' | 'unknown'
+
 export interface Module {
   id: string
   sources: (env: Env) => Source[]
@@ -41,10 +43,12 @@ export interface Module {
   writes?: Write[]
   attention: (reg: Registry) => Promise<Item[]>
   /**
-   * Modules with this send alerts. An item can also leave the list because nobody can see it
+   * Modules with this can send alerts. An item can also leave the list because nobody can see it
    * any more, so this says what became of it: fixed, no longer watched, or not known yet.
    */
-  settled?: (reg: Registry, key: string) => Promise<'ok' | 'gone' | 'unknown'>
+  settled?: (reg: Registry, key: string) => Promise<Settled>
+  /** Sends alerts unless the owner switched it off. Without it the owner has to switch it on. */
+  alerts?: boolean
   samples?: (reg: Registry) => Promise<Record<string, number>>
   /** Keys start with `modules.<id>.`. They are hidden, but kept, while the module is off. */
   settings?: Setting[]
@@ -55,8 +59,11 @@ const KEEP = 7 * 86400
 
 export class Registry {
   readonly settings: Settings
+  /** One switch for every module that can send alerts. */
+  readonly sending: Map<string, Setting<boolean>>
   constructor(readonly env: Env, readonly deps: Deps, readonly modules: Module[]) {
-    this.settings = new Settings(env.DB, [...sessionSettings, ...modules.flatMap((m) => m.settings ?? [])])
+    this.sending = new Map(modules.filter((m) => m.settled).map((m) => [m.id, choice(`notifications.send.${m.id}`, { options: [true, false], default: !!m.alerts, module: m.id })]))
+    this.settings = new Settings(env.DB, [...sessionSettings, ...alertSettings, ...this.sending.values(), ...modules.flatMap((m) => m.settings ?? [])])
   }
 
   /** The value of a setting: `await reg.setting(idle)`. */
@@ -213,6 +220,19 @@ export class Registry {
     }
     if (stmts.length) await this.db.batch(stmts)
     return stmts.length > 0
+  }
+
+  /** After a setting of a module changed. What left the list because of it was not fixed, so no message says so. */
+  async retune(module: Module) {
+    const before = await this.keys(module.id)
+    await this.settle(module, 'user')
+    const now = new Set(await this.keys(module.id))
+    const dropped = before.filter((k) => !now.has(k))
+    if (dropped.length) await this.db.prepare('DELETE FROM alerts WHERE key IN (SELECT value FROM json_each(?))').bind(JSON.stringify(dropped)).run()
+  }
+
+  private async keys(module: string) {
+    return (await this.db.prepare('SELECT key FROM attention WHERE module = ? AND resolved_at IS NULL').bind(module).all<{ key: string }>()).results.map((r) => r.key)
   }
 
   /** One value per key and 10-minute slot; points older than a week are dropped. */

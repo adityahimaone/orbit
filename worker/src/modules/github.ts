@@ -1,10 +1,14 @@
 // Repositories, open pull requests, Dependabot alerts and the latest workflow run, with a
 // read-only fine-grained token.
 import { demoMode, type Env } from '../env.ts'
-import type { Item, Module, Registry, State } from '../registry.ts'
+import type { Item, Module, Registry, Settled, State } from '../registry.ts'
+import { names } from '../settings.ts'
 import { getJSON, StatusError } from './fetch.ts'
 
 const API = 'https://api.github.com'
+
+/** These stay on the GitHub page, but never ask for attention. */
+const ignore = names('modules.github.ignore', 50)
 
 export type Data = {
   prs: { repo: string; title: string; url: string }[]
@@ -63,7 +67,7 @@ async function view(reg: Registry) {
     states.push(meta)
     if (meta.state === 'live') data = payload as Data
   }
-  return { data, sources: states }
+  return { data, sources: states, ignored: await reg.setting(ignore) }
 }
 
 async function attention(reg: Registry) {
@@ -74,10 +78,22 @@ async function attention(reg: Registry) {
     if (s.state === 'stale' || (s.state === 'never' && s.error)) add('source', 'source_failed', { source: s.source }, s.error)
   }
   for (const r of v.data?.repos ?? []) {
+    if (v.ignored.includes(r.name)) continue
     if (r.alerts) add(`alerts:${r.name}`, 'alerts', { count: r.alerts, repo: r.name })
     if (r.ci === 'failure') add(`ci:${r.name}`, 'ci_failed', { repo: r.name })
   }
   return out
+}
+
+/** For alerts. A repository can also drop out of the 15 that are read. */
+async function settled(reg: Registry, key: string): Promise<Settled> {
+  const v = await view(reg)
+  if (!v.data) return 'unknown'
+  const [, kind, name] = /^github:(source|alerts|ci):?(.*)$/.exec(key) ?? []
+  if (kind === 'source') return 'ok'
+  const r = v.data.repos.find((x) => x.name === name)
+  if (!r || v.ignored.includes(name)) return 'gone'
+  return (kind === 'ci' ? r.ci === 'success' : r.alerts === 0) ? 'ok' : 'unknown'
 }
 
 export const github: Module = {
@@ -85,8 +101,11 @@ export const github: Module = {
   sources,
   read: view,
   attention,
+  settled,
+  settings: [ignore],
   samples: async (reg): Promise<Record<string, number>> => {
-    const known = (await view(reg)).data?.repos.filter((r) => r.alerts !== null) ?? []
+    const v = await view(reg)
+    const known = v.data?.repos.filter((r) => r.alerts !== null && !v.ignored.includes(r.name)) ?? []
     return known.length ? { 'github.alerts': known.reduce((n, r) => n + r.alerts!, 0) } : {}
   },
 }

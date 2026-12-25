@@ -18,13 +18,13 @@ const HOME = [95, 14]
 
 const value = (n: Node, m: Metric) => (m === 'status' ? (n.online === null ? '—' : n.online ? t('globe.online') : t('globe.down')) : pct(m === 'disk' ? n.disk_pct : n.mem_pct))
 
-export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean }) {
+export default function Globe({ nodes, stale, limit }: { nodes: Node[]; stale: boolean; limit: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [metric, setMetric] = useState<Metric>('disk')
   const [picked, setPicked] = useState('')
   const view = useRef({ target: HOME.slice(), now: HOME.slice(), dirty: true })
-  const data = useRef({ nodes, stale, metric, picked })
-  data.current = { nodes, stale, metric, picked }
+  const data = useRef({ nodes, stale, limit, metric, picked })
+  data.current = { nodes, stale, limit, metric, picked }
   view.current.dirty = true
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw)
       const v = view.current
-      const { nodes, stale, metric, picked } = data.current
+      const { nodes, stale, limit, metric, picked } = data.current
       const moving = !still.matches && !stale
       const turning = Math.abs(v.target[0] - v.now[0]) + Math.abs(v.target[1] - v.now[1]) > 0.1
       if (document.hidden || (!moving && !turning && !v.dirty)) return
@@ -104,11 +104,11 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
       })
 
       const used: [number, number, number, number][] = []
-      const order = [...placed].sort((a, b) => Number(b.name === picked) - Number(a.name === picked) || Number(status(b) === 'danger') - Number(status(a) === 'danger'))
+      const order = [...placed].sort((a, b) => Number(b.name === picked) - Number(a.name === picked) || Number(status(b, limit) === 'danger') - Number(status(a, limit) === 'danger'))
       for (const n of order) {
         const [x, y, z] = project(vec(n.lat!, n.lon!))
         if (z < 0.05) continue
-        const s = stale ? 'unknown' : status(n)
+        const s = stale ? 'unknown' : status(n, limit)
         const load = metric === 'disk' ? n.disk_pct : metric === 'mem' ? n.mem_pct : null
         const r = 5 + ((load ?? 0) / 100) * 6
         g.fillStyle = color('bg'); g.beginPath(); g.arc(x, y, r + 3, 0, 7); g.fill()
@@ -177,7 +177,7 @@ export default function Globe({ nodes, stale }: { nodes: Node[]; stale: boolean 
       <Scroll label={t('globe.label')} axis="horizontal"><div className="chips">
         {nodes.map((n) => (
           <Button key={n.name} type="button" aria-pressed={picked === n.name} onClick={() => pick(n)}>
-            <span className="status"><Dot s={stale ? 'unknown' : status(n)} />{n.name}</span>
+            <span className="status"><Dot s={stale ? 'unknown' : status(n, limit)} />{n.name}</span>
             <strong>{stale ? '—' : value(n, metric)}</strong>
           </Button>
         ))}

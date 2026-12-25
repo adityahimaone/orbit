@@ -145,8 +145,9 @@ npx wrangler secret put ORBIT_TELEGRAM_TOKEN --name orbit
 npx wrangler secret put ORBIT_TELEGRAM_CHAT --name orbit    # the numeric chat id
 ```
 
-Then Settings > Alerts > Send a test. Anything that is broken at that moment is reported by the next run. Messages
-contain app and service names, so use a private chat.
+Then Settings > Telegram > Send a test. Anything that is broken at that moment is reported by the next run. Settings >
+What to send decides which modules send. Messages contain app and device names, and titles of cards, threads and reminders
+if you switch those modules on, so use a private chat.
 
 Orbit can not report its own outage. The agent package therefore installs `orbit-watch.timer`, which uses the VPS's own
 `vps-notify.sh` when Orbit has not accepted data for 15 minutes. Check it with `systemctl list-timers orbit-watch.timer`.

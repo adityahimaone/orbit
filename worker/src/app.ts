@@ -2,7 +2,7 @@
 // passkey session, origin check on writes, module switch, audit.
 import { accessClaims } from './access.ts'
 import { pushDevices, pushServices, pushVault, sendVault } from './agent.ts'
-import { configured, readConfig, sendTest, writeConfig } from './alerts.ts'
+import { configured, readConfig, sendTest, snoozeFor, writeConfig } from './alerts.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
 import { serveAgent } from './hub.ts'
@@ -24,7 +24,7 @@ import { Passkeys } from './passkey.ts'
 import { setPin, verifyPin } from './pin.ts'
 import { Registry } from './registry.ts'
 import { away, idle, length, Sessions } from './session.ts'
-import { type Change, loosens } from './settings.ts'
+import { type Change, describe, loosens, moved, owner } from './settings.ts'
 import { body, HttpError, json } from './util.ts'
 import { hasKey } from './vault.ts'
 
@@ -76,11 +76,14 @@ async function fresh(c: Ctx) {
 /** Safer values are saved at once. A looser one needs a recent passkey login, so an open screen is not enough. */
 async function change(c: Ctx, changes: Change[]) {
   if (changes.some(loosens)) await fresh(c)
-  for (const { def, from, to } of changes) if (from !== to) await c.audit('setting.change', `${def.key}: ${from} > ${to}`)
+  for (const x of changes) if (moved(x)) await c.audit('setting.change', describe(x))
   await c.sessions.settle()
   await c.reg.settings.save(changes)
   // Choosing a value is input too. Without this a short lock could close the session that just chose it.
   await c.sessions.touch(c.token)
+  // A new limit counts now, not only when the next data arrives.
+  const off = await c.reg.disabled()
+  for (const id of new Set(changes.filter((x) => moved(x) && x.def.key.startsWith('modules.')).map((x) => owner(x.def)!))) if (!off.has(id)) await c.reg.retune(c.reg.module(id)!)
   await c.reg.changed()
   return ok()
 }
@@ -182,7 +185,7 @@ const routes: Route[] = [
     const key = decodeURIComponent(c.params[0])
     const snooze = c.params[1] === 'snooze'
     await c.audit(`attention.${c.params[1]}`, key)
-    if (!(await c.reg.snooze(key, snooze ? c.reg.now() + 86400 : null))) throw new HttpError(404, 'not_found')
+    if (!(await c.reg.snooze(key, snooze ? c.reg.now() + (await c.reg.setting(snoozeFor)) : null))) throw new HttpError(404, 'not_found')
     await c.reg.changed()
     return ok()
   }),
@@ -252,9 +255,10 @@ const routes: Route[] = [
   route('DELETE', 'settings/([a-z0-9._-]+)', async (c) => change(c, await c.reg.settings.planReset(c.params[0]))),
   read('alerts', (c) => readConfig(c.reg)),
   route('PUT', 'alerts', async (c) => {
-    const b = await body(c.req)
-    await c.audit('alerts.change', b.enabled === false ? 'off' : 'on')
-    await writeConfig(c.reg, b)
+    const { enabled } = await body(c.req)
+    if (typeof enabled !== 'boolean') throw new HttpError(400, 'invalid_input')
+    await c.audit('alerts.change', enabled ? 'on' : 'off')
+    await writeConfig(c.reg, enabled)
     return ok()
   }),
   route('POST', 'alerts/test', async (c) => {

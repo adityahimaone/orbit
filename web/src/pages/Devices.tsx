@@ -42,7 +42,7 @@ export default function Devices({ go, url }: PageProps) {
     <>
       <PageHeader title={t('devices.title')} lead={t('devices.lead')} />
       <Load q={q} rows={6}>
-        {({ nodes, sources }) => {
+        {({ nodes, sources, disk_limit }) => {
           const stale = !!q.error || !sources.some((s) => s.state === 'live')
           const node = nodes.find((n) => n.name === wanted) ?? nodes[0]
           const chart = (key: string, metric: string, limit?: number) => (
@@ -64,7 +64,7 @@ export default function Devices({ go, url }: PageProps) {
                       {nodes.map((n) => (
                         <Table.Row key={n.name} selected={n === node}>
                           <Table.RowHead><Button type="button" className="link" onClick={() => go(`/devices?n=${encodeURIComponent(n.name)}`)}>{n.name}</Button><span className="m"> {n.os}</span></Table.RowHead>
-                          <Table.Cell><Status s={stale ? 'unknown' : status(n)} /></Table.Cell>
+                          <Table.Cell><Status s={stale ? 'unknown' : status(n, disk_limit)} /></Table.Cell>
                           <Table.Cell className="num">{pct(n.disk_pct)}</Table.Cell>
                           <Table.Cell className="num">{pct(n.mem_pct)}</Table.Cell>
                           <Table.Cell className="num">{n.load_avg ?? '—'}</Table.Cell>
@@ -74,7 +74,7 @@ export default function Devices({ go, url }: PageProps) {
                   </Table.Table>
                 </Card>
                 {node && (
-                  <Card title={node.name} note={node.self ? t('devices.agentHost') : node.os} actions={<Status s={stale ? 'unknown' : status(node)} />} className="detail">
+                  <Card title={node.name} note={node.self ? t('devices.agentHost') : node.os} actions={<Status s={stale ? 'unknown' : status(node, disk_limit)} />} className="detail">
                     <dl>
                       <dt>{t('devices.lastSeen')}</dt><dd>{node.online ? t('devices.onlineNow') : node.last_seen && !node.last_seen.startsWith('0001') ? dateTime(node.last_seen) : '—'}</dd>
                       <dt>{t('devices.keyExpiry')}</dt><dd>{node.key_expiry ? dateTime(node.key_expiry) : '—'}</dd>
@@ -91,7 +91,7 @@ export default function Devices({ go, url }: PageProps) {
                       </dl>
                     )}
                     <div className="pad"><Place key={node.name} node={node} /></div>
-                    {chart('disk', t('devices.disk'), 90)}
+                    {chart('disk', t('devices.disk'), disk_limit)}
                     {chart('mem', t('devices.memory'))}
                   </Card>
                 )}

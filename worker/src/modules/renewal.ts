@@ -1,8 +1,13 @@
 // Manually entered subscription and domain renewal dates. Writes only to Orbit's own
 // database and never pays anything.
 import type { Item, Module, Registry, Write } from '../registry.ts'
+import { choice } from '../settings.ts'
 import { body, HttpError, json } from '../util.ts'
 import { vaultLink } from '../../../web/src/vault.ts'
+
+/** Days before a date asks for attention. Yearly and one-off dates need more notice than a monthly subscription. */
+const monthly = choice('modules.renewal.monthly', { options: [1, 3, 7, 14], default: 7, unit: 'days' })
+const yearly = choice('modules.renewal.yearly', { options: [7, 14, 30, 60, 90], default: 30, unit: 'days' })
 
 type Row = { id: number; name: string; due: string; cycle: string; amount: string; vault_url: string }
 
@@ -76,10 +81,15 @@ export const renewal: Module = {
   sources: () => [{ name: 'renewal', interval: 3600, staleAfter: 3 * 3600, fetch: async (reg) => ({ payload: await items(reg), at: reg.now() }) }],
   read: async (reg) => ({ items: await items(reg) }),
   writes,
-  // Yearly and one-off dates need more notice than a monthly subscription.
-  attention: async (reg) => (await items(reg)).filter((i) => i.days <= (i.cycle === 'monthly' ? 7 : 30)).map((i): Item => ({
-    key: `renewal:${i.id}:${i.due}`, module: 'renewal', severity: i.days <= 0 ? 'danger' : 'warn',
-    code: i.days < 0 ? 'renewal_overdue' : i.days === 0 ? 'renewal_today' : 'renewal_due',
-    params: { name: i.name, count: Math.abs(i.days), due: i.due },
-  })),
+  attention: async (reg) => {
+    const notice = { monthly: await reg.setting(monthly), other: await reg.setting(yearly) }
+    return (await items(reg)).filter((i) => i.days <= (i.cycle === 'monthly' ? notice.monthly : notice.other)).map((i): Item => ({
+      key: `renewal:${i.id}:${i.due}`, module: 'renewal', severity: i.days <= 0 ? 'danger' : 'warn',
+      code: i.days < 0 ? 'renewal_overdue' : i.days === 0 ? 'renewal_today' : 'renewal_due',
+      params: { name: i.name, count: Math.abs(i.days), due: i.due },
+    }))
+  },
+  // The dates are Orbit's own, so an item only leaves when it was renewed or deleted.
+  settled: async () => 'ok',
+  settings: [monthly, yearly],
 }
