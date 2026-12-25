@@ -5,6 +5,7 @@ export default {
   nav: {
     hub: 'Hub', kanban: 'Kanban', work: 'Work', boards: 'Boards', runs: 'Runs', harness: 'Harness', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Accounts', mailRules: 'Rules', digest: 'Digest', inbox: 'Inbox', mail: 'Mail', notices: 'Notifications', databases: 'Databases', overview: 'Overview', callLog: 'Calls', playground: 'Playground', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
     monitor: 'Infrastructure', agents: 'Agents', records: 'Records', manage: 'Manage', plane: 'Personal control plane', menu: 'Orbit menu', resize: 'Resize the menu', connected: 'Connected', disconnected: 'Not refreshing', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',
+    unread_one: '{{count}} new notice', unread_other: '{{count}} new notices',
     needsAttention_one: '{{count}} item needs attention', needsAttention_other: '{{count}} items need attention',
     session: 'Passkey session', autoLock: 'Locks itself when you stop using it.', set: { general: 'General', security: 'Security', notifications: 'Notifications', modules: 'Modules', agents: 'Agents', data: 'Data', appearance: 'Appearance' }, lockNow: 'Lock now', signOut: 'Sign out',
     search: 'Quick search', theme: 'Switch theme',

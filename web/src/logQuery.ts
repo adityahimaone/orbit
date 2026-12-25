@@ -13,9 +13,6 @@ export function parseFilters(url: string): LogFilters {
   return out
 }
 
-/** Two queries of the same log. Rows of another one must not stand under this one's name while it loads. */
-export const sameLog = (a: string, b: string) => new URLSearchParams(a).get('log') === new URLSearchParams(b).get('log')
-
 /** Changing any filter goes back to the first page. */
 export function withFilter(f: LogFilters, key: Filter | 'page', value: string): LogFilters {
   if (key === 'page') return { ...f, page: Number(value) }

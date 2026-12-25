@@ -32,7 +32,7 @@ export default function Rules({ data }: { data: Tools }) {
           {data.rules.map((r) => (
             <li key={r.pattern}>
               <div><strong><code>{r.pattern}</code></strong><p className="m">{t(`tools.policy.${r.policy}`)} · {t('tools.matches', { count: count(r.pattern) })}</p></div>
-              <Button type="button" className="btn small" aria-label={t('tools.removeRule', { pattern: r.pattern })} onClick={() => send('/api/m/tools/rules/remove', 'POST', { pattern: r.pattern }, t('tools.ruleRemoved'))}>{t('common.delete')}</Button>
+              <Button type="button" className="btn small danger" aria-label={t('tools.removeRule', { pattern: r.pattern })} onClick={() => send('/api/m/tools/rules/remove', 'POST', { pattern: r.pattern }, t('tools.ruleRemoved'))}>{t('common.delete')}</Button>
             </li>
           ))}
         </ul>

@@ -7,6 +7,7 @@ import { bellWords, pageWords, settingsWords, t } from './i18n'
 import { useLive } from './live'
 import { lock } from './lock'
 import { Badge } from './Logo'
+import { openCount } from './format'
 import { entries, locate } from './nav'
 import { Sidebar } from './Sidebar'
 import { Button } from './ui/button'
@@ -56,7 +57,8 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
     last.current = page
   }, [page, name])
 
-  const count = (module?: string, also?: string) => (module ? (attention.data ?? []).filter((i) => i.module === module || i.module === also).length : 0)
+  const count = (module?: string, also?: string) => (module ? openCount((attention.data ?? []).filter((i) => i.module === module || i.module === also)) : 0)
+  const open = openCount(attention.data ?? [])
   const out = auth.has_pin ? t('nav.lockNow') : t('nav.signOut')
   const onLock = () => { void lock(auth.has_pin, reloadAuth) }
   const live = online && !attention.error
@@ -74,8 +76,8 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
           {auth.demo && <span className="chip">{t('app.demo')}</span>}
           <span className="chip wide-only" role="status"><i className={`beat${live ? '' : ' off'}`} aria-hidden="true" />{t(live ? 'nav.connected' : 'nav.disconnected')}</span>
           <Button type="button" className="icon narrow-only" aria-label={t('nav.search')} onClick={() => setPalette(true)}><Icon name="search" /></Button>
-          <Button type="button" className="icon bellbtn" aria-label={unread ? `${t('nav.notices')}, ${unread}` : t('nav.notices')} aria-haspopup="dialog" onClick={() => setBell(true)}>
-            <Icon name="bell" />{unread > 0 && <span className="count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+          <Button type="button" className="icon bellbtn" aria-label={[t('nav.notices'), open && t('nav.needsAttention', { count: open }), !!unread && t('nav.unread', { count: unread })].filter(Boolean).join(', ')} aria-haspopup="dialog" onClick={() => setBell(true)}>
+            <Icon name="bell" />{open > 0 ? <span className="count" aria-hidden="true">{open > 99 ? '99+' : open}</span> : unread > 0 && <span className="count dotonly" aria-hidden="true" />}
           </Button>
           <Button type="button" className="icon" aria-label={t('nav.theme')} onClick={(e) => theme(undefined, e.currentTarget)}><Icon name="sun" /></Button>
           <Button type="button" className="icon wide-only" aria-label={out} onClick={onLock}><Icon name="lock" /></Button>

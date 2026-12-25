@@ -39,7 +39,7 @@ export function KanbanFiles({ card, readOnly }: { card: KanbanDetail; readOnly: 
           {card.files.map((f) => (
             <li key={f.id}>
               <div><Button type="button" className="textlink" onClick={() => save(f.id)}>{f.name}</Button><p className="m">{t('kanban.files.size', { kb: Math.max(1, Math.round(f.size / 1024)) })}</p></div>
-              <Button type="button" className="btn small" aria-label={`${t('kanban.remove')}: ${f.name}`} onClick={() => send(`${at}/${f.id}`, 'DELETE')}>{t('kanban.remove')}</Button>
+              <Button type="button" className="btn small danger" aria-label={`${t('kanban.remove')}: ${f.name}`} onClick={() => send(`${at}/${f.id}`, 'DELETE')}>{t('kanban.remove')}</Button>
             </li>
           ))}
         </ul>

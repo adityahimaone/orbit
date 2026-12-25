@@ -70,7 +70,7 @@ export default function AgentForm({ agent: a, data: { connections, tools }, onCl
   }
   if (a && asking === 'remove') return <Confirm title={t('agents.removeTitle', { name: a.name })} text={t('agents.removeText')} action={t('common.delete')} onClose={() => setAsking(null)} onYes={async () => { if (await send(`${base}/${a.id}`, 'DELETE', undefined, t('agents.removed'))) onClose() }} />
   if (a && asking === 'token') return <Confirm title={t('agents.newTokenTitle', { name: a.name })} text={t('agents.newTokenText')} action={t('agents.newToken')} onClose={() => setAsking(null)} onYes={() => make(`${base}/${a.id}/token`)} />
-  if (a && asking === 'browser') return <Confirm title={t('agents.browserTitle', { name: a.name })} text={t('agents.browserText')} action={t('agents.browser')} onClose={() => setAsking(null)} onYes={() => make(`${base}/${a.id}/browser`)} />
+  if (a && asking === 'browser') return <Confirm title={t('agents.browserTitle', { name: a.name })} text={t('agents.browserText')} action={t('agents.browser')} safe onClose={() => setAsking(null)} onYes={() => make(`${base}/${a.id}/browser`)} />
   return (
     <Modal title={a ? t('tools.editTitle', { name: a.name }) : t('agents.add')} onClose={onClose} className="wideform">
       <form onSubmit={submit}>

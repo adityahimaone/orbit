@@ -84,8 +84,8 @@ export function Passkeys() {
                   <div className="row">
                     <Button type="button" className="btn small" onClick={() => { setRename(k); setLabel(k.label) }}>{t('settings.rename')}</Button>
                     {list.length < 2
-                      ? <Tip text={t('settings.lastPasskey')}><Button type="button" className="btn small" aria-disabled="true">{t('common.delete')}</Button></Tip>
-                      : <Button type="button" className="btn small" onClick={() => setRemove(k)}>{t('common.delete')}</Button>}
+                      ? <Tip text={t('settings.lastPasskey')}><Button type="button" className="btn small danger" aria-disabled="true">{t('common.delete')}</Button></Tip>
+                      : <Button type="button" className="btn small danger" onClick={() => setRemove(k)}>{t('common.delete')}</Button>}
                   </div>
                 </li>
               ))}
@@ -123,7 +123,7 @@ export function Sessions({ reloadAuth }: PageProps) {
                   </div>
                   {s.current
                     ? <Button type="button" className="btn small" onClick={() => api('/api/auth/logout', 'POST').finally(reloadAuth)}><Icon name="out" size={15} />{t('nav.signOut')}</Button>
-                    : <Button type="button" className="btn small" onClick={() => setRevoke(s)}>{t('settings.revoke')}</Button>}
+                    : <Button type="button" className="btn small danger" onClick={() => setRevoke(s)}>{t('settings.revoke')}</Button>}
                 </li>
               ))}
             </ul>

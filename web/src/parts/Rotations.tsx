@@ -58,7 +58,7 @@ export function Rotations({ items }: { items: Rotation[] }) {
                 <VaultLink url={i.url} />
                 <Button type="button" className="btn small" onClick={() => send(`/api/m/vault/rotations/${i.id}/done`, 'POST', undefined, t(i.every ? 'rotate.moved' : 'rotate.removed'))}>{t('rotate.done')}</Button>
                 <Button type="button" className="btn small" onClick={() => setEditing(i)}>{t('common.edit')}</Button>
-                <Button type="button" className="btn small" onClick={() => setRemoving(i)}>{t('common.delete')}</Button>
+                <Button type="button" className="btn small danger" onClick={() => setRemoving(i)}>{t('common.delete')}</Button>
               </div>
             </li>
           ))}

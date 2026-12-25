@@ -68,7 +68,7 @@ export default function Power({ target }: { target: Target }) {
           {status.last.output && <pre className="sql">{status.last.output}</pre>}
         </div>
       )}
-      {ask && ask !== 'cut' && <Confirm title={t(ACTION[ask])} text={t(ask === 'on' ? 'net.power.onText' : 'net.power.shutdownText', { name: target.device })} action={t(ACTION[ask])} onYes={() => run(ask)} onClose={close} />}
+      {ask && ask !== 'cut' && <Confirm title={t(ACTION[ask])} text={t(ask === 'on' ? 'net.power.onText' : 'net.power.shutdownText', { name: target.device })} action={t(ACTION[ask])} safe={ask === 'on'} onYes={() => run(ask)} onClose={close} />}
       {ask === 'cut' && (
         <Modal title={t('net.power.cut')} onClose={close}>
           <p className="m">{t('net.power.cutText', { name: target.device })}</p>

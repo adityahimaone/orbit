@@ -73,7 +73,7 @@ export default function Renewal({ url }: PageProps) {
                     <VaultLink url={i.vault_url} />
                     {i.cycle !== 'once' && <Button type="button" className="btn small" onClick={() => send(`/api/m/renewal/items/${i.id}/renew`, 'POST', undefined, t('renewal.renewedToast'))}>{t('renewal.renewed')}</Button>}
                     <Button type="button" className="btn small" onClick={() => setEditing(i)}>{t('common.edit')}</Button>
-                    <Button type="button" className="btn small" onClick={() => setRemoving(i)}>{t('common.delete')}</Button>
+                    <Button type="button" className="btn small danger" onClick={() => setRemoving(i)}>{t('common.delete')}</Button>
                   </div>
                 </li>
               ))}

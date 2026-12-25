@@ -184,7 +184,7 @@ function About({ x, apps, go }: { x: Db; apps: string[]; go: PageProps['go'] }) 
         )}
         <div className="row">
           <Button type="button" className="btn small" onClick={() => put({ hidden: !x.hidden })}>{t(x.hidden ? 'db.one.unhide' : 'db.one.hide')}</Button>
-          {(x.provider === 'custom' || x.managed) && <Button type="button" className="btn small" onClick={() => setRemoving(true)}>{t('db.one.remove')}</Button>}
+          {(x.provider === 'custom' || x.managed) && <Button type="button" className="btn small danger" onClick={() => setRemoving(true)}>{t('db.one.remove')}</Button>}
         </div>
       </div>
       {removing && <Confirm title={t('db.one.removeTitle', { name: x.name })} text={t('db.one.removeText')} action={t('db.one.remove')} onClose={() => setRemoving(false)} onYes={async () => { if (await send(`/api/m/databases/custom/${x.id}`, 'DELETE')) go('/databases') }} />}

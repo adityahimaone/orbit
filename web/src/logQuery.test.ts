@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apiQuery, exportFile, pageUrl, parseFilters, sameLog, withFilter } from './logQuery'
+import { apiQuery, exportFile, pageUrl, parseFilters, withFilter } from './logQuery'
 
 describe('log filters in the address', () => {
   it('round-trips every filter and drops unknown keys', () => {
@@ -33,10 +33,4 @@ describe('log filters in the address', () => {
     expect(Number(q.get('from'))).toBe(new Date(2026, 11, 24).getTime() / 1000)
     expect(apiQuery(parseFilters('/logs?from=junk')).has('from')).toBe(false)
   })
-})
-
-it('knows when rows on screen belong to another log', () => {
-  expect(sameLog('log=alert', 'log=dns')).toBe(false)
-  expect(sameLog('log=dns&page=2', 'log=dns&level=warn')).toBe(true)
-  expect(sameLog('', 'log=audit')).toBe(false)
 })
