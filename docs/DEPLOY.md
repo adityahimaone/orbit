@@ -49,6 +49,9 @@ export ORBIT_D1_ID=<database_id> && node scripts/config.mjs
 For every "Worker secret" row above: `npx wrangler secret put NAME --name orbit`
 (accept creating the Worker the first time). They survive later deploys.
 
+Do not save a secret in the Cloudflare dashboard while a deploy runs, or from a page opened before the last one: on
+2026-12-25 such a save put older code live again, without any notice. If it happens, run the deploy workflow again.
+
 ## 3. Access for the agent (Zero Trust dashboard)
 
 1. Access controls > Service credentials > Service Tokens: create `orbit-agent`. Copy the client id
