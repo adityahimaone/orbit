@@ -696,3 +696,10 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .kdetail .ask{margin:var(--sp-3) 0}
 .kdetail .ask .row{flex-wrap:wrap}
 @media(max-width:560px){.kcol{width:78vw}.kfilters .filter{flex:1 1 100%;max-width:none}.kfilters .field{flex:1 1 130px}}
+.budgets{list-style:none;margin:0;padding:var(--pad);display:grid;gap:18px 24px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.budgets p{margin:0;display:flex;justify-content:space-between;gap:8px}
+.budget{height:8px;margin:6px 0;border-radius:99px;background:var(--s2);overflow:hidden}
+.budget i{display:block;height:100%;min-width:2px;background:var(--act)}
+.budget.warn i{background:var(--wrn)}
+.budget.danger i{background:var(--dng)}
+.sql{display:block;max-width:46ch;font:12px/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-weight:400}

@@ -13,6 +13,8 @@ export interface Env {
   ORBIT_PIN_PEPPER?: string
   ORBIT_CF_TOKEN?: string
   ORBIT_CF_ACCOUNT_ID?: string
+  /** A token with Account Analytics: Read, for the Usage page. */
+  ORBIT_CF_ANALYTICS_TOKEN?: string
   ORBIT_GITHUB_TOKEN?: string
   /** 64 hex characters. Encrypts the credentials of MCP connections. */
   ORBIT_VAULT_KEY?: string

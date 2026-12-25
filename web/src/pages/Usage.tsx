@@ -1,0 +1,120 @@
+import { lazy, Suspense, useCallback, useState } from 'react'
+import { locale, t, tx } from '../i18n'
+import { useLive } from '../live'
+import type { Usage as Data, UsageQuery } from '../types'
+import { Card, Empty, Load, PageHeader, Segmented, Skeleton, Sources } from '../ui/kit'
+import { Picker } from '../ui/picker'
+import * as Table from '../ui/table'
+
+const TimeChart = lazy(() => import('../ui/charts'))
+
+const count = (v: number) => new Intl.NumberFormat(locale(), { notation: v >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(v)
+const bytes = (v: number) => {
+  const [unit, size] = v >= 1e9 ? ['GB', 1e9] : v >= 1e6 ? ['MB', 1e6] : ['KB', 1e3]
+  return `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(v / size)} ${unit}`
+}
+const show = (metric: string, v: number) => (metric.endsWith('.bytes') ? bytes(v) : count(v))
+const name = (metric: string) => tx(`usage.metric.${metric}`, metric)
+
+/** Where today lands at midnight UTC if the pace holds. Too early in the day it says nothing. */
+function forecast(used: number, now: number) {
+  const passed = (now / 1000) % 86_400
+  return passed < 3600 ? null : (used / passed) * 86_400
+}
+
+function Limits({ limits, now }: { limits: Data['limits']; now: number }) {
+  return (
+    <Card title={t('usage.now')}>
+      <ul className="budgets">
+        {limits.map((l) => {
+          const pct = l.used === null ? 0 : (l.used / l.limit) * 100
+          const ahead = l.used !== null && l.per === 'day' ? forecast(l.used, now) : null
+          const mark = pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok'
+          return (
+            <li key={l.metric}>
+              <p><span>{name(l.metric)}</span><strong>{l.used === null ? '—' : `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`}</strong></p>
+              <div className={`budget ${mark}`} role="meter" aria-label={name(l.metric)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(pct))}><i style={{ width: `${Math.min(100, pct)}%` }} /></div>
+              <p className="m">{l.used === null ? t('usage.unknown') : `${t('usage.of', { used: show(l.metric, l.used), limit: show(l.metric, l.limit) })} · ${t(`usage.per.${l.per}`)}`}</p>
+              {ahead !== null && ahead > 0 && <p className="m">{t('usage.forecast', { value: show(l.metric, ahead) })}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
+  )
+}
+
+function History({ days }: { days: Data['days'] }) {
+  const metrics = [...new Set(days.flatMap((d) => Object.keys(d.data)))].filter((k) => !k.startsWith('by:') && !['d1.readQueries', 'd1.writeQueries', 'r2.objects'].includes(k))
+  const [chosen, setChosen] = useState('d1.rowsWritten')
+  const [span, setSpan] = useState<'31' | '365'>('31')
+  const metric = metrics.includes(chosen) ? chosen : metrics[0]
+  const tick = useCallback((at: number) => new Date(at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }), [])
+  const format = useCallback((v: number) => show(metric ?? '', v), [metric])
+  if (!metric) return null
+  const shown = days.slice(-Number(span))
+  const points = shown.map((d) => ({ at: Date.parse(`${d.day}T00:00:00Z`) / 1000, value: typeof d.data[metric] === 'number' ? (d.data[metric] as number) : null }))
+  const last = [...days].reverse().find((d) => d.data[`by:${metric}`])
+  const split = Object.entries((last?.data[`by:${metric}`] ?? {}) as Record<string, number>).sort((a, b) => b[1] - a[1]).slice(0, 10)
+  return (
+    <Card title={t('usage.history')} actions={<Segmented label={t('usage.span')} value={span} options={[['31', t('usage.d31')], ['365', t('usage.d365')]] as const} onChange={setSpan} />}>
+      <div className="pad"><Picker label={t('usage.what')} value={metric} options={metrics.map((m) => [m, name(m)] as const)} onChange={setChosen} /></div>
+      <Suspense fallback={<Skeleton rows={4} />}>
+        <TimeChart key={`${metric}${span}`} points={points} name={name(metric)} label={t('usage.chart', { name: name(metric) })} format={format} tick={tick} />
+      </Suspense>
+      {!!split.length && (
+        <Table.Table label={t('usage.split')}>
+          <Table.Head columns={[t('usage.name'), { text: t('usage.value'), num: true }]} />
+          <Table.Body>{split.map(([key, v]) => <Table.Row key={key}><Table.RowHead>{key}</Table.RowHead><Table.Cell className="num">{format(v)}</Table.Cell></Table.Row>)}</Table.Body>
+        </Table.Table>
+      )}
+    </Card>
+  )
+}
+
+function Queries({ title, list }: { title: string; list: UsageQuery[] }) {
+  if (!list.length) return null
+  return (
+    <Card title={title}>
+      <Table.Table label={title}>
+        <Table.Head columns={[t('usage.statement'), { text: t('usage.runs'), num: true }, { text: t('usage.rowsRead'), num: true }, { text: t('usage.rowsWritten'), num: true }, { text: t('usage.efficiency'), num: true }]} />
+        <Table.Body>
+          {list.map((q, i) => (
+            <Table.Row key={i}>
+              <Table.RowHead><code className="sql">{q.query}</code></Table.RowHead>
+              <Table.Cell className="num">{count(q.runs)}</Table.Cell>
+              <Table.Cell className="num">{count(q.rowsRead)}</Table.Cell>
+              <Table.Cell className="num">{count(q.rowsWritten)}</Table.Cell>
+              <Table.Cell className="num">{q.rowsRead ? (q.rowsReturned / q.rowsRead).toFixed(2) : '—'}</Table.Cell>
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table.Table>
+    </Card>
+  )
+}
+
+export default function Usage() {
+  const q = useLive<Data>('/api/m/usage/list')
+  const [now] = useState(Date.now)
+  return (
+    <>
+      <PageHeader title={t('nav.usage')} lead={t('usage.lead')} />
+      <Load q={q} rows={6}>
+        {(d) => {
+          if (!d.configured) return <Card><Empty>{t('usage.setup')}</Empty></Card>
+          const errors = Object.entries(d.errors)
+          return (
+            <>
+              <Sources sources={d.sources} now={now} />
+              {!!errors.length && <div className="banner" role="status"><strong>{t('usage.partial')}</strong>{errors.map(([part, error]) => <p key={part}>{t('usage.error', { part, error })}</p>)}</div>}
+              {d.days.length ? <><Limits limits={d.limits} now={now} /><History days={d.days} /></> : <Card><Empty>{t('usage.none')}</Empty></Card>}
+              <Queries title={t('usage.writes')} list={d.writes} />
+              <Queries title={t('usage.reads')} list={d.reads} />
+            </>
+          )
+        }}
+      </Load>
+    </>
+  )
+}

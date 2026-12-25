@@ -93,3 +93,10 @@ export type KanbanDetail = KanbanCard & {
   events: { id: number; actor: string; kind: string; data: { from?: CardStatus; to?: CardStatus; title?: string; fields?: string[] }; at: number }[]
 }
 export type KanbanFound = { cards: { id: string; title: string; board_id: string; board: string }[] }
+
+export type UsageQuery = { query: string; runs: number; rowsRead: number; rowsWritten: number; rowsReturned: number; ms: number }
+export type Usage = {
+  configured: boolean; sources: SourceState[]; errors: Record<string, string>; writes: UsageQuery[]; reads: UsageQuery[]
+  limits: { metric: string; limit: number; per: 'day' | 'month' | 'total'; used: number | null }[]
+  days: { day: string; data: Record<string, number | Record<string, number>> }[]
+}

@@ -10,6 +10,7 @@ import { exportLog, facets, search } from './log.ts'
 import { connectMachine } from './machines.ts'
 import { apps } from './modules/apps.ts'
 import { cloudflare } from './modules/cloudflare.ts'
+import { usage } from './modules/usage.ts'
 import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
 import { kanban } from './modules/kanban.ts'
@@ -27,7 +28,7 @@ import { type Change, loosens } from './settings.ts'
 import { body, HttpError, json } from './util.ts'
 import { hasKey } from './vault.ts'
 
-export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban]
+export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -269,6 +270,7 @@ const routes: Route[] = [
     return [
       { id: 'agent', name: 'VPS agent (Tailscale, Tailmon)', configured: !!(await c.reg.db.prepare('SELECT 1 FROM agent_tokens WHERE revoked_at = 0').first()), env: '/etc/orbit/agent.env on the VPS', scope: 'write device and service snapshots only' },
       { id: 'cloudflare', name: 'Cloudflare', configured: !!e.ORBIT_CF_TOKEN, env: 'ORBIT_CF_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Zone, DNS, SSL and Certificates, Workers Scripts, R2: Read' },
+      { id: 'usage', name: 'Cloudflare analytics', configured: !!e.ORBIT_CF_ANALYTICS_TOKEN, env: 'ORBIT_CF_ANALYTICS_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Account Analytics: Read' },
       { id: 'github', name: 'GitHub', configured: !!e.ORBIT_GITHUB_TOKEN, env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
       { id: 'vault', name: 'MCP credentials', configured: hasKey(e), env: 'ORBIT_VAULT_KEY', scope: 'encrypts the tokens of MCP servers' },
       { id: 'telegram', name: 'Telegram', configured: configured(e), env: 'ORBIT_TELEGRAM_TOKEN, ORBIT_TELEGRAM_CHAT', scope: 'send messages to one chat' },

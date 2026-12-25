@@ -6,13 +6,14 @@ import en from './en'
 import type kanban from './kanban.en'
 import type settings from './settings.en'
 import type t3 from './t3.en'
+import type usage from './usage.en'
 
 export type Lang = 'en' | 'id'
 const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'>>>
+export type Key = Base<Paths<typeof en & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -34,6 +35,7 @@ export const useLang = () => useSyncExternalStore(subscribe, lang)
 const parts = {
   settings: { en: () => import('./settings.en').then((m) => ({ settings: m.default })), id: () => import('./settings.id').then((m) => ({ settings: m.default })) },
   t3: { en: () => import('./t3.en').then((m) => m.default), id: () => import('./t3.id').then((m) => m.default) },
+  usage: { en: () => import('./usage.en').then((m) => m.default), id: () => import('./usage.id').then((m) => m.default) },
   kanban: { en: () => import('./kanban.en').then((m) => m.default), id: () => import('./kanban.id').then((m) => m.default) },
 }
 const loaded = new Set<keyof typeof parts>()
@@ -46,6 +48,8 @@ async function words(part: keyof typeof parts) {
 export const settingsWords = () => words('settings')
 /** The same for `t3.*`. */
 export const t3Words = () => words('t3')
+/** The same for `usage.*`. */
+export const usageWords = () => words('usage')
 /** The same for `kanban.*`. */
 export const kanbanWords = () => words('kanban')
 

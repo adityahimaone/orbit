@@ -3,8 +3,8 @@ import type en from './en'
 export default {
   app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi', crashTitle: 'Halaman ini berhenti bekerja', crashText: 'Muat ulang untuk melanjutkan. Datamu di server tidak terpengaruh.', reload: 'Muat ulang' },
   nav: {
-    hub: 'Hub', kanban: 'Kanban', work: 'Kerja', boards: 'Board', runs: 'Run', harness: 'Harness', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
-    monitor: 'Pantau', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
+    hub: 'Hub', kanban: 'Kanban', work: 'Kerja', boards: 'Board', runs: 'Run', harness: 'Harness', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', usage: 'Usage', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
+    monitor: 'Infrastruktur', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
     needsAttention_one: '{{count}} perlu perhatian', needsAttention_other: '{{count}} perlu perhatian',
     session: 'Sesi passkey', autoLock: 'Terkunci sendiri saat tidak dipakai.', set: { general: 'Umum', security: 'Keamanan', notifications: 'Notifikasi', modules: 'Modul', agents: 'Agent', data: 'Data', appearance: 'Tampilan' }, lockNow: 'Kunci sekarang', signOut: 'Keluar',
     search: 'Cari cepat', theme: 'Ganti tema',
@@ -245,6 +245,7 @@ export default {
     sync_ok: 'Sinkronisasi berhasil', sync_failed: 'Sinkronisasi gagal', attention_opened: 'Peringatan muncul', attention_resolved: 'Peringatan selesai', attention_snoozed: 'Peringatan ditunda', attention_woken: 'Peringatan dibangunkan', dns_added: 'Hostname bertambah', dns_removed: 'Hostname hilang',
   },
   attention: {
+    usage_high: '{{name}} sudah {{pct}}% dari batas gratis',
     kanban_today: '{{name}} jatuh tempo hari ini', kanban_overdue_one: '{{name}} lewat {{count}} hari', kanban_overdue_other: '{{name}} lewat {{count}} hari',
     t3_waiting: '{{name}} di {{project}} menunggumu', t3_failed: '{{name}} di {{project}} gagal',
     mcp_approval_one: '{{name}} menunggu persetujuanmu', mcp_approval_other: '{{name}} menunggu {{count}} persetujuan',
