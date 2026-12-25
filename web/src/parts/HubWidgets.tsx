@@ -130,9 +130,8 @@ export function TlsWidget({ certs, notice, now }: { certs: Host[]; notice: numbe
   return (
     <Frame
       value={dueIn(left)} label={certs[0].name} note={t('widget.certsCount', { count: certs.length })} tone={rows[0].mark === 'danger' ? 'bad' : rows[0].mark === 'warn' ? 'soon' : undefined}
-      chart={(shape) => shape === 'small'
-        ? <Dial value={at(left)} marks={[at(3), at(notice)]} color={rows[0].mark && markColor[rows[0].mark]} label={t('widget.tlsLabel', { name: certs[0].name, days: left })} />
-        : <Rows rows={rows} max={Math.max(90, ...rows.map((r) => r.value!))} label={t('widget.certsLabel')} mode={rowsMode(shape)} />}
+      dial={(text) => <Dial text={text} bad={rows[0].mark === 'danger'} value={at(left)} marks={[at(3), at(notice)]} color={rows[0].mark && markColor[rows[0].mark]} label={t('widget.tlsLabel', { name: certs[0].name, days: left })} />}
+      chart={(shape) => <Rows rows={rows} max={Math.max(90, ...rows.map((r) => r.value!))} label={t('widget.certsLabel')} mode={rowsMode(shape)} />}
     />
   )
 }
@@ -445,9 +444,8 @@ export function UsageWidget({ setSource }: Live) {
   return (
     <Frame
       value={rows[0].text} label={rows[0].name} note={t('widget.peakQuota')} tone={rows[0].mark === 'danger' ? 'bad' : rows[0].mark === 'warn' ? 'soon' : undefined}
-      chart={(shape) => shape === 'small'
-        ? <Dial value={rows[0].value!} marks={[70, 90]} color={rows[0].mark && markColor[rows[0].mark]} label={t('widget.usageLabel')} />
-        : <Rows rows={rows} max={100} label={t('widget.usageLabel')} mode={rowsMode(shape)} />}
+      dial={(text) => <Dial text={text} bad={rows[0].mark === 'danger'} value={rows[0].value!} marks={[70, 90]} color={rows[0].mark && markColor[rows[0].mark]} label={`${t('widget.usageLabel')}: ${rows[0].name} ${rows[0].text}`} />}
+      chart={(shape) => <Rows rows={rows} max={100} label={t('widget.usageLabel')} mode={rowsMode(shape)} />}
     />
   )
 }

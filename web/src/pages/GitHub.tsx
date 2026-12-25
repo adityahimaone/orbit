@@ -54,8 +54,14 @@ function GitHubSummary({ repos, prs, minutes }: { repos: Repo[]; prs: { repo: st
           {minutes != null && (
             <div className="pageviz-pane">
               <p className="m">{t('skills.viz.actionsTitle')}</p>
-              <Dial value={used} marks={[60, 85]} color={markColor[tone]} label={t('skills.viz.actionsAria', { n: number(Math.round(minutes)) })} />
-              <p className="dialtext"><strong>{number(Math.round(minutes))}</strong><span className="m">{t('skills.viz.actionsMin')} / {number(FREE_MINUTES)}</span></p>
+              <Dial
+                max={260} value={used} marks={[60, 85]} color={markColor[tone]} bad={tone === 'danger'}
+                text={number(Math.round(minutes))}
+                sub={minutes > FREE_MINUTES
+                  ? t('skills.viz.actionsOver', { n: number(Math.round(minutes) - FREE_MINUTES), limit: number(FREE_MINUTES) })
+                  : t('skills.viz.actionsOf', { limit: number(FREE_MINUTES) })}
+                label={t('skills.viz.actionsAria', { n: number(Math.round(minutes)) })}
+              />
             </div>
           )}
         </div>

@@ -50,7 +50,7 @@ export default {
       alerts: 'Peringatan',
       openPrs: 'PR terbuka',
       actionsTitle: 'Menit Actions',
-      actionsMin: 'mnt terpakai',
+      actionsOf: 'dari {{limit}} mnt', actionsOver: 'lewat {{n}} dari {{limit}} mnt',
       actionsAria: '{{n}} menit GitHub Actions terpakai',
       toolsTitle: 'Yang boleh dilakukan agen',
       toolsNote: '{{count}} tool aktif',

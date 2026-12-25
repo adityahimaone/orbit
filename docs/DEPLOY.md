@@ -210,7 +210,8 @@ An agent needs two things: a Cloudflare Access service token, which opens `/mcp`
 2. Applications > Add > Self-hosted, domain `orbit.example.com`, **path `mcp`**. One policy, action **Service Auth**,
    include that service token. Do not reuse the `api/agent` application.
 3. `npx wrangler secret put ORBIT_ACCESS_MCP_AUD --name orbit` with the AUD of this application.
-4. MCP hub > Agents > Add an agent. The page shows the Orbit token once, and the command for Claude Code.
+4. MCP hub > Agents > New connection. Pick the assistant and turn on the apps it needs. **Connect** shows the steps and the
+   settings to paste for that assistant, and the Orbit token once.
 
 Keep the three values in the keychain of the computer where the agent runs. On a Mac:
 
@@ -229,7 +230,7 @@ all agents at once, use Settings > Security > Emergency.
 
 ### The hub from a terminal
 
-`orbit-link` is an agent too, so the same rules, approvals and log apply. Add an agent named `terminal` in MCP hub > Agents and
+`orbit-link` is an agent too, so the same rules, approvals and log apply. Make a connection named `terminal` in MCP hub > Agents and
 keep its address and three values with `orbit-link set`: `ORBIT_MCP_URL` (`https://<orbit>/mcp/terminal`), `ORBIT_MCP_TOKEN`,
 `ORBIT_MCP_ACCESS_ID` and `ORBIT_MCP_ACCESS_SECRET`. On a server set them as variables. Then:
 
@@ -246,7 +247,7 @@ An agent that supports OAuth can go without a token. In Cloudflare Zero Trust op
 
 1. Add an **Allow** policy for your own login, next to the Service Auth policy.
 2. Advanced settings > **Managed OAuth**: on. Allow localhost and loopback clients, which command line agents use.
-3. In Orbit: MCP hub > Agents > Edit > **Browser sign-in**. The agent's token stops working, and only the person who pressed this
+3. In Orbit: MCP hub > Agents > Connect > Token > **Browser sign-in**. The agent's token stops working, and only the person who pressed this
    can sign in for it.
 4. `claude mcp add --transport http --scope user orbit https://<orbit>/mcp/<agent>`, then `/mcp` in Claude Code to sign in.
 

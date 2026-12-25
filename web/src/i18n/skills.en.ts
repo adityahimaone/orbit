@@ -49,7 +49,7 @@ export default {
       alerts: 'Alerts',
       openPrs: 'Open PRs',
       actionsTitle: 'Actions minutes',
-      actionsMin: 'min used',
+      actionsOf: 'of {{limit}} min', actionsOver: '{{n}} over {{limit}} min',
       actionsAria: '{{n}} GitHub Actions minutes used',
       toolsTitle: 'What agents may do',
       toolsNote: '{{count}} active tools',

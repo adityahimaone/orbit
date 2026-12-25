@@ -47,7 +47,7 @@ export default function Agents({ data, adding, go }: { data: Tools; adding: bool
                         {apps.length > SHOWN && <li className="m">{t('connect.moreApps', { count: apps.length - SHOWN })}</li>}
                       </ul>
                     ) : <p className="m">{t('agents.noServers')}</p>}
-                    <p className="m">{[a.client && client.id !== 'other' ? client.name : '', a.browser ? t('agents.browser') : '', a.direct ? t('agents.shapes.direct') : '', a.only_tools.length ? t('agents.limited', { list: a.only_tools.join(', ') }) : ''].filter(Boolean).join(' · ')}</p>
+                    <p className="m">{[a.client && client.id !== 'other' && client.name !== a.name ? client.name : '', a.browser ? t('agents.browser') : '', a.direct ? t('agents.shapes.direct') : '', a.only_tools.length ? t('agents.limited', { list: a.only_tools.join(', ') }) : ''].filter(Boolean).join(' · ')}</p>
                     <p className="m">{t('agents.calls', { count: a.calls })}{a.used_at ? ` · ${t('agents.used', { age: age(a.used_at, now) })}` : ''}{a.expires_at ? ` · ${t('tools.expiresOn', { date: dateTime(a.expires_at) })}` : ''}</p>
                     <div className="row">
                       <Button type="button" className="btn small" aria-label={t('connect.title', { name: a.name })} onClick={() => setConnecting({ agent: a })}><Icon name="plug" size={15} />{t('connect.connect')}</Button>

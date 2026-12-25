@@ -16,6 +16,7 @@ const paths = {
   side: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.400 1.400M5.6 18.4L7 17M17 7l1.4-1.400" /></>,
   grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="2.600" />,
+  down: <path d="M6 9l6 6 6-6" />,
   left: <path d="M15 6l-6 6 6 6" />,
   right: <path d="M9 6l6 6-6 6" />,
   size: <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />,

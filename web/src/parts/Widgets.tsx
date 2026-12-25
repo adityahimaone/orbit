@@ -1,20 +1,41 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { groupOf } from '../groups'
 import { t } from '../i18n'
-import { move, restore, setSize, sizesOf, type Widget, type WidgetCols, type WidgetRows } from '../layout'
+import { move, restore, setSize, sizesOf, type SizePreset, type Widget } from '../layout'
 import { Button } from '../ui/button'
+import { Brand } from '../ui/brand'
 import { Icon, type IconName } from '../ui/icons'
+import { Look } from '../ui/plot'
 
 const KEY = 'orbit.layout.v2'
+const WidgetSettings = lazy(() => import('./WidgetSettings'))
 
 export type Body = {
   title: string
   source: string
   icon?: IconName
+  /** The service this widget reads from, when it is one with a logo. It replaces the icon. */
+  brand?: string
   tone?: 'danger' | 'warn' | 'ok'
   badge?: ReactNode
   body: (setSource: (s: string) => void) => ReactNode
+}
+
+/** The sizes a widget offers, as menu rows. */
+function SizeItems({ w, onSize }: { w: Widget; onSize: (preset: SizePreset) => void }) {
+  return (
+    <>
+      <p className="wsizemenu-head">{t('widget.sizeLabel')}</p>
+      {sizesOf(w.id).map((preset) => (
+        <MenuItem key={preset.key} data-active={w.w === preset.w && w.h === preset.h ? '' : undefined} onSelect={() => onSize(preset)}>
+          <span className="wsize-glyph" data-cols={preset.w} data-rows={preset.h} aria-hidden="true" />
+          <span>{t(`widget.sizes.${preset.key}`)}</span>
+          <span className="wsize-dim">{`${preset.w}×${preset.h}`}</span>
+        </MenuItem>
+      ))}
+    </>
+  )
 }
 
 function WidgetCard({
@@ -27,7 +48,8 @@ function WidgetCard({
   onDragDown,
   onKeyMove,
   onStep,
-  onSetSize,
+  onSize,
+  onSettings,
   onHide,
 }: {
   w: Widget
@@ -39,12 +61,13 @@ function WidgetCard({
   onDragDown: (e: PointerEvent<HTMLButtonElement>) => void
   onKeyMove: (e: KeyboardEvent<HTMLButtonElement>) => void
   onStep: (by: number) => void
-  onSetSize: (cols: WidgetCols, rows: WidgetRows, label: string) => void
+  onSize: (preset: SizePreset) => void
+  onSettings: () => void
   onHide: () => void
 }) {
   const [liveSource, setLiveSource] = useState('')
-  const { title, source, icon, tone, badge, body } = item
-  const sizes = sizesOf(w.id)
+  const { source, icon, brand, tone, badge, body } = item
+  const title = w.title?.trim() || item.title
 
   return (
     <article
@@ -56,7 +79,7 @@ function WidgetCard({
       aria-label={title}
     >
       <header className="whead">
-        {icon && <span className="wicon" aria-hidden="true"><Icon name={icon} size={15} /></span>}
+        {(brand || icon) && <span className="wicon" aria-hidden="true">{brand ? <Brand app={brand} mark /> : <Icon name={icon!} size={15} />}</span>}
         <div>
           <h3>{title}</h3>
           <p className="m">{liveSource || source}</p>
@@ -64,26 +87,15 @@ function WidgetCard({
         {badge && <div className="wbadge">{badge}</div>}
         {!edit && (
           <Menu>
-            <MenuTrigger className="icon wsizebtn" aria-label={t('widget.resize', { title })}>
+            <MenuTrigger className="icon wsizebtn" aria-label={t('widget.options', { title })}>
               <Icon name="size" size={15} />
             </MenuTrigger>
             <MenuContent align="end" className="wsizemenu">
-              <p className="wsizemenu-head">{t('widget.sizeLabel')}</p>
-              {sizes.map((preset) => {
-                const active = w.w === preset.w && w.h === preset.h
-                const name = t(`widget.sizes.${preset.key}`)
-                return (
-                  <MenuItem
-                    key={preset.key}
-                    data-active={active ? '' : undefined}
-                    onSelect={() => onSetSize(preset.w, preset.h, name)}
-                  >
-                    <span className="wsize-glyph" data-cols={preset.w} data-rows={preset.h} aria-hidden="true" />
-                    <span>{name}</span>
-                    <span className="wsize-dim">{`${preset.w}×${preset.h}`}</span>
-                  </MenuItem>
-                )
-              })}
+              <SizeItems w={w} onSize={onSize} />
+              <MenuItem onSelect={onSettings}>
+                <Icon name="set" size={15} />
+                <span>{t('widget.settings.open')}</span>
+              </MenuItem>
             </MenuContent>
           </Menu>
         )}
@@ -99,7 +111,9 @@ function WidgetCard({
           </Button>
         )}
       </header>
-      <div className="well wbody">{body(setLiveSource)}</div>
+      <div className="well wbody">
+        <Look.Provider value={w}>{body(setLiveSource)}</Look.Provider>
+      </div>
       {edit && (
         <div className="wtools">
           <Button
@@ -120,24 +134,18 @@ function WidgetCard({
           >
             <Icon name="right" size={16} />
           </Button>
-          <div className="wsizepicker" role="group" aria-label={t('widget.sizeLabel')}>
-            {sizes.map((preset) => {
-              const active = w.w === preset.w && w.h === preset.h
-              const name = t(`widget.sizes.${preset.key}`)
-              return (
-                <Button
-                  key={preset.key}
-                  type="button"
-                  className="wsizepill"
-                  aria-pressed={active}
-                  aria-label={t('widget.resizeOption', { title, size: name })}
-                  onClick={() => onSetSize(preset.w, preset.h, name)}
-                >
-                  {`${preset.w}×${preset.h}`}
-                </Button>
-              )
-            })}
-          </div>
+          <Menu>
+            <MenuTrigger className="wsizenow" aria-label={t('widget.resize', { title })}>
+              {`${w.w}×${w.h}`}
+              <Icon name="down" size={14} />
+            </MenuTrigger>
+            <MenuContent align="center" className="wsizemenu">
+              <SizeItems w={w} onSize={onSize} />
+            </MenuContent>
+          </Menu>
+          <Button type="button" className="icon wsettings" aria-label={t('widget.settings.openFor', { title })} onClick={onSettings}>
+            <Icon name="set" size={16} />
+          </Button>
           <Button
             type="button"
             className="icon"
@@ -157,6 +165,7 @@ export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: 
   const [list, setList] = useState<Widget[]>(() => restore(localStorage.getItem(KEY), defaults))
   const [drag, setDrag] = useState('')
   const [say, setSay] = useState('')
+  const [setting, setSetting] = useState('')
   const grid = useRef<HTMLDivElement>(null)
   const before = useRef(new Map<string, DOMRect>())
   const current = useRef(list)
@@ -187,20 +196,22 @@ export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: 
     before.current.clear()
   }, [list])
 
+  const nameOf = (w: Widget): string => w.title?.trim() || items[w.id].title
   const shown = list.filter((w) => !w.hidden && items[w.id])
   const hidden = list.filter((w) => w.hidden && items[w.id])
+  const editing = shown.find((w) => w.id === setting)
   const at = (id: string) => current.current.findIndex((w) => w.id === id)
   const step = (id: string, by: number) => {
     const idx = shown.findIndex((w) => w.id === id)
     const target = shown[Math.max(0, Math.min(shown.length - 1, idx + by))]
     if (target && target.id !== id) {
-      save(move(current.current, at(id), at(target.id)), t('widget.moved', { title: items[id].title }))
+      save(move(current.current, at(id), at(target.id)), t('widget.moved', { title: nameOf(current.current[at(id)]) }))
     }
   }
   const jump = (id: string, edge: 'first' | 'last') => {
     const target = edge === 'first' ? shown[0] : shown[shown.length - 1]
     if (target && target.id !== id) {
-      save(move(current.current, at(id), at(target.id)), t('widget.moved', { title: items[id].title }))
+      save(move(current.current, at(id), at(target.id)), t('widget.moved', { title: nameOf(current.current[at(id)]) }))
     }
   }
   const patch = (id: string, f: (w: Widget) => Widget, message: string) =>
@@ -259,10 +270,10 @@ export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: 
               key={w.id}
               type="button"
               className="dashed"
-              onClick={() => patch(w.id, (x) => ({ ...x, hidden: false }), t('widget.added', { title: items[w.id].title }))}
+              onClick={() => patch(w.id, (x) => ({ ...x, hidden: false }), t('widget.added', { title: nameOf(w) }))}
             >
               <Icon name="plus" size={15} />
-              {items[w.id].title}
+              {nameOf(w)}
             </Button>
           ))}
           {!hidden.length && <span className="m">{t('widget.allAdded')}</span>}
@@ -285,13 +296,26 @@ export function Widgets({ defaults, items, edit }: { defaults: Widget[]; items: 
             onDragDown={down(w.id)}
             onKeyMove={keys(w.id)}
             onStep={(by) => step(w.id, by)}
-            onSetSize={(cols, rows, label) =>
-              patch(w.id, (x) => setSize(x, cols, rows), t('widget.resizedTo', { title: items[w.id].title, size: label }))
-            }
-            onHide={() => patch(w.id, (x) => ({ ...x, hidden: true }), t('widget.hidden', { title: items[w.id].title }))}
+            onSize={(p) => patch(w.id, (x) => setSize(x, p.w, p.h), t('widget.resizedTo', { title: nameOf(w), size: t(`widget.sizes.${p.key}`) }))}
+            onSettings={() => setSetting(w.id)}
+            onHide={() => patch(w.id, (x) => ({ ...x, hidden: true }), t('widget.hidden', { title: nameOf(w) }))}
           />
         ))}
       </div>
+      {editing && (
+        <Suspense fallback={null}>
+          <WidgetSettings
+            w={editing}
+            title={items[editing.id].title}
+            onChange={(next) => patch(next.id, () => next, '')}
+            onClose={() => {
+              setSetting('')
+              // The menu row that opened the dialog is gone, so focus goes back to the button of the widget.
+              requestAnimationFrame(() => document.querySelector<HTMLElement>(`#widget-${editing.id} :is(.wsizebtn,.wsettings)`)?.focus())
+            }}
+          />
+        </Suspense>
+      )}
       <p className="sr" role="status">{say}</p>
     </section>
   )

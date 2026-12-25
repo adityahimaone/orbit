@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { move, nearest, restore, setSize, sizesOf, type Widget } from './layout'
+import { move, nearest, partsOf, restore, setSize, sizesOf, type Widget } from './layout'
 
 const d = (id: string, hidden = false): Widget => ({ id, w: 1, h: 1, hidden })
 
@@ -23,4 +23,19 @@ test('a size that a widget no longer offers moves to the nearest one', () => {
   expect(near('mail', 1, 2)).toEqual([1, 2])
   expect(near('logs', 4, 2)).toEqual([4, 2])
   expect(sizesOf('t3').map((s) => s.key)).toEqual(['s', 'm', 'l'])
+})
+
+test('widget settings survive a reload, and what a widget does not have is dropped', () => {
+  const saved = JSON.stringify([{ id: 'apps', w: 2, h: 1, title: 'Mine', label: '  ', off: ['note', 'list', 'nonsense'] }, { id: 'tls', w: 1, h: 1, title: 'x'.repeat(90), off: 'note' }])
+  const [apps, tls] = restore(saved, [d('apps'), d('tls')])
+  expect(apps).toEqual({ id: 'apps', w: 2, h: 1, hidden: false, title: 'Mine', off: ['note'] })
+  expect(tls.title).toHaveLength(40)
+  expect(tls.off).toBeUndefined()
+})
+
+test('the device map is added under a saved layout and offers tall sizes only', () => {
+  const map: Widget = { id: 'map', w: 4, h: 3, hidden: false }
+  expect(restore('[{"id":"a","w":1,"h":1}]', [d('a'), map]).map((w) => w.id)).toEqual(['a', 'map'])
+  expect(sizesOf('map').map((s) => `${s.w}x${s.h}`)).toEqual(['1x2', '2x2', '4x2', '4x3'])
+  expect(partsOf('map')).toEqual(['value', 'devices'])
 })

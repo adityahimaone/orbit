@@ -42,7 +42,10 @@ export default function Connect({ agent: a, token: first, onClose }: { agent: Hu
         <>
           {token ? <><p>{t('agents.tokenOnce')}</p><Copy label={VARIABLES[0]} text={token} /></> : <p>{t(browser ? 'connect.noToken' : 'connect.tokenGone')}</p>}
           <p className="m">{t('agents.accessNote')}</p>
-          <div className="row"><Button type="button" className="btn small" onClick={() => setAsking('token')}>{t('agents.newToken')}</Button></div>
+          <div className="row">
+            <Button type="button" className="btn small" onClick={() => setAsking('token')}>{t('agents.newToken')}</Button>
+            {!browser && <Button type="button" className="btn small" onClick={() => setAsking('browser')}>{t('agents.browser')}</Button>}
+          </div>
         </>
       )}
       {tab === 'steps' && (
