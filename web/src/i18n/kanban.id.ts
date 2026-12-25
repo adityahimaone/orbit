@@ -2,6 +2,8 @@ import type en from './kanban.en'
 
 export default {
   kanban: {
+    all: { lead: 'Semua run dari seluruh board.', waiting: 'Perlu kamu', active: 'Sedang jalan', recent: 'Terakhir', none: 'Belum ada run. Mulai dari kartu yang bertahap.', review: 'Perlu direview', question: 'Bertanya: {{question}}', open: 'Buka kartu' },
+    machines: { lead: 'Komputer yang bisa mengerjakan kartu. Folder dan izin diubah di link.json di komputernya, bukan di sini.', none: 'Belum ada komputer. Tambahkan di Hub MCP, bagian Komputer.', add: 'Tambah komputer', nothing: 'Belum menawarkan folder. Tambahkan "runs" di link.json, lihat docs/DEPLOY.md, Runs.', online: 'Online', offline: 'Offline', seen: 'Terakhir terlihat {{age}}', version: 'Orbit Link {{version}}', parallel_one: '{{count}} run sekaligus', parallel_other: '{{count}} run sekaligus', folders: 'Folder', lately: '30 hari terakhir', counts: '{{done}} selesai, {{failed}} gagal, {{stopped}} dihentikan, {{active}} sekarang', failure: 'Gagal terakhir: {{why}}, {{age}}' },
     lead: 'Board milikmu sendiri. Kartu yang bertahap bisa dikerjakan harness di komputermu.',
     board: 'Board', newBoard: 'Board baru', editBoard: 'Pengaturan board', emoji: 'Emoji (opsional)', firstBoard: 'Belum ada board. Buat satu untuk mulai.',
     archived: 'Diarsipkan', archive: 'Arsipkan', unarchive: 'Kembalikan', archivedNote: 'Board ini diarsipkan. Kembalikan lewat pengaturan board untuk menambah kartu.',

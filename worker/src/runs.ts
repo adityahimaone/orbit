@@ -38,6 +38,45 @@ export async function targets(reg: Registry) {
   return Promise.all(results.map(async (m) => ({ id: m.id, name: m.name, online: await online(reg, m.id), workspaces: (JSON.parse(m.runs) as RunOffer).workspaces })))
 }
 
+const LISTED = `SELECT r.id, r.card_id, r.machine, COALESCE(m.name, r.machine) AS machine_name, r.workspace, r.harness, r.state, r.code, r.created_at, r.question, c.title, c.status, c.board_id, b.name AS board, b.emoji
+  FROM runs r JOIN cards c ON c.id = r.card_id JOIN boards b ON b.id = c.board_id LEFT JOIN machines m ON m.id = r.machine`
+/** The newest run of its card. Only that one can still wait for the owner. */
+const NEWEST = 'r.id = (SELECT n.id FROM runs n WHERE n.card_id = r.card_id ORDER BY n.created_at DESC, n.started_at DESC LIMIT 1)'
+type Listed = Pick<Run, 'id' | 'card_id' | 'machine' | 'workspace' | 'harness' | 'state' | 'code' | 'created_at' | 'question'> & { machine_name: string; title: string; status: string; board_id: string; board: string; emoji: string }
+
+/** Every run across the boards: what waits for the owner, what is going on, and what ended lately. */
+export async function overview(reg: Registry) {
+  const list = async (where: string) => (await reg.db.prepare(`${LISTED} WHERE ${where} ORDER BY r.created_at DESC, r.started_at DESC LIMIT 50`).all<Listed>()).results
+    .map(({ question, ...r }) => ({ ...r, question: question ? (JSON.parse(question) as { question: string }).question : '' }))
+  const waiting = await list(`b.archived_at = 0 AND c.status IN ('waiting_input', 'review') AND r.state NOT IN ${ACTIVE} AND ${NEWEST}`)
+  const active = await list(`r.state IN ${ACTIVE}`)
+  const held = new Set([...waiting, ...active].map((r) => r.id))
+  return { waiting, active, recent: (await list(`r.state NOT IN ${ACTIVE}`)).filter((r) => !held.has(r.id)) }
+}
+
+/** How far back the counts of a harness look. */
+const COUNTED = 30 * 86_400
+
+/** Every computer, what it offers to run, and how its runs went. Nothing here can be changed from Orbit. */
+export async function computers(reg: Registry) {
+  const { results } = await reg.db.prepare('SELECT id, name, runs, version, seen_at FROM machines WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; runs: string; version: string; seen_at: number }>()
+  const since = reg.now() - COUNTED
+  const counts = (await reg.db.prepare(`SELECT machine, harness, COUNT(CASE WHEN state = 'done' THEN 1 END) AS done, COUNT(CASE WHEN state = 'failed' THEN 1 END) AS failed, COUNT(CASE WHEN state = 'stopped' THEN 1 END) AS stopped, COUNT(CASE WHEN state IN ${ACTIVE} THEN 1 END) AS active
+    FROM runs WHERE created_at > ? OR state IN ${ACTIVE} GROUP BY machine, harness ORDER BY harness`).bind(since).all<{ machine: string; harness: string; done: number; failed: number; stopped: number; active: number }>()).results
+  const failures = (await reg.db.prepare("SELECT machine, harness, code, MAX(ended_at) AS at FROM runs WHERE state = 'failed' AND created_at > ? GROUP BY machine, harness").bind(since).all<{ machine: string; harness: string; code: string; at: number }>()).results
+  return Promise.all(results.map(async (m) => {
+    const offer = m.runs ? (JSON.parse(m.runs) as RunOffer) : null
+    return {
+      id: m.id, name: m.name, version: m.version, seen_at: m.seen_at, online: await online(reg, m.id),
+      parallel: offer?.parallel ?? 0, workspaces: offer?.workspaces ?? [],
+      stats: counts.filter((c) => c.machine === m.id).map(({ machine: _, ...c }) => {
+        const f = failures.find((x) => x.machine === m.id && x.harness === c.harness)
+        return { ...c, last_failure: f ? { code: f.code, at: f.at } : null }
+      }),
+    }
+  }))
+}
+
 /** Stops what works on these cards and drops the kept output. For a card or board that goes. */
 export async function forgetRuns(reg: Registry, where: string, ...args: unknown[]) {
   const { results } = await reg.db.prepare(`SELECT r.id, r.machine, r.state FROM runs r WHERE ${where}`).bind(...args).all<{ id: string; machine: string; state: string }>()
@@ -184,6 +223,8 @@ export async function runLog(reg: Registry, id: string, after: number, wait: boo
 
 export const runReads: Read[] = [
   { path: /^targets$/, run: async (reg) => ({ machines: await targets(reg) }) },
+  { path: /^runs$/, run: (reg) => overview(reg) },
+  { path: /^harness$/, run: async (reg) => ({ machines: await computers(reg) }) },
   { path: new RegExp(`^cards/${CARD}/files/(\\d{1,12})$`), run: async (reg, [key, file]) => {
     const f = await reg.db.prepare('SELECT name, data FROM card_files WHERE id = ? AND card_id = ?').bind(Number(file), key).first()
     if (!f) throw new HttpError(404, 'not_found')
