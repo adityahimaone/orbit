@@ -6,6 +6,7 @@ export default {
     board: 'Board', newBoard: 'Board baru', editBoard: 'Pengaturan board', emoji: 'Emoji (opsional)', firstBoard: 'Belum ada board. Buat satu untuk mulai.',
     archived: 'Diarsipkan', archive: 'Arsipkan', unarchive: 'Kembalikan', archivedNote: 'Board ini diarsipkan. Kembalikan lewat pengaturan board untuk menambah kartu.',
     deleteBoard: 'Hapus board', deleteBoardTitle: 'Hapus {{name}}?', deleteBoardText_one: '{{count}} kartu di dalamnya ikut terhapus dan tidak bisa dikembalikan. Arsipkan kalau mau tetap disimpan.', deleteBoardText_other: '{{count}} kartu di dalamnya ikut terhapus dan tidak bisa dikembalikan. Arsipkan kalau mau tetap disimpan.', boardDeleted: 'Board dihapus.',
+    agents: 'Agent boleh', access: { write: 'Baca dan ubah', read: 'Hanya baca', none: 'Tidak melihatnya' },
     columns: 'Kolom', status: { backlog: 'Backlog', todo: 'To do', blocked: 'Tertahan', in_progress: 'Dikerjakan', waiting_input: 'Menunggu jawaban', review: 'Review', done: 'Selesai', failed: 'Gagal' },
     find: 'Cari kartu', findHint: 'Judul atau label', label: 'Label', anyLabel: 'Semua label', priority: 'Prioritas', anyPriority: 'Semua prioritas',
     level: { p0: 'Tidak ada', p1: 'Rendah', p2: 'Sedang', p3: 'Tinggi' }, mark: { p1: 'Prioritas rendah', p2: 'Prioritas sedang', p3: 'Prioritas tinggi' }, more_one: 'Tampilkan {{count}} lagi', more_other: 'Tampilkan {{count}} lagi',

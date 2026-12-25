@@ -74,7 +74,7 @@ export type T3 = { hub: boolean; max: number; sources: SourceState[]; connection
 export type T3Options = { hidden: number; projects: (T3Project & { git: boolean })[]; models: { provider: string; model: string; label: string }[] }
 export type T3Detail = { thread: T3Thread; earlier: boolean; messages: { id: string; from: 'you' | 'agent'; text: string; cut: boolean; at: string }[] }
 
-export type KanbanBoard = { id: string; name: string; emoji: string; archived_at: number }
+export type KanbanBoard = { id: string; name: string; emoji: string; archived_at: number; agents: 'none' | 'read' | 'write' }
 export type KanbanBoards = { boards: (KanbanBoard & { cards: number; open: number })[] }
 export type KanbanCard = { id: string; board_id: string; parent_id: string | null; title: string; status: CardStatus; mode: CardMode; priority: number; due: string; labels: string[]; version: number; created_at: number; updated_at: number; needs: string[] }
 export type KanbanView = { board: KanbanBoard; cards: (KanbanCard & { comments: number })[] }

@@ -5,6 +5,7 @@ export default {
     board: 'Board', newBoard: 'New board', editBoard: 'Board settings', emoji: 'Emoji (optional)', firstBoard: 'No board yet. Create one to start.',
     archived: 'Archived', archive: 'Archive', unarchive: 'Bring back', archivedNote: 'This board is archived. Bring it back in the board settings to add cards.',
     deleteBoard: 'Delete board', deleteBoardTitle: 'Delete {{name}}?', deleteBoardText_one: 'Its {{count}} card goes with it and cannot be brought back. Archive the board to keep it.', deleteBoardText_other: 'Its {{count}} cards go with it and cannot be brought back. Archive the board to keep them.', boardDeleted: 'Board deleted.',
+    agents: 'Agents may', access: { write: 'Read and change', read: 'Only read', none: 'Not see it' },
     columns: 'Columns', status: { backlog: 'Backlog', todo: 'To do', blocked: 'Blocked', in_progress: 'In progress', waiting_input: 'Waiting for input', review: 'Review', done: 'Done', failed: 'Failed' },
     find: 'Search cards', findHint: 'Title or label', label: 'Label', anyLabel: 'All labels', priority: 'Priority', anyPriority: 'All priorities',
     level: { p0: 'None', p1: 'Low', p2: 'Medium', p3: 'High' }, mark: { p1: 'Low priority', p2: 'Medium priority', p3: 'High priority' }, more_one: 'Show {{count}} more', more_other: 'Show {{count}} more',

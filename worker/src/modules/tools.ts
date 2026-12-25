@@ -83,7 +83,7 @@ async function one(reg: Registry, id: string) {
 export const credential = (reg: Registry, c: Connection) => (c.auth === 'none' ? null : c.auth === 'oauth' ? accessToken(reg, c) : unseal(reg.env, c.id, c.url, c as Sealed))
 
 /** How to reach a server: over HTTPS, or through the computer that shares it. */
-export const outlet = (reg: Registry, { id, url, kind }: Pick<Connection, 'id' | 'url' | 'kind'>) => (kind === 'api' ? apiFetch(reg, id, url) : url === SELF ? selfFetch(reg) : machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
+export const outlet = (reg: Registry, { id, url, kind }: Pick<Connection, 'id' | 'url' | 'kind'>, who = '') => (kind === 'api' ? apiFetch(reg, id, url) : url === SELF ? selfFetch(reg, who) : machineOf(url) ? linkFetch(reg) : reg.deps.fetch)
 
 export type Content = { content: unknown[]; structuredContent?: unknown; isError?: boolean }
 
@@ -104,7 +104,7 @@ export async function runTool(reg: Registry, who: string, t: Pick<ToolRow, 'conn
     c = await one(reg, t.connection)
     token = await credential(reg, c)
     const result: Record<string, unknown> = demoMode(reg.env) && c.url !== SELF ? { content: [{ type: 'text', text: `Sample answer of ${t.name}` }] }
-      : await callTool({ url: c.url, token, place: c.place, protocol: c.protocol }, t.name, args, (JSON.parse(t.definition) as Definition).inputSchema, outlet(reg, c))
+      : await callTool({ url: c.url, token, place: c.place, protocol: c.protocol }, t.name, args, (JSON.parse(t.definition) as Definition).inputSchema, outlet(reg, c, who))
     const out: Content = { content: Array.isArray(result.content) ? result.content : [] }
     if (result.structuredContent !== undefined) out.structuredContent = result.structuredContent
     if (result.isError === true) out.isError = true
@@ -149,7 +149,9 @@ async function sync(reg: Registry, c: Connection) {
   await reg.db.batch([
     reg.db.prepare("UPDATE connections SET checked_at = ?1, ok_at = ?1, error = '', protocol = ?2, server = ?3 WHERE id = ?4").bind(now, found.protocol, found.server, c.id),
     ...found.tools.filter((t) => known.get(t.name)?.hash !== t.hash || known.get(t.name)?.gone).map((t) =>
-      reg.db.prepare('INSERT INTO tools (connection, name, definition, hash, seen) VALUES (?1,?2,?3,?4,?4) ON CONFLICT(connection, name) DO UPDATE SET definition = excluded.definition, hash = excluded.hash, gone = 0').bind(c.id, t.name, t.definition, t.hash)),
+      reg.db.prepare('INSERT INTO tools (connection, name, definition, hash, seen, dangerous) VALUES (?1,?2,?3,?4,?4,?5) ON CONFLICT(connection, name) DO UPDATE SET definition = excluded.definition, hash = excluded.hash, gone = 0')
+        // Orbit knows its own tools: one that destroys always asks, whatever a rule for many tools says.
+        .bind(c.id, t.name, t.definition, t.hash, c.url === SELF && (JSON.parse(t.definition) as Definition).annotations?.destructiveHint === true ? 1 : 0)),
     // The row stays, so that a blocked tool can not come back as a new one.
     ...results.filter((r) => !names.has(r.name) && !r.gone).map((r) => reg.db.prepare('UPDATE tools SET gone = 1 WHERE connection = ? AND name = ?').bind(c.id, r.name)),
   ])

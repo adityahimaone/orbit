@@ -18,10 +18,11 @@ export function BoardForm({ board, done, onClose }: { board?: Board; done: (id: 
   const [name, setName] = useState(board?.name ?? '')
   const [emoji, setEmoji] = useState(board?.emoji ?? '')
   const [removing, setRemoving] = useState(false)
+  const [agents, setAgents] = useState(board?.agents ?? 'write')
   const save = async (archived: boolean) => {
     let id = board?.id ?? ''
     const ok = await act(async () => {
-      if (board) await api(`${at}/boards/${id}`, 'PUT', { name, emoji, archived })
+      if (board) await api(`${at}/boards/${id}`, 'PUT', { name, emoji, archived, agents })
       else id = (await api<{ id: string }>(`${at}/boards`, 'POST', { name, emoji })).id
     })
     if (ok) { done(id); onClose() }
@@ -32,6 +33,7 @@ export function BoardForm({ board, done, onClose }: { board?: Board; done: (id: 
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void save(archived) }}>
         <TextField label={t('common.name')} value={name} onChange={setName} required maxLength={60} autoFocus />
         <TextField label={t('kanban.emoji')} value={emoji} onChange={setEmoji} maxLength={16} />
+        {board && <Picker label={t('kanban.agents')} value={agents} options={(['write', 'read', 'none'] as const).map((a) => [a, t(`kanban.access.${a}`)] as const)} onChange={setAgents} />}
         <div className="row end">
           {board && <Button type="button" className="btn danger" onClick={() => setRemoving(true)}>{t('kanban.deleteBoard')}</Button>}
           {board && <Button type="button" className="btn" onClick={() => save(!archived)}>{t(archived ? 'kanban.unarchive' : 'kanban.archive')}</Button>}
