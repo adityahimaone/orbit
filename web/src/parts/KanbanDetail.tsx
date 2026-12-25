@@ -15,7 +15,7 @@ import { CardForm } from './KanbanForms'
 type Cards = KanbanView['cards']
 const at = '/api/m/kanban/cards'
 const column = (s?: string) => tx(`kanban.status.${s}`, s ?? '')
-const who = (actor: string) => (actor === 'owner' ? t('kanban.you') : actor === 'orbit' ? t('kanban.orbit') : actor.replace(/^agent:/, ''))
+const who = (actor: string) => (actor === 'owner' ? t('kanban.you') : actor === 'orbit' ? t('kanban.orbit') : actor === 'import' ? t('kanban.imported') : actor.replace(/^(agent|studio):/, ''))
 
 const happened = ({ kind, data }: Detail['events'][number]) =>
   tx(`kanban.event.${kind}`, kind, { title: data.title, from: column(data.from), to: column(data.to), fields: data.fields?.map((f) => tx(`kanban.field.${f}`, f)).join(', ') })

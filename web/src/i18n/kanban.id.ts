@@ -7,6 +7,7 @@ export default {
     archived: 'Diarsipkan', archive: 'Arsipkan', unarchive: 'Kembalikan', archivedNote: 'Board ini diarsipkan. Kembalikan lewat pengaturan board untuk menambah kartu.',
     deleteBoard: 'Hapus board', deleteBoardTitle: 'Hapus {{name}}?', deleteBoardText_one: '{{count}} kartu di dalamnya ikut terhapus dan tidak bisa dikembalikan. Arsipkan kalau mau tetap disimpan.', deleteBoardText_other: '{{count}} kartu di dalamnya ikut terhapus dan tidak bisa dikembalikan. Arsipkan kalau mau tetap disimpan.', boardDeleted: 'Board dihapus.',
     agents: 'Agent boleh', access: { write: 'Baca dan ubah', read: 'Hanya baca', none: 'Tidak melihatnya' },
+    imported: 'Impor', import: { open: 'Impor', title: 'Impor dari Switchyard Studio', lead: 'Menyalin board sekali, beserta kartu dan komentarnya. Alamat dan token tidak disimpan. Kalau dijalankan lagi, hanya yang belum ada yang ditambahkan.', url: 'Alamat Studio (https)', token: 'Token API dengan scope read', look: 'Tampilkan board', read: 'Board sudah dibaca.', cards_one: '{{count}} kartu', cards_other: '{{count}} kartu', here_one: '{{count}} sudah ada di sini', here_other: '{{count}} sudah ada di sini', none: 'Tidak ada board untuk disalin.', office: 'Tidak disalin karena kerjaan kantor: {{boards}} board dan {{cards}} kartu.', back: 'Kembali', go: 'Impor', step: 'Menyalin {{name}}…', done: 'Impor selesai.' },
     columns: 'Kolom', status: { backlog: 'Backlog', todo: 'To do', blocked: 'Tertahan', in_progress: 'Dikerjakan', waiting_input: 'Menunggu jawaban', review: 'Review', done: 'Selesai', failed: 'Gagal' },
     find: 'Cari kartu', findHint: 'Judul atau label', label: 'Label', anyLabel: 'Semua label', priority: 'Prioritas', anyPriority: 'Semua prioritas',
     level: { p0: 'Tidak ada', p1: 'Rendah', p2: 'Sedang', p3: 'Tinggi' }, mark: { p1: 'Prioritas rendah', p2: 'Prioritas sedang', p3: 'Prioritas tinggi' }, more_one: 'Tampilkan {{count}} lagi', more_other: 'Tampilkan {{count}} lagi',
@@ -23,6 +24,7 @@ export default {
     deleteTitle: 'Hapus kartu ini?', deleteText: '{{title}} dan komentarnya tidak bisa dikembalikan. Subtask-nya tetap ada.', deleted: 'Kartu dihapus.',
   },
   errors: {
+    studio_unreachable: 'Studio tidak menjawab. Alamatnya harus bisa diakses dari internet lewat https, tanpa halaman login di depannya.', studio_token: 'Studio menolak token ini.', studio_unclear: 'Jawaban Studio tidak dimengerti Orbit.', studio_too_large: 'Board ini terlalu besar untuk disalin.',
     too_many_boards: 'Paling banyak 30 board.', too_many_cards: 'Satu board paling banyak berisi 2.000 kartu.', board_archived: 'Board ini diarsipkan.', card_changed: 'Kartu ini baru saja berubah. Lihat lagi dulu.',
     move_not_allowed: 'Kartu ini tidak bisa langsung ke kolom itu.', card_cycle: 'Kartu-kartu ini akan saling menunggu.',
   },

@@ -233,6 +233,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Open', resolved: 'Resolved', snoozed: 'Snoozed' },
   },
   actions: {
+    kanban_import: 'Kanban board imported',
     kanban_board_delete: 'Kanban board deleted', kanban_card_delete: 'Kanban card deleted',
     t3_start: 'T3 Code thread started', t3_message: 'T3 Code thread messaged', t3_stop: 'T3 Code thread stopped', t3_projects: 'T3 Code projects chosen',
     tools_view_saved: 'View saved', tools_view_removed: 'View deleted', tools_outside: 'Who writes in an app changed', tools_agent_browser: 'Agent uses browser sign-in', tools_skill_saved: 'Skill saved', tools_skill_removed: 'Skill deleted', tools_pattern: 'Rule for many tools saved', tools_pattern_removed: 'Rule for many tools removed', tools_rule: 'Tool rule changed', tools_machine_added: 'Computer added', tools_machine_removed: 'Computer removed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',

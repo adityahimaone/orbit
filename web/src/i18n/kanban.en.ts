@@ -6,6 +6,7 @@ export default {
     archived: 'Archived', archive: 'Archive', unarchive: 'Bring back', archivedNote: 'This board is archived. Bring it back in the board settings to add cards.',
     deleteBoard: 'Delete board', deleteBoardTitle: 'Delete {{name}}?', deleteBoardText_one: 'Its {{count}} card goes with it and cannot be brought back. Archive the board to keep it.', deleteBoardText_other: 'Its {{count}} cards go with it and cannot be brought back. Archive the board to keep them.', boardDeleted: 'Board deleted.',
     agents: 'Agents may', access: { write: 'Read and change', read: 'Only read', none: 'Not see it' },
+    imported: 'Import', import: { open: 'Import', title: 'Import from Switchyard Studio', lead: 'Copies boards once, with their cards and comments. The address and token are not kept. Running it again only adds what is missing.', url: 'Address of Studio (https)', token: 'API token with scope read', look: 'Show boards', read: 'Boards read.', cards_one: '{{count}} card', cards_other: '{{count}} cards', here_one: '{{count}} already here', here_other: '{{count}} already here', none: 'No board to copy.', office: 'Left out as office work: {{boards}} boards and {{cards}} cards.', back: 'Back', go: 'Import', step: 'Copying {{name}}…', done: 'Import finished.' },
     columns: 'Columns', status: { backlog: 'Backlog', todo: 'To do', blocked: 'Blocked', in_progress: 'In progress', waiting_input: 'Waiting for input', review: 'Review', done: 'Done', failed: 'Failed' },
     find: 'Search cards', findHint: 'Title or label', label: 'Label', anyLabel: 'All labels', priority: 'Priority', anyPriority: 'All priorities',
     level: { p0: 'None', p1: 'Low', p2: 'Medium', p3: 'High' }, mark: { p1: 'Low priority', p2: 'Medium priority', p3: 'High priority' }, more_one: 'Show {{count}} more', more_other: 'Show {{count}} more',
@@ -22,6 +23,7 @@ export default {
     deleteTitle: 'Delete this card?', deleteText: '{{title}} and its comments cannot be brought back. Its subtasks stay.', deleted: 'Card deleted.',
   },
   errors: {
+    studio_unreachable: 'Studio did not answer. It has to be reachable from the internet over https, without a sign-in page in front.', studio_token: 'Studio did not accept this token.', studio_unclear: 'Studio gave an answer that Orbit does not understand.', studio_too_large: 'This board is too large to copy.',
     too_many_boards: 'At most 30 boards can be kept.', too_many_cards: 'A board can have at most 2,000 cards.', board_archived: 'This board is archived.', card_changed: 'This card was changed in the meantime. Look at it again.',
     move_not_allowed: 'This card cannot go straight to that column.', card_cycle: 'These cards would wait for each other.',
   },

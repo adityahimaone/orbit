@@ -234,6 +234,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Terbuka', resolved: 'Selesai', snoozed: 'Ditunda' },
   },
   actions: {
+    kanban_import: 'Board kanban diimpor',
     kanban_board_delete: 'Board kanban dihapus', kanban_card_delete: 'Kartu kanban dihapus',
     t3_start: 'Thread T3 Code dimulai', t3_message: 'Pesan dikirim ke thread T3 Code', t3_stop: 'Thread T3 Code dihentikan', t3_projects: 'Proyek T3 Code dipilih',
     tools_view_saved: 'Tampilan disimpan', tools_view_removed: 'Tampilan dihapus', tools_outside: 'Penulis isi aplikasi diubah', tools_agent_browser: 'Agen memakai masuk lewat browser', tools_skill_saved: 'Skill disimpan', tools_skill_removed: 'Skill dihapus', tools_pattern: 'Aturan banyak tool disimpan', tools_pattern_removed: 'Aturan banyak tool dihapus', tools_rule: 'Aturan tool diubah', tools_machine_added: 'Komputer ditambahkan', tools_machine_removed: 'Komputer dihapus', tools_call: 'Tool dijalankan agent', tools_approval_asked: 'Agent minta persetujuan', tools_approved: 'Panggilan tool disetujui', tools_approval_denied: 'Panggilan tool ditolak', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',

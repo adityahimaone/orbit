@@ -101,6 +101,10 @@ runs nothing yet. Agents reach the boards through the `orbit://self` server of t
 follows the hub's rules, each board says whether agents may change it, read it or not see it, and deleting always asks. Every change is in the card's history, and deletions are in the audit log. Deleting a board asks for a recent
 passkey login. No office data belongs here.
 
+**Import** copies boards from Switchyard Studio through its API (address and a `read` token, neither stored). Studio has to
+be reachable over public https. Boards, cards or comments that name the office are left out, and running it again only adds
+what is missing.
+
 ## T3 Code
 
 `/t3code` lists the open threads of [T3 Code](https://t3.codes) on your computers and starts, messages and stops them.

@@ -3,6 +3,7 @@
 import { record } from '../audit.ts'
 import type { Item, Module, Read, Registry, Write } from '../registry.ts'
 import { body, HttpError, json, token } from '../util.ts'
+import { studioWrites } from '../studio.ts'
 import { canMove, type CardMode, type CardStatus, MAX_LABELS, modes, startable, statuses } from '../../../web/src/kanban.ts'
 import { parse, today } from './renewal.ts'
 
@@ -16,9 +17,9 @@ export const OWNER = 'owner'
 const BOARD = '(b_[\\w-]{11})'
 const CARD = '(c_[\\w-]{11})'
 
-type Row = { id: string; board_id: string; parent_id: string | null; pos: number; title: string; status: CardStatus; mode: CardMode; priority: number; due: string; labels: string; version: number; created_at: number; updated_at: number }
+type Row = { id: string; board_id: string; parent_id: string | null; pos: number; title: string; status: CardStatus; mode: CardMode; harness: string; model: string; priority: number; due: string; labels: string; version: number; created_at: number; updated_at: number }
 type Full = Row & { prompt: string; acceptance: string }
-const COLUMNS = 'id, board_id, parent_id, pos, title, status, mode, priority, due, labels, version, created_at, updated_at'
+const COLUMNS = 'id, board_id, parent_id, pos, title, status, mode, harness, model, priority, due, labels, version, created_at, updated_at'
 
 export type Actor = string // 'owner', or 'agent:<id>'
 
@@ -248,6 +249,7 @@ export async function addComment(reg: Registry, actor: Actor, key: string, said:
 // `own`: there is nothing to fetch after a write.
 const ok = () => json({ ok: true })
 const writes: Write[] = [
+  ...studioWrites,
   { method: 'POST', path: /^boards$/, own: true, run: async (reg, _, req) => json({ id: await createBoard(reg, await body(req)) }) },
   { method: 'PUT', path: new RegExp(`^boards/${BOARD}$`), own: true, run: async (reg, [key], req) => {
     const b = await body(req)
