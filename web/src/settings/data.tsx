@@ -2,16 +2,18 @@ import { send } from '../actions'
 import { age } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
-import type { Integration, Source } from '../types'
+import type { Integration, Source, Version } from '../types'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
 import { Card, Load, Status } from '../ui/kit'
 
 export function Sources() {
   const sources = useLive<Source[]>('/api/sources')
+  const version = useLive<Version>('/api/version').data
   const now = Date.now()
   return (
     <Card quiet title={t('settings.dataSources')}>
+      {version?.commit && <p className="m pad">{t('settings.version', { commit: version.commit })}</p>}
       <Load q={sources}>
         {(list) => (
           <ul className="list">

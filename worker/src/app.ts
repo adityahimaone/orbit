@@ -1,6 +1,7 @@
 // Guards and routes. Order for every request: Cloudflare Access JWT, then for the API:
 // passkey session, origin check on writes, module switch, audit.
 import { accessClaims } from './access.ts'
+import { version } from './version.ts'
 import { pushDevices, pushServices, pushVault, sendVault } from './agent.ts'
 import { configured, readConfig, sendTest, snoozeFor, writeConfig } from './alerts.ts'
 import { entries, intact, record } from './audit.ts'
@@ -278,6 +279,7 @@ const routes: Route[] = [
   }, { limited: true }),
   read('sources', (c) => c.reg.sourceList()),
   read('history', (c) => c.reg.history()),
+  read('version', (c) => version(c.reg)),
   read('activity', (c) => c.reg.activity(40)),
   read('integrations', async (c) => {
     const e = c.env

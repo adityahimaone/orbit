@@ -50,7 +50,8 @@ For every "Worker secret" row above: `npx wrangler secret put NAME --name orbit`
 (accept creating the Worker the first time). They survive later deploys.
 
 Do not save a secret in the Cloudflare dashboard while a deploy runs, or from a page opened before the last one: on
-2026-12-25 such a save put older code live again, without any notice. If it happens, run the deploy workflow again.
+2026-12-25 such a save put older code live again. Orbit then shows a banner with both commits, unless the code that came
+back is older than the banner. Run the deploy workflow again.
 
 ## 3. Access for the agent (Zero Trust dashboard)
 

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type
 import { theme } from './actions'
 import type { Auth } from './App'
 import type { Item } from './format'
+import type { Version } from './types'
 import { settingsWords, t } from './i18n'
 import { useLive } from './live'
 import { lock } from './lock'
@@ -28,6 +29,7 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
   const [palette, setPalette] = useState(false)
   const [more, setMore] = useState(false)
   const attention = useLive<Item[]>('/api/attention')
+  const version = useLive<Version>('/api/version').data
   const online = useSyncExternalStore(onConnection, () => navigator.onLine)
   const main = useRef<HTMLElement>(null)
   const { entry, child } = locate(url)
@@ -74,6 +76,7 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
         </header>
         <main id="content" ref={main} tabIndex={-1}>
           {!online && <p role="status" className="banner">{t('app.offline')}</p>}
+          {version?.stale && <p role="alert" className="banner">{t('app.stale', { commit: version.commit, latest: version.latest })}</p>}
           {children}
         </main>
       </div>

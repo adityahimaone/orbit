@@ -23,6 +23,8 @@ export interface Env {
   /** Bot token and chat for alerts. */
   ORBIT_TELEGRAM_TOKEN?: string
   ORBIT_TELEGRAM_CHAT?: string
+  /** The commit this code was built from, set by the deploy workflow. */
+  ORBIT_COMMIT?: string
   ORBIT_EXTRA_HOSTS?: string
   ORBIT_IMPORTANT_NODES?: string
   /** Skips Access validation. Only honoured on localhost. */
