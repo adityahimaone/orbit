@@ -415,6 +415,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Open', resolved: 'Resolved', snoozed: 'Snoozed' },
   },
   actions: {
+    context_source: 'Context source chosen', context_approve: 'Memory approved', context_write: 'Memory written to the vault', context_reject: 'Memory rejected',
     kanban_import: 'Kanban board imported', kanban_run_start: 'Run started', kanban_run_stop: 'Run stopped', kanban_run_approve: 'Run changes kept', kanban_run_discard: 'Run changes thrown away',
     kanban_board_delete: 'Kanban board deleted', kanban_card_delete: 'Kanban card deleted',
     t3_start: 'T3 Code thread started', t3_message: 'T3 Code thread messaged', t3_stop: 'T3 Code thread stopped', t3_projects: 'T3 Code projects chosen',

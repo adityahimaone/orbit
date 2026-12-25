@@ -25,7 +25,11 @@ const TRIES = 3
 /** Rows that only matter to a running Orbit; their tables are copied empty. */
 const EPHEMERAL = new Set(['sessions', 'ceremonies', 'limits', 'bootstrap'])
 /** Mail of a work account stays out of a second provider, see docs/adr/0001. */
-const SKIP_ROWS: Record<string, string> = { mails: "account NOT IN (SELECT connection FROM mail_accounts WHERE kind = 'work')" }
+const SKIP_ROWS: Record<string, string> = {
+  mails: "account NOT IN (SELECT connection FROM mail_accounts WHERE kind = 'work')",
+  // The copy of the owner's context notes; the vault is the master and stays with one provider less.
+  source_state: "source <> 'context'",
+}
 
 /** The node of Orbit's own database on the Databases page. */
 export const ownId = () => `cf:d1:${typeof ORBIT_D1_UUID === 'string' && ORBIT_D1_UUID ? ORBIT_D1_UUID : 'orbit'}`

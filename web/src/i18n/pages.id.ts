@@ -416,6 +416,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Terbuka', resolved: 'Selesai', snoozed: 'Ditunda' },
   },
   actions: {
+    context_source: 'Sumber konteks dipilih', context_approve: 'Memory disetujui', context_write: 'Memory ditulis ke vault', context_reject: 'Memory ditolak',
     kanban_import: 'Board kanban diimpor', kanban_run_start: 'Run dimulai', kanban_run_stop: 'Run dihentikan', kanban_run_approve: 'Perubahan run disimpan', kanban_run_discard: 'Perubahan run dibuang',
     kanban_board_delete: 'Board kanban dihapus', kanban_card_delete: 'Kartu kanban dihapus',
     t3_start: 'Thread T3 Code dimulai', t3_message: 'Pesan dikirim ke thread T3 Code', t3_stop: 'Thread T3 Code dihentikan', t3_projects: 'Proyek T3 Code dipilih',

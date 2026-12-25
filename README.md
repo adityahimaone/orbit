@@ -133,6 +133,11 @@ other events are kept for 30 days, unless you choose otherwise under Settings, R
 - Disk and memory numbers need Tailmon, which waits for a read-only Tailmon token. Without it those
   widgets say so.
 
+## Context and memory
+
+Who you are and what agents have learned, as six files in the Obsidian vault (`worker/src/modules/context.ts`,
+parser `web/src/context.ts`). Agents read it over MCP and can only suggest lines. See [docs/context.md](docs/context.md).
+
 ## Jev, Mail, Databases and the bell
 
 - Jev (`worker/src/jev.ts`): the one client for TypeSafe. Daily caps, a log without the judged text, MCP tools.

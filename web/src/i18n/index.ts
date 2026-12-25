@@ -4,6 +4,7 @@ import i18next from 'i18next'
 import { useSyncExternalStore } from 'react'
 import en from './en'
 import type bell from './bell.en'
+import type context from './context.en'
 import type db from './db.en'
 import type jev from './jev.en'
 import type kanban from './kanban.en'
@@ -21,7 +22,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
+export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof context, 'context'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -46,6 +47,7 @@ const parts = {
   t3: { en: () => import('./t3.en').then((m) => m.default), id: () => import('./t3.id').then((m) => m.default) },
   jev: { en: () => import('./jev.en').then((m) => m.default), id: () => import('./jev.id').then((m) => m.default) },
   mail: { en: () => import('./mail.en').then((m) => m.default), id: () => import('./mail.id').then((m) => m.default) },
+  context: { en: () => import('./context.en').then((m) => m.default), id: () => import('./context.id').then((m) => m.default) },
   bell: { en: () => import('./bell.en').then((m) => m.default), id: () => import('./bell.id').then((m) => m.default) },
   db: { en: () => import('./db.en').then((m) => m.default), id: () => import('./db.id').then((m) => m.default) },
   usage: { en: () => import('./usage.en').then((m) => m.default), id: () => import('./usage.id').then((m) => m.default) },
@@ -84,6 +86,8 @@ export const linkWords = () => words('link')
 export const skillsWords = () => words('skills')
 /** The same for `kanban.*`. */
 export const kanbanWords = () => words('kanban')
+/** The same for `context.*`. */
+export const contextWords = () => words('context')
 
 export async function setLang(next: Lang, remember = true) {
   if (next === 'id' && !i18n.hasResourceBundle('id', 'translation')) i18n.addResourceBundle('id', 'translation', (await import('./id')).default)

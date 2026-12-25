@@ -1,4 +1,5 @@
 import type { Item, Node, Params, SourceState } from './format'
+import type { Kind } from './context'
 import type { CardMode, CardStatus } from './kanban'
 import type { Slot } from './ui/strip'
 
@@ -139,3 +140,12 @@ export type DbMigration = { databases: { id: string; name: string; bytes: number
 export type DbView = { databases: Db[]; sources: SourceState[]; apps: string[]; statements: string[]; allowances: { provider: string; metric: string; used: number; limit: number; per: 'day' | 'month' | 'total' }[]; turso: boolean; cloudflare: boolean; vault: boolean; backups: DbBackup[]; schedule: { source: string; next_at: number }[]; account: string }
 export type DbDetail = { database: Db; days: { day: string; reads?: number; writes?: number; bytes?: number }[]; limit: Record<string, number>; events: { at: number; action: string; params: Record<string, string> }[] }
 export type DbStatements = { statements: { query: string; rowsRead: number; rowsWritten: number; rowsReturned?: number; runs?: number }[]; failed: boolean }
+
+export type ContextProposal = { id: string; agent: string; kind: Kind; project: string; text: string; replaces: string; old_text: string; reason: string; caution: boolean; state: 'open' | 'approved' | 'written' | 'rejected'; created_at: number; decided_at: number; line: string }
+export type ContextData = {
+  hub: boolean; folder: string; connection: string; write: 'ready' | 'unsupported' | 'blocked'; sources: SourceState[]; agents: string[]
+  connections: { id: string; name: string; enabled: boolean; can_read: boolean }[]
+  files: { name: string; found: boolean; blocked: string; body: string }[]
+  memories: { id: string; kind: Kind; text: string; project?: string; from?: string; pinned: boolean }[]
+  proposals: ContextProposal[]
+}

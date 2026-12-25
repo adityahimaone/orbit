@@ -4,6 +4,8 @@
 import { title } from './alerts.ts'
 import { askJev, callCap, parse, usedToday } from './jev.ts'
 import { today } from './modules/renewal.ts'
+import { find, pack, propose } from './modules/context.ts'
+import { kinds } from '../../web/src/context.ts'
 import { MODERN } from './mcp.ts'
 import type { apps } from './modules/apps.ts'
 import type { Registry, State } from './registry.ts'
@@ -75,6 +77,15 @@ const tools: Record<string, Tool> = {
     return askJev(reg, { caller: `agent:${who}`, feature: 'mcp', ...parse(a.state, a.questions) })
   } },
   jev_usage: { module: 'jev', description: 'How many Jev calls and tokens were used today and the daily caps.', run: async (reg) => ({ today: await usedToday(reg), call_cap: await reg.setting(callCap) }) },
+  context_get: { module: 'context', description: 'Who the owner is, how to work with them, and their standing preferences. Call this once at the start of a session, with the project you work on if there is one.', input: { project: { type: 'string', description: 'Also return the memory of this project.' } }, run: (reg, a) => pack(reg, a.project) },
+  memory_search: { module: 'context', description: 'Look up what was decided or learned before: preferences, decisions, facts and project notes.', input: { query: { type: 'string', description: 'Words to look for.' }, kind: { type: 'string', enum: [...kinds] }, project: { type: 'string' } }, required: ['query'], run: (reg, a) => find(reg, a.query, a.kind, a.project) },
+  memory_propose: { module: 'context', writes: true, description: 'Suggest one thing worth remembering. The owner reads it and decides; nothing is written until then. One short sentence that still makes sense in a year. Never secrets, and nothing about office work.', input: {
+    text: { type: 'string', description: 'One line, at most 500 characters.' },
+    kind: { type: 'string', enum: [...kinds] },
+    reason: { type: 'string', description: 'Why it is worth remembering, one line.' },
+    project: { type: 'string', description: 'Needed when kind is "project".' },
+    replaces: { type: 'string', description: 'The id of a memory of the same kind that is no longer true.' },
+  }, required: ['text', 'kind', 'reason'], run: (reg, a, who) => propose(reg, who, a) },
   list_skills: { description: 'Instructions the owner wrote for agents. Look here before a task that may have its own way of working.', run: async (reg) => ({ skills: (await listSkills(reg)).map(({ name, description, updated_at }) => ({ name, description, updated: iso(updated_at) })) }) },
   read_skill: { description: 'The full instructions of one skill.', input: { name: { type: 'string', description: 'The name that `list_skills` returned.' } }, required: ['name'], run: async (reg, a) => {
     const s = await readSkill(reg, a.name)
