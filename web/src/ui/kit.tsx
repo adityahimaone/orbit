@@ -79,7 +79,7 @@ export function Sources({ sources, now }: { sources: SourceState[]; now: number 
       {sources.map((s) => (
         <li key={s.source}>
           <Dot s={s.state === 'live' ? 'ok' : 'unknown'} />
-          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ` (${t('source.stale')})`}{s.error && `, ${t('source.failed', { error: sourceError(s.error) })}`}
+          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ` (${t('source.stale')})`}{s.error && `, ${t('source.failed', { age: age(s.tried_at, now), error: sourceError(s.error) })}`}
           {s.error && <Button type="button" className="btn small" aria-label={t('source.retryOne', { source: s.source })} onClick={() => send(`/api/sources/${encodeURIComponent(s.source)}/refresh`, 'POST')}>{t('app.retry')}</Button>}
         </li>
       ))}

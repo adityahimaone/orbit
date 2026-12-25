@@ -128,7 +128,9 @@ npx wrangler secret put ORBIT_CF_ACCOUNT_ID    # if it is not set yet
 
 The first numbers arrive within 15 minutes; Cloudflare keeps 31 days and Orbit keeps a year. A part that Cloudflare
 refuses is named on the page, the rest still shows. For GitHub Actions minutes, add the **Plan: Read** account
-permission to the fine-grained token in `ORBIT_GITHUB_TOKEN`. Alerts go out at 70% and 90% of a limit.
+permission to the fine-grained token in `ORBIT_GITHUB_TOKEN`. The number shows on the GitHub page. GitHub's
+REST reference lists this permission for the billing report, while its billing tutorial says fine-grained tokens are
+not supported; if it still answers 403 with the permission set, the minutes are not available to this token. Alerts go out at 70% and 90% of a limit.
 
 ### Connection chart and hardware
 

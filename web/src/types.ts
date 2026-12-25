@@ -23,7 +23,7 @@ export type Cloudflare = {
   cert_notice: number
 }
 export type Repo = { name: string; url: string; alerts: number | null; ci: string | null }
-export type GitHub = { data: { prs: { repo: string; title: string; url: string }[]; repos: Repo[] } | null; ignored: string[]; sources: SourceState[] }
+export type GitHub = { data: { prs: { repo: string; title: string; url: string }[]; repos: Repo[] } | null; ignored: string[]; sources: SourceState[]; actions?: { minutes: number | null; error: string; tried_at: number } }
 export type Renewal = { id: number; name: string; due: string; cycle: 'once' | 'monthly' | 'yearly'; amount: string; days: number; vault_url: string }
 export type Renewals = { items: Renewal[] }
 export type History = Record<string, [at: number, value: number][]>

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
-import { share } from '../format'
+import { share, sourceError } from '../format'
 import { locale, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Usage as Data, UsageQuery } from '../types'
@@ -46,7 +46,7 @@ function Limits({ limits, now }: { limits: Data['limits']; now: number }) {
 }
 
 function History({ days }: { days: Data['days'] }) {
-  const metrics = [...new Set(days.flatMap((d) => Object.keys(d.data)))].filter((k) => !k.startsWith('by:') && !['d1.readQueries', 'd1.writeQueries', 'r2.objects'].includes(k))
+  const metrics = [...new Set(days.flatMap((d) => Object.keys(d.data)))].filter((k) => !k.startsWith('by:') && !k.startsWith('github.') && !['d1.readQueries', 'd1.writeQueries', 'r2.objects'].includes(k))
   const [chosen, setChosen] = useState('d1.rowsWritten')
   const [span, setSpan] = useState<'31' | '365'>('31')
   const metric = metrics.includes(chosen) ? chosen : metrics[0]
@@ -104,11 +104,12 @@ export default function Usage() {
       <Load q={q} rows={6}>
         {(d) => {
           if (!d.configured) return <Card><Empty>{t('usage.setup')}</Empty></Card>
-          const errors = Object.entries(d.errors)
+          // GitHub's own numbers, and why they are missing, are on the GitHub page.
+          const errors = Object.entries(d.errors).filter(([part]) => part !== 'github')
           return (
             <>
               <Sources sources={d.sources} now={now} />
-              {!!errors.length && <div className="banner" role="status"><strong>{t('usage.partial')}</strong>{errors.map(([part, error]) => <p key={part}>{t('usage.error', { part, error })}</p>)}</div>}
+              {!!errors.length && <div className="banner" role="status"><strong>{t('usage.partial')}</strong>{errors.map(([part, error]) => <p key={part}>{t('usage.error', { part, error: sourceError(error) })}</p>)}</div>}
               {d.days.length ? <><Limits limits={d.limits} now={now} /><History days={d.days} /></> : <Card><Empty>{t('usage.none')}</Empty></Card>}
               <Queries title={t('usage.writes')} list={d.writes} />
               <Queries title={t('usage.reads')} list={d.reads} />

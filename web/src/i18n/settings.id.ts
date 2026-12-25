@@ -133,7 +133,7 @@ export default {
   integration: {
     agent: { name: 'Agent VPS (Tailscale, Tailmon, systemd)', env: '/etc/orbit/agent.env di VPS', scope: 'hanya menulis snapshot perangkat dan service' },
     cloudflare: { name: 'Cloudflare', env: 'ORBIT_CF_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Zone, DNS, SSL and Certificates, Workers Scripts, R2: Read' },
-    github: { name: 'GitHub', env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
+    github: { name: 'GitHub', env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read; account Plan: Read' },
     vault: { name: 'Kredensial MCP', env: 'ORBIT_VAULT_KEY', scope: 'mengenkripsi token server MCP' },
     telegram: { name: 'Telegram', env: 'ORBIT_TELEGRAM_TOKEN, ORBIT_TELEGRAM_CHAT', scope: 'mengirim pesan ke satu chat' },
   },

@@ -67,7 +67,16 @@ async function view(reg: Registry) {
     states.push(meta)
     if (meta.state === 'live') data = payload as Data
   }
-  return { data, sources: states, ignored: await reg.setting(ignore) }
+  return { data, sources: states, ignored: await reg.setting(ignore), actions: await actions(reg) }
+}
+
+/** This month's Actions minutes, which the usage source reads from GitHub's billing report. */
+async function actions(reg: Registry) {
+  const month = new Date(reg.now() * 1000).toISOString().slice(0, 7)
+  const sum = await reg.db.prepare(`SELECT SUM(json_extract(data, '$."github.actionsMinutes"')) AS n FROM usage_days WHERE day >= ?`).bind(`${month}-01`).first<{ n: number | null }>()
+  const last = await reg.db.prepare("SELECT payload, tried_at FROM source_state WHERE source = 'usage'").first<{ payload: string | null; tried_at: number }>()
+  const error = (JSON.parse(last?.payload ?? 'null') as { errors?: Record<string, string> } | null)?.errors?.github ?? ''
+  return { minutes: sum?.n ?? null, error, tried_at: last?.tried_at ?? 0 }
 }
 
 async function attention(reg: Registry) {
