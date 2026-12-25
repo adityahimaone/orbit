@@ -2,7 +2,7 @@
 export default {
   title: 'Settings', find: 'Find a setting', found: 'Results', nothing: 'No setting matches these words.',
   pages: {
-    language: { label: 'Language', lead: 'Follows your account to other browsers.' },
+    language: { label: 'Language and appearance', lead: 'Follows your account to other browsers.' },
     appearance: { label: 'Appearance', lead: 'Stays in this browser.' },
     lock: { label: 'Lock and session', lead: 'The server checks these on every request. Safer values are saved at once.' },
     pin: { label: 'PIN', lead: 'Reopens a locked session. It cannot sign you in.' },
@@ -10,11 +10,11 @@ export default {
     sessions: { label: 'Sessions', lead: 'Every browser that is signed in.' },
     emergency: { label: 'Emergency', lead: 'For when something looks wrong: a lost laptop, or an agent that does what it should not.' },
     telegram: { label: 'Telegram', lead: 'One message when something breaks and one when it is resolved. You choose under What to send what it covers.' },
-    send: { label: 'What to send', lead: 'Which problems Telegram tells you about, and when. Needs alerts to be on.' },
+    send: { label: 'What to send, quiet hours', lead: 'Which problems Telegram tells you about, and when. Needs alerts to be on.' },
     bell: { label: 'Bell', lead: 'Which categories show in the bell at the top, and which may go to Telegram.' },
     quiet: { label: 'Quiet hours', lead: 'Urgent problems still arrive, without a sound. Everything else waits until the end.' },
     switches: { label: 'Module switches', lead: 'Switched off: not polled, not readable, and gone from the attention list.' },
-    approvals: { label: 'Approvals', lead: 'For calls that wait for your yes. Which tools ask is set in MCP hub, under Tools.' },
+    approvals: { label: 'Approvals, careful mode', lead: 'For calls that wait for your yes. Which tools ask is set in MCP hub, under Tools.' },
     careful: { label: 'Careful mode', lead: 'A page, a mail or an issue can hide instructions. After reading text from others, a careful agent asks before it changes anything.' },
     tokens: { label: 'Agent tokens', lead: 'Used by the VPS agent to send device and service data. New tokens are only made with the admin CLI.' },
     sources: { label: 'Sources', lead: 'Where the data comes from, when it last arrived, and why it failed.' },

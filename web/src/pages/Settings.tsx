@@ -15,7 +15,7 @@ import { NavLink } from '../ui/link'
 /** Pages and single settings whose words contain everything that was typed. */
 function Results({ query, go }: { query: string; go: (to: string) => void }) {
   const q = useLive<Setting[]>('/api/settings')
-  const where = (key: string) => pages.find((p) => key.startsWith(`${p.group}.${p.id}.`))
+  const where = (key: string) => pages.find((p) => [p.id, ...(p.also ?? [])].some((id) => key.startsWith(`${p.group}.${id}.`)))
   const all = [
     ...pages.map((p) => ({ to: p.to, name: t(p.label), about: t(p.lead), path: t(`nav.set.${p.group}`) })),
     ...(q.data ?? []).map((s) => { const p = where(s.key); return { to: place(s.key), name: label(s.key), about: note(s.key), path: p ? `${t(`nav.set.${p.group}`)} / ${t(p.label)}` : '' } }),
@@ -67,7 +67,7 @@ export default function Settings(props: PageProps) {
             </header>
             <Boundary key={page.to}>
               <Suspense fallback={<Skeleton rows={4} />}>{Panel && <Panel {...props} go={go} />}</Suspense>
-              <Fields page={`${page.group}.${page.id}`} hit={hit} />
+              {[page.id, ...(page.also ?? [])].map((id) => <Fields key={id} page={`${page.group}.${id}`} hit={hit} />)}
             </Boundary>
           </div>
         </div>

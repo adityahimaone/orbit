@@ -8,7 +8,7 @@ import { useLive } from '../live'
 import type { KanbanBoards, Mail as Item, MailAccount, MailBody, MailCategory, MailLevel, MailRule, MailView } from '../types'
 import { Button } from '../ui/button'
 import { Option } from '../ui/checkbox'
-import { TextField } from '../ui/form'
+import { SearchBox, TextField } from '../ui/form'
 import { Card, Confirm, Empty, Load, PageHeader, Segmented, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
@@ -137,7 +137,10 @@ function Inbox({ d, go }: { d: MailView; go: PageProps['go'] }) {
   const [offer, setOffer] = useState(false)
   const query = new URLSearchParams({ box, ...(account && { account }), ...(category && { category }) })
   const q = useLive<{ mails: Item[]; more: boolean }>(`/api/m/mail/threads?${query}`)
-  const mails = q.data?.mails ?? []
+  const [find, setFind] = useState('')
+  // Looks through what is loaded: subject and sender.
+  const matching = (list: Item[]) => list.filter((m) => `${m.subject} ${m.from}`.toLowerCase().includes(find.trim().toLowerCase()))
+  const mails = matching(q.data?.mails ?? [])
   const current = mails.find((m) => key(m) === selected) ?? mails[0]
   const read = mails.find((m) => key(m) === reading)
   const accounts = new Map(d.accounts.map((a) => [a.id, a]))
@@ -176,19 +179,20 @@ function Inbox({ d, go }: { d: MailView; go: PageProps['go'] }) {
   return (
     <>
       <States d={d} go={go} />
-      <div className="filters">
-        <Picker label={t('mail.box.label')} value={box} onChange={setBox} options={[['all', t('mail.box.all')], ...levelOptions(), ['review', t('mail.box.review')], ['done', t('mail.box.done')]]} />
-        <Picker label={t('mail.account.label')} value={account} onChange={setAccount} options={[['', t('mail.account.all')], ...d.accounts.map((a) => [a.id, a.kind === 'work' ? `${a.name} (${t('mail.account.work')})` : a.name] as const)]} />
-        <Picker label={t('mail.category.label')} value={category} onChange={setCategory} options={[['', t('mail.category.all')], ...categoryOptions()]} />
+      <div className="mailbar">
+        <Segmented label={t('mail.box.label')} value={box} onChange={setBox} options={[['all', t('mail.box.all')] as const, ...levelOptions(), ['review', t('mail.box.review')] as const, ['done', t('mail.box.done')] as const]} />
+        <SearchBox label={t('mail.search')} placeholder={t('mail.search')} value={find} onChange={setFind} />
+        <Picker hideLabel label={t('mail.account.label')} value={account} onChange={setAccount} options={[['', t('mail.account.all')], ...d.accounts.map((a) => [a.id, a.kind === 'work' ? `${a.name} (${t('mail.account.work')})` : a.name] as const)]} />
+        <Picker hideLabel label={t('mail.category.label')} value={category} onChange={setCategory} options={[['', t('mail.category.all')], ...categoryOptions()]} />
       </div>
       <div className="master">
         <Card title={t('nav.mail')} quiet>
           <Load q={q}>
-            {({ mails, more }) => (
+            {({ mails: loaded, more }) => (
               <>
-                {!mails.length && <Empty>{t('mail.empty')}</Empty>}
+                {!matching(loaded).length && <Empty>{t(find ? 'mail.noMatch' : 'mail.empty')}</Empty>}
                 <ul className="list mails">
-                  {mails.map((m) => (
+                  {matching(loaded).map((m) => (
                     <li key={key(m)} className={m === current ? 'picked' : undefined}>
                       <Button type="button" className="mailrow" aria-current={m === current || undefined} onClick={() => open(m)}>
                         <span className="row">

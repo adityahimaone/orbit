@@ -10,6 +10,7 @@ import { Icon } from '../ui/icons'
 
 export type Card = KanbanView['cards'][number]
 const PAGE = 50
+const FOLDED = 'orbit.kanban.folded'
 
 function Face({ card: c, all, open }: { card: Card; all: Map<string, Card>; open: () => void }) {
   const children = [...all.values()].filter((x) => x.parent_id === c.id)
@@ -58,6 +59,12 @@ type Props = {
 export function KanbanColumn({ board, status, cards, all, readOnly, dragged, accepts, onDrag, onDrop, open }: Props) {
   const [adding, setAdding] = useState(false)
   const [shown, setShown] = useState(PAGE)
+  const [folded, setFolded] = useState(() => (localStorage.getItem(FOLDED) ?? '').split(' ').includes(status))
+  const fold = () => {
+    const rest = (localStorage.getItem(FOLDED) ?? '').split(' ').filter((s) => s && s !== status)
+    localStorage.setItem(FOLDED, (folded ? rest : [...rest, status]).join(' '))
+    setFolded(!folded)
+  }
   /** Where the dragged card would land: in front of a card, or null for the end. */
   const [spot, setSpot] = useState<string | null | undefined>(undefined)
   const name = t(`kanban.status.${status}`)
@@ -75,17 +82,19 @@ export function KanbanColumn({ board, status, cards, all, readOnly, dragged, acc
   }
   return (
     <section
-      className={`kcol${cards.length || adding ? '' : ' slim'}${dragged && !accepts ? ' no' : ''}${target !== undefined ? ' over' : ''}`} aria-label={name}
+      className={`kcol${folded ? ' folded' : cards.length || adding ? '' : ' slim'}${dragged && !accepts ? ' no' : ''}${target !== undefined ? ' over' : ''}`} aria-label={name}
       onDragOver={(e) => over(e, null)}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setSpot(undefined) }}
       onDrop={(e) => { if (!accepts) return; e.preventDefault(); setSpot(undefined); onDrop(spot ?? null) }}
     >
       <header>
-        <h2>{name}</h2><span className="m">{cards.length}</span>
-        {!readOnly && startable.includes(status) && <Button type="button" className="icon" aria-expanded={adding} aria-label={t('kanban.addTo', { column: name })} onClick={() => setAdding(!adding)}><Icon name={adding ? 'x' : 'plus'} size={16} /></Button>}
+        <Button type="button" className="icon fold" aria-expanded={!folded} aria-label={t(folded ? 'kanban.unfold' : 'kanban.fold', { column: name })} onClick={fold}><Icon name={folded ? 'right' : 'left'} size={14} /></Button>
+        <h2>{name}</h2><span className="chip">{cards.length}</span>
+        {!folded && !readOnly && startable.includes(status) && <Button type="button" className="icon" aria-expanded={adding} aria-label={t('kanban.addTo', { column: name })} onClick={() => setAdding(!adding)}><Icon name={adding ? 'x' : 'plus'} size={16} /></Button>}
       </header>
-      {adding && <QuickAdd board={board} status={status} onClose={() => setAdding(false)} />}
-      <ul>
+      {!folded && !cards.length && !adding && <p className="m empty-column">{t('kanban.noCards')}</p>}
+      {adding && !folded && <QuickAdd board={board} status={status} onClose={() => setAdding(false)} />}
+      <ul hidden={folded}>
         {cards.slice(0, shown).map((c, i) => (
           <li
             key={c.id} draggable className={`${dragged === c.id ? 'held' : ''}${target === c.id ? ' before' : ''}`}
@@ -97,7 +106,7 @@ export function KanbanColumn({ board, status, cards, all, readOnly, dragged, acc
           </li>
         ))}
       </ul>
-      {cards.length > shown && <Button type="button" className="btn small" onClick={() => setShown(shown + PAGE)}>{t('kanban.more', { count: Math.min(PAGE, cards.length - shown) })}</Button>}
+      {!folded && cards.length > shown && <Button type="button" className="btn small" onClick={() => setShown(shown + PAGE)}>{t('kanban.more', { count: Math.min(PAGE, cards.length - shown) })}</Button>}
     </section>
   )
 }

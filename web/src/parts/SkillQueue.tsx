@@ -19,8 +19,9 @@ export default function SkillQueue({ waiting, opened, onRead }: { waiting: Skill
   const [asking, setAsking] = useState(false)
   const [at, setAt] = useState(-1)
   const now = Date.now()
-  const chosen = waiting.filter((s) => picked.has(key(s)))
-  const unread = chosen.filter((s) => risky(s) && !opened.has(key(s)))
+  // One rule: a skill that can run something is approved in its review, never in a batch.
+  const plain = waiting.filter((s) => !risky(s))
+  const chosen = plain.filter((s) => picked.has(key(s)))
   const pick = (list: SkillImport[]) => setPicked(new Set(list.map(key)))
   const toggle = (s: SkillImport, on: boolean) => pick(waiting.filter((x) => (x === s ? on : picked.has(key(x)))))
   const approve = async () => {
@@ -39,17 +40,17 @@ export default function SkillQueue({ waiting, opened, onRead }: { waiting: Skill
   }
   return (
     <Card title={t('skills.waiting', { count: waiting.length })} note={t('skills.waitingNote')} actions={<Button type="button" className="primary small" onClick={() => onRead(waiting[0].name)}>{t('skills.start')}</Button>}>
-      {waiting.length > 1 && (
+      {plain.length < waiting.length && <p className="note">{t('skills.scriptRisk')}</p>}
+      {plain.length > 1 && (
         <div className="toolbar">
-          <Check label={t('skills.pickAll')} checked={chosen.length === waiting.length} some={chosen.length > 0} onChange={(on) => pick(on ? waiting : [])} />
-          <Button type="button" className="btn small" onClick={() => pick(waiting.filter((s) => !risky(s)))}>{t('skills.pickPlain')}</Button>
+          <Check label={t('skills.pickPlain')} checked={chosen.length === plain.length} some={chosen.length > 0} onChange={(on) => pick(on ? plain : [])} />
           <Button type="button" className="btn small" disabled={!chosen.length || at >= 0} onClick={() => setAsking(true)}>{at >= 0 ? t('skills.approving', { n: at + 1, count: chosen.length }) : t('skills.approvePicked', { count: chosen.length })}</Button>
         </div>
       )}
       <ul className="list">
         {waiting.map((s) => (
           <li key={s.name} className="fix">
-            {waiting.length > 1 && <Check label={t('skills.pick', { name: s.name })} checked={picked.has(key(s))} onChange={(on) => toggle(s, on)} />}
+            {plain.length > 1 && !risky(s) && <Check label={t('skills.pick', { name: s.name })} checked={picked.has(key(s))} onChange={(on) => toggle(s, on)} />}
             <div>
               <strong className="status">
                 {s.name}
@@ -58,14 +59,14 @@ export default function SkillQueue({ waiting, opened, onRead }: { waiting: Skill
                 {s.scripts > 0 && <span className="chip warn">{t('skills.scripts', { count: s.scripts })}</span>}
                 {opened.has(key(s)) && <span className="chip">{t('skills.opened')}</span>}
               </strong>
-              <p className="m">{visible(s.description)}</p>
+              <p className="m clamp">{visible(s.description)}</p>
               <p className="m">{t('skills.sent', { name: s.sender, age: age(s.at, now) })}{s.source && ` · ${s.source.replace('https://github.com/', '')}`}{s.files > 0 && ` · ${t('skills.files', { count: s.files })}`}</p>
             </div>
             <Button type="button" className="btn small" aria-label={`${t('skills.read')}: ${s.name}`} onClick={() => onRead(s.name)}>{t('skills.read')}</Button>
           </li>
         ))}
       </ul>
-      {asking && <Confirm title={t('skills.approveTitle', { count: chosen.length })} text={`${t('skills.approveText')}${unread.length ? ` ${t('skills.approveUnread', { count: unread.length, names: unread.map((s) => s.name).join(', ') })}` : ''}`} action={t('skills.approve')} safe onClose={() => setAsking(false)} onYes={approve} />}
+      {asking && <Confirm title={t('skills.approveTitle', { count: chosen.length })} text={t('skills.approveText')} action={t('skills.approve')} safe onClose={() => setAsking(false)} onYes={approve} />}
     </Card>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { act, toast } from '../actions'
 import { api } from '../api'
 import type { PageProps } from '../App'
@@ -32,6 +32,21 @@ function Board({ view, card, open }: { view: KanbanView; card: string | null; op
   const all = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const labels = useMemo(() => [...new Set(view.cards.flatMap((c) => c.labels))].sort(), [view])
   const readOnly = !!view.board.archived_at
+  // A faded edge says that there are more columns that way.
+  const edges = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = edges.current, port = box?.querySelector<HTMLElement>('[data-slot=scroll-area-viewport]')
+    if (!box || !port) return
+    const mark = () => {
+      box.toggleAttribute('data-before', port.scrollLeft > 4)
+      box.toggleAttribute('data-after', port.scrollLeft + port.clientWidth < port.scrollWidth - 4)
+    }
+    const watch = new ResizeObserver(mark)
+    watch.observe(port)
+    if (port.firstElementChild) watch.observe(port.firstElementChild)
+    port.addEventListener('scroll', mark, { passive: true })
+    return () => { watch.disconnect(); port.removeEventListener('scroll', mark) }
+  }, [])
 
   const move = async (id: string, to: CardStatus, before: string | null = null) => {
     const c = view.cards.find((x) => x.id === id)
@@ -56,7 +71,7 @@ function Board({ view, card, open }: { view: KanbanView; card: string | null; op
         {!!labels.length && <Picker label={t('kanban.label')} hideLabel value={wanted} options={[['', t('kanban.anyLabel')] as const, ...labels.map((l) => [l, l] as const)]} onChange={setLabel} />}
         <Picker label={t('kanban.priority')} hideLabel value={priority} options={[['', t('kanban.anyPriority')] as const, ...(['3', '2', '1'] as const).map((l) => [l as string, t(`kanban.level.p${l}`)] as const)]} onChange={setPriority} />
       </div>
-      <Scroll label={t('kanban.columns')} axis="horizontal" className="kboard">
+      <div className="edges" ref={edges}><Scroll label={t('kanban.columns')} axis="horizontal" className="kboard">
         {statuses.map((s) => {
           const column = visible.filter((c) => c.status === s)
           return (
@@ -69,7 +84,7 @@ function Board({ view, card, open }: { view: KanbanView; card: string | null; op
             />
           )
         })}
-      </Scroll>
+      </Scroll></div>
       {card && <KanbanDetail id={card} cards={cards} open={open} move={move} readOnly={readOnly} onClose={() => open(null)} />}
     </>
   )

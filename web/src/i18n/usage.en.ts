@@ -13,6 +13,7 @@ export default {
     },
     history: 'History', what: 'Metric', span: 'Span', d31: '31 days', d365: '1 year', chart: '{{name}} per day', split: 'By source, latest day', name: 'Source', value: 'Amount',
     writes: 'Statements that wrote the most, last 24 hours', reads: 'Statements that read the most, last 24 hours', statement: 'Statement', runs: 'Runs', rowsRead: 'Rows read', rowsWritten: 'Rows written', efficiency: 'Returned per read',
+    database: 'Database', part: { d1: 'D1 operations', d1_size: 'D1 storage', d1_queries: 'D1 statements', workers: 'Workers', do: 'Durable Objects', do_rows: 'Durable Object rows', do_size: 'Durable Object storage', r2: 'R2 operations', r2_size: 'R2 storage' },
     partial: 'Some numbers could not be read', error: '{{part}}: {{error}}',
   },
 } as const

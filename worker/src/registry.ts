@@ -308,7 +308,7 @@ export class Registry {
     const { results } = await this.db.prepare(`SELECT * FROM (
       SELECT first_seen AS at, 'opened' AS kind, module, title AS code, params, severity FROM attention
       UNION ALL SELECT resolved_at, 'resolved', module, title, params, severity FROM attention WHERE resolved_at > 0
-      UNION ALL SELECT at, 'audit', '', action, '{}', '' FROM audit) ORDER BY at DESC LIMIT ?`).bind(limit).all<{ params: string } & Record<string, unknown>>()
+      UNION ALL SELECT at, 'audit', '', action, json_object('target', target), '' FROM audit) ORDER BY at DESC LIMIT ?`).bind(limit).all<{ params: string } & Record<string, unknown>>()
     return results.map((r) => ({ ...r, params: JSON.parse(r.params) }))
   }
 

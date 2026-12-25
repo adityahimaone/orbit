@@ -49,7 +49,9 @@ export default function Devices({ go, url }: PageProps) {
       <Load q={q} rows={6}>
         {({ nodes, sources, disk_limit, power = [], terminals = [] }) => {
           const stale = !!q.error || !sources.some((s) => s.state === 'live')
-          const node = nodes.find((n) => n.name === wanted) ?? nodes[0]
+          const order = { off: 0, danger: 1, unknown: 2, ok: 3 }
+          const listed = stale ? nodes : [...nodes].sort((a, b) => order[status(a, disk_limit)] - order[status(b, disk_limit)])
+          const node = nodes.find((n) => n.name === wanted) ?? listed[0]
           const chart = (key: string, metric: string, limit?: number) => (
             <div className="metric">
               <p>{metric}</p>
@@ -66,7 +68,7 @@ export default function Devices({ go, url }: PageProps) {
                   <Table.Table label={t('devices.all')}>
                     <Table.Head columns={[t('devices.colName'), t('devices.colStatus'), { text: t('devices.colDisk'), num: true }, { text: t('devices.colMemory'), num: true }, { text: t('devices.colLoad'), num: true }]} />
                     <Table.Body>
-                      {nodes.map((n) => (
+                      {listed.map((n) => (
                         <Table.Row key={n.name} selected={n === node}>
                           <Table.RowHead><Button type="button" className="link" onClick={() => go(`/devices?n=${encodeURIComponent(n.name)}`)}>{n.name}</Button><span className="m"> {n.os}</span></Table.RowHead>
                           <Table.Cell><Status s={stale ? 'unknown' : status(n, disk_limit)} /></Table.Cell>

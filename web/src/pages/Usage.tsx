@@ -9,7 +9,7 @@ import * as Table from '../ui/table'
 
 const TimeChart = lazy(() => import('../ui/charts'))
 
-const count = (v: number) => new Intl.NumberFormat(locale(), { notation: v >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(v)
+const count = (v: number) => new Intl.NumberFormat(locale(), { notation: v >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: v >= 10_000 ? 1 : 0 }).format(v)
 const bytes = (v: number) => {
   const [unit, size] = v >= 1e9 ? ['GB', 1e9] : v >= 1e6 ? ['MB', 1e6] : ['KB', 1e3]
   return `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(v / size)} ${unit}`
@@ -46,6 +46,9 @@ function Limits({ limits, now }: { limits: Data['limits']; now: number }) {
 }
 
 function History({ days }: { days: Data['days'] }) {
+  // Cloudflare counts D1 by database id; the Databases page knows the names.
+  const known = useLive<{ databases: { id: string; name: string }[] }>('/api/m/databases/list').data?.databases ?? []
+  const called = (key: string) => known.find((d) => d.id === key || d.id.endsWith(`:${key}`))?.name ?? (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(key) ? `${t('usage.database')} ${key.slice(0, 8)}` : key)
   const metrics = [...new Set(days.flatMap((d) => Object.keys(d.data)))].filter((k) => !k.startsWith('by:') && !k.startsWith('github.') && !['d1.readQueries', 'd1.writeQueries', 'r2.objects'].includes(k))
   const [chosen, setChosen] = useState('d1.rowsWritten')
   const [span, setSpan] = useState<'31' | '365'>('31')
@@ -66,7 +69,7 @@ function History({ days }: { days: Data['days'] }) {
       {!!split.length && (
         <Table.Table label={t('usage.split')}>
           <Table.Head columns={[t('usage.name'), { text: t('usage.value'), num: true }]} />
-          <Table.Body>{split.map(([key, v]) => <Table.Row key={key}><Table.RowHead>{key}</Table.RowHead><Table.Cell className="num">{format(v)}</Table.Cell></Table.Row>)}</Table.Body>
+          <Table.Body>{split.map(([key, v]) => <Table.Row key={key}><Table.RowHead>{called(key)}</Table.RowHead><Table.Cell className="num">{format(v)}</Table.Cell></Table.Row>)}</Table.Body>
         </Table.Table>
       )}
     </Card>
@@ -109,7 +112,7 @@ export default function Usage() {
           return (
             <>
               <Sources sources={d.sources} now={now} />
-              {!!errors.length && <div className="banner" role="status"><strong>{t('usage.partial')}</strong>{errors.map(([part, error]) => <p key={part}>{t('usage.error', { part, error: sourceError(error) })}</p>)}</div>}
+              {!!errors.length && <div className="banner" role="status"><strong>{t('usage.partial')}</strong>{errors.map(([part, error]) => <p key={part}>{t('usage.error', { part: tx(`usage.part.${part.replace('.', '_')}`, part), error: sourceError(error) })}</p>)}</div>}
               {d.days.length ? <><Limits limits={d.limits} now={now} /><History days={d.days} /></> : <Card><Empty>{t('usage.none')}</Empty></Card>}
               <Queries title={t('usage.writes')} list={d.writes} />
               <Queries title={t('usage.reads')} list={d.reads} />

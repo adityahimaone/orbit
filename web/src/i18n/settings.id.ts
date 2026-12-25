@@ -3,7 +3,7 @@ import type en from './settings.en'
 export default {
   title: 'Pengaturan', find: 'Cari pengaturan', found: 'Hasil', nothing: 'Tidak ada pengaturan yang cocok.',
   pages: {
-    language: { label: 'Bahasa', lead: 'Ikut akunmu ke browser lain.' },
+    language: { label: 'Bahasa dan tampilan', lead: 'Ikut akunmu ke browser lain.' },
     appearance: { label: 'Tampilan', lead: 'Disimpan di browser ini.' },
     lock: { label: 'Kunci dan sesi', lead: 'Dicek server di setiap permintaan. Nilai yang lebih aman langsung tersimpan.' },
     pin: { label: 'PIN', lead: 'Membuka lagi sesi yang terkunci. PIN tidak bisa dipakai untuk login.' },
@@ -11,11 +11,11 @@ export default {
     sessions: { label: 'Sesi', lead: 'Semua browser yang sedang login.' },
     emergency: { label: 'Darurat', lead: 'Untuk saat ada yang tidak beres: laptop hilang, atau agent melakukan yang tidak seharusnya.' },
     telegram: { label: 'Telegram', lead: 'Satu pesan saat ada yang rusak dan satu saat sudah beres. Cakupannya kamu pilih di Yang dikirim.' },
-    send: { label: 'Yang dikirim', lead: 'Masalah apa yang dikabarkan Telegram, dan kapan. Notifikasi harus menyala.' },
+    send: { label: 'Yang dikirim, jam tenang', lead: 'Masalah apa yang dikabarkan Telegram, dan kapan. Notifikasi harus menyala.' },
     bell: { label: 'Lonceng', lead: 'Kategori mana yang tampil di lonceng di atas, dan mana yang boleh ke Telegram.' },
     quiet: { label: 'Jam tenang', lead: 'Masalah mendesak tetap dikirim, tanpa suara. Sisanya menunggu sampai jam tenang selesai.' },
     switches: { label: 'Saklar modul', lead: 'Saklar mati: tidak dipoll, tidak bisa dibaca, dan hilang dari daftar perhatian.' },
-    approvals: { label: 'Persetujuan', lead: 'Untuk panggilan yang menunggu izinmu. Tool mana yang bertanya diatur di MCP hub, bagian Tools.' },
+    approvals: { label: 'Persetujuan, mode hati-hati', lead: 'Untuk panggilan yang menunggu izinmu. Tool mana yang bertanya diatur di MCP hub, bagian Tools.' },
     careful: { label: 'Mode hati-hati', lead: 'Halaman web, email, atau issue bisa menyembunyikan perintah. Setelah membaca teks orang lain, agent yang hati-hati bertanya dulu sebelum mengubah apa pun.' },
     tokens: { label: 'Token agent', lead: 'Dipakai agent di VPS untuk mengirim data perangkat dan service. Token baru hanya dibuat lewat CLI admin.' },
     sources: { label: 'Sumber', lead: 'Dari mana data berasal, kapan terakhir tiba, dan kenapa gagal.' },

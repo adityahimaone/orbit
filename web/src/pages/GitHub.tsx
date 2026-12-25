@@ -34,11 +34,11 @@ export default function GitHub() {
                   <Table.Table label={t('github.repos')}>
                     <Table.Head columns={[t('github.colRepo'), t('github.colCi'), { text: t('github.colFindings'), num: true }]} />
                     <Table.Body>
-                      {data.repos.map((r) => (
-                        <Table.Row key={r.name}>
+                      {[...data.repos].sort((a, b) => Number(b.ci === 'failure') - Number(a.ci === 'failure') || (b.alerts ?? 0) - (a.alerts ?? 0)).map((r) => (
+                        <Table.Row key={r.name} className={r.ci === 'failure' ? 'failing' : undefined}>
                           <Table.RowHead><ExtLink href={r.url}>{r.name}</ExtLink></Table.RowHead>
                           <Table.Cell><Status s={r.ci === 'failure' ? 'danger' : r.ci === 'success' ? 'ok' : 'unknown'} label={r.ci === 'success' ? t('github.passed') : r.ci === 'failure' ? t('github.failed') : r.ci ?? t('github.noCi')} /></Table.Cell>
-                          <Table.Cell className="num">{r.alerts ?? '—'}</Table.Cell>
+                          <Table.Cell className="num">{r.alerts === null ? <span className="m">{t('status.unknown')}</span> : number(r.alerts)}</Table.Cell>
                         </Table.Row>
                       ))}
                     </Table.Body>

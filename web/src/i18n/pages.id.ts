@@ -188,7 +188,7 @@ export default {
     accounts: 'Akun',
     accountsNote: 'Login dan token yang disimpan Orbit untuk aplikasimu.',
     noAccounts: 'Belum ada akun.',
-    accountCount_one: '{{count}} akun',
+    refused: '{{name}}: token ditolak, jadi tool-nya tidak jalan.', accountCount_one: '{{count}} akun',
     accountCount_other: '{{count}} akun',
     browser: 'Login lewat browser',
     addedOn: 'ditambahkan {{date}}',

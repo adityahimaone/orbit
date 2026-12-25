@@ -1,6 +1,7 @@
 // Words for the skill library. They load with its page, see skillsWords in index.ts.
 export default {
   skills: {
+    search: 'Search skills', filter: 'Show', filters: { all: 'All', files: 'With files', off: 'Off' }, noMatch: 'No skill matches.', clear: 'Clear filters', scriptRisk: 'A script runs on your computer with your rights when an agent runs it. Read such a skill and approve it in its review; it cannot be approved in a batch.',
     waiting_one: '{{count}} skill waits for you', waiting_other: '{{count}} skills wait for you', waitingNote: 'Sent from your computer. No agent can read them until you approve.', start: 'Review', read: 'Read', replaces: 'replaces yours', sent: 'from {{name}}, {{age}}', files_one: '{{count}} more file', files_other: '{{count}} more files',
     reviewTitle: 'Review {{name}}', sentBy: 'Sent by {{name}}', left_one: '{{count}} left', left_other: '{{count}} left', runs: 'It has a command that Claude Code runs while it loads the skill. orbit-link will not copy it to a computer.', leftOut: 'These files stayed on the computer, because they are not text, too large or may be private: {{files}}. The skill may miss them.',
     state: { new: 'new', changed: 'changed', same: 'unchanged', gone: 'will be deleted' }, later: 'Later', refuse: 'Refuse', approve: 'Approve', approved: '{{name}} is in your library.', refused: '{{name}} was refused. The computer keeps its copy.', withFiles: 'More files, which stay as they are: {{files}}. To change them, send the skill again.',
@@ -27,8 +28,7 @@ export default {
     scripts_other: '{{count}} scripts',
     opened: 'opened',
     pick: 'Pick {{name}}',
-    pickAll: 'Pick all',
-    pickPlain: 'Pick those without scripts',
+    pickPlain: 'Pick all without scripts',
     approvePicked: 'Approve picked ({{count}})',
     approving: 'Approving {{n}} of {{count}}',
     approvedAll_one: '{{count}} skill is in your library.',
@@ -36,8 +36,6 @@ export default {
     approveTitle_one: 'Approve {{count}} skill?',
     approveTitle_other: 'Approve {{count}} skills?',
     approveText: 'Every agent that may use Orbit will follow them. A skill without scripts can still tell an agent to do something harmful.',
-    approveUnread_one: '{{count}} has scripts or commands and you have not opened it here: {{names}}.',
-    approveUnread_other: '{{count}} have scripts or commands and you have not opened them here: {{names}}.',
     updateNote: 'To send new versions of the skills that came from your computer, run this there. It compares first, and each change waits here for you.',
     updateCommand: 'orbit-link skills update',
   },

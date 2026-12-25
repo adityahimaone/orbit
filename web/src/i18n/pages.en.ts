@@ -187,7 +187,7 @@ export default {
     accounts: 'Accounts',
     accountsNote: 'Sign-ins and tokens that Orbit keeps for your apps.',
     noAccounts: 'No account yet.',
-    accountCount_one: '{{count}} account',
+    refused: '{{name}}: the token was refused, so its tools do not work.', accountCount_one: '{{count}} account',
     accountCount_other: '{{count}} accounts',
     browser: 'Browser sign-in',
     addedOn: 'added {{date}}',
