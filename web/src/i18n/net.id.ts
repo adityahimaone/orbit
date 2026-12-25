@@ -13,6 +13,10 @@ export default {
       onText: 'Nyalakan {{name}}. Plug dimatikan lalu dinyalakan lagi kalau komputernya tidak menjawab.', shutdownText: 'Minta {{name}} shutdown. Kerjaan yang belum disimpan di sana hilang.',
       cutText: 'Ini memutus listrik {{name}} seketika. Komputer yang masih nyala bisa kehilangan data.', type: 'Ketik {{name}} untuk konfirmasi',
     },
+    term: {
+      heading: 'Terminal', note: 'Lewat ssh di VPS. Minta passkey setiap kali; yang dicatat hanya bahwa ada sesi, bukan ketikannya.',
+      open: 'Buka {{name}}', opening: 'Membuka', title: 'Terminal: {{name}}', close: 'Tutup sesi', closeAll: 'Tutup semua sesi', closedAll: 'Semua sesi ditutup', ended: 'Sesi selesai',
+    },
     cpu: 'Prosesor', cores: '{{cores}} thread', memory: 'Memori', disk: 'Disk', gpu: 'Grafis', system: 'Sistem', relay: 'Relay terdekat', specs: 'Hardware',
   },
 }

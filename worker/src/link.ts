@@ -3,6 +3,7 @@
 // The computer has the last word on what it runs: Orbit can name a server, never a command.
 import { host, spec } from './net.ts'
 import { powerOffer } from './power.ts'
+import { termSocket, Terminals, terminalOffer } from './terminal.ts'
 import type { Env } from './env.ts'
 import { ACTIVE, changed, finishRun } from './run-state.ts'
 
@@ -80,16 +81,19 @@ export class LinkHub {
   /** Pages waiting for more output of a run. */
   private readers = new Map<string, Set<() => void>>()
   private watchSent = 0
+  private terms: Terminals
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state
     this.env = env
+    this.terms = new Terminals(state, env, (m) => this.send(m))
     // Answered by Cloudflare without waking this object.
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
 
   private live(): WebSocket | undefined {
     return this.state.getWebSockets().find((ws) => {
+      if (termSocket(ws)) return false
       const heard = Math.max((ws.deserializeAttachment() as { at: number }).at, this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0)
       return ws.readyState === 1 && now() - heard < SILENT
     })
@@ -99,7 +103,7 @@ export class LinkHub {
   async fetch(req: Request): Promise<Response> {
     switch (new URL(req.url).pathname) {
       case '/connect': {
-        this.drop(REPLACED, 'replaced')
+        await this.drop(REPLACED, 'replaced')
         const { 0: theirs, 1: ours } = new WebSocketPair()
         this.state.acceptWebSocket(ours)
         ours.serializeAttachment({ machine: req.headers.get('Orbit-Machine'), at: now() })
@@ -109,6 +113,12 @@ export class LinkHub {
       case '/state': return Response.json({ online: !!this.live() })
       case '/run': return Response.json({ ok: this.send({ type: 'run', ...(await req.json<Job>()) }) })
       case '/stop': return Response.json({ ok: this.send({ type: 'stop', id: (await req.json<{ id: string }>()).id }) })
+      case '/ticket': {
+        const t = await req.json<{ machine: string; target: string }>()
+        return Response.json({ ticket: await this.terms.ticket(t.machine, t.target) })
+      }
+      case '/term': return this.terms.attach(new URL(req.url))
+      case '/term-end': await this.terms.endAll('closed from Orbit'); return Response.json({ ok: true })
       case '/power': {
         const c = await req.json<{ target: string; action: string }>()
         return Response.json(await this.ask({ type: 'power', ...c }, 40_000))
@@ -125,7 +135,7 @@ export class LinkHub {
         for (const id of (await req.json<{ ids: string[] }>()).ids) await this.forget(id)
         return Response.json({ ok: true })
       }
-      case '/close': this.drop(1000, 'closed'); return Response.json({ ok: true })
+      case '/close': await this.drop(1000, 'closed'); return Response.json({ ok: true })
       default: return new Response(null, { status: 404 })
     }
   }
@@ -207,8 +217,9 @@ export class LinkHub {
     for (const done of this.readers.get(m.id) ?? []) done()
   }
 
-  private drop(code: number, reason: string) {
-    for (const ws of this.state.getWebSockets()) try { ws.close(code, reason) } catch { /* already gone */ }
+  private async drop(code: number, reason: string) {
+    await this.terms.endAll('the connection to the computer ended')
+    for (const ws of this.state.getWebSockets()) if (!termSocket(ws)) try { ws.close(code, reason) } catch { /* already gone */ }
     this.lost()
   }
 
@@ -240,12 +251,14 @@ export class LinkHub {
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
     if (typeof data !== 'string' || data.length > MAX_FRAME) return ws.close(1009, 'too large')
+    if (termSocket(ws)) return this.terms.browser(ws, data)
     let m: Record<string, any>
     try { m = JSON.parse(data) } catch { return ws.close(1007, 'not JSON') }
     if (m?.type === 'result' && m.result && typeof m.result === 'object') this.waiting.get(m.id)?.({ type: 'result', result: m.result })
     else if (m?.type === 'error') this.waiting.get(m.id)?.({ type: 'error', code: String(m.code), message: typeof m.message === 'string' ? m.message.slice(0, 500) : undefined })
     else if (m?.type === 'events') await this.events(ws, m)
     else if (m?.type === 'hello') await this.hello(ws, m)
+    else if (m?.type === 'term' || m?.type === 'term-closed') await this.terms.computer(m.id, m.data, m.type === 'term-closed')
   }
 
   private async hello(ws: WebSocket, m: Record<string, unknown>) {
@@ -255,11 +268,12 @@ export class LinkHub {
     const db = this.env.DB
     const runs = m.runs ? runOffer(m.runs) : null
     const power = m.power ? powerOffer(m.power) : null
+    const terminals = m.terminals ? terminalOffer(m.terminals) : null
     const hardware = m.specs as { host?: unknown } | undefined
     const name = host(hardware?.host)
     const own = spec(hardware)
     await db.batch([
-      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, version = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', String(m.version ?? '').slice(0, 40), seconds(), machine),
+      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, terminals = ?, version = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), seconds(), machine),
       // Whatever was wrong may be fixed now, so the next run checks these servers again.
       db.prepare('UPDATE connections SET checked_at = 0 WHERE url LIKE ?').bind(`link://${machine}/%`),
       ...(name && own ? [db.prepare('INSERT INTO device_specs VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at WHERE data <> excluded.data').bind(name, JSON.stringify(own), seconds())] : []),
@@ -273,6 +287,9 @@ export class LinkHub {
   }
 
   async webSocketClose(ws: WebSocket) {
+    if (termSocket(ws)) return this.terms.end(ws, 'closed')
+    // The computer's ssh ends with its connection.
+    await this.terms.endAll('the connection to the computer broke')
     if (this.live()) return // the old connection of a computer that is already back
     this.lost()
     const { machine } = ws.deserializeAttachment() as { machine: string }

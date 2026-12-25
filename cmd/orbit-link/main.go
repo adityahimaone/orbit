@@ -292,6 +292,9 @@ func serve(p link.Places) error {
 		c.Power = link.NewPlugs(file.Power, link.SecretNames(list))
 		defer c.Power.Wait()
 	}
+	if len(file.Terminals) > 0 {
+		c.Shells = link.NewShells(file.Terminals, link.SecretNames(list))
+	}
 	if file.Runs != nil {
 		// The output of runs that Orbit has not confirmed is kept next to the key.
 		if c.Runs, err = link.NewRunner(*file.Runs, filepath.Join(filepath.Dir(p.Key), "runs"), link.SecretNames(list)); err != nil {
@@ -326,6 +329,9 @@ func check(p link.Places) error {
 	file, err := link.Read(p.Config)
 	if err != nil {
 		return err
+	}
+	for _, t := range file.Terminals {
+		fmt.Printf("terminal %s: %s through ssh %s\n", t.ID, t.Device, t.SSH)
 	}
 	for _, t := range file.Power {
 		fmt.Printf("power %s: %s\n", t.ID, t.Device)

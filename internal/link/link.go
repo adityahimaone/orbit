@@ -33,6 +33,7 @@ type Client struct {
 	Pool                         *Pool
 	Runs                         *Runner // nil: this computer runs nothing for Orbit
 	Power                        *Plugs  // nil: this computer turns nothing on or off
+	Shells                       *Shells // nil: no terminals
 }
 
 type call struct {
@@ -52,6 +53,10 @@ type call struct {
 	Title  string `json:"title"`
 	// For power.
 	Target string `json:"target"`
+	// For terminals.
+	Data string `json:"data"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
 }
 
 type offer struct {
@@ -119,6 +124,12 @@ func (c *Client) once(ctx context.Context) error {
 	if c.Power != nil {
 		hello["power"] = c.Power.Offer()
 	}
+	if c.Shells != nil {
+		hello["terminals"] = c.Shells.Offer()
+	}
+	// Terminals end with the connection they were opened on.
+	connected, gone := context.WithCancel(ctx)
+	defer gone()
 	if c.Runs != nil {
 		hello["runs"] = c.Runs.Offer()
 		hello["active"] = c.Runs.Known()
@@ -169,6 +180,8 @@ func (c *Client) once(ctx context.Context) error {
 				}
 				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
 			}()
+		case strings.HasPrefix(m.Type, "term-"):
+			c.terminal(connected, conn, m)
 		case c.Runs == nil:
 		case m.Type == "review":
 			go func() {
@@ -194,6 +207,29 @@ func (c *Client) once(ctx context.Context) error {
 		case m.Type == "watch":
 			c.Runs.Watch(m.On)
 		}
+	}
+}
+
+// terminal handles one message of a terminal. Keystrokes are handled in the order they came.
+func (c *Client) terminal(ctx context.Context, conn *websocket.Conn, m call) {
+	if c.Shells == nil {
+		return
+	}
+	switch m.Type {
+	case "term-open":
+		c.Shells.Open(ctx, m.ID, m.Target, m.Cols, m.Rows, func(data string, closed bool) {
+			kind := "term"
+			if closed {
+				kind = "term-closed"
+			}
+			_ = conn.Write(ctx, websocket.MessageText, raw(map[string]any{"type": kind, "id": m.ID, "data": data}))
+		})
+	case "term-in":
+		c.Shells.Input(m.ID, m.Data)
+	case "term-size":
+		c.Shells.Resize(m.ID, m.Cols, m.Rows)
+	case "term-close":
+		c.Shells.Close(m.ID)
 	}
 }
 

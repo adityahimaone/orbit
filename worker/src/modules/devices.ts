@@ -3,6 +3,7 @@
 // fail without hiding the other.
 import { list } from '../env.ts'
 import { netView, type Spec } from '../net.ts'
+import { terminalTargets, terminalWrites } from '../terminal.ts'
 import { powerReads, powerTargets, powerWrites } from '../power.ts'
 import type { Item, Module, Registry, State, Write } from '../registry.ts'
 import { body, HttpError, json } from '../util.ts'
@@ -57,7 +58,7 @@ async function view(reg: Registry) {
   const { results } = await reg.db.prepare('SELECT name, lat, lon FROM places').all<{ name: string; lat: number; lon: number }>()
   for (const p of results) Object.assign(byName.get(p.name) ?? {}, { lat: p.lat, lon: p.lon })
   const nodes = [...byName.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, n]) => n)
-  return { nodes, sources: states, power: await powerTargets(reg) }
+  return { nodes, sources: states, power: await powerTargets(reg), terminals: await terminalTargets(reg) }
 }
 
 async function attention(reg: Registry) {
@@ -93,6 +94,7 @@ async function samples(reg: Registry) {
 
 const writes: Write[] = [
   ...powerWrites,
+  ...terminalWrites,
   { method: 'PUT', path: /^places\/([^/]+)$/, run: async (reg, [raw], req) => {
     const name = decodeURIComponent(raw).toLowerCase()
     const { lat, lon } = await body(req)

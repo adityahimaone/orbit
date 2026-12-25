@@ -414,6 +414,25 @@ for runs. `orbit-link check` lists the targets; restart `orbit-link` after a cha
 ask for your passkey; cutting the outlet also asks you to type the name. Switching the Devices module or the computer
 off removes them. `tariff` is rupiah per kWh and only multiplies what the plug reports.
 
+### Terminal: a shell on a server from Orbit (optional)
+
+**This is the most powerful thing Orbit can do. Leave it off unless you want it.** A `terminals` part in `link.json`
+lets you type in Orbit and have the VPS run `ssh` to a host you named:
+
+```json
+"terminals": [{ "id": "tokyo", "device": "tokyo", "ssh": "orbit@tokyo" }]
+```
+
+- `ssh` is a host from `~/.ssh/config` or `user@host`. Orbit never sends a host or a command, only the id and your
+  keys. Make a user for this on each server instead of using root, and connect once by hand so that its host key is
+  known: unknown keys are refused, and so are password prompts.
+- Run `orbit-link` on the VPS as your own user (or a user with that key). Not on Windows.
+- Each session asks for your passkey. At most two at once, closed after 15 minutes without typing, and by **Close all
+  sessions**, the Devices switch or the computer's switch. Orbit logs who, where and how long, never what was typed.
+- No agent can use it: it is not an MCP tool and agent tokens can not open it.
+- The text passes through your Cloudflare account. It is not stored there.
+- Do not list an office machine.
+
 ### Skills on your own computer (optional)
 
 Agents read your skills through Orbit already. `orbit-link skills` also puts them into the folders of Claude Code

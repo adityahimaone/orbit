@@ -14,6 +14,10 @@ export default {
       onText: 'Turn {{name}} on. The plug is switched off and on again if the computer does not answer.', shutdownText: 'Ask {{name}} to shut down. Unsaved work there is lost.',
       cutText: 'This cuts the power of {{name}} at once. A running computer can lose data.', type: 'Type {{name}} to confirm',
     },
+    term: {
+      heading: 'Terminal', note: 'Through ssh on your VPS. Asks for your passkey each time; only that a session happened is logged, never what was typed.',
+      open: 'Open {{name}}', opening: 'Opening', title: 'Terminal: {{name}}', close: 'Close session', closeAll: 'Close all sessions', closedAll: 'All sessions closed', ended: 'Session ended',
+    },
     cpu: 'Processor', cores: '{{cores}} threads', memory: 'Memory', disk: 'Disk', gpu: 'Graphics', system: 'System', relay: 'Nearest relay', specs: 'Hardware',
   },
 }
