@@ -43,9 +43,9 @@ export default {
     noApps: 'Belum ada aplikasi. Tambahkan di halaman Aplikasi.', appsUp: 'aplikasi menyala', region: 'Widget', add: 'Tambah:', allAdded: 'semua widget sudah dipasang', reset: 'Susunan awal', resetDone: 'Susunan awal dikembalikan.',
     drag: 'Geser {{title}}, pakai tombol panah', earlier: 'Pindahkan {{title}} ke depan', later: 'Pindahkan {{title}} ke belakang', resize: 'Ubah ukuran {{title}}', hide: 'Sembunyikan {{title}}',
     moved: '{{title}} dipindah.', resized: 'Ukuran {{title}} diubah.', hidden: '{{title}} disembunyikan.', added: '{{title}} ditambahkan.',
-    disk: 'Disk terpenuh', diskOf: 'Disk {{name}}', diskHistory: 'Riwayat disk {{name}}, ambang {{limit}}%', noDisk: 'Belum ada angka disk. Perlu Tailmon.',
+    disk: 'Disk terpenuh', diskOf: 'Disk {{name}}', diskHistory: 'Riwayat disk {{name}}, ambang {{limit}}%', noDisk: 'Belum ada angka disk. Perlu Orbit Link.',
     tls: 'Sertifikat terdekat', noCheck: 'Belum ada hasil cek.', next: 'Perpanjangan berikutnya', noDate: 'Belum ada tanggal.', bars: 'Disk per perangkat', memory: 'Memori per perangkat',
-    noFresh: 'Belum ada angka yang masih baru. Perlu Tailmon.', noGithub: 'Belum ada data GitHub.', openPrs: 'PR terbuka', noRepo: 'Tidak ada repo.',
+    noFresh: 'Belum ada angka yang masih baru. Perlu Orbit Link.', noGithub: 'Belum ada data GitHub.', openPrs: 'PR terbuka', noRepo: 'Tidak ada repo.',
     activity: 'Aktivitas', noActivity: 'Belum ada aktivitas.', resolved: 'Selesai: {{title}}', deploys: 'Deploy Workers', noWorkers: 'Belum ada data Workers.',
   },
   globe: {
@@ -82,7 +82,7 @@ export default {
     title: 'Perangkat', lead: 'Node tailnet, baca saja.', all: 'Semua node', empty: 'Belum ada perangkat. Cek sumber data di atas.',
     colName: 'Nama', colStatus: 'Status', colDisk: 'Disk', colMemory: 'Memori', colLoad: 'Load', agentHost: 'server yang menjalankan agent Orbit',
     lastSeen: 'Terakhir terlihat', onlineNow: 'online sekarang', keyExpiry: 'Kunci Tailscale habis', load: 'Load', disk: 'Disk', memory: 'Memori',
-    history: 'Riwayat {{metric}} {{name}}', noHistory: 'Belum ada riwayat. Disk dan memori perlu Tailmon.',
+    history: 'Riwayat {{metric}} {{name}}', noHistory: 'Belum ada riwayat. Disk dan memori diambil Orbit Link.',
     place: 'Lokasi di peta', placeCustom: 'Lokasi khusus', placeHidden: 'Tidak ditampilkan', placeSaved: 'Lokasi disimpan.',
   },
   cloudflare: {

@@ -4,6 +4,7 @@ import { dateTime, gigabytes, pct, status, type Node } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import Connection from '../parts/Connection'
+import Measured from '../parts/Measured'
 import Power from '../parts/Power'
 import Terminals from '../parts/Terminals'
 import { daysUntilFull } from '../forecast'
@@ -83,6 +84,7 @@ export default function Devices({ go, url }: PageProps) {
                       <dt>{t('devices.keyExpiry')}</dt><dd>{node.key_expiry ? dateTime(node.key_expiry) : '—'}</dd>
                       <dt>{t('devices.load')}</dt><dd>{node.load_avg ?? '—'}</dd>
                     </dl>
+                    <Measured node={node} now={now} />
                     {node.exit && <dl><dt>{t('net.exit')}</dt><dd>{t('net.exitOffered')}</dd></dl>}
                     {node.spec && (
                       <dl aria-label={t('net.specs')}>
@@ -98,6 +100,7 @@ export default function Devices({ go, url }: PageProps) {
                     {chart('disk', t('devices.disk'), disk_limit)}
                     {daysUntilFull(history.data?.[`disk:${node.name}`]) !== null && <p className="m pad">{t('net.full', { days: daysUntilFull(history.data?.[`disk:${node.name}`])! })}</p>}
                     {chart('mem', t('devices.memory'))}
+                    {history.data?.[`cpu:${node.name}`] && chart('cpu', t('net.processor'))}
                   </Card>
                 )}
               </div>

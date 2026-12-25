@@ -132,8 +132,7 @@ A new `orbit-agent` pings every device with `tailscale ping` every 5 seconds and
 push. Install it the same way as before; no new setting. `ORBIT_PING=0` in `/etc/orbit/agent.env` turns it off. The
 chart says how the VPS reaches a device. While a chart of the last hour is open, the agent sends every 10 seconds.
 
-Hardware of Linux and macOS comes from Tailmon. Windows has no probe there, so a PC shows its hardware when it runs a
-new `orbit-link` whose host name is the same as its Tailscale name.
+A computer shows its hardware when it runs a new `orbit-link` whose host name is the same as its Tailscale name.
 
 ### Telegram alerts
 
@@ -360,8 +359,12 @@ in for the same user. Only on your own computers.
 | --- | --- | --- | --- |
 | `default` | refuses what needs a yes | refuses what needs a yes | read-only |
 | `plan` | plan only | plan only | read-only |
-| `accept-edits` | edits files | edits files | writes in the folder |
+| `accept-edits` | edits files | refuses edits and commands | writes and runs commands, kept inside the folder |
 | `full` | everything, commands included | everything (`--yolo`) | `danger-full-access` |
+
+Command Code in a run can change files or run commands only with `full`: without `--yolo` its headless mode blocks both,
+also under `accept-edits` (read in the code of `command-code` 1.100.3, not tried signed in). Use `claude` or `dsh` for a
+folder that should allow edits and nothing more.
 
 `orbit-link check` shows the folders and whether each harness was found. Then `orbit-link install` again (or restart the
 service). On a card that moves **in steps**, open **Runs**, choose the computer and folder and press **Start run** (needs
@@ -393,6 +396,19 @@ Safety:
 Where it works: made for a Mac or a Windows PC. The hardened systemd unit of a server can not write to your folders, so on
 the VPS run `orbit-link` as your own user instead if you want runs there. On Windows, Command Code is looked for as `cmdc`,
 never as `cmd`, which is the system's shell.
+
+### Disk, memory, processor and graphics
+
+A computer running `orbit-link` tells Orbit every minute how busy and full it is, on Linux, macOS and Windows. Nothing
+to set; `"metrics": false` in `link.json` turns it off. Orbit matches it to the device by host name, or by the name you
+gave the computer in Orbit, so use the Tailscale name there. Tailmon is no longer needed for this.
+
+A Linux server without `orbit-link` can be looked at over ssh by the one on the VPS. It runs one fixed read-only command,
+with the same strict host keys as the terminal, so `orbit-link` must run as a user that can ssh there:
+
+```json
+"probes": [{ "device": "tokyo", "ssh": "orbit@tokyo" }, { "device": "germany", "ssh": "orbit@germany" }]
+```
 
 ### Power: turn a PC on and off (optional)
 

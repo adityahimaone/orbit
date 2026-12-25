@@ -43,3 +43,18 @@ func checkTerminals(list []Terminal) error {
 	}
 	return nil
 }
+
+func checkProbes(list []Probe) error {
+	if len(list) > maxProbes {
+		return fmt.Errorf("at most %d probes", maxProbes)
+	}
+	for _, p := range list {
+		if !sshRe.MatchString(p.SSH) {
+			return fmt.Errorf("%q: ssh is a host or user@host", p.SSH)
+		}
+		if p.Device == "" || len(p.Device) > 100 || office.MatchString(p.Device+" "+p.SSH) {
+			return errors.New(p.SSH + ": name the device; office machines are not allowed")
+		}
+	}
+	return nil
+}

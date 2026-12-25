@@ -2,6 +2,7 @@
 // Worker never connects to the VPS or the tailnet. Two sources stay separate so one can
 // fail without hiding the other.
 import { list } from '../env.ts'
+import { type Battery, type Gpu, measured } from '../metrics.ts'
 import { netView, type Spec } from '../net.ts'
 import { terminalTargets, terminalWrites } from '../terminal.ts'
 import { powerReads, powerTargets, powerWrites } from '../power.ts'
@@ -26,6 +27,12 @@ export type Node = {
   spec?: Spec
   relay?: string
   exit?: boolean
+  cpu_pct?: number
+  uptime?: number
+  gpu?: Gpu
+  battery?: Battery
+  /** When orbit-link measured the numbers. Without it they came from Tailmon, or there are none. */
+  measured_at?: number
 }
 
 // Tailmon is optional: it only shows up once the agent has sent it at least once.
@@ -59,6 +66,16 @@ async function view(reg: Registry) {
   for (const s of own.results) {
     const n = byName.get(s.name)
     if (n) n.spec = { ...n.spec, ...JSON.parse(s.data) }
+  }
+  // Orbit's own readings win over Tailmon's, which is only kept for who still runs it.
+  for (const [name, r] of await measured(reg)) {
+    const n = byName.get(name)
+    if (!n) continue
+    if (r.disk_pct !== undefined) n.disk_pct = r.disk_pct
+    if (r.mem_pct !== undefined) n.mem_pct = r.mem_pct
+    if (r.load !== undefined) n.load_avg = r.load
+    if (r.mem_total || r.disk_total) n.spec = { ...n.spec, ...(r.mem_total ? { mem_total: r.mem_total } : {}), ...(r.disk_total ? { disk_total: r.disk_total } : {}) }
+    Object.assign(n, { cpu_pct: r.cpu_pct, uptime: r.uptime, gpu: r.gpu, battery: r.battery, measured_at: r.at })
   }
   const { results } = await reg.db.prepare('SELECT name, lat, lon FROM places').all<{ name: string; lat: number; lon: number }>()
   for (const p of results) Object.assign(byName.get(p.name) ?? {}, { lat: p.lat, lon: p.lon })
@@ -105,6 +122,7 @@ async function samples(reg: Registry) {
     if (n.online !== null) { known = true; if (n.online) online++ }
     if (n.disk_pct !== null) out[`disk:${n.name}`] = n.disk_pct
     if (n.mem_pct !== null) out[`mem:${n.name}`] = n.mem_pct
+    if (n.cpu_pct !== undefined) out[`cpu:${n.name}`] = n.cpu_pct
   }
   if (known) out['devices.online'] = online
   return out
