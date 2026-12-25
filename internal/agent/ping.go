@@ -43,6 +43,7 @@ func parseTargets(b []byte) ([]Target, error) {
 	var s struct {
 		Peer map[string]*struct {
 			HostName     string
+			DNSName      string
 			TailscaleIPs []string
 			Online       bool
 		}
@@ -52,8 +53,8 @@ func parseTargets(b []byte) ([]Target, error) {
 	}
 	out := []Target{}
 	for _, p := range s.Peer {
-		if p.HostName != "" && len(p.TailscaleIPs) > 0 {
-			out = append(out, Target{p.HostName, p.TailscaleIPs[0], p.Online})
+		if name := tailnetName(p.DNSName, p.HostName); name != "" && len(p.TailscaleIPs) > 0 {
+			out = append(out, Target{name, p.TailscaleIPs[0], p.Online})
 		}
 	}
 	return out, nil

@@ -43,3 +43,16 @@ func TestPingerKeepsAndTakes(t *testing.T) {
 		t.Fatal("taken twice")
 	}
 }
+
+func TestDevicesGoByTheirTailnetName(t *testing.T) {
+	status := []byte(`{"Self":{"HostName":"vps","DNSName":"vps.tail.ts.net.","OS":"linux"},"Peer":{
+		"a":{"HostName":"Aditya’s MacBook Pro","DNSName":"macbook-pro-m1.tail.ts.net.","OS":"macOS","TailscaleIPs":["100.64.0.2"],"Online":true}}}`)
+	nodes, err := parseStatus(status)
+	if err != nil || len(nodes) != 2 || nodes[0].Name != "vps" || nodes[0].Host != "" || nodes[1].Name != "macbook-pro-m1" || nodes[1].Host != "Aditya’s MacBook Pro" {
+		t.Fatalf("nodes %+v %v", nodes, err)
+	}
+	targets, err := parseTargets(status)
+	if err != nil || len(targets) != 1 || targets[0].Name != "macbook-pro-m1" {
+		t.Fatalf("targets %+v %v", targets, err)
+	}
+}

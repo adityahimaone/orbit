@@ -14,6 +14,8 @@ const disk = choice('modules.devices.disk', { options: [70, 80, 85, 90, 95], def
 
 export type Node = {
   name: string
+  /** The computer's own name, when the tailnet calls it something else. */
+  host?: string
   os: string
   online: boolean | null
   last_seen?: string
@@ -44,6 +46,9 @@ const sources = [
 async function view(reg: Registry) {
   const states: State[] = []
   const byName = new Map<string, Node>()
+  // Other names a device answers to. One that two devices share names neither.
+  const alias = new Map<string, Node | null>()
+  const find = (name: string) => byName.get(name.toLowerCase()) ?? alias.get(name.toLowerCase()) ?? undefined
   for (const s of sources) { // tailscale first, then tailmon
     const state = await reg.state(s)
     if (s.optional && !state.tried_at) continue
@@ -53,8 +58,13 @@ async function view(reg: Registry) {
       // Old metrics must not look current.
       const n: Node = { ...raw, lat: null, lon: null, ...(state.state === 'live' ? {} : { online: null, load_avg: null, mem_pct: null, disk_pct: null }) }
       const key = n.name.toLowerCase()
-      const have = byName.get(key)
-      if (!have) { byName.set(key, n); continue }
+      const have = find(key)
+      if (!have) {
+        byName.set(key, n)
+        const other = n.host?.toLowerCase()
+        if (other) alias.set(other, alias.has(other) ? null : n)
+        continue
+      }
       if (n.spec) have.spec = { ...have.spec, ...n.spec }
       have.relay ??= n.relay
       have.exit ||= n.exit
@@ -64,12 +74,12 @@ async function view(reg: Registry) {
   // A computer's own word about its hardware wins over what was probed from outside.
   const own = await reg.db.prepare('SELECT name, data FROM device_specs').all<{ name: string; data: string }>()
   for (const s of own.results) {
-    const n = byName.get(s.name)
+    const n = find(s.name)
     if (n) n.spec = { ...n.spec, ...JSON.parse(s.data) }
   }
   // Orbit's own readings win over Tailmon's, which is only kept for who still runs it.
   for (const [name, r] of await measured(reg)) {
-    const n = byName.get(name)
+    const n = find(name)
     if (!n) continue
     if (r.disk_pct !== undefined) n.disk_pct = r.disk_pct
     if (r.mem_pct !== undefined) n.mem_pct = r.mem_pct
@@ -78,7 +88,12 @@ async function view(reg: Registry) {
     Object.assign(n, { cpu_pct: r.cpu_pct, uptime: r.uptime, gpu: r.gpu, battery: r.battery, measured_at: r.at })
   }
   const { results } = await reg.db.prepare('SELECT name, lat, lon FROM places').all<{ name: string; lat: number; lon: number }>()
-  for (const p of results) Object.assign(byName.get(p.name) ?? {}, { lat: p.lat, lon: p.lon })
+  // Under its own name last, so that it wins over one saved before the device had this name.
+  const places = new Map(results.map((p) => [p.name, p]))
+  for (const [name, n] of byName) {
+    const p = places.get(name) ?? places.get(n.host?.toLowerCase() ?? '')
+    if (p) Object.assign(n, { lat: p.lat, lon: p.lon })
+  }
   const nodes = [...byName.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, n]) => n)
   return { nodes, sources: states, disk_limit: await reg.setting(disk), power: await powerTargets(reg), terminals: await terminalTargets(reg) }
 }
@@ -94,7 +109,7 @@ async function attention(reg: Registry) {
   for (const n of v.nodes) {
     const expiry = Date.parse(n.key_expiry ?? '')
     if (expiry && expiry / 1000 - reg.now() < 14 * 86400) add(`devices:key:${n.name}`, 'warn', 'key_expiry', { name: n.name, at: n.key_expiry! })
-    if (important.has(n.name.toLowerCase()) && n.online === false) add(`devices:node:${n.name}`, 'danger', 'node_down', { name: n.name, seen: n.last_seen ?? '' })
+    if ((important.has(n.name.toLowerCase()) || important.has(n.host?.toLowerCase() ?? '')) && n.online === false) add(`devices:node:${n.name}`, 'danger', 'node_down', { name: n.name, seen: n.last_seen ?? '' })
     else if (n.disk_pct !== null && n.disk_pct >= v.disk_limit) add(`devices:disk:${n.name}`, 'danger', 'disk_high', { name: n.name, pct: Math.round(n.disk_pct) })
   }
   return out
@@ -139,7 +154,9 @@ const writes: Write[] = [
     return json({ ok: true })
   } },
   { method: 'DELETE', path: /^places\/([^/]+)$/, run: async (reg, [raw]) => {
-    await reg.db.prepare('DELETE FROM places WHERE name = ?').bind(decodeURIComponent(raw).toLowerCase()).run()
+    const name = decodeURIComponent(raw).toLowerCase()
+    const own = (await view(reg)).nodes.find((n) => n.name.toLowerCase() === name)?.host?.toLowerCase() ?? name
+    await reg.db.prepare('DELETE FROM places WHERE name IN (?, ?)').bind(name, own).run()
     return json({ ok: true })
   } },
 ]

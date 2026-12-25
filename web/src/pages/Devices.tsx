@@ -1,6 +1,6 @@
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { dateTime, gigabytes, pct, status, type Node } from '../format'
+import { dateTime, gigabytes, pct, status, called, type Node } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import Connection from '../parts/Connection'
@@ -53,7 +53,7 @@ export default function Devices({ go, url }: PageProps) {
             <div className="metric">
               <p>{metric}</p>
               <Spark className="chart" points={history.data?.[`${key}:${node.name}`]} max={100} limit={limit} label={t('devices.history', { metric, name: node.name })} />
-              {!history.data?.[`${key}:${node.name}`] && <p className="m">{t('devices.noHistory')}</p>}
+              {(history.data?.[`${key}:${node.name}`]?.length ?? 0) < 2 && <p className="m">{t(history.data?.[`${key}:${node.name}`] ? 'devices.firstHistory' : 'devices.noHistory')}</p>}
             </div>
           )
           return (
@@ -104,8 +104,8 @@ export default function Devices({ go, url }: PageProps) {
                   </Card>
                 )}
               </div>
-              {node && power.filter((p) => p.device.toLowerCase() === node.name.toLowerCase()).map((p) => <Power key={`${p.machine}/${p.id}`} target={p} />)}
-              {node && terminals.some((h) => h.device.toLowerCase() === node.name.toLowerCase()) && <Terminals key={node.name} hosts={terminals.filter((h) => h.device.toLowerCase() === node.name.toLowerCase())} />}
+              {node && power.filter((p) => called(node, p.device)).map((p) => <Power key={`${p.machine}/${p.id}`} target={p} />)}
+              {node && terminals.some((h) => called(node, h.device)) && <Terminals key={node.name} hosts={terminals.filter((h) => called(node, h.device))} />}
               {node && !node.self && <Connection key={node.name} name={node.name} />}
             </>
           )
