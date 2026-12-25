@@ -13,9 +13,9 @@ const TICKET = 30_000
 const MAX_OPEN = 2
 const MAX_INPUT = 64 * 1024
 /** How often a session looks whether it is still allowed. */
-const CHECK = 30_000
+const CHECK = 10_000
 
-type Attachment = { term: string; machine: string; target: string; at: number; seen: number; cols: number; rows: number }
+type Attachment = { term: string; machine: string; target: string; at: number; seen: number; cols: number; rows: number; session: string }
 type Ticket = { machine: string; target: string; expires: number }
 
 export function terminalOffer(v: unknown): TerminalOffer[] | null {
@@ -59,7 +59,7 @@ export class Terminals {
     const size = (name: string, def: number) => Math.min(500, Math.max(2, Number(url.searchParams.get(name)) || def))
     const { 0: theirs, 1: ours } = new WebSocketPair()
     const id = crypto.randomUUID()
-    const a: Attachment = { term: id, machine: ticket.machine, target: ticket.target, at: Date.now(), seen: Date.now(), cols: size('cols', 80), rows: size('rows', 24) }
+    const a: Attachment = { term: id, machine: ticket.machine, target: ticket.target, at: Date.now(), seen: Date.now(), cols: size('cols', 80), rows: size('rows', 24), session: url.searchParams.get('session') ?? '' }
     this.state.acceptWebSocket(ours, [`term:${id}`])
     ours.serializeAttachment(a)
     if (!this.send({ type: 'term-open', id, target: a.target, cols: a.cols, rows: a.rows })) await this.end(ours, 'the computer is offline')
@@ -72,6 +72,9 @@ export class Terminals {
     let m: { d?: unknown; r?: unknown }
     try { m = JSON.parse(data) } catch { return this.end(ws, 'closed') }
     if (Date.now() - a.seen > CHECK) {
+      // A locked, ended or revoked sign-in ends the shell that it opened.
+      const signed = await this.env.DB.prepare('SELECT 1 FROM sessions WHERE token_hash = ? AND last_seen_at > 0 AND expires_at > ?').bind(a.session, Math.floor(Date.now() / 1000)).first()
+      if (!signed) return this.end(ws, 'signed out or locked')
       // Switching the module or the computer off ends a session that is already open.
       const on = await this.env.DB.prepare("SELECT 1 FROM machines WHERE id = ? AND enabled = 1 AND NOT EXISTS (SELECT 1 FROM modules WHERE id = 'devices' AND enabled = 0)").bind(a.machine).first()
       if (!on) return this.end(ws, 'switched off')
@@ -116,7 +119,7 @@ export async function closeTerminals(reg: Registry) {
 }
 
 export const terminalWrites: Write[] = [
-  { method: 'POST', path: /^terminal\/([^/]+)\/([^/]+)$/, fresh: true, run: async (reg, [machine, target]) => {
+  { method: 'POST', path: /^terminal\/([^/]+)\/([^/]+)$/, confirm: true, run: async (reg, [machine, target]) => {
     if (!(await terminalTargets(reg)).some((t) => t.machine === machine && t.id === target)) throw new HttpError(404, 'not_found')
     const link = stub(reg, machine)
     if (!link) throw new HttpError(409, 'machine_offline')

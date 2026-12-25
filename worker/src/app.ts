@@ -30,7 +30,7 @@ import { setPin, verifyPin } from './pin.ts'
 import { Registry } from './registry.ts'
 import { away, idle, length, Sessions } from './session.ts'
 import { type Change, describe, loosens, moved, owner } from './settings.ts'
-import { body, HttpError, json } from './util.ts'
+import { body, HttpError, json, sha256 } from './util.ts'
 import { hasKey } from './vault.ts'
 
 export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage]
@@ -76,6 +76,40 @@ async function limit(c: Ctx, bucket: string) {
 /** A new passkey login is required before anything that changes who can sign in. */
 async function fresh(c: Ctx) {
   if (!(await c.sessions.fresh(c.token))) throw new HttpError(403, 'reauth')
+}
+
+/** Five wrong PINs end the session and remove the PIN, wherever they were typed. */
+async function checkPin(c: Ctx, pin: string, denied: string): Promise<Response | null> {
+  const result = await verifyPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin)
+  if (result === 'too_many') {
+    await c.audit('pin.locked_out').catch(() => {})
+    await c.sessions.delete(c.token)
+    await c.reg.db.prepare('DELETE FROM pin').run()
+    return json({ error: 'pin_locked_out' }, 401, { 'Set-Cookie': cookie(c.secure, '', 0) })
+  }
+  if (result !== 'ok') {
+    await c.audit(denied)
+    throw new HttpError(403, 'wrong_pin')
+  }
+  return null
+}
+
+/**
+ * For a write marked `confirm`: the request itself carries a PIN or a passkey signature, so an
+ * open screen is not enough, however recent the login. Returns a response only to end the session.
+ */
+async function proven(c: Ctx): Promise<Response | null> {
+  await limit(c, 'auth')
+  const proof = (await body(c.req.clone() as unknown as Request, 64 * 1024).catch(() => ({} as Record<string, unknown>))).proof as { pin?: unknown; passkey?: { id?: unknown; response?: unknown } } | undefined
+  if (typeof proof?.pin === 'string') return checkPin(c, proof.pin, 'confirm.denied')
+  if (typeof proof?.passkey?.id !== 'string') throw new HttpError(403, 'confirm')
+  try {
+    await c.passkeys.finishLogin(proof.passkey.id, proof.passkey.response)
+  } catch {
+    await c.audit('confirm.denied')
+    throw new HttpError(403, 'confirm')
+  }
+  return null
 }
 
 /** Safer values are saved at once. A looser one needs a recent passkey login, so an open screen is not enough. */
@@ -162,17 +196,8 @@ const routes: Route[] = [
   route('POST', 'auth/unlock', async (c) => {
     const pin = String((await body(c.req)).pin ?? '')
     if ((await c.sessions.state(c.token)) !== 'locked') throw new HttpError(401, 'not_locked')
-    const result = await verifyPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin)
-    if (result === 'too_many') {
-      await c.audit('pin.locked_out').catch(() => {})
-      await c.sessions.delete(c.token)
-      await c.reg.db.prepare('DELETE FROM pin').run()
-      return json({ error: 'pin_locked_out' }, 401, { 'Set-Cookie': cookie(c.secure, '', 0) })
-    }
-    if (result !== 'ok') {
-      await c.audit('unlock.denied')
-      throw new HttpError(403, 'wrong_pin')
-    }
+    const ended = await checkPin(c, pin, 'unlock.denied')
+    if (ended) return ended
     await c.audit('unlock')
     await c.sessions.touch(c.token)
     return ok()
@@ -318,6 +343,8 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
     const match = w.method === c.req.method && w.path.exec(rest)
     if (!match) continue
     if (typeof w.fresh === 'function' ? await w.fresh(c.reg, match.slice(1)) : w.fresh) await fresh(c)
+    const ended = w.confirm ? await proven(c) : null
+    if (ended) return ended
     const res = await w.run(c.reg, match.slice(1), c.req)
     if (!w.own) for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s, 'user')
     await c.reg.settle(module, 'user')
@@ -375,6 +402,8 @@ export function createApp(deps: Deps = realDeps) {
       const on = await env.DB.prepare('SELECT 1 FROM machines WHERE id = ? AND enabled = 1').bind(terminal[1]).first()
       const link = on ? env.LINK?.get(env.LINK.idFromName(terminal[1])) : undefined
       if (!link) throw new HttpError(404, 'not_found')
+      // The connection object ends the shell when this session locks or ends.
+      url.searchParams.set('session', sha256(token))
       return link.fetch(`https://link/term${url.search}`, { headers: { Upgrade: 'websocket' } })
     }
 
