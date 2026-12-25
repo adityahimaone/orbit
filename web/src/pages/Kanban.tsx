@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { act, toast } from '../actions'
 import { api } from '../api'
 import type { PageProps } from '../App'
+import { number } from '../format'
 import { t } from '../i18n'
 import { canMove, type CardStatus, place, statuses } from '../kanban'
 import { reload, useLive } from '../live'
@@ -9,13 +10,15 @@ import { type Card, KanbanColumn } from '../parts/KanbanColumn'
 import { KanbanDetail } from '../parts/KanbanDetail'
 import { BoardForm, CardForm } from '../parts/KanbanForms'
 import { KanbanImport } from '../parts/KanbanImport'
+import { stageParts } from '../parts/summaries'
 import type { KanbanBoards, KanbanView } from '../types'
 import { Button } from '../ui/button'
 import { SearchBox } from '../ui/form'
 import { Icon } from '../ui/icons'
-import { Card as Panel, Empty, Load, PageHeader } from '../ui/kit'
+import { Card as Panel, Empty, Load, PageHeader, Status } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import { Scroll } from '../ui/scroll'
+import { Segments } from '../ui/plot'
 
 const LAST = 'orbit.board'
 type Move = { id: string; to: CardStatus; before: string | null }
@@ -71,6 +74,11 @@ function Board({ view, card, open }: { view: KanbanView; card: string | null; op
         {!!labels.length && <Picker label={t('kanban.label')} hideLabel value={wanted} options={[['', t('kanban.anyLabel')] as const, ...labels.map((l) => [l, l] as const)]} onChange={setLabel} />}
         <Picker label={t('kanban.priority')} hideLabel value={priority} options={[['', t('kanban.anyPriority')] as const, ...(['3', '2', '1'] as const).map((l) => [l as string, t(`kanban.level.p${l}`)] as const)]} onChange={setPriority} />
       </div>
+      {visible.length > 0 && (
+        <Panel title={t('kanban.viz.flow')} note={t('kanban.viz.flowNote', { count: visible.length })}>
+          <div className="pageviz"><Segments parts={stageParts(visible)} label={t('kanban.viz.flowAria', { count: visible.length })} /></div>
+        </Panel>
+      )}
       <div className="edges" ref={edges}><Scroll label={t('kanban.columns')} axis="horizontal" className="kboard">
         {statuses.map((s) => {
           const column = visible.filter((c) => c.status === s)

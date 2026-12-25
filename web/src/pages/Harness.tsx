@@ -1,13 +1,15 @@
 import { lazy, Suspense, useState } from 'react'
 import { reason } from '../api'
-import { age } from '../format'
+import { age, number } from '../format'
 import type { PageProps } from '../App'
 import { linkWords, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { KanbanComputers } from '../types'
 import { Card, Empty, Load, PageHeader, Skeleton, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
+import { type Row, Rows, Segments } from '../ui/plot'
 import { Copy } from '../parts/Copy'
+import { machineStats, runParts } from '../parts/summaries'
 import Unlinked from '../parts/Unlinked'
 
 const LinkEditor = lazy(async () => (await Promise.all([import('../parts/LinkEditor'), linkWords()]))[0])
@@ -41,6 +43,26 @@ function Setup() {
   )
 }
 
+/** How the runs of all computers ended, then the same for each computer. */
+function MachineStatsChart({ machines }: { machines: KanbanComputers['machines'] }) {
+  const some = machines
+    .map((m) => ({ m, s: machineStats(m) }))
+    .map(({ m, s }) => ({ m, s, total: s.done + s.active + s.failed + s.stopped }))
+    .filter((r) => r.total > 0)
+    .sort((a, b) => b.total - a.total)
+  if (!some.length) return null
+  const sum = (k: 'done' | 'active' | 'failed' | 'stopped') => some.reduce((n, r) => n + r.s[k], 0)
+  const label = t('kanban.machines.compareAria', { count: some.length })
+  return (
+    <Card title={t('kanban.machines.compare')} note={t('kanban.machines.compareNote', { count: some.length })}>
+      <div className="pageviz">
+        <Segments parts={runParts({ done: sum('done'), active: sum('active'), failed: sum('failed'), stopped: sum('stopped') })} label={label} />
+        {some.length > 1 && <Rows rows={some.map(({ m, s, total }): Row => ({ id: m.id, name: m.name, text: number(total), parts: runParts(s) }))} label={label} mode="flow" />}
+      </div>
+    </Card>
+  )
+}
+
 /** What each computer offers to run, and how its runs went. `?computer=` opens its link.json. */
 export default function Harness({ go, url }: PageProps) {
   const q = useLive<KanbanComputers>('/api/m/kanban/harness')
@@ -68,6 +90,7 @@ export default function Harness({ go, url }: PageProps) {
       <Load q={q}>
         {({ machines }) => (
           <>
+            <MachineStatsChart machines={machines} />
             {machines.length ? machines.map((m) => (
           <Card
             key={m.id} className="harness" title={m.name} actions={<div className="row"><Status s={m.online ? 'ok' : 'unknown'} label={t(m.online ? 'kanban.machines.online' : 'kanban.machines.offline')} /><NavLink className="btn small" to={`/kanban/harness?computer=${m.id}`} go={go} aria-label={`${t('kanban.machines.edit')}: ${m.name}`}>{t('kanban.machines.edit')}</NavLink></div>}

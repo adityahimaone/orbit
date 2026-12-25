@@ -1,20 +1,23 @@
 import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/react/meter'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { plan, progress, trend, type Metric } from '../care'
 import { age, dateTime, number } from '../format'
-import { t } from '../i18n'
+import { locale, netWords, t } from '../i18n'
 import { useLive } from '../live'
 import { Copy } from '../parts/Copy'
 import Generator from '../parts/Generator'
 import { Rotations } from '../parts/Rotations'
+import { vaultTotals } from '../parts/summaries'
 import type { Vault as Data } from '../types'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { TextField } from '../ui/form'
-import { Card, Empty, Load, Modal, PageHeader, Sources, Spark, Status } from '../ui/kit'
+import { Card, Empty, Load, Modal, PageHeader, Sources, Status } from '../ui/kit'
 import * as Table from '../ui/table'
+import { Sparkline } from '../ui/plot'
+import { ThresholdAreaChart } from '../ui/viz'
 
 const LEAKS_COMMAND = 'orbit-link vault --leaks'
 const rows: { key: Metric; bad: 'danger' | 'warn' }[] = [
@@ -41,8 +44,25 @@ function Target({ metric, value, onClose }: { metric: Metric; value: number; onC
 function Health({ data, fresh }: { data: Data; fresh: boolean }) {
   const [editing, setEditing] = useState<Metric | null>(null)
   const last = data.checks.at(-1)!
+  const totals = vaultTotals(data.checks)
+  const formatDate = (d: Record<string, unknown>) =>
+    d.date instanceof Date ? d.date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : ''
+
   return (
     <Card title={t('vault.logins', { count: last.total })} note={t('vault.counted', { date: dateTime(last.at), age: age(last.at, Date.now()) })}>
+      {totals.length >= 2 && (
+        <div className="pageviz">
+          <p className="m">{t('widget.vaultTrend')}</p>
+          <ThresholdAreaChart
+            data={totals}
+            series={[{ key: 'value', name: t('widget.vaultIssuesWord'), color: 'var(--g1)' }]}
+            formatValue={number}
+            formatX={formatDate}
+            height={190}
+            label={t('net.viz.vaultRiskTrend', { count: totals.length })}
+          />
+        </div>
+      )}
       <Table.Table label={t('vault.logins', { count: last.total })}>
         <Table.Head columns={[t('vault.colWhat'), { text: t('vault.colCount'), num: true }, { text: t('vault.colChange'), num: true }, t('vault.colTrend'), t('vault.target')]} />
         <Table.Body>
@@ -63,7 +83,15 @@ function Health({ data, fresh }: { data: Data; fresh: boolean }) {
                 </Table.RowHead>
                 <Table.Cell className="num">{n === null ? t('vault.notChecked') : number(n)}{seen !== null && seen !== last.at && <p className="m">{t('vault.asOf', { date: dateTime(seen) })}</p>}</Table.Cell>
                 <Table.Cell className="num">{change === null ? '—' : signed(change)}</Table.Cell>
-                <Table.Cell><Spark className="rowspark" points={points} label={t('vault.trend', { name: t(`vault.${key}`), count: points.length })} /></Table.Cell>
+                <Table.Cell>
+                  {points.length >= 2 ? (
+                    <div className="rowspark">
+                      <Sparkline values={points.map(([, v]) => v)} color="var(--g1)" label={t('vault.trend', { name: t(`vault.${key}`), count: points.length })} />
+                    </div>
+                  ) : (
+                    <span className="m">—</span>
+                  )}
+                </Table.Cell>
                 <Table.Cell className="goal">
                   <Button type="button" className="btn small" aria-label={t('vault.targetTitle', { name: t(`vault.${key}`) })} onClick={() => setEditing(key)}>{number(target)}</Button>
                   {done !== null && (
@@ -112,6 +140,8 @@ function Fixes({ data }: { data: Data }) {
 /** Numbers that the owner's own computer counted in Bitwarden. Orbit can not open the vault. */
 export default function Vault(_: PageProps) {
   const q = useLive<Data>('/api/m/vault/list')
+  const [, setWords] = useState(0)
+  useEffect(() => { void netWords().then(() => setWords((n) => n + 1)) }, [])
   return (
     <>
       <PageHeader title={t('nav.vault')} lead={t('vault.lead')} />

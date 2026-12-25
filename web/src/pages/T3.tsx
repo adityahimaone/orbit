@@ -1,17 +1,19 @@
 import { useState } from 'react'
 import { reason } from '../api'
 import type { PageProps } from '../App'
-import { age } from '../format'
+import { age, number } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import { Copy } from '../parts/Copy'
 import { T3Projects, T3Start } from '../parts/T3Forms'
 import { active, since, T3ThreadPanel, ThreadStatus } from '../parts/T3Thread'
+import { threadParts } from '../parts/summaries'
 import type { T3 as Data, T3Connection, T3Thread } from '../types'
 import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader, Sources } from '../ui/kit'
 import { ExtLink, NavLink } from '../ui/link'
 import * as Table from '../ui/table'
+import { type Row, Rows, Segments } from '../ui/plot'
 
 const SIGN_IN = 'orbit-link sign-in t3code\norbit-link install'
 /** Older than this and a status says little about now. The source is read every 2 minutes. */
@@ -71,6 +73,28 @@ function Computer({ c, hub, max, left }: { c: T3Connection; hub: boolean; max: n
   )
 }
 
+function ThreadSummary({ connections }: { connections: T3Connection[] }) {
+  const withThreads = connections.filter((c) => c.threads.length > 0)
+  const threads = withThreads.flatMap((c) => c.threads)
+  if (!threads.length) return null
+  // One computer is compared by project, more than one by computer.
+  const [only] = withThreads
+  const groups = withThreads.length > 1
+    ? withThreads.map((c) => ({ id: c.id, name: c.name, own: c.threads }))
+    : [...new Set(threads.map((x) => x.project))].map((id) => ({ id, name: only.projects.find((p) => p.id === id)?.title ?? id, own: threads.filter((x) => x.project === id) }))
+  const rows = groups.sort((a, b) => b.own.length - a.own.length).map((g): Row => ({ id: g.id, name: g.name, text: number(g.own.length), parts: threadParts(g.own) }))
+  const label = t('t3.viz.aria', { count: threads.length })
+
+  return (
+    <Card title={t('t3.viz.title')} note={t('t3.viz.note', { threads: number(threads.length), groups: number(rows.length) })}>
+      <div className="pageviz">
+        <Segments parts={threadParts(threads)} label={label} />
+        {rows.length > 1 && <Rows rows={rows} label={label} mode="flow" limit={10} />}
+      </div>
+    </Card>
+  )
+}
+
 /** T3 Code on the owner's computers, reached through the MCP hub. */
 export default function T3({ go }: PageProps) {
   const q = useLive<Data>('/api/m/t3/list')
@@ -84,6 +108,7 @@ export default function T3({ go }: PageProps) {
             <>
               {chosen > 0 && <Sources sources={sources} now={Date.now()} />}
               {!hub && <p className="banner">{t('t3.hubOff')}</p>}
+              <ThreadSummary connections={connections} />
               {connections.map((c) => <Computer key={c.id} c={c} hub={hub} max={max} left={max - chosen + c.projects.length} />)}
               {!connections.length && <Setup go={go} />}
             </>

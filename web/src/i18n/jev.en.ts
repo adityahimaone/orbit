@@ -15,5 +15,10 @@ export default {
       yes: 'Yes', probability: 'Probability of yes', confidence: 'Confidence {{pct}}%', score: 'Score {{score}} of {{max}}', unsure: 'Below your {{pct}}% line: check it yourself.', used: '{{tokens}} input tokens',
       badOptions: 'Write at least two lines.',
     },
+    viz: {
+      historyAria: 'Daily Jev calls, unsure answers and failed calls over the last 30 days',
+      tokensAria: 'Input token share by feature over the last 30 days',
+      probAria: 'Option probabilities for {{name}}',
+    },
   },
 }

@@ -14,5 +14,6 @@ export default {
     writes: 'Query yang paling banyak menulis, 24 jam terakhir', reads: 'Query yang paling banyak membaca, 24 jam terakhir', statement: 'Query', runs: 'Jalan', rowsRead: 'Baris dibaca', rowsWritten: 'Baris ditulis', efficiency: 'Hasil per baris dibaca',
     database: 'Database', part: { d1: 'Operasi D1', d1_size: 'Penyimpanan D1', d1_queries: 'Statement D1', workers: 'Workers', do: 'Durable Objects', do_rows: 'Baris Durable Object', do_size: 'Penyimpanan Durable Object', r2: 'Operasi R2', r2_size: 'Penyimpanan R2' },
     partial: 'Sebagian angka tidak bisa dibaca', error: '{{part}}: {{error}}',
+    vizProjection: 'Proyeksi tren 7 hari',
   },
 } as const

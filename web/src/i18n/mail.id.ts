@@ -32,6 +32,6 @@ export default {
       field: 'Lihat', from: 'Alamat pengirim', domain: 'Domain pengirim', subject: 'Subjek', op: 'Caranya', is: 'sama persis', contains: 'mengandung', value: 'Nilai',
       try: 'Coba', tried: 'Cocok dengan {{count}} dari {{of}} email terakhir.', hits: 'cocok {{count}} kali', delete: 'Hapus', text: '{{field}} {{op}} “{{value}}” → {{category}}, {{level}}',
     },
-    digest: { title: '24 jam terakhir', top: 'Mendesak dan penting', nothing: 'Tidak ada yang mendesak atau penting.', counts: 'Per akun dan kategori', review: '{{count}} perlu diperiksa', mails: 'Email', unread: 'Belum dibaca' },
+    digest: { byCategory: 'Menurut kategori', mapAria: 'Jumlah email menurut kategori', title: '24 jam terakhir', top: 'Mendesak dan penting', nothing: 'Tidak ada yang mendesak atau penting.', counts: 'Per akun dan kategori', review: '{{count}} perlu diperiksa', mails: 'Email', unread: 'Belum dibaca', vizTitle: 'Rincian email', byCategoryLevel: 'Menurut urgensi', barAria: 'Volume email per kategori dan tingkat kepentingan' },
   },
 } satisfies typeof en

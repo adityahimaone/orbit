@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from '../actions'
 import type { PageProps } from '../App'
 import { api, request } from '../api'
+import { buckets } from '../plot'
 import { actionName, attentionTitle, dateTime, moduleName, number, type Mark } from '../format'
-import { t, type Key } from '../i18n'
+import { locale, netWords, t, type Key } from '../i18n'
 import { locate } from '../nav'
 import { apiQuery, exportFile, FILTERS, pageUrl, parseFilters, withFilter, type Filter } from '../logQuery'
 import type { Audit, Facets, LogEntry, LogPage } from '../types'
@@ -16,6 +17,7 @@ import { Pager } from '../ui/pager'
 import { Picker } from '../ui/picker'
 import { SidePanel } from '../ui/sheet'
 import * as Table from '../ui/table'
+import { Columns, Legend, type RowPart, useSize } from '../ui/plot'
 
 const KINDS = ['audit', 'sync', 'attention', 'alert', 'dns'] as const
 const LEVELS = ['info', 'warn', 'error'] as const
@@ -30,6 +32,25 @@ function detail(e: LogEntry) {
   return [e.target || e.source, error].filter(Boolean).join(' · ') || '—'
 }
 
+const levelParts = (entries: LogEntry[]): RowPart[] => ([['info', 'var(--g1)', undefined], ['warn', 'var(--wrn)', 'warn'], ['error', 'var(--dng)', 'danger']] as const)
+  .map(([id, color, look]) => ({ id, name: t(`logs.levels.${id}`), value: entries.filter((e) => e.level === id).length, color, mark: look }))
+
+/** When the entries on this page happened, by level. */
+function When({ entries }: { entries: LogEntry[] }) {
+  const [ref, { w }] = useSize<HTMLDivElement>()
+  const at = entries.map((e) => e.at)
+  const oneDay = Math.max(...at) - Math.min(...at) < 86_400
+  const name = (s: number) => new Date(s * 1000).toLocaleString(locale(), oneDay ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' })
+  const full = (s: number) => new Date(s * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const columns = buckets(at, Math.max(6, Math.min(30, Math.floor(w / 36)))).map((b) => ({ id: `${b.start}`, label: name(b.start), title: `${full(b.start)} – ${full(b.end)}`, parts: levelParts(b.items.map((i) => entries[i])) }))
+  return (
+    <div className="pageviz">
+      <div ref={ref}>{w > 0 && <Columns columns={columns} height={132} label={t('net.viz.logsHist', { count: entries.length })} />}</div>
+      <Legend parts={levelParts(entries)} />
+    </div>
+  )
+}
+
 export default function Logs({ go, url }: PageProps) {
   const filters = parseFilters(url)
   const query = apiQuery(filters).toString()
@@ -41,6 +62,8 @@ export default function Logs({ go, url }: PageProps) {
   const [turn, setTurn] = useState(0)
   // Phones start with the filters folded away so the entries are on screen.
   const [showFilters, setShowFilters] = useState(false)
+  const [, setWords] = useState(0)
+  useEffect(() => { void netWords().then(() => setWords((n) => n + 1)) }, [])
 
   const set = useCallback((key: Filter | 'page', value: string) => go(pageUrl(withFilter(parseFilters(location.search), key, value))), [go])
 
@@ -132,6 +155,7 @@ export default function Logs({ go, url }: PageProps) {
         {!data ? (!error && <Skeleton rows={8} />) : (
           <div>
             {!data.entries.length && <Empty>{filtered ? t('logs.empty') : t('logs.emptyAll')}</Empty>}
+            {data.entries.length > 1 && <When entries={data.entries} />}
             {!!data.entries.length && (
               <Table.Table label={t('logs.title')}>
                 <Table.Head columns={[t('logs.time'), t('logs.level'), t('logs.action'), t('logs.module'), t('logs.actor'), t('logs.status'), t('logs.target'), { text: t('logs.open'), hidden: true }]} />

@@ -1,8 +1,8 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { age, appMark, bytes, causeText, dateTime, duration, ms, percent, rank } from '../format'
-import { t } from '../i18n'
+import { locale, netWords, t } from '../i18n'
 import { useLive } from '../live'
 import type { AppMonitor, Apps as Data } from '../types'
 import { Button } from '../ui/button'
@@ -10,6 +10,8 @@ import { Icon } from '../ui/icons'
 import { Card, Empty, Load, PageHeader, Skeleton, Sources, Status } from '../ui/kit'
 import { Strip } from '../ui/strip'
 import * as Table from '../ui/table'
+import { type Row as Bar, Rows, Segments } from '../ui/plot'
+import { ThresholdAreaChart } from '../ui/viz'
 
 const AppDetail = lazy(() => import('../parts/AppDetail'))
 const AppForm = lazy(() => import('../parts/AppForm'))
@@ -48,6 +50,8 @@ const inside = (state: 'ok' | 'bad' | 'unknown') => (state === 'ok' ? 'ok' : sta
 export default function Apps({ go, url }: PageProps) {
   const q = useLive<Data>('/api/m/apps/list')
   const [adding, setAdding] = useState(false)
+  const [, setWords] = useState(0)
+  useEffect(() => { void netWords().then(() => setWords((n) => n + 1)) }, [])
   const now = Date.now()
   const wanted = new URLSearchParams(url.split('?')[1]).get('a')
   const chosen = q.data?.monitors.find((m) => m.id === wanted)
@@ -60,62 +64,129 @@ export default function Apps({ go, url }: PageProps) {
         <Button type="button" className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{t('apps.add')}</Button>
       </PageHeader>
       <Load q={q} rows={8}>
-        {({ monitors, units, timers, maintenance, sources }) => (
-          <>
-            <Sources sources={sources} now={now} />
-            {maintenance.map((w) => (
-              <p key={w.id} className="note">
-                <span>{t('apps.maintenanceUntil', { name: w.monitor === '*' ? t('apps.allApps') : monitors.find((m) => m.id === w.monitor)?.name ?? w.monitor, date: dateTime(w.ends_at) })}</span>
-                <Button type="button" className="btn small" onClick={() => send(`/api/m/apps/maintenance/${w.id}`, 'DELETE', undefined, t('apps.maintenanceEnded'))}>{t('apps.endNow')}</Button>
-              </p>
-            ))}
-            {!monitors.length && <Empty>{t('apps.empty')}</Empty>}
-            {(['vps', 'cloudflare', 'other'] as const).map((g) => {
-              const rows = monitors.filter((m) => m.grp === g).sort((a, b) => rank[appMark[a.state]] - rank[appMark[b.state]] || a.position - b.position)
-              return rows.length > 0 && (
-                <Card key={g} title={t(`apps.groups.${g}`)} note={t('apps.stripNote')}>
-                  <ul className="apps">{rows.map((m) => <Row key={m.id} m={m} open={() => go(`/apps?a=${m.id}`)} />)}</ul>
+        {({ monitors, units, timers, maintenance, sources, slow_ms }) => {
+          const active = monitors.filter((m) => m.state !== 'paused')
+          const count = (state: AppMonitor['state']) => active.filter((m) => m.state === state).length
+          const states = [
+            { id: 'down', name: t('apps.state.down'), value: count('down'), color: 'var(--dng)', mark: 'danger' as const },
+            { id: 'degraded', name: t('apps.state.degraded'), value: count('degraded'), color: 'var(--wrn)', mark: 'warn' as const },
+            { id: 'up', name: t('apps.state.up'), value: count('up'), color: 'var(--g1)' },
+            { id: 'unknown', name: t('apps.state.unknown'), value: count('unknown'), color: 'var(--ch-muted)' },
+          ]
+          const slowest = active
+            .filter((m) => m.ms !== null)
+            .sort((a, b) => b.ms! - a.ms!)
+            .map((m): Bar => ({
+              id: m.id, name: m.name, value: m.ms!, text: ms(m.ms), open: () => go(`/apps?a=${m.id}`),
+              mark: m.state === 'down' ? 'danger' : m.state === 'degraded' || m.ms! >= (m.slow_ms || slow_ms) ? 'warn' : undefined,
+            }))
+
+          const maxDays = monitors.reduce((acc, m) => Math.max(acc, m.days.length), 0)
+          const dailySeries: { date: Date; uptime: number }[] = []
+          for (let i = 0; i < maxDays; i++) {
+            let good = 0
+            let total = 0
+            for (const m of monitors) {
+              const slot = m.days[m.days.length - maxDays + i]
+              if (!slot) continue
+              good += slot[0]
+              total += slot[0] + slot[1] + slot[2]
+            }
+            if (total > 0) {
+              const dayMs = now - (maxDays - 1 - i) * 86_400_000
+              dailySeries.push({ date: new Date(dayMs), uptime: Number(((good / total) * 100).toFixed(2)) })
+            }
+          }
+
+          return (
+            <>
+              <Sources sources={sources} now={now} />
+              {maintenance.map((w) => (
+                <p key={w.id} className="note">
+                  <span>{t('apps.maintenanceUntil', { name: w.monitor === '*' ? t('apps.allApps') : monitors.find((m) => m.id === w.monitor)?.name ?? w.monitor, date: dateTime(w.ends_at) })}</span>
+                  <Button type="button" className="btn small" onClick={() => send(`/api/m/apps/maintenance/${w.id}`, 'DELETE', undefined, t('apps.maintenanceEnded'))}>{t('apps.endNow')}</Button>
+                </p>
+              ))}
+              {monitors.length > 0 && (
+                <Card title={t('net.viz.appsOverview')}>
+                  <div className="pageviz">
+                    <div className="pageviz-grid">
+                      {active.length > 0 && (
+                        <div className="pageviz-pane">
+                          <p className="m">{t('net.viz.appsNow')}</p>
+                          <Segments parts={states} label={t('net.viz.appsStates', { count: active.length })} />
+                        </div>
+                      )}
+                      {slowest.length > 0 && (
+                        <div className="pageviz-pane">
+                          <p className="m">{t('net.viz.latencyMs')}</p>
+                          <Rows rows={slowest} label={t('net.viz.appsLatency', { count: slowest.length })} mode="flow" limit={8} />
+                        </div>
+                      )}
+                    </div>
+                    {dailySeries.length >= 2 && <p className="m">{t('net.viz.uptimeAll')}</p>}
+                    {dailySeries.length >= 2 && (
+                      <ThresholdAreaChart
+                        data={dailySeries}
+                        series={[{ key: 'uptime', name: t('net.viz.uptimePct'), color: 'var(--g1)' }]}
+                        // The chart leaves room above the line; a tick over 100% would name an uptime that cannot exist.
+                        formatValue={(v) => (v > 100 ? '' : percent(v))}
+                        formatX={(d) => (d.date instanceof Date ? d.date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '')}
+                        height={150}
+                        label={t('net.viz.appsUptimeTrend', { count: monitors.length })}
+                      />
+                    )}
+                  </div>
                 </Card>
-              )
-            })}
-            <div className="cols">
-              <Card title={t('apps.timers')} note={t('apps.timersNote')}>
-                {!timers.length ? <Empty>{t('apps.noTimers')}</Empty> : (
-                  <Table.Table label={t('apps.timers')}>
-                    <Table.Head columns={[t('common.name'), t('apps.colResult'), t('apps.colLast'), t('apps.colNext')]} />
-                    <Table.Body>
-                      {timers.map((x) => (
-                        <Table.Row key={x.name}>
-                          <Table.RowHead>{x.name}</Table.RowHead>
-                          <Table.Cell><Status s={inside(x.state)} label={x.state === 'unknown' ? t('status.unknown') : x.active !== 'active' ? t('apps.timerOff') : x.state === 'ok' ? t('apps.succeeded') : x.result} /></Table.Cell>
-                          <Table.Cell className="m">{x.last ? age(x.last, now) : '—'}</Table.Cell>
-                          <Table.Cell className="m">{x.next && x.state !== 'unknown' ? dateTime(x.next) : '—'}</Table.Cell>
-                        </Table.Row>
-                      ))}
-                    </Table.Body>
-                  </Table.Table>
-                )}
-              </Card>
-              <Card title={t('apps.services')} note={t('apps.servicesNote')}>
-                {!units.length ? <Empty>{t('apps.noUnits')}</Empty> : (
-                  <Table.Table label={t('apps.services')}>
-                    <Table.Head columns={[t('common.name'), t('devices.colStatus'), t('apps.running'), { text: t('apps.memory'), num: true }]} />
-                    <Table.Body>
-                      {units.map((u) => (
-                        <Table.Row key={u.name}>
-                          <Table.RowHead>{u.name}</Table.RowHead>
-                          <Table.Cell><Status s={inside(u.state)} label={u.state === 'unknown' ? t('status.unknown') : u.active} /></Table.Cell>
-                          <Table.Cell className="m">{u.since && u.state === 'ok' ? duration(now / 1000 - u.since) : '—'}</Table.Cell>
-                          <Table.Cell className="num">{u.state === 'unknown' ? '—' : bytes(u.memory)}</Table.Cell>
-                        </Table.Row>
-                      ))}
-                    </Table.Body>
-                  </Table.Table>
-                )}
-              </Card>
-            </div>
-          </>
-        )}
+              )}
+              {!monitors.length && <Empty>{t('apps.empty')}</Empty>}
+              {(['vps', 'cloudflare', 'other'] as const).map((g) => {
+                const rows = monitors.filter((m) => m.grp === g).sort((a, b) => rank[appMark[a.state]] - rank[appMark[b.state]] || a.position - b.position)
+                return rows.length > 0 && (
+                  <Card key={g} title={t(`apps.groups.${g}`)} note={t('apps.stripNote')}>
+                    <ul className="apps">{rows.map((m) => <Row key={m.id} m={m} open={() => go(`/apps?a=${m.id}`)} />)}</ul>
+                  </Card>
+                )
+              })}
+              <div className="cols">
+                <Card title={t('apps.timers')} note={t('apps.timersNote')}>
+                  {!timers.length ? <Empty>{t('apps.noTimers')}</Empty> : (
+                    <Table.Table label={t('apps.timers')}>
+                      <Table.Head columns={[t('common.name'), t('apps.colResult'), t('apps.colLast'), t('apps.colNext')]} />
+                      <Table.Body>
+                        {timers.map((x) => (
+                          <Table.Row key={x.name}>
+                            <Table.RowHead>{x.name}</Table.RowHead>
+                            <Table.Cell><Status s={inside(x.state)} label={x.state === 'unknown' ? t('status.unknown') : x.active !== 'active' ? t('apps.timerOff') : x.state === 'ok' ? t('apps.succeeded') : x.result} /></Table.Cell>
+                            <Table.Cell className="m">{x.last ? age(x.last, now) : '—'}</Table.Cell>
+                            <Table.Cell className="m">{x.next && x.state !== 'unknown' ? dateTime(x.next) : '—'}</Table.Cell>
+                          </Table.Row>
+                        ))}
+                      </Table.Body>
+                    </Table.Table>
+                  )}
+                </Card>
+                <Card title={t('apps.services')} note={t('apps.servicesNote')}>
+                  {!units.length ? <Empty>{t('apps.noUnits')}</Empty> : (
+                    <Table.Table label={t('apps.services')}>
+                      <Table.Head columns={[t('common.name'), t('devices.colStatus'), t('apps.running'), { text: t('apps.memory'), num: true }]} />
+                      <Table.Body>
+                        {units.map((u) => (
+                          <Table.Row key={u.name}>
+                            <Table.RowHead>{u.name}</Table.RowHead>
+                            <Table.Cell><Status s={inside(u.state)} label={u.state === 'unknown' ? t('status.unknown') : u.active} /></Table.Cell>
+                            <Table.Cell className="m">{u.since && u.state === 'ok' ? duration(now / 1000 - u.since) : '—'}</Table.Cell>
+                            <Table.Cell className="num">{u.state === 'unknown' ? '—' : bytes(u.memory)}</Table.Cell>
+                          </Table.Row>
+                        ))}
+                      </Table.Body>
+                    </Table.Table>
+                  )}
+                </Card>
+              </div>
+            </>
+          )
+        }}
       </Load>
       {adding && <Suspense fallback={null}><AppForm monitor={null} slow={q.data?.slow_ms} onClose={() => setAdding(false)} /></Suspense>}
     </>

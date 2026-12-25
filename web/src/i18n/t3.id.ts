@@ -21,6 +21,7 @@ export default {
     reply: 'Pesan', replyHint: 'Tulis langkah berikutnya', send: 'Kirim', sent: 'Pesan terkirim.', refresh: 'Baca lagi',
     stop: 'Hentikan', stopTitle: 'Hentikan thread ini?', stopText: 'T3 Code menghentikan yang sedang dikerjakan {{name}}. Perubahan yang sudah dibuat tetap ada.', stopped: 'T3 Code diminta berhenti.',
     waitingNote: 'Thread ini menunggu jawaban atau izin. Izin hanya bisa diberikan di T3 Code sendiri.',
+    viz: { title: 'Aktivitas thread', note: '{{threads}} thread di {{groups}} grup', aria: 'Status thread pada {{count}} thread', },
   },
   errors: {
     t3_hub_off: 'Hub MCP dimatikan.', t3_not_shared: 'Ini diblokir di hub MCP, atau tidak dibagikan oleh komputer.', t3_sign_in: 'T3 Code menolak login ini. Jalankan lagi orbit-link sign-in di komputer.',

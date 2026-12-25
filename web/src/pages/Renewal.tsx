@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { date } from '../format'
-import { t } from '../i18n'
+import { netWords, t } from '../i18n'
 import { useLive } from '../live'
 import { Rotations } from '../parts/Rotations'
 import { VaultField, VaultLink } from '../parts/VaultLink'
@@ -13,6 +13,7 @@ import { TextField } from '../ui/form'
 import { Icon } from '../ui/icons'
 import { Card, Confirm, Empty, Load, Modal, PageHeader, Status } from '../ui/kit'
 import { Picker } from '../ui/picker'
+import { type Row, Rows } from '../ui/plot'
 
 const empty = { id: 0, name: '', due: '', cycle: 'monthly' as Item['cycle'], amount: '', days: 0, vault_url: '' }
 
@@ -53,33 +54,51 @@ export default function Renewal({ url }: PageProps) {
   const vault = useLive<Vault>('/api/m/vault/list')
   const [editing, setEditing] = useState<Item | null>(() => handed(url))
   const [removing, setRemoving] = useState<Item | null>(null)
+  const [, setWords] = useState(0)
+  useEffect(() => { void netWords().then(() => setWords((n) => n + 1)) }, [])
   return (
     <>
       <PageHeader title={t('nav.renewal')} lead={t('renewal.lead')}>
         <Button type="button" className="primary" onClick={() => setEditing(empty)}><Icon name="plus" size={16} />{t('common.add')}</Button>
       </PageHeader>
       <Load q={q}>
-        {({ items }) => (
-          <Card title={t('renewal.schedule')} note={t('renewal.note', { count: items.length })}>
-            {!items.length && <Empty>{t('renewal.empty')}</Empty>}
-            <ul className="list">
-              {items.map((i) => (
-                <li key={i.id}>
-                  <div>
-                    <Status s={i.days <= 0 ? 'danger' : i.days <= 7 ? 'warn' : 'ok'} label={i.name} />
-                    <p className="m">{date(i.due)} · {relative(i.days)} · {t(`renewal.${i.cycle}`)}{i.amount && ` · ${i.amount}`}</p>
-                  </div>
-                  <div className="row">
-                    <VaultLink url={i.vault_url} />
-                    {i.cycle !== 'once' && <Button type="button" className="btn small" onClick={() => send(`/api/m/renewal/items/${i.id}/renew`, 'POST', undefined, t('renewal.renewedToast'))}>{t('renewal.renewed')}</Button>}
-                    <Button type="button" className="btn small" onClick={() => setEditing(i)}>{t('common.edit')}</Button>
-                    <Button type="button" className="btn small danger" onClick={() => setRemoving(i)}>{t('common.delete')}</Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
+        {({ items }) => {
+          const rotations = vault.data?.rotations ?? []
+          const upcoming = [
+            ...items.map((i) => ({ id: `item:${i.id}`, name: i.name, days: i.days })),
+            ...rotations.map((r) => ({ id: `password:${r.id}`, name: r.label, days: r.days })),
+          ].sort((a, b) => a.days - b.days)
+          const rows = upcoming.map((u): Row => ({ id: u.id, name: u.name, value: Math.max(0, u.days), text: relative(u.days), mark: u.days <= 0 ? 'danger' : u.days <= 7 ? 'warn' : undefined }))
+
+          return (
+            <>
+              {rows.length > 0 && (
+                <Card title={t('net.viz.renewalTimeline')} note={t('net.viz.renewalWarnNote')}>
+                  <div className="pageviz"><Rows rows={rows} label={t('net.viz.renewalRows', { count: rows.length })} mode="flow" limit={12} /></div>
+                </Card>
+              )}
+              <Card title={t('renewal.schedule')} note={t('renewal.note', { count: items.length })}>
+                {!items.length && <Empty>{t('renewal.empty')}</Empty>}
+                <ul className="list">
+                  {items.map((i) => (
+                    <li key={i.id}>
+                      <div>
+                        <Status s={i.days <= 0 ? 'danger' : i.days <= 7 ? 'warn' : 'ok'} label={i.name} />
+                        <p className="m">{date(i.due)} · {relative(i.days)} · {t(`renewal.${i.cycle}`)}{i.amount && ` · ${i.amount}`}</p>
+                      </div>
+                      <div className="row">
+                        <VaultLink url={i.vault_url} />
+                        {i.cycle !== 'once' && <Button type="button" className="btn small" onClick={() => send(`/api/m/renewal/items/${i.id}/renew`, 'POST', undefined, t('renewal.renewedToast'))}>{t('renewal.renewed')}</Button>}
+                        <Button type="button" className="btn small" onClick={() => setEditing(i)}>{t('common.edit')}</Button>
+                        <Button type="button" className="btn small danger" onClick={() => setRemoving(i)}>{t('common.delete')}</Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </>
+          )
+        }}
       </Load>
       {!!vault.data?.rotations.length && <Rotations items={vault.data.rotations} />}
       {editing && <Form item={editing} onClose={() => setEditing(null)} />}

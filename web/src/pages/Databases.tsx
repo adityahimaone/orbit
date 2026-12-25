@@ -10,11 +10,12 @@ import { Button } from '../ui/button'
 import { Option } from '../ui/checkbox'
 import { TextField } from '../ui/form'
 import { Icon } from '../ui/icons'
-import { Card, Confirm, Empty, Load, PageHeader, Segmented, Skeleton, Sources, Spark, Status } from '../ui/kit'
+import { Card, Confirm, Empty, Load, PageHeader, Segmented, Sources, Spark, Status } from '../ui/kit'
 import { BackupNow, Backups, DeleteBackup, Migration } from '../parts/DbBackups'
 import { NavLink } from '../ui/link'
+import { Legend, Rows } from '../ui/plot'
+import { ThresholdAreaChart } from '../ui/viz'
 
-const TimeChart = lazy(() => import('../ui/charts'))
 const DbAdd = lazy(() => import('../parts/DbAdd'))
 const DbTables = lazy(() => import('../parts/DbTables'))
 
@@ -43,7 +44,7 @@ function Allowances({ d }: { d: DbView }) {
           return (
             <li key={`${a.provider}${a.metric}`}>
               <p><span>{name} · {t(`db.per.${a.per}`)}</span><strong>{share(pct)}</strong></p>
-              <div className={`budget ${pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok'}`} role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(pct))}><i style={{ width: `${Math.min(100, pct)}%` }} /></div>
+              <div className={`budget ${pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok'}`} role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(pct))}>{pct > 0 && <i style={{ width: `${Math.min(100, pct)}%` }} />}</div>
               <p className="m">{a.metric.toLowerCase().endsWith('bytes') ? `${fileSize(a.used)} / ${fileSize(a.limit)}` : `${number(a.used)} / ${number(a.limit)}`}</p>
             </li>
           )
@@ -119,12 +120,27 @@ function Tree({ d, now, go }: { d: DbView; now: number; go: PageProps['go'] }) {
 
 function Overview({ d, go, onName }: { d: DbView; go: PageProps['go']; onName: () => void }) {
   const [now] = useState(Date.now)
+  const primary = d.databases.filter((x) => !x.hidden && !x.backup)
+  const sized = primary.filter((x) => x.bytes !== null && x.bytes > 0).sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))
+  const tabled = !sized.length ? primary.filter((x) => (x.tables ?? 0) > 0).sort((a, b) => (b.tables ?? 0) - (a.tables ?? 0)) : []
+  const barRows = (sized.length ? sized : tabled).map((x) => {
+    const value = (sized.length ? x.bytes : x.tables) ?? 0
+    return { id: x.id, name: x.name, value, text: sized.length ? fileSize(value) : number(value), open: () => go(to(x.id)) }
+  })
+
   return (
     <>
       <Sources sources={d.sources} now={now} />
       {!d.turso && <p className="m">{t('db.setup.turso')}</p>}
       {!d.cloudflare && <p className="m">{t('db.setup.cloudflare')}</p>}
       {d.databases.some((x) => !x.named && !x.hidden) && <p className="m row">{t('db.unnamed')} <Button type="button" className="btn small" onClick={onName}>{t('db.nameThem')}</Button></p>}
+      {barRows.length > 0 && (
+        <Card title={t(sized.length ? 'db.viz.sizes' : 'db.tables.show')}>
+          <div className="pageviz">
+            <Rows rows={barRows} label={t(sized.length ? 'db.viz.sizesLabel' : 'db.viz.tablesLabel', { count: barRows.length })} mode="flow" limit={12} />
+          </div>
+        </Card>
+      )}
       <Tree d={d} now={now} go={go} />
       <Backups d={d} now={now} />
       <Migration d={d} now={now} />
@@ -133,11 +149,26 @@ function Overview({ d, go, onName }: { d: DbView; go: PageProps['go']; onName: (
   )
 }
 
-function Chart({ days, field, label, format }: { days: DbDetail['days']; field: 'reads' | 'writes' | 'bytes'; label: string; format: (v: number) => string }) {
-  const tick = useCallback((at: number) => new Date(at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }), [])
-  const points = days.map((d) => ({ at: Date.parse(`${d.day}T00:00:00Z`) / 1000, value: d[field] ?? null }))
-  if (points.filter((p) => p.value !== null).length < 2) return <Empty>{t('db.noData')}</Empty>
-  return <Suspense fallback={<Skeleton rows={4} />}><TimeChart points={points} name={label} label={label} format={format} tick={tick} /></Suspense>
+function projectStorage(rows: { date: Date; bytes: number | null }[], horizonDays: number): { date: Date; value: number }[] {
+  const valid = rows.filter((r): r is { date: Date; bytes: number } => typeof r.bytes === 'number')
+  if (valid.length < 3) return []
+  const recent = valid.slice(-14)
+  const n = recent.length
+  const xs = recent.map((r) => r.date.getTime() / 86_400_000)
+  const xMean = xs.reduce((a, b) => a + b, 0) / n
+  const yMean = recent.reduce((a, r) => a + r.bytes, 0) / n
+  const denom = xs.reduce((a, x) => a + (x - xMean) ** 2, 0)
+  if (!denom) return []
+  const slope = recent.reduce((a, r, i) => a + (xs[i] - xMean) * (r.bytes - yMean), 0) / denom
+  if (!(slope > 0)) return []
+  const last = recent[n - 1]
+  return [
+    { date: last.date, value: last.bytes },
+    ...Array.from({ length: horizonDays }, (_, i) => ({
+      date: new Date(last.date.getTime() + (i + 1) * 86_400_000),
+      value: Math.max(0, last.bytes + slope * (i + 1)),
+    })),
+  ]
 }
 
 function Statements({ id }: { id: string }) {
@@ -202,6 +233,7 @@ function One({ id, view, go }: { id: string; view: DbView; go: PageProps['go'] }
   const [tables, setTables] = useState(false)
   const [range, setRange] = useState<'7' | '30' | '365'>('30')
   const [now] = useState(Date.now)
+  const formatDay = useCallback((d: Record<string, unknown>) => (d.date instanceof Date ? d.date.toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''), [])
   const q = useLive<DbDetail>(`/api/m/databases/db/${id}?days=${range}`)
   return (
     <Load q={q} rows={6}>
@@ -209,6 +241,24 @@ function One({ id, view, go }: { id: string; view: DbView; go: PageProps['go'] }
         const [mark, label] = health(x)
         // Only D1 has a size limit per database.
         const full = x.full ?? (x.kind === 'd1' ? daysUntilFull(days.filter((d) => d.bytes !== undefined).map((d) => [Date.parse(`${d.day}T00:00:00Z`) / 1000, (d.bytes! / 5e8) * 100])) : null)
+        const trafficData: Record<string, unknown>[] = days.map((d) => ({ date: new Date(`${d.day}T00:00:00Z`), reads: d.reads ?? null, writes: d.writes ?? null }))
+        const hasTraffic = trafficData.filter((d) => d.reads !== null || d.writes !== null).length >= 2
+        const trafficSeries = x.kind === 'do'
+          ? [{ key: 'reads', name: t('db.requests'), color: 'var(--g1)' }]
+          : [
+              { key: 'reads', name: t('db.one.read'), color: 'var(--g1)' },
+              { key: 'writes', name: t('db.one.written'), color: 'var(--g1)' },
+            ]
+        const storageData = days.map((d) => ({ date: new Date(`${d.day}T00:00:00Z`), bytes: d.bytes ?? null }))
+        const hasStorage = storageData.filter((d) => d.bytes !== null).length >= 2
+        const storageProj = projectStorage(storageData, 14)
+        const maxBytes = storageData.reduce((m, r) => (typeof r.bytes === 'number' ? Math.max(m, r.bytes) : m), 0)
+        const storageThreshold = x.kind === 'd1' && maxBytes >= 2.5e8 ? { y1: 4e8, y2: 5e8 } : undefined
+        const trafficNote = [
+          limit.rowsRead && `${t('db.one.read')}: ${t('db.one.limit', { n: number(limit.rowsRead) })}`,
+          x.kind !== 'do' && limit.rowsWritten && `${t('db.one.written')}: ${t('db.one.limit', { n: number(limit.rowsWritten) })}`,
+        ].filter(Boolean).join(' · ') || undefined
+
         return (
           <>
             <Card title={x.name} actions={<Segmented label={t('db.one.range')} value={range} onChange={setRange} options={[['7', t('db.one.d7')], ['30', t('db.one.d30')], ['365', t('db.one.d365')]] as const} />}>
@@ -225,20 +275,49 @@ function One({ id, view, go }: { id: string; view: DbView; go: PageProps['go'] }
               </div>
             </Card>
             {x.provider !== 'custom' && (
-              <div className="cols">
-                <Card title={x.kind === 'do' ? t('db.requests') : t('db.one.read')} note={limit.rowsRead ? t('db.one.limit', { n: number(limit.rowsRead) }) : undefined}>
-                  <Chart days={days} field="reads" label={x.kind === 'do' ? t('db.requests') : t('db.one.read')} format={number} />
-                </Card>
-                {x.kind !== 'do' && (
-                  <Card title={t('db.one.written')} note={limit.rowsWritten ? t('db.one.limit', { n: number(limit.rowsWritten) }) : undefined}>
-                    <Chart days={days} field="writes" label={t('db.one.written')} format={number} />
-                  </Card>
+              <Card title={x.kind === 'do' ? t('db.requests') : t('db.one.traffic')} note={trafficNote}>
+                {hasTraffic ? (
+                  <div className="pageviz">
+                    {/* A database reads far more rows than it writes: on one axis the writes would lie flat on the floor. */}
+                    {trafficSeries.map((s) => (
+                      <div key={s.key} className="pageviz-pane">
+                        {trafficSeries.length > 1 && <p className="m">{s.name}</p>}
+                        <ThresholdAreaChart
+                          key={`${x.id}-${range}-${s.key}`}
+                          data={trafficData}
+                          series={[s]}
+                          formatValue={number}
+                          formatX={formatDay}
+                          height={trafficSeries.length > 1 ? 160 : 240}
+                          label={`${t('db.viz.trafficLabel', { name: x.name })}: ${s.name}`}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Empty>{t('db.noData')}</Empty>
                 )}
-              </div>
+              </Card>
             )}
             {x.kind !== 'do' && (
               <Card title={t('db.one.storage')} note={[size(x.bytes), full !== null && full !== undefined && t('db.problem.db_full_soon', { days: full })].filter(Boolean).join(' · ')}>
-                <Chart days={days} field="bytes" label={t('db.size')} format={fileSize} />
+                {hasStorage ? (
+                  <div className="pageviz">
+                    <ThresholdAreaChart
+                      key={`${x.id}-${range}-storage`}
+                      data={storageData}
+                      series={[{ key: 'bytes', name: t('db.size'), color: 'var(--g1)' }]}
+                      threshold={storageThreshold}
+                      projection={storageProj.length >= 2 ? { data: storageProj, stroke: 'var(--g2)', showEndLabel: !storageThreshold, formatEndLabel: fileSize } : undefined}
+                      formatValue={fileSize}
+                      formatX={formatDay}
+                      height={220}
+                      label={t('db.viz.storageLabel', { name: x.name })}
+                    />
+                  </div>
+                ) : (
+                  <Empty>{t('db.noData')}</Empty>
+                )}
               </Card>
             )}
             <div className="cols">

@@ -20,6 +20,7 @@ export default {
     reply: 'Message', replyHint: 'Say what to do next', send: 'Send', sent: 'Message sent.', refresh: 'Read again',
     stop: 'Stop', stopTitle: 'Stop this thread?', stopText: 'T3 Code interrupts what {{name}} is doing. Changes it already made stay.', stopped: 'Asked T3 Code to stop.',
     waitingNote: 'It waits for an answer or a permission. Permissions can only be given in T3 Code itself.',
+    viz: { title: 'Thread activity', note: '{{threads}} threads across {{groups}} groups', aria: 'Thread states across {{count}} threads', },
   },
   errors: {
     t3_hub_off: 'The MCP hub is switched off.', t3_not_shared: 'This is blocked in the MCP hub, or the computer does not share it.', t3_sign_in: 'T3 Code did not accept the sign-in. Run orbit-link sign-in on the computer again.',

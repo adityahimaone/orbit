@@ -1,19 +1,61 @@
-import { useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { theme } from '../actions'
 import { api } from '../api'
 import { setLang, t, useLang, type Lang } from '../i18n'
+import { reload } from '../live'
+import { Button } from '../ui/button'
+import { TextField } from '../ui/form'
 import { Card, Segmented } from '../ui/kit'
+import { toast } from '../ui/toaster'
 
 export function Language() {
+  const [name, setName] = useState('')
+  const [saved, setSaved] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    api<{ name?: string }>('/api/prefs').then((p) => {
+      const next = p.name ?? ''
+      setName(next)
+      setSaved(next)
+    }, () => {})
+  }, [])
+
   const choose = async (next: Lang) => {
     // Saved on the account first so other browsers follow; the page redraws in the new language.
     await api('/api/prefs', 'PUT', { lang: next }).catch(() => {})
     await setLang(next)
   }
+
+  const saveName = async (e: FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const next = name.trim()
+      await api('/api/prefs', 'PUT', { name: next })
+      setName(next)
+      setSaved(next)
+      reload()
+      toast(t('common.saved'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <Card quiet title={t('settings.language')}>
       <ul className="list">
         <li><div><strong>{t('settings.language')}</strong></div><Segmented label={t('settings.language')} value={useLang()} onChange={choose} options={[['en', 'English'], ['id', 'Bahasa Indonesia']]} /></li>
+        <li>
+          <div>
+            <strong>{t('settings.greetingName')}</strong>
+            <p className="m">{t('settings.greetingNameNote')}</p>
+          </div>
+          <form className="row" onSubmit={saveName}>
+            <TextField label={t('settings.greetingName')} placeholder={t('settings.greetingNamePlaceholder')} maxLength={60} value={name} onChange={setName} />
+            <Button type="submit" className="btn" disabled={saving || name.trim() === saved}>{t('common.save')}</Button>
+          </form>
+        </li>
       </ul>
     </Card>
   )

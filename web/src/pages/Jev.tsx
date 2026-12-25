@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { toast } from '../actions'
 import { api } from '../api'
 import type { PageProps } from '../App'
@@ -9,28 +9,27 @@ import type { JevAnswer, JevCall, JevView } from '../types'
 import { Button } from '../ui/button'
 import { Option } from '../ui/checkbox'
 import { TextArea, TextField } from '../ui/form'
-import { Card, Empty, Load, PageHeader, Segmented, Skeleton, Sources, Status } from '../ui/kit'
+import { Card, Empty, Load, PageHeader, Segmented, Sources, Status } from '../ui/kit'
 import { ExtLink, NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 import * as Table from '../ui/table'
-
-const TimeChart = lazy(() => import('../ui/charts'))
+import { Legend, Rows, Segments, shade } from '../ui/plot'
+import { MultiSeriesChart } from '../ui/viz'
 
 const money = (usd: number) => new Intl.NumberFormat(locale(), { style: 'currency', currency: 'USD', maximumFractionDigits: usd < 1 ? 4 : 2 }).format(usd)
 const pct = (v: number) => Math.round(v * 100)
 const featureName = (f: string) => tx(`jev.feature.${f}`, f)
 
 /** Every option or level with its probability, the winner first in the eye. */
-function Bars({ rows }: { rows: [string, number][] }) {
+function Bars({ name, rows, sure }: { name: string; rows: [string, number][]; sure: number }) {
+  if (!rows.length) return null
   return (
-    <ul className="budgets">
-      {rows.map(([name, p]) => (
-        <li key={name}>
-          <p><span>{name}</span><strong>{pct(p)}%</strong></p>
-          <div className="budget ok" role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct(p)}><i style={{ width: `${pct(p)}%` }} /></div>
-        </li>
-      ))}
-    </ul>
+    <div className="pageviz">
+      <Rows
+        rows={rows.map(([opt, p]) => ({ id: opt, name: opt, value: pct(p), text: `${pct(p)}%`, color: pct(p) >= sure ? 'var(--g1)' : 'var(--g3)' }))}
+        max={100} label={t('jev.viz.probAria', { name })} mode="flow"
+      />
+    </div>
   )
 }
 
@@ -44,7 +43,7 @@ export function Answer({ name, answer, sure }: { name: string; answer: JevAnswer
         {' · '}<span className="m">{t('jev.play.confidence', { pct: pct(confidence) })}</span>
       </p>
       {pct(confidence) < sure && <p className="warnink">{t('jev.play.unsure', { pct: sure })}</p>}
-      <Bars rows={rows} />
+      <Bars name={name} rows={rows} sure={sure} />
     </div>
   )
 }
@@ -57,13 +56,38 @@ function Overview({ d, go }: { d: JevView; go: (to: string) => void }) {
   const sum = (k: 'calls' | 'errors' | 'tokens_in' | 'low') => d.days.reduce((n, r) => n + r[k], 0)
   const calls = sum('calls')
   const share = (n: number) => (calls ? `${Math.round((n / calls) * 100)}%` : '—')
-  const byDay = new Map<string, number>()
-  for (const r of d.days) byDay.set(r.day, (byDay.get(r.day) ?? 0) + r.calls)
+  const byDay = new Map<string, { calls: number; low: number; errors: number }>()
+  for (const r of d.days) {
+    const cur = byDay.get(r.day) ?? { calls: 0, low: 0, errors: 0 }
+    cur.calls += r.calls
+    cur.low += r.low
+    cur.errors += r.errors
+    byDay.set(r.day, cur)
+  }
   const [now] = useState(Date.now)
-  const points = Array.from({ length: 30 }, (_, i) => new Date(now + 7 * 3600_000 - (29 - i) * 86400_000).toISOString().slice(0, 10))
-    .map((day) => ({ at: Date.parse(`${day}T00:00:00Z`) / 1000, value: byDay.get(day) ?? 0 }))
-  const tick = useCallback((at: number) => new Date(at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }), [])
+  const seriesData = Array.from({ length: 30 }, (_, i) => new Date(now + 7 * 3600_000 - (29 - i) * 86400_000).toISOString().slice(0, 10))
+    .map((day) => {
+      const row = byDay.get(day)
+      return { date: new Date(`${day}T00:00:00Z`), calls: row?.calls ?? 0, low: row?.low ?? 0, errors: row?.errors ?? 0 }
+    })
+  const formatDay = (row: Record<string, unknown>) => {
+    const dt = row.date instanceof Date ? row.date : new Date()
+    return dt.toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  }
   const features = [...new Set(d.days.map((r) => r.feature))]
+  const totalTokens = sum('tokens_in')
+  // The legend has room for four features; a fifth and later are counted together.
+  const byTokens = features
+    .map((f) => ({ id: f, name: featureName(f), value: d.days.filter((r) => r.feature === f).reduce((n, r) => n + r.tokens_in, 0) }))
+    .filter((x) => x.value > 0)
+    .sort((a, b) => b.value - a.value)
+  const rest = byTokens.slice(4).reduce((n, x) => n + x.value, 0)
+  const tokenParts = [...byTokens.slice(0, 4).map((x, i) => ({ ...x, color: shade(i) })), { id: ' other', name: t('widget.other'), value: rest, color: 'var(--ch-muted)' }]
+  const series = [
+    { key: 'calls', name: t('jev.calls'), kind: 'area' as const, color: 'var(--g1)' },
+    { key: 'low', name: t('jev.low'), kind: 'line' as const, color: 'var(--wrn)' },
+    { key: 'errors', name: t('jev.errors'), kind: 'bar' as const, color: 'var(--dng)' },
+  ]
   return (
     <>
       <Card title={t('jev.today')}>
@@ -75,7 +99,7 @@ function Overview({ d, go }: { d: JevView; go: (to: string) => void }) {
       </Card>
       <Card title={t('jev.month')}>
         <ul className="stats">
-          <Stat label={t('jev.cost')} value={money((sum('tokens_in') * d.price) / 1e6)} note={t('jev.estimate')} />
+          <Stat label={t('jev.cost')} value={money((totalTokens * d.price) / 1e6)} note={t('jev.estimate')} />
           <Stat label={t('jev.low')} value={share(sum('low'))} note={t('jev.share', { count: sum('low') })} />
           <Stat label={t('jev.errors')} value={share(sum('errors'))} note={t('jev.share', { count: sum('errors') })} />
         </ul>
@@ -83,9 +107,26 @@ function Overview({ d, go }: { d: JevView; go: (to: string) => void }) {
       {calls ? (
         <>
           <Card title={t('jev.history')}>
-            <Suspense fallback={<Skeleton rows={4} />}><TimeChart points={points} name={t('jev.calls')} label={t('jev.chart')} format={number} tick={tick} /></Suspense>
+            <div className="pageviz">
+              <MultiSeriesChart
+                data={seriesData}
+                xKey="date"
+                height={260}
+                formatValue={number}
+                formatX={formatDay}
+                series={series}
+                label={t('jev.viz.historyAria')}
+              />
+              <Legend parts={series.map((s) => ({ id: s.key, name: s.name, value: sum(s.key as 'calls' | 'low' | 'errors'), color: s.color, mark: s.key === 'errors' ? 'danger' : s.key === 'low' ? 'warn' : undefined }))} />
+            </div>
           </Card>
           <Card title={t('jev.byFeature')}>
+            {byTokens.length > 0 && (
+              <div className="pageviz">
+                <p className="m">{t('jev.tokens')}: {number(totalTokens)}</p>
+                <Segments parts={tokenParts} label={t('jev.viz.tokensAria')} />
+              </div>
+            )}
             <Table.Table label={t('jev.byFeature')}>
               <Table.Head columns={[t('jev.log.feature'), { text: t('jev.calls'), num: true }, { text: t('jev.tokens'), num: true }]} />
               <Table.Body>

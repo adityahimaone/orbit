@@ -45,5 +45,12 @@ export default {
       events: 'Kejadian', noEvents: 'Belum ada gangguan atau pemutusan.', rename: 'Nama', apps: 'Dipakai oleh', noApps: 'Tambahkan aplikasi di Apps dulu.', saveName: 'Simpan', hide: 'Sembunyikan', unhide: 'Tampilkan lagi', remove: 'Hapus', removeTitle: 'Hapus {{name}}?', removeText: 'Token dan riwayat yang disimpan dihapus. Databasenya tidak disentuh.',
       region: 'Region {{region}}', group: 'Grup {{group}}', latency: 'Menjawab dalam {{n}} ms', objects: '{{tables}} tabel, {{indexes}} index',
     },
+    viz: {
+      sizes: 'Ukuran database',
+      sizesLabel: 'Ukuran penyimpanan pada {{count}} database',
+      tablesLabel: 'Jumlah tabel pada {{count}} database',
+      trafficLabel: 'Baca dan tulis dari waktu ke waktu untuk {{name}}',
+      storageLabel: 'Pertumbuhan dan proyeksi penyimpanan untuk {{name}}',
+    },
   },
 } satisfies typeof en
