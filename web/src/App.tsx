@@ -22,6 +22,8 @@ const pages = {
   '/tools/callback': lazy(() => import('./pages/SignInDone')),
   '/t3code': lazy(async () => (await Promise.all([import('./pages/T3'), t3Words()]))[0]),
   '/kanban': lazy(async () => (await Promise.all([import('./pages/Kanban'), kanbanWords()]))[0]),
+  '/kanban/runs': lazy(async () => (await Promise.all([import('./pages/Runs'), kanbanWords()]))[0]),
+  '/kanban/harness': lazy(async () => (await Promise.all([import('./pages/Harness'), kanbanWords()]))[0]),
   '/logs': lazy(() => import('./pages/Logs')),
   '/settings': lazy(async () => (await Promise.all([import('./pages/Settings'), settingsWords()]))[0]),
 }

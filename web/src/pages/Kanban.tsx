@@ -90,7 +90,7 @@ export default function Kanban({ url, go }: PageProps) {
   const show = (b: string, card?: string | null) => { localStorage.setItem(LAST, b); go(`/kanban?b=${b}${card ? `&c=${card}` : ''}`) }
   return (
     <>
-      <PageHeader title={t('nav.kanban')} lead={t('kanban.lead')}>
+      <PageHeader title={t('nav.boards')} lead={t('kanban.lead')}>
         {board && <Picker label={t('kanban.board')} hideLabel value={board.id} options={boards.map((b) => [b.id, `${b.emoji} ${b.name}${b.archived_at ? ` (${t('kanban.archived')})` : ''}`.trim()] as const)} onChange={(b) => show(b)} />}
         {board && <Button type="button" className="icon btn" aria-label={t('kanban.editBoard')} onClick={() => setForm('edit')}><Icon name="set" size={16} /></Button>}
         <Button type="button" className="btn" onClick={() => setForm('import')}>{t('kanban.import.open')}</Button>

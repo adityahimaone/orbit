@@ -17,6 +17,9 @@ describe('menu', () => {
     expect(locate('/logs?log=audit&page=2').child?.to).toBe('/logs?log=audit')
     expect(locate('/logs?q=a').child?.to).toBe('/logs')
     expect(locate('/logs?log=nonsense').child?.to).toBe('/logs')
+    expect(locate('/kanban?b=b1&c=c1')).toMatchObject({ entry: { id: 'work' }, child: { to: '/kanban' } })
+    expect(locate('/kanban/harness').child?.to).toBe('/kanban/harness')
+    expect(locate('/t3code').entry.id).toBe('work')
     expect(locate('/nowhere').entry.id).toBe('hub')
   })
 

@@ -68,6 +68,24 @@ beforeEach(async () => {
 afterEach(async () => { vi.unstubAllGlobals(); await h?.close() })
 
 describe('runs', () => {
+  it('lists runs across boards and what each computer offers', async () => {
+    const asks = await card(), works = await card({ title: 'Other' })
+    const first = (await start(asks)).data.id as string
+    await finish(first, { question: 'Which one?', options: ['a', 'b'] })
+    const second = (await start(works)).data.id as string
+    let list = (await h.call('GET', `${K}/runs`)).data
+    expect(list.waiting).toEqual([expect.objectContaining({ id: first, card_id: asks, status: 'waiting_input', question: 'Which one?', machine_name: 'Mac', board: 'Home' })])
+    expect(list.active.map((r: { id: string }) => r.id)).toEqual([second])
+    expect(list.recent).toEqual([])
+
+    await finish(second, { ok: false, code: 'auth' })
+    list = (await h.call('GET', `${K}/runs`)).data
+    expect(list.recent.map((r: { id: string }) => r.id)).toEqual([second])
+    const [mac] = (await h.call('GET', `${K}/harness`)).data.machines
+    expect(mac).toMatchObject({ id: 'mac', online: true, parallel: 2, version: '2', workspaces: offer.workspaces })
+    expect(mac.stats).toEqual([{ harness: 'claude', done: 1, failed: 1, stopped: 0, active: 0, last_failure: { code: 'auth', at: expect.any(Number) } }])
+  })
+
   it('reads the offer of a computer strictly', () => {
     expect(runOffer(offer)).toEqual(offer)
     for (const bad of [null, { parallel: 2 }, { parallel: 2, workspaces: [{ id: 'A', harness: ['claude'], permission: 'default' }] }, { parallel: 2, workspaces: [{ id: 'a', harness: [], permission: 'default' }] }, { parallel: 2, workspaces: [{ id: 'a', harness: ['claude'], permission: 'root' }] }]) expect(runOffer(bad)).toBeNull()

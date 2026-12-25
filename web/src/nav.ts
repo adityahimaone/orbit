@@ -15,7 +15,7 @@ const log = (id: 'audit' | 'sync' | 'attention' | 'alert' | 'dns'): Child => ({ 
  * Every tab of a page is a child here, so there is one place to look for it and it has its own address.
  */
 export const menu: Group[] = [
-  { entries: [{ id: 'hub', to: '/', label: 'nav.hub', icon: 'home' }, { id: 'kanban', to: '/kanban', label: 'nav.kanban', icon: 'board', module: 'kanban' }] },
+  { entries: [{ id: 'hub', to: '/', label: 'nav.hub', icon: 'home' }] },
   {
     label: 'nav.monitor',
     entries: [
@@ -28,8 +28,8 @@ export const menu: Group[] = [
   {
     label: 'nav.agents',
     entries: [
+      { id: 'work', label: 'nav.work', icon: 'board', module: 'kanban', children: [{ to: '/kanban', label: 'nav.boards' }, { to: '/kanban/runs', label: 'nav.runs' }, { to: '/kanban/harness', label: 'nav.harness' }, { to: '/t3code', label: 'nav.t3' }] },
       { id: 'tools', label: 'nav.tools', icon: 'plug', module: 'tools', children: [{ to: '/tools', label: 'mcp.tabs.apps', lead: 'tools.lead' }, tool('agents'), tool('accounts'), tool('tools'), tool('skills'), tool('views'), tool('activity'), tool('computers')] },
-      { id: 't3', to: '/t3code', label: 'nav.t3', icon: 'code', module: 't3' },
     ],
   },
   {

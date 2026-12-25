@@ -19,7 +19,7 @@ type TreeProps = { rail?: boolean; url: string; go: (to: string) => void; count:
 export function Tree({ url, go, count, rail }: TreeProps) {
   const here = locate(url)
   const active = here.child?.to ?? here.entry.to
-  const [open, setOpen] = useState<string[]>(() => [...new Set([...(localStorage.getItem('orbit.open') ?? 'tools').split(','), here.entry.id])])
+  const [open, setOpen] = useState<string[]>(() => [...new Set([...(localStorage.getItem('orbit.open') ?? 'work,tools').split(','), here.entry.id])])
   const root = useRef<HTMLDivElement>(null)
   const last = useRef<{ at: string; box: DOMRect } | null>(null)
 
