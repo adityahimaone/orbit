@@ -21,7 +21,8 @@ import { vault } from './modules/vault.ts'
 // After the modules: kanban and runs import each other, and kanban has to be first.
 import { letAgentsGoOn, lockEverything } from './emergency.ts'
 import { closeTerminals } from './terminal.ts'
-import { sendSkills } from './skills.ts'
+import { receiveSkill } from './skill-imports.ts'
+import { sendSkillFiles, sendSkills } from './skills.ts'
 import { clientDocument } from './oauth.ts'
 import { Passkeys } from './passkey.ts'
 import { setPin, verifyPin } from './pin.ts'
@@ -343,10 +344,13 @@ export function createApp(deps: Deps = realDeps) {
       if (url.pathname === '/api/agent/devices' && req.method === 'POST') return pushDevices(reg, req)
       if (url.pathname === '/api/agent/services' && req.method === 'POST') return pushServices(reg, req)
       if (url.pathname === '/api/agent/vault' && req.method === 'POST') return pushVault(reg, req)
-      // Sending readings goes on while agents are paused, so monitoring does. Reading from Orbit does not.
-      if (/\/(vault|skills)$/.test(url.pathname) && req.method === 'GET' && (await reg.paused())) throw new HttpError(403, 'agents_paused')
+      // Sending readings goes on while agents are paused, so monitoring does. Reading from Orbit does not, and neither do new skills.
+      if ((/^\/api\/agent\/skills(\/|$)/.test(url.pathname) || (url.pathname === '/api/agent/vault' && req.method === 'GET')) && (await reg.paused())) throw new HttpError(403, 'agents_paused')
       if (url.pathname === '/api/agent/vault' && req.method === 'GET') return sendVault(reg, req)
       if (url.pathname === '/api/agent/skills' && req.method === 'GET') return sendSkills(reg, req)
+      if (url.pathname === '/api/agent/skills' && req.method === 'POST') return receiveSkill(reg, req)
+      const skill = /^\/api\/agent\/skills\/([a-z0-9][a-z0-9-]{0,63})$/.exec(url.pathname)?.[1]
+      if (skill && req.method === 'GET') return sendSkillFiles(reg, req, skill)
       if (url.pathname === '/api/agent/link' && req.method === 'GET') return connectMachine(reg, req)
       throw new HttpError(404, 'not_found')
     }

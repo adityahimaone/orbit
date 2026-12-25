@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSkill, SECRET, writeSkill } from './skill'
+import { filePath, parseSkill, SECRET, writeSkill } from './skill'
 
 describe('SKILL.md', () => {
   it('is read the way people write it', () => {
@@ -14,5 +14,9 @@ describe('SKILL.md', () => {
   it('knows real keys from words about keys', () => {
     expect(SECRET.test(`sk-ant-${'a'.repeat(30)}`)).toBe(true)
     for (const x of ['Put the key in ${API_KEY}', 'task-force-is-a-long-word-here', 'sk-short']) expect(SECRET.test(x), x).toBe(false)
+  })
+  it('knows which file names are safe on every computer', () => {
+    for (const x of ['a.md', 'references/easing curves.md', 'scripts/run.py', '[id].tsx', '__init__.py']) expect(filePath(x), x).toBe(true)
+    for (const x of ['../a', '/a', 'a/', '.env', 'a/.git/b', 'CON', 'a/nul.txt', 'x/skill.md', 'a.', 'a:b', 'a\\b']) expect(filePath(x), x).toBe(false)
   })
 })

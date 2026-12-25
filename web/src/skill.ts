@@ -5,6 +5,22 @@ export type Skill = { name: string; description: string; body: string }
 export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 export const MAX_SKILL = 60_000
 
+/** Another file in the folder of a skill, such as a reference or a script. */
+export type SkillFile = { path: string; text: string }
+export const MAX_FILES = 60
+export const MAX_FILE = 100_000
+export const MAX_FOLDER = 400_000
+
+/**
+ * A path inside the folder that is safe on every computer: no way out, no hidden file, no name
+ * that Windows keeps for itself, and no second SKILL.md, which an agent would load by itself.
+ */
+export const filePath = (p: string) => p.length <= 200 && p.split('/').length <= 6 && p.split('/').every((x) =>
+  /^[A-Za-z0-9_@+()[\]-][A-Za-z0-9_@+()[\]. -]*$/.test(x) && !/[. ]$/.test(x) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(x) && !/^skill\.md(\.new)?$/i.test(x))
+
+/** Claude Code runs these while it loads a skill. */
+export const RUNS = /!`|```!|~~~!/
+
 const plain = (v: string) => v.trim().replace(/^"([\s\S]*)"$|^'([\s\S]*)'$/, (_, d, s) => d?.replace(/\\(["\\])/g, '$1') ?? s.replace(/''/g, "'"))
 
 /** Reads the two fields that matter. Other fields are left out, because some give an agent rights. */

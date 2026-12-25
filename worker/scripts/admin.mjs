@@ -39,7 +39,7 @@ function audit(action, target) {
 
 function checkAgent() {
   if (!/^[\w .-]{1,40}$/.test(label)) throw new Error('label: letters, digits, space, dot, dash; at most 40')
-  if (!/^((devices|services)(,(devices|services))?|(vault|skills)(,(vault|skills))?|vault-read)$/.test(scopes)) throw new Error('scopes: devices, services or both, separated by a comma; or vault, skills or both; or vault-read alone')
+  if (!/^((devices|services)(,(devices|services))?|(vault|skills|skills-send)(,(vault|skills|skills-send)){0,2}|vault-read)$/.test(scopes)) throw new Error('scopes: devices, services or both, separated by a comma; or one or more of vault, skills (read) and skills-send; or vault-read alone')
 }
 
 if (command === 'bootstrap') {
