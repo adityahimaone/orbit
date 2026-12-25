@@ -9,6 +9,7 @@ export default {
     passkeys: { label: 'Passkeys', lead: 'Register at least two so you cannot lock yourself out.' },
     sessions: { label: 'Sessions', lead: 'Every browser that is signed in.' },
     emergency: { label: 'Emergency', lead: 'For when something looks wrong: a lost laptop, or an agent that does what it should not.' },
+    push: { label: 'Your devices', lead: 'Notifications on your phone and computers, also when Orbit is closed. Up to five browsers.' },
     telegram: { label: 'Telegram', lead: 'One message when something breaks and one when it is resolved. You choose under What to send what it covers.' },
     send: { label: 'What to send, quiet hours', lead: 'Which problems Telegram tells you about, and when. Needs alerts to be on.' },
     bell: { label: 'Bell', lead: 'Which categories show in the bell at the top, and which may go to Telegram.' },
@@ -33,6 +34,10 @@ export default {
       },
     },
     notifications: {
+      push: {
+        problems: { label: 'Problems', note: 'Urgent means down, failed, expired or due today. Categories and kinds you muted in the bell stay quiet here too.' },
+        approvals: { label: 'Approvals', note: 'As soon as an agent waits for your answer.' },
+      },
       send: {
         level: { label: 'How serious', note: 'Urgent means down, failed, expired or overdue. Everything adds the warnings.' },
         wait: { label: 'A warning has to last', note: 'Shorter dips send nothing. Urgent problems never wait.' },
@@ -76,8 +81,9 @@ export default {
         start: { label: 'The day starts at', note: 'In WIB. The plan begins here.' },
         end: { label: 'The day ends at', note: 'In WIB. After this the page shows what got done.' },
         minutes: { label: 'A card takes, in minutes', note: 'For cards without a label such as 30m or 2h.' },
+        remind: { label: 'Reminder before a meeting', note: 'In minutes. Needs a calendar on the Today page and a device under Notifications.' },
         jev: { label: 'Jev for close calls', note: 'Adds an Ask Jev button when the first two are level. Nothing is sent until you press it, and never a word of a mail.', loosen: 'Titles of the first three items can then be sent to TypeSafe when you press Ask Jev.' },
-        morning: { label: 'Morning message', note: 'What is first today, on Telegram, at this hour (WIB). Needs alerts to be on.' },
+        morning: { label: 'Morning message', note: 'What is first today, at this hour (WIB), on Telegram and on your devices.' },
       },
       security: { jev: { label: 'Ask Jev to sort the middle', note: 'Jev may move a finding between this week and later. It never sees secrets and never closes anything.' } },
       jev: {

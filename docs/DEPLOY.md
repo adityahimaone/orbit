@@ -629,8 +629,19 @@ To plan around meetings:
 2. MCP hub > Tools: approve `list_events`. Today calls no other tool and never writes to the calendar.
 3. Today > Plan: pick the calendar and press Connect a calendar.
 
-Optional, under Settings > Modules > Today: the working hours, the morning Telegram message (needs
-alerts on), and an Ask Jev button for close calls (needs `ORBIT_JEV_KEY`; off by default).
+Orbit reads from the start of this month to 45 days ahead, every 15 minutes, at most 500 entries.
+
+Notifications, on each phone or computer that should get them:
+
+1. `ORBIT_VAULT_KEY` must be set. Orbit makes the signing key itself on first use.
+2. Settings > Notifications > Your devices: press Notify me here, confirm with the passkey, allow the browser's question.
+3. Send a test. On an iPhone or iPad, first add Orbit to the home screen and open it from there.
+
+Outgoing calls go to `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` or
+`*.notify.windows.com`, and to no other address.
+
+Optional, under Settings > Modules > Today: the working hours, minutes before a meeting, the morning message
+(on Telegram when alerts are on, and on your devices), and an Ask Jev button for close calls (needs `ORBIT_JEV_KEY`; off by default).
 
 ## 7. Cut over
 

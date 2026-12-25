@@ -10,6 +10,7 @@ export default {
     passkeys: { label: 'Passkey', lead: 'Daftarkan minimal dua supaya tidak terkunci di luar.' },
     sessions: { label: 'Sesi', lead: 'Semua browser yang sedang login.' },
     emergency: { label: 'Darurat', lead: 'Untuk saat ada yang tidak beres: laptop hilang, atau agent melakukan yang tidak seharusnya.' },
+    push: { label: 'Perangkatmu', lead: 'Notifikasi di ponsel dan komputermu, juga saat Orbit ditutup. Paling banyak lima browser.' },
     telegram: { label: 'Telegram', lead: 'Satu pesan saat ada yang rusak dan satu saat sudah beres. Cakupannya kamu pilih di Yang dikirim.' },
     send: { label: 'Yang dikirim, jam tenang', lead: 'Masalah apa yang dikabarkan Telegram, dan kapan. Notifikasi harus menyala.' },
     bell: { label: 'Lonceng', lead: 'Kategori mana yang tampil di lonceng di atas, dan mana yang boleh ke Telegram.' },
@@ -34,6 +35,10 @@ export default {
       },
     },
     notifications: {
+      push: {
+        problems: { label: 'Masalah', note: 'Mendesak berarti mati, gagal, kedaluwarsa, atau jatuh tempo hari ini. Kategori dan jenis yang kamu bisukan di lonceng juga diam di sini.' },
+        approvals: { label: 'Persetujuan', note: 'Begitu ada agent yang menunggu jawabanmu.' },
+      },
       send: {
         level: { label: 'Seberapa serius', note: 'Mendesak berarti mati, gagal, kedaluwarsa, atau lewat jatuh tempo. Semua berarti termasuk peringatan.' },
         wait: { label: 'Peringatan harus bertahan', note: 'Gangguan yang lebih singkat tidak dikirim. Masalah mendesak tidak pernah menunggu.' },
@@ -77,8 +82,9 @@ export default {
         start: { label: 'Hari mulai pukul', note: 'WIB. Rencana dimulai dari sini.' },
         end: { label: 'Hari selesai pukul', note: 'WIB. Setelah ini halaman menampilkan yang sudah selesai.' },
         minutes: { label: 'Satu kartu perlu, dalam menit', note: 'Untuk kartu tanpa label seperti 30m atau 2h.' },
+        remind: { label: 'Pengingat sebelum rapat', note: 'Dalam menit. Perlu kalender di halaman Hari ini dan perangkat di Notifikasi.' },
         jev: { label: 'Jev untuk yang berdekatan', note: 'Memunculkan tombol Tanya Jev saat dua teratas seimbang. Tidak ada yang dikirim sebelum ditekan, dan tidak pernah isi email.', loosen: 'Judul tiga item teratas lalu bisa dikirim ke TypeSafe saat kamu menekan Tanya Jev.' },
-        morning: { label: 'Pesan pagi', note: 'Yang pertama hari ini, lewat Telegram, pada jam ini (WIB). Perlu peringatan aktif.' },
+        morning: { label: 'Pesan pagi', note: 'Yang pertama hari ini, pada jam ini (WIB), lewat Telegram dan di perangkatmu.' },
       },
       security: { jev: { label: 'Minta Jev memilah yang di tengah', note: 'Jev boleh memindahkan temuan antara minggu ini dan nanti. Jev tidak pernah melihat rahasia dan tidak menutup apa pun.' } },
       jev: {

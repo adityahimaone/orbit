@@ -38,13 +38,20 @@ export type Done = { key: string; kind: Kind; at: number; code?: string; params?
 export type Rule = { id: number; pattern: string; effect: Effect; kind: Kind; code?: string; params?: Record<string, string | number>; label: string }
 export type Suggestion = { pattern: string; effect: Effect; kind: Kind; code?: string; params?: Record<string, string | number>; label: string; days: number }
 
+export type Meeting = { from: number; to: number; title: string; allDay: boolean; free?: boolean; where?: string; join?: string; link?: string }
+export type Due = { kind: 'card' | 'renewal'; day: string; title: string; context: string; href: string }
+/** `read` is the stretch of days the calendar was asked for. Outside it, an empty day says nothing. */
+export type Calendar = { now: number; day: string; from: string; days: number; events: Meeting[]; due: Due[]; read: { from: number; to: number }; hours: [number, number]; calendar: Today['calendar'] }
+
 export type Today = {
   now: number
   day: string
   phase: Phase
   items: Item[]
   plan: Plan
-  events: { from: number; to: number; title: string; allDay: boolean }[]
+  /** The working day, in hours. */
+  hours: [number, number]
+  events: Meeting[]
   calendar: { state: CalendarState; ok_at: number; id: string; name: string; error: string; missing: boolean }
   /** Calendars of the hub that can be picked. */
   free: { id: string; name: string }[]

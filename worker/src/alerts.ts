@@ -23,7 +23,7 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h)
 
 const level = choice('notifications.send.level', { options: ['all', 'danger'], default: 'all' })
 /** A warning has to last this long, so a short dip or a late agent sends nothing. */
-const wait = choice('notifications.send.wait', { options: [0, 300, 900, 1800, 3600], default: 300, unit: 'duration' })
+export const wait = choice('notifications.send.wait', { options: [0, 300, 900, 1800, 3600], default: 300, unit: 'duration' })
 const summary = choice('notifications.send.summary', { options: ['off', 6, 7, 8, 9, 12, 18, 21], default: 'off', unit: 'hour' })
 export const snoozeFor = choice('notifications.send.snooze', { options: [4 * 3600, 86400, 3 * 86400, 7 * 86400], default: 86400, unit: 'duration' })
 /** Hours are in WIB. */
@@ -76,14 +76,14 @@ async function send(reg: Registry, text: string, silent: boolean) {
   throw new SendError(`HTTP ${res.status} ${why}`.trim(), Math.min(3600, Number(data.parameters?.retry_after) || 0))
 }
 
-const hourOf = (now: number) => Math.floor(((now + WIB) % 86400) / 3600)
+export const hourOf = (now: number) => Math.floor(((now + WIB) % 86400) / 3600)
 
 /** The same hour twice is no time at all. */
 export const quietNow = ({ on, from, to }: Quiet, now: number) => {
   const hour = hourOf(now)
   return on && from !== to && (from < to ? hour >= from && hour < to : hour >= from || hour < to)
 }
-const isQuiet = async (reg: Registry, now: number) =>
+export const isQuiet = async (reg: Registry, now: number) =>
   quietNow({ on: await reg.setting(quietOn), from: await reg.setting(quietFrom), to: await reg.setting(quietTo) }, now)
 
 const clock = (at: number, now: number) => {
@@ -153,6 +153,7 @@ async function briefings(reg: Registry, lang: Lang, now: number, quiet: boolean)
 const configSQL = 'SELECT * FROM alert_config WHERE id = 1'
 const langSQL = "SELECT value FROM prefs WHERE key = 'lang'"
 const toLang = (v?: unknown): Lang => (v === 'id' ? 'id' : 'en')
+export const language = async (reg: Registry) => toLang((await reg.db.prepare(langSQL).first<{ value: string }>())?.value)
 
 /** One run: finds what is new or resolved, sends it together, and remembers it only once Telegram took it. */
 export async function dispatch(reg: Registry) {

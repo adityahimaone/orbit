@@ -1,13 +1,9 @@
 // The ranking and planning rules of the Today page. No clock, no database and no model:
 // the same input always gives the same order, and every place in it has a stated reason.
+import { addDays, dayOf, OFFSET } from '../../web/src/days.ts'
 import type { Block, Effect, Item, Kind, Phase, Reason } from '../../web/src/today.ts'
 
-/** WIB, like the rest of Orbit. */
-export const OFFSET = 7 * 3600
-export const dayOf = (now: number) => new Date((now + OFFSET) * 1000).toISOString().slice(0, 10)
-/** The moment a day begins, in epoch seconds. */
-export const midnight = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000 - OFFSET
-export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
+export { addDays, dayOf, midnight, OFFSET } from '../../web/src/days.ts'
 
 export type Candidate = {
   key: string
@@ -101,13 +97,17 @@ export function rank(all: Candidate[], choices: Choices, now: number, accepted: 
   return out.sort((a, b) => b.score - a.score || a.since - b.since || (a.key < b.key ? -1 : 1)).map(({ since: _, ...i }) => i)
 }
 
-export type Busy = { from: number; to: number; title: string; allDay: boolean }
+/** `free` entries are shown but take no time, such as a birthday. */
+export type Busy = { from: number; to: number; title: string; allDay: boolean; free?: boolean; where?: string; join?: string; link?: string }
+
+/** Meetings with a time that fall in a window. */
+const within = (busy: Busy[], from: number, to: number) => busy.filter((b) => !b.allDay && !b.free && b.to > from && b.from < to)
 
 /** What is left of the working window after the meetings. */
 export function freeSlots(from: number, to: number, busy: Busy[]) {
   const out: [number, number][] = []
   let at = from
-  for (const b of [...busy].filter((b) => !b.allDay && b.to > from && b.from < to).sort((a, b) => a.from - b.from)) {
+  for (const b of within(busy, from, to).sort((a, b) => a.from - b.from)) {
     if (b.from - at >= SLOT * 60) out.push([at, b.from])
     at = Math.max(at, b.to)
   }
@@ -122,7 +122,7 @@ export function freeSlots(from: number, to: number, busy: Busy[]) {
 export function plan(items: Item[], busy: Busy[], from: number, to: number) {
   const slots = freeSlots(from, to, busy)
   const free = slots.reduce((n, [a, b]) => n + Math.floor((b - a) / 60), 0)
-  const blocks: Block[] = busy.filter((b) => !b.allDay && b.to > from && b.from < to).map((b) => ({ from: b.from, to: b.to, event: b.title }))
+  const blocks: Block[] = within(busy, from, to).map((b) => ({ from: b.from, to: b.to, event: b.title }))
   const overflow: string[] = []
   let need = 0
   for (const item of items) {

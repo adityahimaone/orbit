@@ -8,6 +8,7 @@ import { type Deps, type Env, seconds } from './env.ts'
 import { type Actor, type Event, insertEvent, keepEvents } from './events.ts'
 import { itemPath } from '../../web/src/paths.ts'
 import { type Category, categoryOf, KEEP_NOTICES, noticeStmt } from './notices.ts'
+import { pushes, pushSettings } from './push.ts'
 import { sessionSettings } from './session.ts'
 import { choice, type Setting, Settings, type Value } from './settings.ts'
 import { Upstreams } from './upstreams.ts'
@@ -41,6 +42,9 @@ export type Write = { method: string; path: RegExp; own?: boolean; fresh?: boole
 /** GET paths next to `list`. */
 export type Read = { path: RegExp; run: (reg: Registry, match: string[], query: URLSearchParams) => Promise<unknown> }
 
+/** One notification for the owner's devices. The same key is never sent twice; `ttl` is how long it is worth delivering. */
+export type Reminder = { key: string; title: string; body: string; href: string; ttl: number }
+
 export type Settled = 'ok' | 'gone' | 'unknown'
 
 export interface Module {
@@ -62,6 +66,8 @@ export interface Module {
   samples?: (reg: Registry) => Promise<Record<string, number>>
   /** A short message once a day, at the chosen hour. Sent with the alerts, under their switches. */
   briefing?: { at: Setting; text: (reg: Registry, lang: 'en' | 'id') => Promise<string> }
+  /** What is worth a notification right now. Asked every minute while a device is signed up, so it reads only what is stored. */
+  reminders?: (reg: Registry, lang: 'en' | 'id') => Promise<Reminder[]>
   /** Keys start with `modules.<id>.`. They are hidden, but kept, while the module is off. */
   settings?: Setting[]
 }
@@ -83,7 +89,7 @@ export class Registry {
   constructor(readonly env: Env, readonly deps: Deps, readonly modules: Module[]) {
     this.sending = new Map(modules.filter((m) => m.settled).map((m) => [m.id, choice(`notifications.send.${m.id}`, { options: [true, false], default: !!m.alerts, module: m.id })]))
     this.upstreams = new Upstreams(env.DB, () => seconds(deps))
-    this.settings = new Settings(env.DB, [...sessionSettings, ...alertSettings, ...this.sending.values(), wait, carefulFor, keepEvents, keepCalls, ...modules.flatMap((m) => m.settings ?? [])])
+    this.settings = new Settings(env.DB, [...sessionSettings, ...alertSettings, ...pushSettings, ...this.sending.values(), wait, carefulFor, keepEvents, keepCalls, ...modules.flatMap((m) => m.settings ?? [])])
   }
 
   /** The value of a setting: `await reg.setting(idle)`. */
@@ -379,6 +385,9 @@ export class Registry {
     }
     // Ahead of the slower sources, so that they can not hold an alert back.
     await dispatch(this)
+    spent += await pushes(this).catch((e) => { console.error('notifications failed', e); return 0 })
+    // Room for the notifications: a source that no longer fits runs a minute later.
+    while (picked.length && spent > BUDGET + 2) spent -= picked.pop()!.source.cost ?? COST
     await this.db.batch([
       this.db.prepare("INSERT INTO meta VALUES ('cron', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(this.now()),
       this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - (await this.setting(keepEvents))),

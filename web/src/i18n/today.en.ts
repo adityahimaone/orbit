@@ -20,6 +20,12 @@ export default {
       title: 'Plan', fits: '{{need}} of work, {{free}} free', evening: 'The working day is over.', over: 'Does not fit today', overNote: 'Move these, or make room.',
       empty: 'No free time left today.', meeting: 'Meeting', part: 'part', allDay: 'All day',
     },
+    cal: {
+      focus: 'Focus', calendar: 'Calendar', view: 'Calendar view', day: 'Day', week: 'Week', month: 'Month', card: 'Card due', renewal: 'Renews',
+      prev: { day: 'Day before', week: 'Week before', month: 'Month before' }, next: { day: 'Next day', week: 'Next week', month: 'Next month' },
+      join: 'Join', google: 'Open in Google Calendar', close: 'Close', free: 'Marked as free, so the plan does not count it.', nothing: 'Nothing planned', emptyDay: 'Nothing planned on this day.', unread: 'Meetings not read',
+      entries_one: '{{count}} entry', entries_other: '{{count}} entries', more: '+{{count}} more',
+    },
     calendar: {
       none: 'No calendar is connected, so the plan assumes no meetings.', connect: 'Connect a calendar', pick: 'Calendar', use: 'Use it', add: 'Add Google Calendar in MCP hub',
       stale: 'The calendar could not be refreshed. Meetings may be missing.', error: 'The calendar could not be read. Meetings are not in this plan.',
@@ -36,6 +42,6 @@ export default {
       effect: { hide: 'Hidden', lower: 'Ranked lower', raise: 'Ranked higher' },
     },
     jev: { ask: 'Ask Jev', note: 'The first two are close. Jev can give a second opinion.', sure: 'Jev put it first, {{pct}} sure.', unsure: 'Jev was only {{pct}} sure, so the rules decide.', asked: 'Jev answered.' },
-    message: { title: 'Today', clear: 'Nothing is waiting for you.', meetings: 'Meetings today: {{n}}', calendar: 'The calendar could not be read.', more: '{{n}} more in Orbit.', over: '{{n}} do not fit today.', mail: 'An urgent or important email', approval: 'An agent waits for approval' },
+    message: { problems: '{{n}} things need attention', test: 'Notifications work on this device.', meeting: 'Meeting', starts: 'Starts at {{time}}, in {{n}} min', old: 'Calendar last read at {{time}}', title: 'Today', clear: 'Nothing is waiting for you.', meetings: 'Meetings today: {{n}}', calendar: 'The calendar could not be read.', more: '{{n}} more in Orbit.', over: '{{n}} do not fit today.', mail: 'An urgent or important email', approval: 'An agent waits for approval' },
   },
 }

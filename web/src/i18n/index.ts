@@ -12,6 +12,7 @@ import type link from './link.en'
 import type mail from './mail.en'
 import type net from './net.en'
 import type pages from './pages.en'
+import type push from './push.en'
 import type security from './security.en'
 import type settings from './settings.en'
 import type skills from './skills.en'
@@ -24,7 +25,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof context, 'context'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof security, 'security'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
+export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof context, 'context'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof push, 'push'> & Pick<typeof security, 'security'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -56,6 +57,7 @@ const parts = {
   usage: { en: () => import('./usage.en').then((m) => m.default), id: () => import('./usage.id').then((m) => m.default) },
   net: { en: () => import('./net.en').then((m) => m.default), id: () => import('./net.id').then((m) => m.default) },
   link: { en: () => import('./link.en').then((m) => m.default), id: () => import('./link.id').then((m) => m.default) },
+  push: { en: () => import('./push.en').then((m) => m.default), id: () => import('./push.id').then((m) => m.default) },
   security: { en: () => import('./security.en').then((m) => m.default), id: () => import('./security.id').then((m) => m.default) },
   skills: { en: () => import('./skills.en').then((m) => m.default), id: () => import('./skills.id').then((m) => m.default) },
   kanban: { en: () => import('./kanban.en').then((m) => m.default), id: () => import('./kanban.id').then((m) => m.default) },
@@ -88,6 +90,8 @@ export const usageWords = () => words('usage')
 export const netWords = () => words('net')
 /** The same for `link.*`, and the errors of editing link.json. */
 export const linkWords = () => words('link')
+/** The same for `push.*`. */
+export const pushWords = () => words('push')
 /** The same for `security.*`. */
 export const securityWords = () => words('security')
 /** The same for `skills.*`. */

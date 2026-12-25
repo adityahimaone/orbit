@@ -19,6 +19,12 @@ export default {
       title: 'Rencana', fits: '{{need}} pekerjaan, {{free}} kosong', evening: 'Hari kerja sudah selesai.', over: 'Tidak muat hari ini', overNote: 'Pindahkan, atau sediakan waktu.',
       empty: 'Tidak ada waktu kosong lagi hari ini.', meeting: 'Rapat', part: 'sebagian', allDay: 'Seharian',
     },
+    cal: {
+      focus: 'Fokus', calendar: 'Kalender', view: 'Tampilan kalender', day: 'Hari', week: 'Minggu', month: 'Bulan', card: 'Kartu jatuh tempo', renewal: 'Perpanjangan',
+      prev: { day: 'Hari sebelumnya', week: 'Minggu sebelumnya', month: 'Bulan sebelumnya' }, next: { day: 'Hari berikutnya', week: 'Minggu berikutnya', month: 'Bulan berikutnya' },
+      join: 'Gabung', google: 'Buka di Google Calendar', close: 'Tutup', free: 'Ditandai kosong, jadi tidak dihitung di rencana.', nothing: 'Tidak ada rencana', emptyDay: 'Tidak ada rencana di hari ini.', unread: 'Rapat belum dibaca',
+      entries_one: '{{count}} entri', entries_other: '{{count}} entri', more: '+{{count}} lagi',
+    },
     calendar: {
       none: 'Belum ada kalender, jadi rencana menganggap tidak ada rapat.', connect: 'Sambungkan kalender', pick: 'Kalender', use: 'Pakai', add: 'Tambah Google Calendar di hub MCP',
       stale: 'Kalender gagal diperbarui. Rapat mungkin tidak lengkap.', error: 'Kalender tidak bisa dibaca. Rapat tidak masuk rencana ini.',
@@ -35,6 +41,6 @@ export default {
       effect: { hide: 'Disembunyikan', lower: 'Diturunkan', raise: 'Dinaikkan' },
     },
     jev: { ask: 'Tanya Jev', note: 'Dua teratas berdekatan. Jev bisa memberi pendapat kedua.', sure: 'Jev menaruhnya pertama, yakin {{pct}}.', unsure: 'Jev hanya yakin {{pct}}, jadi aturan yang memutuskan.', asked: 'Jev menjawab.' },
-    message: { title: 'Hari ini', clear: 'Tidak ada yang menunggumu.', meetings: 'Rapat hari ini: {{n}}', calendar: 'Kalender tidak bisa dibaca.', more: '{{n}} lagi di Orbit.', over: '{{n}} tidak muat hari ini.', mail: 'Email mendesak atau penting', approval: 'Agent menunggu persetujuan' },
+    message: { problems: '{{n}} hal perlu perhatian', test: 'Notifikasi berfungsi di perangkat ini.', meeting: 'Rapat', starts: 'Mulai {{time}}, {{n}} mnt lagi', old: 'Kalender terakhir dibaca {{time}}', title: 'Hari ini', clear: 'Tidak ada yang menunggumu.', meetings: 'Rapat hari ini: {{n}}', calendar: 'Kalender tidak bisa dibaca.', more: '{{n}} lagi di Orbit.', over: '{{n}} tidak muat hari ini.', mail: 'Email mendesak atau penting', approval: 'Agent menunggu persetujuan' },
   },
 }

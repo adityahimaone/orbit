@@ -1,5 +1,6 @@
 import { lazy, type ComponentType } from 'react'
 import type { PageProps } from '../App'
+import { pushWords } from '../i18n'
 import type { Key } from '../i18n'
 import type { SettingsGroup } from '../nav'
 
@@ -7,7 +8,7 @@ import type { SettingsGroup } from '../nav'
 /** `also`: smaller pages whose settings are shown on this one. */
 export type Page = { id: string; label: Key; lead: Key; panel?: ComponentType<PageProps>; also?: string[] }
 
-type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'send' | 'quiet' | 'bell' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
+type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'push' | 'send' | 'quiet' | 'bell' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
 const page = (id: PageId, load?: () => Promise<ComponentType<PageProps>>): Page =>
   ({ id, label: `settings.pages.${id}.label`, lead: `settings.pages.${id}.lead`, panel: load && lazy(async () => ({ default: await load() })) })
 
@@ -28,6 +29,7 @@ export const groups: Record<SettingsGroup, Page[]> = {
     page('emergency', () => import('./emergency').then((m) => m.Emergency)),
   ],
   notifications: [
+    page('push', async () => { await pushWords(); return (await import('../parts/Push')).Devices }),
     page('telegram', () => import('./notifications').then((m) => m.Telegram)),
     { ...page('send'), also: ['quiet'] },
     page('bell'),

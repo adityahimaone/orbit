@@ -151,6 +151,17 @@ comes from fixed rules (`worker/src/today-engine.ts`), so it works without AI. A
 only after the owner says yes, and no rule can hide something broken. Calendar is read only, through
 the MCP hub. Jev is optional and only asked when a button is pressed.
 
+Its Calendar tab (`web/src/parts/Calendar.tsx`) shows a day, a week or a month of meetings, due cards and
+renewals, from data that is already stored. Days that were not read say so.
+
+## Notifications on your devices
+
+Web Push without a library or a third party account (`worker/src/webpush.ts`, `push.ts`, `web/public/sw.js`):
+meetings that begin soon, urgent problems, approvals that wait and the morning message, also while Orbit is
+closed. A module adds its own with `reminders`. Each message is encrypted for one browser; the browser maker's
+push service sees Orbit's address and the time, not the words. Browser addresses are sealed at rest, and the
+Emergency button or deleting a passkey removes them all.
+
 ## Jev, Mail, Databases and the bell
 
 - Jev (`worker/src/jev.ts`): the one client for TypeSafe. Daily caps, a log without the judged text, MCP tools.

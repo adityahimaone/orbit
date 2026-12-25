@@ -111,6 +111,15 @@ describe('today', () => {
     expect(text).toContain('/today')
   })
 
+  it('puts due cards and renewals on their days', async () => {
+    const day = new Date(h.clock.now + 7 * 3600_000).toISOString().slice(0, 10)
+    await h.call('POST', '/api/m/renewal/items', { name: 'Domain', due: day, cycle: 'yearly', amount: '$10' })
+    await add('Due now', { due: day })
+    const c = (await h.call('GET', `/api/m/today/calendar?from=${day}&days=1`)).data
+    expect(c.due.map((x: any) => [x.kind, x.title, x.context])).toEqual([['card', 'Due now', 'Work'], ['renewal', 'Domain', '$10']])
+    expect(c.calendar.state).toBe('none')
+  })
+
   it('is gone when the module is off', async () => {
     await h.call('PUT', '/api/modules/today', { enabled: false })
     expect((await h.call('GET', '/api/m/today/list')).status).toBe(403)

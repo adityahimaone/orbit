@@ -1,13 +1,14 @@
 // The Today page: what to do next, a plan that fits the day, and what changed. It reads what
 // the other modules already stored, so opening it asks no outside service, and ranks it with
 // the rules in today-engine.ts. No model is involved unless the owner presses "Ask Jev".
+import { mondayOf } from '../../../web/src/days.ts'
 import { itemPath } from '../../../web/src/paths.ts'
-import type { Change, Done, Effect, Item, Kind, Rule, Suggestion, Today, CalendarState } from '../../../web/src/today.ts'
+import type { Calendar, Change, Done, Effect, Due, Item, Kind, Rule, Suggestion, Today, CalendarState } from '../../../web/src/today.ts'
 import { title as attentionWords } from '../alerts.ts'
 import { appOf } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
 import { askJev, hasKey as hasJev, sure } from '../jev.ts'
-import type { Module, Read, Registry, Source, Write } from '../registry.ts'
+import type { Module, Read, Registry, Reminder, Source, Write } from '../registry.ts'
 import { ruleQuery, type Rule as ToolRules } from '../rules.ts'
 import { choice } from '../settings.ts'
 import { addDays, type Busy, type Candidate, CLOSE, dayOf, estimate, HABIT_DAYS, habits, midnight, phaseOf, plan, rank } from '../today-engine.ts'
@@ -15,6 +16,7 @@ import { CutOff } from '../upstreams.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { seal, type Sealed, unseal } from '../vault.ts'
 import { createCard, OWNER } from './kanban.ts'
+import { parse } from './renewal.ts'
 import { runTool, type ToolRow, verdict } from './tools.ts'
 import words from '../../../web/src/i18n/today.en.ts'
 import kata from '../../../web/src/i18n/today.id.ts'
@@ -25,8 +27,13 @@ const cardMinutes = choice('modules.today.minutes', { options: [30, 60, 90, 120]
 const useJev = choice('modules.today.jev', { options: [true, false], default: false, safer: 'last' })
 const morning = choice('modules.today.morning', { options: ['off', 6, 7, 8, 9], default: 'off', unit: 'hour' })
 
+const remind = choice('modules.today.remind', { options: ['off', 5, 10, 15, 30], default: 10, unit: 'count' })
+
 const CALENDAR_EVERY = 900
 const CALENDAR_OLD = 3600
+/** Days ahead that are read, and the most answers of 250 events that are fetched for them. */
+const AHEAD = 45
+const PAGES = 2
 const TOOL = 'list_events'
 const PLACE = 'calendar://store'
 const BOUND = 'today:calendar'
@@ -46,7 +53,7 @@ const calendarRow = (reg: Registry) => reg.db.prepare('SELECT t.connection, c.na
 // ---- Calendar ----
 
 type GoogleTime = { date?: string; dateTime?: string }
-type GoogleEvent = { summary?: string; status?: string; start?: GoogleTime; end?: GoogleTime; availability?: string; transparency?: string; attendees?: { self?: boolean; responseStatus?: string }[] }
+type GoogleEvent = { summary?: string; status?: string; start?: GoogleTime; end?: GoogleTime; availability?: string; transparency?: string; location?: string; htmlLink?: string; conferenceData?: { videoEntryPoint?: { uri?: string } }; attendees?: { self?: boolean; responseStatus?: string }[] }
 
 const moment = (t: GoogleTime | undefined) => {
   if (t?.date) return Date.parse(`${t.date}T00:00:00${WIB}`) / 1000
@@ -54,19 +61,33 @@ const moment = (t: GoogleTime | undefined) => {
   return Math.floor(Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(v) ? v : v + WIB) / 1000)
 }
 
-/** Only what takes time: cancelled, declined and "free" entries do not. */
+const https = (v: unknown) => (typeof v === 'string' && v.length < 1000 && URL.canParse(v) && new URL(v).protocol === 'https:' ? v : undefined)
+
+/** What the owner goes to. Cancelled and declined entries are dropped, and "free" ones take no time. */
 export function busyFrom(events: GoogleEvent[]): Busy[] {
   return events.flatMap((e) => {
     const from = moment(e.start), to = moment(e.end)
-    if (e.status === 'cancelled' || e.availability === 'AVAILABILITY_FREE' || e.transparency === 'transparent' || e.attendees?.some((a) => a.self && a.responseStatus === 'declined') || !from || !to || to <= from) return []
-    return [{ from, to, title: String(e.summary ?? '').slice(0, 200), allDay: !!e.start?.date }]
+    if (e.status === 'cancelled' || e.attendees?.some((a) => a.self && a.responseStatus === 'declined') || !from || !to || to <= from) return []
+    return [{ from, to, title: String(e.summary ?? '').slice(0, 200), allDay: !!e.start?.date,
+      ...((e.availability === 'AVAILABILITY_FREE' || e.transparency === 'transparent') && { free: true }),
+      where: e.location ? String(e.location).slice(0, 200) : undefined, join: https(e.conferenceData?.videoEntryPoint?.uri), link: https(e.htmlLink) }]
   })
 }
 
-const demoEvents = (day: string): GoogleEvent[] => [
-  { summary: 'Standup', start: { dateTime: `${day}T10:00:00${WIB}` }, end: { dateTime: `${day}T10:30:00${WIB}` } },
-  { summary: 'Design review', start: { dateTime: `${day}T14:00:00${WIB}` }, end: { dateTime: `${day}T15:00:00${WIB}` } },
-]
+/** Two meetings today, and enough around it to fill a month. */
+const demoEvents = (day: string): GoogleEvent[] => {
+  const at = (n: number, from: string, to: string, summary: string, more: GoogleEvent = {}): GoogleEvent =>
+    ({ summary, start: { dateTime: `${addDays(day, n)}T${from}:00${WIB}` }, end: { dateTime: `${addDays(day, n)}T${to}:00${WIB}` }, ...more })
+  const call = { conferenceData: { videoEntryPoint: { uri: 'https://meet.google.com/demo' } } }
+  const weekday = (n: number) => ![0, 6].includes(new Date(`${addDays(day, n)}T00:00:00Z`).getUTCDay())
+  return [
+    at(0, '10:00', '10:30', 'Standup', call), at(0, '14:00', '15:00', 'Design review', { ...call, location: 'Room 2' }),
+    ...Array.from({ length: 30 }, (_, i) => i + 1).filter(weekday).map((n) => at(n, '10:00', '10:30', 'Standup', call)),
+    at(1, '13:00', '14:30', 'Portfolio workshop'), at(2, '16:00', '17:00', 'Dentist', { location: 'Clinic' }), at(3, '10:15', '11:00', '1:1'), at(6, '15:00', '16:00', 'Sprint planning', call),
+    { summary: 'New year', start: { date: addDays(day, 6) }, end: { date: addDays(day, 7) }, availability: 'AVAILABILITY_FREE' },
+    { summary: 'Leave', start: { date: addDays(day, 9) }, end: { date: addDays(day, 11) } },
+  ]
+}
 
 /** Whether the owner still has to approve the one tool that is read, under MCP hub > Tools. */
 async function missing(reg: Registry, connection: string) {
@@ -78,32 +99,52 @@ async function missing(reg: Registry, connection: string) {
   return !t || t.approved !== t.definition || verdict(t, rules.results as ToolRules[]) === 'block'
 }
 
-async function events(reg: Registry, connection: string): Promise<GoogleEvent[]> {
-  const day = dayOf(reg.now())
-  if (demoMode(reg.env)) return demoEvents(day)
+/** From the start of the month, or of the week when that began earlier. */
+function span(now: number) {
+  const day = dayOf(now)
+  const monday = mondayOf(day)
+  const month = `${day.slice(0, 7)}-01`
+  return { from: monday < month ? monday : month, to: addDays(day, AHEAD) }
+}
+
+type Stored = { events: Busy[]; from: number; to: number }
+
+async function events(reg: Registry, connection: string): Promise<Stored> {
+  const { from, to } = span(reg.now())
+  const all = { from: midnight(from), to: midnight(to) }
+  if (demoMode(reg.env)) return { ...all, events: busyFrom(demoEvents(dayOf(reg.now()))) }
   if (!(await reg.enabled('tools'))) throw new HttpError(409, 'calendar_hub_off')
   if (await missing(reg, connection)) throw new HttpError(409, 'calendar_not_approved')
   const tool = (await reg.db.prepare('SELECT connection, name, definition FROM tools WHERE connection = ? AND name = ?').bind(connection, TOOL).first<ToolRow>())!
   const upstream = `calendar:${connection}`
   await reg.upstreams.check(upstream)
-  // Local times without an offset, as the tool asks for.
-  const out = await runTool(reg, 'today', tool, { startTime: `${day}T00:00:00`, endTime: `${addDays(day, 2)}T00:00:00`, timeZone: 'Asia/Jakarta', pageSize: 100, orderBy: 'startTime' })
-  if ('error' in out || out.isError) {
-    const code = 'error' in out ? out.error : 'tool_error'
-    await reg.upstreams.failed(upstream, /sign|auth|401/i.test(code) ? 'auth' : 'down')
-    throw new HttpError(502, 'calendar_failed')
+  const found: GoogleEvent[] = []
+  let pageToken: string | undefined
+  for (let page = 0; page < PAGES; page++) {
+    // Local times without an offset, as the tool asks for.
+    const out = await runTool(reg, 'today', tool, { startTime: `${from}T00:00:00`, endTime: `${to}T00:00:00`, timeZone: 'Asia/Jakarta', pageSize: 250, orderBy: 'startTime', ...(pageToken && { pageToken }) })
+    if ('error' in out || out.isError) {
+      const code = 'error' in out ? out.error : 'tool_error'
+      await reg.upstreams.failed(upstream, /sign|auth|401/i.test(code) ? 'auth' : 'down')
+      throw new HttpError(502, 'calendar_failed')
+    }
+    try {
+      const data = (out.structuredContent ?? JSON.parse(String((out.content[0] as { text?: unknown } | undefined)?.text))) as { events?: GoogleEvent[]; nextPageToken?: string }
+      found.push(...(data.events ?? []))
+      pageToken = data.nextPageToken || undefined
+    } catch {
+      throw new HttpError(502, 'calendar_unreadable')
+    }
+    if (!pageToken) break
   }
   await reg.upstreams.ok(upstream)
-  try {
-    const data = (out.structuredContent ?? JSON.parse(String((out.content[0] as { text?: unknown } | undefined)?.text))) as { events?: GoogleEvent[] }
-    return data.events ?? []
-  } catch {
-    throw new HttpError(502, 'calendar_unreadable')
-  }
+  // With more than fits, the days after the last one that was read are unknown, not empty.
+  const last = pageToken ? moment(found.at(-1)?.start) : 0
+  return { from: all.from, to: last ? midnight(dayOf(last)) : all.to, events: busyFrom(found) }
 }
 
 const source: Source = {
-  name: 'calendar', interval: CALENDAR_EVERY, staleAfter: CALENDAR_OLD, optional: true, cost: 8,
+  name: 'calendar', interval: CALENDAR_EVERY, staleAfter: CALENDAR_OLD, optional: true, cost: 12,
   due: async (reg) => !!(await calendarRow(reg))?.enabled,
   fetch: async (reg) => {
     const c = await calendarRow(reg)
@@ -111,7 +152,7 @@ const source: Source = {
     // Meeting names are private, so they are stored sealed like mail.
     let found
     try {
-      found = busyFrom(await events(reg, c.connection))
+      found = await events(reg, c.connection)
     } catch (e) {
       throw e instanceof CutOff ? new HttpError(503, 'calendar_cut_off') : e
     }
@@ -119,16 +160,18 @@ const source: Source = {
   },
 }
 
+const stored = (reg: Registry, payload: unknown) => (payload ? unseal(reg.env, BOUND, PLACE, payload as Sealed).then((v) => JSON.parse(v) as Stored, () => null) : null)
+
 async function calendar(reg: Registry) {
   const c = await calendarRow(reg)
-  const none = { state: 'none' as CalendarState, ok_at: 0, id: '', name: '', error: '', missing: false, events: [] as Busy[] }
+  const none = { state: 'none' as CalendarState, ok_at: 0, id: '', name: '', error: '', missing: false, events: [] as Busy[], read: { from: 0, to: 0 } }
   if (!c?.enabled) return none
   const s = await reg.state(source)
-  const list = s.payload ? await unseal(reg.env, BOUND, PLACE, s.payload as Sealed).then((v) => JSON.parse(v) as Busy[], () => null) : null
+  const list = await stored(reg, s.payload)
   // Yesterday's answer says nothing sure about today.
   const old = s.ok_at < midnight(dayOf(reg.now()))
   const state: CalendarState = !list ? 'error' : s.state !== 'live' || s.error || old ? 'stale' : 'live'
-  return { state, ok_at: s.ok_at, id: c.connection, name: c.name, error: s.error ?? '', missing: !demoMode(reg.env) && (await missing(reg, c.connection)), events: list ?? [] }
+  return { state, ok_at: s.ok_at, id: c.connection, name: c.name, error: s.error ?? '', missing: !demoMode(reg.env) && (await missing(reg, c.connection)), events: list?.events ?? [], read: { from: list?.from ?? 0, to: list?.to ?? 0 } }
 }
 
 // ---- What is open ----
@@ -237,7 +280,7 @@ async function build(reg: Registry) {
   const planned = order ? [...items].sort((a, b) => Number(b.pinned) - Number(a.pinned) || (order.get(a.key) ?? 1e9) - (order.get(b.key) ?? 1e9)) : items
   const laid = plan(planned, cal.events, from, Math.max(from, to))
   const meetings = cal.events.filter((e) => e.to > midnight(today) && e.from < midnight(addDays(today, 1)))
-  return { now, today, off, all, items, boards, marks, rules, cal, meetings, plan: { ...laid, accepted: !!accepted }, phase: phaseOf(now, end), jev: { close, answer } }
+  return { now, today, off, all, items, boards, marks, rules, cal, meetings, plan: { ...laid, accepted: !!accepted }, phase: phaseOf(now, end), hours: [start, end] as [number, number], jev: { close, answer } }
 }
 
 async function doneToday(reg: Registry, marks: Mark[], today: string): Promise<Done[]> {
@@ -312,10 +355,10 @@ async function view(reg: Registry): Promise<Today> {
   const named = new Map(b.marks.filter((m) => m.pattern).map((m) => [m.pattern, JSON.parse(m.words) as Words]))
   const suggestions: Suggestion[] = habits(b.marks, decided).map((h) => ({ ...h, ...named.get(h.pattern)! }))
   const rules: Rule[] = b.rules.filter((r) => r.state === 'on').map((r) => ({ id: r.id, pattern: r.pattern, effect: r.effect, ...(JSON.parse(r.words) as Words) }))
-  const { events: _, ...cal } = b.cal
+  const { events: _, read: __, ...cal } = b.cal
   const connections = (await reg.db.prepare('SELECT id, name, url FROM connections WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; url: string }>()).results
   return {
-    now: b.now, day: b.today, phase: b.phase, items: b.items, plan: b.plan, events: b.meetings, calendar: cal,
+    now: b.now, day: b.today, phase: b.phase, items: b.items, plan: b.plan, hours: b.hours, events: b.meetings, calendar: cal,
     free: b.off.has('tools') ? [] : connections.filter((c) => c.id !== cal.id && appOf(c.url)?.id === 'google-calendar').map((c) => ({ id: c.id, name: c.name })),
     problems: await problems(reg, b.off, cal.state), done: await doneToday(reg, b.marks, b.today), since: { at: since, changes: await changes(reg, since) },
     rules, suggestions,
@@ -431,7 +474,42 @@ async function sync(reg: Registry) {
   return ok()
 }
 
-const reads: Read[] = []
+/** One stretch of days: meetings, cards that are due and what renews. Only what is already stored. */
+async function days(reg: Registry, query: URLSearchParams): Promise<Calendar> {
+  const now = reg.now()
+  const from = query.get('from') ?? dayOf(now), n = Number(query.get('days') ?? 7)
+  if (parse(from) === null || !Number.isInteger(n) || n < 1 || n > 42) throw bad()
+  const to = addDays(from, n)
+  const [off, cal, start, end] = await Promise.all([reg.disabled(), calendar(reg), reg.setting(startHour), reg.setting(endHour)])
+  const [cards, renewals] = await reg.db.batch<any>([
+    reg.db.prepare(`SELECT c.id, c.board_id, b.name AS board, c.title, c.due FROM cards c JOIN boards b ON b.id = c.board_id
+      WHERE b.archived_at = 0 AND c.status <> 'done' AND c.due >= ? AND c.due < ? ORDER BY c.due, c.priority DESC LIMIT 300`).bind(from, to),
+    reg.db.prepare('SELECT name, due, amount FROM renewals WHERE due >= ? AND due < ? ORDER BY due').bind(from, to),
+  ])
+  const { events, read, ...rest } = cal
+  const due: Due[] = [
+    ...(off.has('kanban') ? [] : (cards.results as CardRow[]).map((c): Due => ({ kind: 'card', day: c.due, title: c.title, context: c.board, href: `/kanban?b=${c.board_id}&c=${c.id}` }))),
+    ...(off.has('renewal') ? [] : (renewals.results as { name: string; due: string; amount: string }[]).map((r): Due => ({ kind: 'renewal', day: r.due, title: r.name, context: r.amount, href: '/renewal' }))),
+  ]
+  return { now, day: dayOf(now), from, days: n, events: events.filter((e) => e.to > midnight(from) && e.from < midnight(to)), due, read, hours: [start, end], calendar: rest }
+}
+
+/** Meetings that begin soon. */
+async function reminders(reg: Registry, lang: 'en' | 'id'): Promise<Reminder[]> {
+  const before = await reg.setting(remind)
+  if (before === 'off' || !(await calendarRow(reg))?.enabled) return []
+  const s = await reg.state(source)
+  const now = reg.now()
+  const soon = ((await stored(reg, s.payload))?.events ?? []).filter((e) => !e.allDay && !e.free && e.from > now && e.from - now <= before * 60)
+  const w = (lang === 'id' ? kata : words).today.message
+  const clock = (at: number) => new Date((at + 7 * 3600) * 1000).toISOString().slice(11, 16)
+  return soon.map((e) => ({
+    key: `meeting:${e.from}:${sha256(e.title).slice(0, 12)}`, title: e.title || w.meeting, href: '/today?view=calendar', ttl: e.from - now,
+    body: [w.starts.replace('{{time}}', clock(e.from)).replace('{{n}}', String(Math.ceil((e.from - now) / 60))), e.where ?? '', now - s.ok_at > CALENDAR_OLD ? w.old.replace('{{time}}', clock(s.ok_at)) : ''].filter(Boolean).join('\n'),
+  }))
+}
+
+const reads: Read[] = [{ path: /^calendar$/, run: (reg, _, query) => days(reg, query) }]
 const writes: Write[] = [
   { method: 'POST', path: /^marks$/, own: true, run: (reg, _, req) => decide(reg, req) },
   { method: 'POST', path: /^card$/, own: true, run: (reg, _, req) => toCard(reg, req) },
@@ -472,7 +550,7 @@ export async function briefing(reg: Registry, lang: 'en' | 'id') {
   const w = lang === 'id' ? kata.today.message : words.today.message
   const name = (i: Item) => (i.kind === 'mail' ? w.mail : i.kind === 'approval' ? w.approval : i.title ?? attentionWords(lang, i.code!, JSON.stringify(i.params))).slice(0, 100)
   const top = b.items.slice(0, 3).map((i, n) => `${n + 1}. ${name(i)}`)
-  const meetings = b.meetings.filter((e) => !e.allDay).length
+  const meetings = b.meetings.filter((e) => !e.allDay && !e.free).length
   const facts = [
     b.cal.state === 'live' ? w.meetings.replace('{{n}}', String(meetings)) : b.cal.state === 'none' ? '' : w.calendar,
     b.items.length > 3 ? w.more.replace('{{n}}', String(b.items.length - 3)) : '',
@@ -490,5 +568,6 @@ export const today: Module = {
   // It only repeats what the others raised, so it raises nothing of its own.
   attention: async () => [],
   briefing: { at: morning, text: briefing },
-  settings: [startHour, endHour, cardMinutes, useJev, morning],
+  reminders,
+  settings: [startHour, endHour, cardMinutes, remind, useJev, morning],
 }

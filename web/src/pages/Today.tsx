@@ -2,20 +2,22 @@ import { lazy, type PointerEvent, Suspense, useEffect, useRef, useState } from '
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { age, attentionTitle, date, duration, share } from '../format'
-import { locale, t, tx } from '../i18n'
+import { t, tx } from '../i18n'
 import { useLive } from '../live'
-import type { Action, Item, Rule, Suggestion, Today as Data } from '../today'
+import { clock, Hours, MeetingDetail, type Planned } from '../parts/Hours'
+import { Invite } from '../parts/Push'
+import type { Action, Item, Meeting, Rule, Suggestion, Today as Data } from '../today'
 import type { Tools } from '../types'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
-import { Card, Empty, Load, Modal, PageHeader } from '../ui/kit'
+import { Card, Empty, Load, Modal, PageHeader, Segmented, Skeleton } from '../ui/kit'
 import { ExtLink, NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 
+const Calendar = lazy(() => import('../parts/Calendar'))
 const Approvals = lazy(() => import('../parts/Approvals'))
 
 const URL = '/api/m/today'
-const clock = (at: number) => new Date(at * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 const minutes = (n: number) => duration(n * 60)
 
 const titleOf = (i: { title?: string; code?: string; params?: Item['params']; kind: string }) =>
@@ -197,40 +199,45 @@ function CalendarSetup({ d, go }: { d: Data; go: PageProps['go'] }) {
   )
 }
 
+const planned = (d: Data): Planned[] => {
+  const byKey = new Map(d.items.map((i) => [i.key, i]))
+  return d.plan.blocks.flatMap((b) => {
+    const item = 'key' in b ? byKey.get(b.key) : undefined
+    return item ? [{ from: b.from, to: b.to, title: titleOf(item) + ('part' in b && b.part ? ` (${t('today.plan.part')})` : ''), href: item.href }] : []
+  })
+}
+
+/** Names of what does not fit before the rest folds into a number. */
+const OVER = 5
+
 function Plan({ d, go }: { d: Data; go: PageProps['go'] }) {
   const byKey = new Map(d.items.map((i) => [i.key, i]))
   const over = d.plan.overflow.flatMap((k) => byKey.get(k) ?? [])
   const evening = d.phase === 'evening'
+  const [open, setOpen] = useState<Meeting | null>(null)
   const allDay = d.events.filter((e) => e.allDay)
   return (
     <Card title={t('today.plan.title')} note={evening ? t('today.plan.evening') : t('today.plan.fits', { need: minutes(d.plan.need), free: minutes(d.plan.free) })}>
       {!evening && (
         <>
           {allDay.length > 0 && <p className="pad m">{t('today.plan.allDay')}: {allDay.map((e) => e.title || t('today.plan.meeting')).join(', ')}</p>}
-          {d.plan.blocks.length ? (
-            <ol className="timeline">
-              {d.plan.blocks.map((b, n) => {
-                const item = 'key' in b ? byKey.get(b.key) : undefined
-                return (
-                  <li key={n} className={'event' in b ? 'meeting' : ''} aria-current={b.from <= d.now && d.now < b.to ? 'time' : undefined}>
-                    <time>{clock(b.from)}–{clock(b.to)}</time>
-                    <span>{'event' in b ? b.event || t('today.plan.meeting') : item ? titleOf(item) : ''}{'part' in b && b.part ? ` (${t('today.plan.part')})` : ''}</span>
-                  </li>
-                )
-              })}
-            </ol>
-          ) : d.items.length > 0 && <Empty>{t('today.plan.empty')}</Empty>}
+          {d.plan.blocks.length > 0 || d.events.some((e) => !e.allDay)
+            ? <Hours days={[d.day]} meetings={d.events} planned={planned(d)} hours={d.hours} now={d.now} go={go} onOpen={setOpen} />
+            : d.items.length > 0 && <Empty>{t('today.plan.empty')}</Empty>}
           {over.length > 0 && (
             <div className="pad">
               <p className="overhead"><strong>{t('today.plan.over')}</strong> <span className="m">{t('today.plan.overNote')}</span></p>
               <ul className="over">
-                {over.map((i) => <li key={i.key}><span>{titleOf(i)}</span><Button type="button" className="btn small" aria-label={`${t('today.do.tomorrow')}: ${titleOf(i)}`} onClick={() => mark(i, 'tomorrow')}>{t('today.do.tomorrow')}</Button></li>)}
+                {over.slice(0, OVER).map((i) => <li key={i.key}><span>{titleOf(i)}</span><Button type="button" className="btn small" aria-label={`${t('today.do.tomorrow')}: ${titleOf(i)}`} onClick={() => mark(i, 'tomorrow')}>{t('today.do.tomorrow')}</Button></li>)}
               </ul>
+              {over.length > OVER && <p className="m">{t('today.cal.more', { count: over.length - OVER })}</p>}
             </div>
           )}
         </>
       )}
       <CalendarSetup d={d} go={go} />
+      {d.calendar.state !== 'none' && <Invite go={go} />}
+      {open && <MeetingDetail m={open} onClose={() => setOpen(null)} />}
     </Card>
   )
 }
@@ -320,7 +327,8 @@ function BoardChoice({ item, boards, onClose }: { item: Item; boards: Data['boar
   )
 }
 
-export default function Today({ go }: PageProps) {
+export default function Today({ go, url }: PageProps) {
+  const calendar = new URLSearchParams(url.split('?')[1]).get('view') === 'calendar'
   const q = useLive<Data>(`${URL}/list`)
   const [carding, setCarding] = useState<Item | null>(null)
   const d = q.data
@@ -331,12 +339,14 @@ export default function Today({ go }: PageProps) {
   return (
     <>
       <PageHeader title={t('today.title')} lead={d ? `${date(d.day)} · ${t(`today.phase.${d.phase}`)}` : undefined}>
-        {d && d.items.length > 0 && d.phase !== 'evening' && (d.plan.accepted
+        <Segmented label={t('today.title')} value={calendar ? 'calendar' : 'focus'} onChange={(v) => go(v === 'calendar' ? '/today?view=calendar' : '/today')} options={[['focus', t('today.cal.focus')], ['calendar', t('today.cal.calendar')]] as const} />
+        {!calendar && d && d.items.length > 0 && d.phase !== 'evening' && (d.plan.accepted
           ? <Button type="button" className="btn" onClick={() => send(`${URL}/accept`, 'DELETE', undefined, t('today.unaccepted'))}>{t('today.unaccept')}</Button>
           : <Button type="button" className="primary" onClick={() => send(`${URL}/accept`, 'POST', undefined, t('today.accepted'))}>{t('today.accept')}</Button>)}
       </PageHeader>
       <Load q={q} rows={6}>
         {(d) => {
+          if (calendar) return <Suspense fallback={<Skeleton rows={10} />}><Calendar go={go} today={d.day} planned={planned(d)}><CalendarSetup d={d} go={go} /><Invite go={go} /></Calendar></Suspense>
           const approval = d.items.find((i) => i.kind === 'approval')
           return (
             <>
