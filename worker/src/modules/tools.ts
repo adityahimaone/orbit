@@ -57,7 +57,7 @@ export function verdict(t: Omit<ToolRow, 'connection' | 'hash' | 'seen'> & Parti
 
 /** Checks one connection a run, the one that has waited longest, so a run stays small. */
 const connections: Source = {
-  name: 'connections', interval: 300, staleAfter: 1800,
+  name: 'connections', interval: 300, cost: 6, staleAfter: 1800,
   fetch: async (reg) => {
     const c = await reg.db.prepare('SELECT * FROM connections WHERE enabled = 1 AND checked_at <= ? ORDER BY checked_at LIMIT 1').bind(reg.now() - HOUR).first<Connection>()
     if (c) await sync(reg, c)

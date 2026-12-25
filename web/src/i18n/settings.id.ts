@@ -100,6 +100,13 @@ export default {
   stepUp: 'Menambah atau menghapus passkey dan mengganti PIN meminta passkey lagi setelah beberapa waktu. Lamanya kamu atur di Kunci dan sesi.',
   openModule: 'Pengaturan {{name}}', module: 'Modul', moduleOn: 'Dinyalakan', moduleOnNote: 'Kalau mati: tidak dipoll, tidak bisa dibaca, dan hilang dari daftar perhatian. Pengaturannya tetap disimpan.', moduleOffNote: 'Pengaturannya disembunyikan, dan kembali tanpa berubah.', repoSwitch: 'Pantau {{name}}', repoOn: '{{name}} dipantau.', repoOff: '{{name}} diabaikan.', noRepos: 'Belum ada repositori yang terbaca.', moduleSwitch: 'Modul {{name}}', moduleSaved: 'Modul diperbarui.',
   about: { usage: 'Membaca seberapa banyak batas gratis Cloudflare dan GitHub yang terpakai.', kanban: 'Menyimpan board dan kartumu di database Orbit. Modul ini tidak menjalankan apa pun.', t3: 'Menampilkan thread dari proyek T3 Code yang kamu pilih, dan memulai, mengirimi pesan atau menghentikannya saat kamu minta. Memulai dan mengirim pesan perlu passkey.', apps: 'Mengecek aplikasimu tiap menit, dan menampilkan service serta timer di VPS. Tidak pernah me-restart apa pun.', devices: 'Membaca status tailnet. Daya dan terminal hanya menjangkau yang kamu daftarkan di VPS, dan meminta passkey.', cloudflare: 'Membaca zona, DNS, Workers, R2, dan mengecek situs.', github: 'Membaca PR, CI, dan temuan Dependabot.', renewal: 'Tanggal yang kamu isi sendiri.', vault: 'Menyimpan angka yang dihitung komputermu sendiri di Bitwarden, dan pengingatmu. Modul ini tidak bisa membuka brankasmu.', tools: 'Membaca tool yang ditawarkan server MCP-mu dan menyimpan aturannya. Token disimpan terenkripsi.' },
+  upstream: {
+    title: 'Layanan luar', note: 'Layanan yang terus gagal diputus sementara, supaya bagian Orbit yang lain tetap jalan. Putus sendiri kalau ada yang bermasalah.',
+    ok: '{{name}} dipanggil', failing: '{{name}} gagal {{count}} kali berturut-turut', cut: '{{name}} diputus', stop: 'Putus', try: 'Coba sekarang', retry: 'Dicoba lagi pukul {{time}}.',
+    reason: { auth: 'Kunci atau login ditolak. Ganti, lalu coba lagi.', rate: 'Layanan minta Orbit melambat.', down: 'Tidak menjawab.', owner: 'Kamu yang memutus.' },
+    stopped: '{{name}} diputus.', tried: '{{name}} akan dipanggil lagi.',
+  },
+  delayed: 'terlambat',
   version: 'Versi yang live: {{commit}}', dataSources: 'Sumber data', moduleOff: 'modul dimatikan', every: 'tiap {{count}} mnt', pushed: 'dikirim agent', refetch: 'Ambil ulang', refetched: '{{source}} diambil ulang.',
   integrations: 'Integrasi', configured: '{{name}}: sudah diatur', notConfigured: '{{name}}: belum diatur', permission: 'Izin: {{scope}}',
   integration: {

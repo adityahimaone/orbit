@@ -3,6 +3,7 @@
 import { demoMode, type Env } from '../env.ts'
 import type { Item, Module, Registry, State } from '../registry.ts'
 import { getJSON } from './fetch.ts'
+import { CutOff } from '../upstreams.ts'
 
 const GRAPHQL = 'https://api.cloudflare.com/client/v4/graphql'
 const GITHUB = 'https://api.github.com'
@@ -45,12 +46,13 @@ const dayOf = (at: number) => new Date(at * 1000).toISOString().slice(0, 10)
 async function graphql<T>(reg: Registry, dataset: string, body: string): Promise<T[]> {
   let res: Response
   try {
-    res = await reg.deps.fetch(GRAPHQL, {
+    res = await reg.upstreams.run('cf-graphql', () => reg.deps.fetch(GRAPHQL, {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${reg.env.ORBIT_CF_ANALYTICS_TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: `{ viewer { accounts(filter: {accountTag: ${JSON.stringify(reg.env.ORBIT_CF_ACCOUNT_ID)}}) { ${dataset}${body} } } }` }),
-    })
-  } catch {
+    }))
+  } catch (e) {
+    if (e instanceof CutOff) throw e
     throw new Error('unreachable')
   }
   if (res.status !== 200) throw new Error(`status ${res.status}`)
@@ -184,7 +186,7 @@ async function load(reg: Registry): Promise<Status> {
 
 function sources(env: Env) {
   if (!demoMode(env) && !env.ORBIT_CF_ANALYTICS_TOKEN) return []
-  return [{ name: 'usage', interval: 900, staleAfter: 2700, fetch: async (reg: Registry) => ({ payload: await load(reg), at: reg.now() }) }]
+  return [{ name: 'usage', interval: 900, cost: 11, staleAfter: 2700, fetch: async (reg: Registry) => ({ payload: await load(reg), at: reg.now() }) }]
 }
 
 async function rows(reg: Registry, since: string) {

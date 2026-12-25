@@ -127,10 +127,10 @@ function sources(env: Env) {
   const demo = demoMode(env)
   const out = []
   if (demo || env.ORBIT_CF_TOKEN) {
-    out.push({ name: 'cloudflare', interval: 300, staleAfter: 900, diff: dnsChanges, fetch: async (reg: Registry) => ({ payload: demo ? demoAccount(reg.now()) : await account(reg), at: reg.now() }) })
+    out.push({ name: 'cloudflare', interval: 300, cost: 20, staleAfter: 900, diff: dnsChanges, fetch: async (reg: Registry) => ({ payload: demo ? demoAccount(reg.now()) : await account(reg), at: reg.now() }) })
   }
   if (demo || env.ORBIT_CF_TOKEN || list(env.ORBIT_EXTRA_HOSTS).length) {
-    out.push({ name: 'uptime', interval: 120, staleAfter: 360, fetch: async (reg: Registry) => ({ payload: demo ? demoHosts(reg.now()) : await hosts(reg), at: reg.now() }) })
+    out.push({ name: 'uptime', interval: 120, cost: MAX_HOSTS, staleAfter: 360, fetch: async (reg: Registry) => ({ payload: demo ? demoHosts(reg.now()) : await hosts(reg), at: reg.now() }) })
   }
   return out
 }

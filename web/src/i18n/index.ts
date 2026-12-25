@@ -6,6 +6,7 @@ import en from './en'
 import type kanban from './kanban.en'
 import type link from './link.en'
 import type net from './net.en'
+import type pages from './pages.en'
 import type settings from './settings.en'
 import type skills from './skills.en'
 import type t3 from './t3.en'
@@ -16,7 +17,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
+export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -36,6 +37,7 @@ export const useLang = () => useSyncExternalStore(subscribe, lang)
 
 // Words that load with their page, so the first load stays small.
 const parts = {
+  pages: { en: () => import('./pages.en').then((m) => m.default), id: () => import('./pages.id').then((m) => m.default) },
   settings: { en: () => import('./settings.en').then((m) => ({ settings: m.default })), id: () => import('./settings.id').then((m) => ({ settings: m.default })) },
   t3: { en: () => import('./t3.en').then((m) => m.default), id: () => import('./t3.id').then((m) => m.default) },
   usage: { en: () => import('./usage.en').then((m) => m.default), id: () => import('./usage.id').then((m) => m.default) },
@@ -50,6 +52,8 @@ async function words(part: keyof typeof parts) {
   loaded.add(part)
   await Promise.all((lang() === 'id' ? ['en', 'id'] as const : ['en'] as const).map(async (l) => i18n.addResourceBundle(l, 'translation', await parts[part][l](), true)))
 }
+/** What every page needs beyond the frame. Load it next to a page. */
+export const pageWords = () => words('pages')
 /** The words of the settings pages. Load this next to every component that uses `settings.*`. */
 export const settingsWords = () => words('settings')
 /** The same for `t3.*`. */

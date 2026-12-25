@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { actionName, age, attentionDetail, attentionTitle, pct, status, visible, type Node } from './format'
-import { setLang } from './i18n'
+import { pageWords, setLang } from './i18n'
 
 const node: Node = { name: 'a', os: 'linux', online: true, load_avg: null, mem_pct: null, disk_pct: null, lat: null, lon: null, self: false }
 
@@ -31,6 +31,7 @@ describe('format', () => {
 
 describe('i18n', () => {
   it('defaults to English and switches to Indonesian', async () => {
+    await pageWords()
     expect(attentionTitle('node_down', { name: 'sg' })).toBe('sg is offline')
     expect(actionName('passkey.register')).toBe('Passkey registered')
     await setLang('id')

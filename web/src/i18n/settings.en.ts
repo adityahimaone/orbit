@@ -99,6 +99,13 @@ export default {
   stepUp: 'Adding or deleting a passkey and changing the PIN ask for your passkey again after a while. You choose how long under Lock and session.',
   openModule: 'Settings of {{name}}', module: 'Module', moduleOn: 'Switched on', moduleOnNote: 'Off: not polled, not readable, and gone from the attention list. Its settings are kept.', moduleOffNote: 'Its settings are hidden, and come back unchanged.', repoSwitch: 'Watch {{name}}', repoOn: 'Watching {{name}}.', repoOff: 'Ignoring {{name}}.', noRepos: 'No repositories read yet.', moduleSwitch: 'Module {{name}}', moduleSaved: 'Module updated.',
   about: { usage: 'Reads how much of the free Cloudflare and GitHub limits is used.', kanban: 'Keeps your boards and cards in the Orbit database. It does not run anything.', t3: 'Lists the threads of the T3 Code projects you chose, and starts, messages or stops one when you ask. Starting and messaging need your passkey.', apps: 'Checks your apps every minute and shows services and timers of the VPS. It never restarts anything.', devices: 'Reads tailnet status. Power and terminals only reach what you listed on the VPS, and ask for your passkey.', cloudflare: 'Reads zones, DNS, Workers, R2 and checks sites.', github: 'Reads pull requests, CI and Dependabot findings.', renewal: 'Dates you enter yourself.', vault: 'Keeps numbers that your own computer counted in Bitwarden, and your own reminders. It cannot open your vault.', tools: 'Reads which tools your MCP servers offer and keeps your rules for them. Tokens are stored encrypted.' },
+  upstream: {
+    title: 'Outside services', note: 'A service that keeps failing is cut off for a while, so the rest of Orbit goes on. Cut one off yourself if it misbehaves.',
+    ok: '{{name}} is being called', failing: '{{name}} failed {{count}} times in a row', cut: '{{name}} is cut off', stop: 'Cut off', try: 'Try now', retry: 'Tries again at {{time}}.',
+    reason: { auth: 'It refused the key or sign-in. Replace it, then try again.', rate: 'It asked Orbit to slow down.', down: 'It did not answer.', owner: 'You cut it off.' },
+    stopped: '{{name}} cut off.', tried: '{{name}} will be called again.',
+  },
+  delayed: 'delayed',
   version: 'Live version: {{commit}}', dataSources: 'Data sources', moduleOff: 'module switched off', every: 'every {{count}} min', pushed: 'sent by agent', refetch: 'Fetch again', refetched: '{{source}} fetched again.',
   integrations: 'Integrations', configured: '{{name}}: configured', notConfigured: '{{name}}: not configured', permission: 'Permission: {{scope}}',
   integration: {

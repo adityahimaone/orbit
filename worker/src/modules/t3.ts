@@ -97,7 +97,7 @@ function thread(v: Record<string, any>, project: string): Thread {
 }
 
 const threads: Source = {
-  name: 't3', interval: 120, staleAfter: 900, optional: true,
+  name: 't3', interval: 120, cost: 15, staleAfter: 900, optional: true,
   // An open item keeps it going too, so that one closes after its server was taken out.
   due: async (reg) => !!(await reg.db.prepare(`SELECT 1 FROM connections c JOIN t3_projects p ON p.connection = c.id WHERE c.enabled = 1 AND NOT EXISTS (SELECT 1 FROM modules WHERE id = 'tools' AND enabled = 0)
     UNION ALL SELECT 1 FROM attention WHERE module = 't3' AND resolved_at IS NULL LIMIT 1`).first()),

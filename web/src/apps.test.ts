@@ -1,7 +1,8 @@
 import { beforeEach, expect, test } from 'vitest'
 import { attentionTitle, causeText, duration, percent } from './format'
-import { setLang } from './i18n'
+import { pageWords, setLang } from './i18n'
 import en from './i18n/en'
+import pages from './i18n/pages.en'
 import { slotMark } from './ui/strip'
 
 beforeEach(() => setLang('en'))
@@ -26,9 +27,10 @@ test('a bar is empty when nothing was measured, and never good with an outage in
   expect(slotMark([1400, 0, 40])).toBe('danger')
 })
 
-test('every cause the Worker can send has a sentence and an alert title', () => {
+test('every cause the Worker can send has a sentence and an alert title', async () => {
+  await pageWords()
   for (const cause of ['route', 'app', 'no_answer', 'vps', 'http', 'slow', 'stale', 'content', 'unit']) {
-    expect(Object.keys(en.apps.cause)).toContain(cause)
+    expect(Object.keys(pages.apps.cause)).toContain(cause)
     expect(attentionTitle(`app_${cause}`, { name: 'x', count: 2 })).not.toBe(`app_${cause}`)
   }
   expect(causeText('http', 'HTTP 500')).toBe('The app answers with an error. (HTTP 500)')

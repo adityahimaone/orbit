@@ -1,32 +1,37 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { type ComponentType, Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { Boundary } from './Boundary'
-import { Gate } from './Gate'
 import { guard } from './guard'
-import { kanbanWords, lang, netWords, setLang, settingsWords, t, t3Words, usageWords, useLang } from './i18n'
+import { kanbanWords, lang, netWords, pageWords, setLang, settingsWords, t, t3Words, usageWords, useLang } from './i18n'
 import { forget } from './live'
 import { Mark } from './Logo'
 import { canonical } from './nav'
 import { Shell } from './Shell'
 import { ErrorState, Skeleton } from './ui/kit'
 
+/** A page arrives together with its words. */
+const page = (load: () => Promise<{ default: ComponentType<PageProps> }>, ...words: (() => Promise<unknown>)[]) =>
+  lazy(async () => (await Promise.all([load(), pageWords(), ...words.map((w) => w())]))[0])
+
+const Gate = lazy(() => import('./Gate').then((m) => ({ default: m.Gate })))
+
 const pages = {
-  '/': lazy(() => import('./pages/Hub')),
-  '/apps': lazy(() => import('./pages/Apps')),
-  '/devices': lazy(async () => (await Promise.all([import('./pages/Devices'), netWords()]))[0]),
-  '/cloudflare': lazy(() => import('./pages/Cloudflare')),
-  '/github': lazy(() => import('./pages/GitHub')),
-  '/passwords': lazy(() => import('./pages/Vault')),
-  '/renewal': lazy(() => import('./pages/Renewal')),
-  '/tools': lazy(() => import('./pages/Tools')),
-  '/tools/callback': lazy(() => import('./pages/SignInDone')),
-  '/t3code': lazy(async () => (await Promise.all([import('./pages/T3'), t3Words()]))[0]),
-  '/kanban': lazy(async () => (await Promise.all([import('./pages/Kanban'), kanbanWords()]))[0]),
-  '/kanban/runs': lazy(async () => (await Promise.all([import('./pages/Runs'), kanbanWords()]))[0]),
-  '/kanban/harness': lazy(async () => (await Promise.all([import('./pages/Harness'), kanbanWords()]))[0]),
-  '/usage': lazy(async () => (await Promise.all([import('./pages/Usage'), usageWords()]))[0]),
-  '/logs': lazy(() => import('./pages/Logs')),
-  '/settings': lazy(async () => (await Promise.all([import('./pages/Settings'), settingsWords()]))[0]),
+  '/': page(() => import('./pages/Hub')),
+  '/apps': page(() => import('./pages/Apps')),
+  '/devices': page(() => import('./pages/Devices'), netWords),
+  '/cloudflare': page(() => import('./pages/Cloudflare')),
+  '/github': page(() => import('./pages/GitHub')),
+  '/passwords': page(() => import('./pages/Vault')),
+  '/renewal': page(() => import('./pages/Renewal')),
+  '/tools': page(() => import('./pages/Tools')),
+  '/tools/callback': page(() => import('./pages/SignInDone')),
+  '/t3code': page(() => import('./pages/T3'), t3Words),
+  '/kanban': page(() => import('./pages/Kanban'), kanbanWords),
+  '/kanban/runs': page(() => import('./pages/Runs'), kanbanWords),
+  '/kanban/harness': page(() => import('./pages/Harness'), kanbanWords),
+  '/usage': page(() => import('./pages/Usage'), usageWords),
+  '/logs': page(() => import('./pages/Logs')),
+  '/settings': page(() => import('./pages/Settings'), settingsWords),
 }
 
 export type Auth = { authed: boolean; locked: boolean; has_passkey: boolean; has_pin: boolean; demo: boolean }
@@ -70,7 +75,7 @@ export function App() {
   }, [auth?.authed])
 
   if (!auth) return <main className="center">{error ? <ErrorState message={error} retry={() => location.reload()} /> : <span className="boot-mark" role="status" aria-label={t('app.loading')}><Mark size={44} spin /></span>}</main>
-  if (!auth.authed) return <Gate key={language} auth={auth} done={load} />
+  if (!auth.authed) return <Suspense fallback={<main className="center" />}><Gate key={language} auth={auth} done={load} /></Suspense>
 
   const go = (next: string) => { const to = canonical(next); history.pushState(null, '', to); setUrl(to); scrollTo(0, 0) }
   const path = url.split('?')[0]

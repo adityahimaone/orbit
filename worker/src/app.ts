@@ -27,6 +27,7 @@ import { sendSkillFiles, sendSkills } from './skills.ts'
 import { clientDocument } from './oauth.ts'
 import { Passkeys } from './passkey.ts'
 import { setPin, verifyPin } from './pin.ts'
+import { known } from './upstreams.ts'
 import { Registry } from './registry.ts'
 import { away, idle, length, Sessions } from './session.ts'
 import { type Change, describe, loosens, moved, owner } from './settings.ts'
@@ -303,6 +304,19 @@ const routes: Route[] = [
     return ok()
   }, { limited: true }),
   read('sources', (c) => c.reg.sourceList()),
+  // Every service Orbit has a key for, plus any that failed or was cut off by hand (mail accounts).
+  read('upstreams', async (c) => {
+    const seen = new Map((await c.reg.upstreams.list()).map((u) => [u.id, u]))
+    for (const id of known(c.env)) if (!seen.has(id)) seen.set(id, { id, cut: false, reason: '', since: 0, retry_at: null, by_owner: false, failures: 0 })
+    return [...seen.values()].sort((a, b) => a.id.localeCompare(b.id))
+  }),
+  route('POST', 'upstreams/([a-z0-9:-]{1,60})/(cut|try)', async (c) => {
+    const [id, action] = c.params
+    await c.audit(`upstream.${action}`, id)
+    await (action === 'cut' ? c.reg.upstreams.cut(id) : c.reg.upstreams.reset(id))
+    await c.reg.changed()
+    return ok()
+  }, { limited: true }),
   read('history', (c) => c.reg.history()),
   read('version', (c) => version(c.reg)),
   read('activity', (c) => c.reg.activity(40)),
@@ -418,7 +432,7 @@ export function createApp(deps: Deps = realDeps) {
       const match = r.method === req.method && r.path.exec(url.pathname)
       if (!match) continue
       c.params = match.slice(1)
-      if (r.limited) await limit(c, /sources|alerts/.test(r.path.source) ? 'refresh' : 'auth')
+      if (r.limited) await limit(c, /sources|alerts|upstreams/.test(r.path.source) ? 'refresh' : 'auth')
       if (r.session) await requireSession()
       return r.run(c)
     }

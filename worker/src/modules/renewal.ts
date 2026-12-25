@@ -78,7 +78,7 @@ const writes: Write[] = [
 
 export const renewal: Module = {
   id: 'renewal',
-  sources: () => [{ name: 'renewal', interval: 3600, staleAfter: 3 * 3600, fetch: async (reg) => ({ payload: await items(reg), at: reg.now() }) }],
+  sources: () => [{ name: 'renewal', interval: 3600, cost: 0, staleAfter: 3 * 3600, fetch: async (reg) => ({ payload: await items(reg), at: reg.now() }) }],
   read: async (reg) => ({ items: await items(reg) }),
   writes,
   attention: async (reg) => {

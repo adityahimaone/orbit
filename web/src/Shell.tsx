@@ -3,7 +3,7 @@ import { theme } from './actions'
 import type { Auth } from './App'
 import type { Item } from './format'
 import type { Version } from './types'
-import { settingsWords, t } from './i18n'
+import { pageWords, settingsWords, t } from './i18n'
 import { useLive } from './live'
 import { lock } from './lock'
 import { Badge } from './Logo'
@@ -16,7 +16,7 @@ import { Toasts } from './ui/toaster'
 
 const NavDrawer = lazy(() => import('./parts/NavDrawer'))
 // It also finds single settings, so it needs their words.
-const Palette = lazy(async () => { await settingsWords(); return import('./parts/Palette') })
+const Palette = lazy(async () => { await Promise.all([settingsWords(), pageWords()]); return import('./parts/Palette') })
 
 const onConnection = (f: () => void) => {
   addEventListener('online', f)
