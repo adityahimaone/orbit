@@ -30,7 +30,9 @@ describe('databases', () => {
     await h.db.prepare('INSERT INTO usage_days VALUES (?,?)').bind(today, JSON.stringify({ 'd1.rowsRead': 900, 'by:d1.rowsRead': { [D1]: 900 }, 'by:d1.bytes': { [D1]: 4096 } })).run()
     expect((await h.call('POST', '/api/m/databases/names', { text: `${D1} orbit` })).data).toEqual({ named: 1 })
     const d = await view()
-    expect(d.databases).toEqual([expect.objectContaining({ id: `cf:d1:${D1}`, name: 'orbit', reads: 900, bytes: 4096 })])
+    expect(d.databases).toContainEqual(expect.objectContaining({ id: `cf:d1:${D1}`, name: 'orbit', reads: 900, bytes: 4096 }))
+    // Orbit's own database is always listed, with or without numbers.
+    expect(d.databases).toContainEqual(expect.objectContaining({ id: 'cf:d1:orbit', copyable: true }))
     expect(d.allowances).toContainEqual({ provider: 'cloudflare', metric: 'd1.rowsRead', used: 900, limit: 5_000_000, per: 'day' })
   })
 
@@ -72,7 +74,7 @@ describe('databases', () => {
     expect(res.status).toBe(200)
     const sent = JSON.parse(seen[0]).requests.filter((r: any) => r.type === 'execute').map((r: any) => r.stmt.sql)
     expect(sent).toEqual([...STATEMENTS])
-    expect((await view()).databases[0]).toMatchObject({ name: 'notes', bytes: 40960, tables: 3, indexes: 2 })
+    expect((await view()).databases.find((x: any) => x.provider === 'custom')).toMatchObject({ name: 'notes', bytes: 40960, tables: 3, indexes: 2 })
     let stored = ''
     for (const t of ['databases', 'database_days', 'audit', 'events']) stored += JSON.stringify((await h.db.prepare(`SELECT * FROM ${t}`).all()).results)
     expect(stored).not.toContain('SECRET-TOKEN')

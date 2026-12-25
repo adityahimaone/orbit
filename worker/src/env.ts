@@ -3,6 +3,8 @@ export interface Env {
   ASSETS: Fetcher
   /** One object per computer that shares MCP servers, see link.ts. */
   LINK?: DurableObjectNamespace
+  /** The object that copies D1 databases to Turso, see backup-runner.ts. */
+  BACKUP?: DurableObjectNamespace
   ORBIT_ORIGIN?: string
   ORBIT_ACCESS_TEAM_DOMAIN?: string
   ORBIT_ACCESS_AUD?: string
@@ -18,7 +20,7 @@ export interface Env {
   ORBIT_GITHUB_TOKEN?: string
   /** TypeSafe API key for Jev. */
   ORBIT_JEV_KEY?: string
-  /** A Turso platform token with scope `read`, and the organization it belongs to. */
+  /** A Turso platform token and its organization. Reading needs scope `read`; backups also need db:create, db:delete and db:mint-token. */
   ORBIT_TURSO_TOKEN?: string
   ORBIT_TURSO_ORG?: string
   /** 64 hex characters. Encrypts the credentials of MCP connections. */

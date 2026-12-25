@@ -13,6 +13,8 @@ const PER_RUN = 10
 const BACKFILL = 30
 const KEEP_DAYS = 400
 
+export const TABLE_NAMES = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY name"
+
 export const STATEMENTS = [
   'PRAGMA page_count',
   'PRAGMA page_size',
@@ -106,7 +108,9 @@ export async function loadTurso(reg: Registry) {
   const touched = new Set<string>()
   // Today first, the longest waiting ones first. A day that just ended is read once more.
   const yesterday = shift(today, -1)
-  for (const db of [...all].sort((a, b) => a.synced - b.synced)) {
+  const copies = new Set((await reg.db.prepare("SELECT target FROM backup_runs WHERE status <> 'deleted'").all<{ target: string }>()).results.map((r) => r.target))
+  const busy = all.filter((d) => !copies.has(d.name))
+  for (const db of [...busy].sort((a, b) => a.synced - b.synced)) {
     if (left < 1) break
     const day = db.meta.closed && db.meta.closed < yesterday ? yesterday : today
     await fetchDay(db, day)
@@ -117,7 +121,7 @@ export async function loadTurso(reg: Registry) {
   }
   // What is left over fills in the past, a day at a time.
   const oldest = shift(today, -BACKFILL)
-  for (const db of all) {
+  for (const db of busy) {
     while (left > 0 && db.meta.from && db.meta.from > oldest) {
       const day = shift(db.meta.from, -1)
       await fetchDay(db, day)

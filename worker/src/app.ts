@@ -389,6 +389,9 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
   throw new HttpError(404, 'not_found')
 }
 
+/** For code that runs outside a request or a cron tick, such as a Durable Object. */
+export const registryFor = (env: Env) => new Registry(env, realDeps, modules)
+
 export function createApp(deps: Deps = realDeps) {
   async function api(req: Request, url: URL, env: Env): Promise<Response> {
     const reg = new Registry(env, deps, modules)
