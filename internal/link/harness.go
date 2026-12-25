@@ -3,7 +3,6 @@ package link
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -24,24 +23,38 @@ func HarnessPath(name string) string {
 	if !slices.Contains(harnesses, name) {
 		return ""
 	}
-	if p, err := exec.LookPath(name); err == nil {
-		return p
+	names := []string{name}
+	if name == "cmd" {
+		// Command Code. On Windows "cmd" is the system's own shell, which must never be started.
+		names = []string{"cmd", "command-code"}
+		if runtime.GOOS == "windows" {
+			names = []string{"cmdc", "command-code"}
+		}
+	}
+	for _, n := range names {
+		if p, err := exec.LookPath(n); err == nil {
+			return p
+		}
 	}
 	home, _ := os.UserHomeDir()
 	dirs := []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".claude", "local"), "/opt/homebrew/bin", "/usr/local/bin"}
 	nvm, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin"))
 	sort.Sort(sort.Reverse(sort.StringSlice(nvm)))
 	dirs = append(dirs, nvm...)
-	files := []string{name}
 	if runtime.GOOS == "windows" {
 		dirs = append(dirs, filepath.Join(os.Getenv("APPDATA"), "npm"))
-		files = []string{name + ".exe", name + ".cmd"}
 	}
 	for _, d := range dirs {
-		for _, f := range files {
-			p := filepath.Join(d, f)
-			if st, err := os.Stat(p); err == nil && !st.IsDir() {
-				return p
+		for _, n := range names {
+			files := []string{n}
+			if runtime.GOOS == "windows" {
+				files = []string{n + ".exe", n + ".cmd"}
+			}
+			for _, f := range files {
+				p := filepath.Join(d, f)
+				if st, err := os.Stat(p); err == nil && !st.IsDir() {
+					return p
+				}
 			}
 		}
 	}
@@ -68,11 +81,38 @@ func harnessEnv(bin string, strip []string) []string {
 	return append(out, "PATH="+path)
 }
 
-var claudeModes = map[string]string{"default": "default", "accept-edits": "acceptEdits", "plan": "plan", "full": "bypassPermissions"}
+// The words each harness takes for what a folder allows.
+var (
+	claudeModes = map[string]string{"default": "default", "accept-edits": "acceptEdits", "plan": "plan", "full": "bypassPermissions"}
+	cmdModes    = map[string][]string{"default": {"--permission-mode", "default"}, "accept-edits": {"--permission-mode", "accept-edits"}, "plan": {"--permission-mode", "plan"}, "full": {"--yolo"}}
+	// dsh has no one to ask in a headless run, so asking is refusing.
+	dshModes = map[string][]string{
+		"default": {"read-only", "--approval-policy", "ask"}, "plan": {"read-only", "--approval-policy", "ask"},
+		"accept-edits": {"workspace-write", "--approval-policy", "ask"}, "full": {"danger-full-access"},
+	}
+)
 
-// claudeArgs holds only words from this file and values that were checked. The task goes in on
+// arguments holds only words from this file and values that were checked. The task goes in on
 // standard input, so that it can never be read as an option.
-func claudeArgs(w Workspace, s Spec) []string {
+func arguments(w Workspace, s Spec) []string {
+	switch s.Harness {
+	case "cmd":
+		// --trust: the owner listed this folder. Without it a new worktree stops at a question.
+		args := append([]string{"-p", "--skip-onboarding", "--trust", "--output-format", "json"}, cmdModes[w.Permission]...)
+		if s.Resume {
+			args = append(args, "--resume", s.Session)
+		}
+		if s.Model != "" {
+			args = append(args, "--model", s.Model)
+		}
+		return args
+	case "dsh":
+		args := append([]string{"--profile", "headless", "--json", "--permission-mode"}, dshModes[w.Permission]...)
+		if s.Resume {
+			args = append(args, "--session-id", s.Session)
+		}
+		return append(args, "-")
+	}
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", claudeModes[w.Permission]}
 	if s.Resume {
 		args = append(args, "--resume", s.Session)
@@ -84,6 +124,9 @@ func claudeArgs(w Workspace, s Spec) []string {
 	}
 	return args
 }
+
+// exitCodes of Command Code, from its documentation.
+var exitCodes = map[int]string{3: "auth", 5: "rate_limit", 8: "max_turns", 10: "credits", 130: "interrupted"}
 
 // lines calls fn for every whole line written to it.
 type lines struct {
@@ -120,17 +163,23 @@ func (t *tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// execute runs a harness to its end and says how it went.
-func execute(ctx context.Context, w Workspace, s Spec, strip []string, emit func(Event)) Event {
+// execute runs a harness in dir to its end and says how it went.
+func execute(ctx context.Context, dir string, w Workspace, s Spec, strip []string, emit func(Event)) Event {
 	bin := HarnessPath(s.Harness)
 	if bin == "" {
 		return Event{Code: "not_installed"}
 	}
-	cmd := exec.CommandContext(ctx, bin, claudeArgs(w, s)...)
-	cmd.Dir = w.Path
+	cmd := exec.CommandContext(ctx, bin, arguments(w, s)...)
+	cmd.Dir = dir
 	cmd.Env = harnessEnv(bin, strip)
 	cmd.Stdin = strings.NewReader(s.Prompt)
-	read := &claudeReader{emit: emit}
+	var read reader = &claudeReader{emit: emit}
+	switch s.Harness {
+	case "cmd":
+		read = &cmdReader{emit: emit}
+	case "dsh":
+		read = &dshReader{emit: emit}
+	}
 	out, complaints := &lines{fn: read.line}, &tail{}
 	cmd.Stdout, cmd.Stderr = out, complaints
 	group(cmd)
@@ -144,12 +193,15 @@ func execute(ctx context.Context, w Workspace, s Spec, strip []string, emit func
 	stop(cmd) // whatever it left behind
 	out.Write([]byte("\n"))
 
-	end := read.end
+	end, seen := read.result()
 	var exit *exec.ExitError
+	if errors.As(err, &exit) && s.Harness == "cmd" && exitCodes[exit.ExitCode()] != "" {
+		end.OK, end.Code = false, exitCodes[exit.ExitCode()]
+	}
 	switch {
-	case read.seen && !end.OK:
-	case read.seen && (err == nil || errors.Is(err, exec.ErrWaitDelay)):
-	case errors.As(err, &exit) || err != nil:
+	case seen && !end.OK:
+	case seen && (err == nil || errors.Is(err, exec.ErrWaitDelay)):
+	case err != nil:
 		end.OK = false
 		if end.Code == "" {
 			end.Code = "failed"
@@ -161,109 +213,4 @@ func execute(ctx context.Context, w Workspace, s Spec, strip []string, emit func
 		end = Event{Code: "no_result", Text: strings.TrimSpace(string(complaints.b))}
 	}
 	return end
-}
-
-// claudeReader reads the stream-json of Claude Code. Kinds it does not know are skipped.
-type claudeReader struct {
-	emit    func(Event)
-	end     Event
-	seen    bool
-	refused bool // not signed in
-}
-
-type claudeLine struct {
-	Type    string  `json:"type"`
-	Parent  *string `json:"parent_tool_use_id"` // set for the work of a helper agent
-	Session string  `json:"session_id"`
-	Error   string  `json:"error"`
-	Event   struct {
-		Type  string `json:"type"`
-		Delta struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"delta"`
-		Block struct {
-			Type string `json:"type"`
-		} `json:"content_block"`
-	} `json:"event"`
-	Message struct {
-		Content json.RawMessage `json:"content"`
-	} `json:"message"`
-	IsError bool   `json:"is_error"`
-	Result  string `json:"result"`
-	Subtype string `json:"subtype"`
-	Denials []struct {
-		Tool  string         `json:"tool_name"`
-		Input map[string]any `json:"tool_input"`
-	} `json:"permission_denials"`
-}
-
-func (r *claudeReader) line(b []byte) {
-	var m claudeLine
-	if json.Unmarshal(bytes.TrimSpace(b), &m) != nil {
-		return
-	}
-	switch m.Type {
-	case "stream_event":
-		if m.Parent != nil {
-			return
-		}
-		if m.Event.Type == "content_block_delta" && m.Event.Delta.Type == "text_delta" {
-			r.emit(Event{Kind: "text", Text: m.Event.Delta.Text})
-		}
-		if m.Event.Type == "content_block_start" && m.Event.Block.Type == "text" {
-			r.emit(Event{Kind: "text", Text: "\n"})
-		}
-	case "assistant":
-		if m.Error == "authentication_failed" {
-			r.refused = true
-		}
-		var blocks []struct {
-			Type  string         `json:"type"`
-			Name  string         `json:"name"`
-			Input map[string]any `json:"input"`
-		}
-		if json.Unmarshal(m.Message.Content, &blocks) != nil {
-			return
-		}
-		for _, c := range blocks {
-			if c.Type == "tool_use" {
-				r.emit(Event{Kind: "tool", Tool: c.Name, Text: about(c.Input)})
-			}
-		}
-	case "result":
-		r.seen = true
-		r.end = Event{OK: !m.IsError, Session: m.Session, Text: cut(m.Result, 8000)}
-		switch {
-		case !m.IsError:
-		case r.refused:
-			r.end.Code = "auth"
-		case m.Subtype == "error_max_turns":
-			r.end.Code = "max_turns"
-		default:
-			r.end.Code = "failed"
-		}
-		for _, d := range m.Denials {
-			if len(r.end.Denied) < 20 {
-				r.end.Denied = append(r.end.Denied, strings.TrimSpace(d.Tool+" "+about(d.Input)))
-			}
-		}
-	}
-}
-
-// about is the one line that says what a tool was used on.
-func about(input map[string]any) string {
-	for _, k := range []string{"command", "file_path", "path", "pattern", "url", "query", "description"} {
-		if v, ok := input[k].(string); ok && v != "" {
-			return cut(v, 300)
-		}
-	}
-	return ""
-}
-
-func cut(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	return strings.ToValidUTF8(s[:max], "") + "…"
 }

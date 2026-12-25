@@ -97,8 +97,9 @@ loaded when an app is opened. The build fails when that chunk passes 130 KB gzip
 `/kanban` holds your own boards and cards. The eight columns and the moves between them are the ones of Switchyard Studio
 (`web/src/kanban.ts`, used by the page and the Worker): a card that moves **in steps** follows the order of a harness run, a
 **free** card goes anywhere. A card that needs another one stays in Blocked until that one is done. A card in steps can
-be worked on by Claude Code on your own computer, through Orbit Link, with live output and a stop button. The computer
-decides which folders and what Claude Code may do there, see docs/DEPLOY.md, Runs. Agents reach the boards through the `orbit://self` server of the MCP hub (`kanban_*` tools): each tool
+be worked on by Claude Code, Command Code or DeepSeek Harness on your own computer, through Orbit Link: live output, stop,
+questions, a branch per card with its diff, and keep or send back. The computer decides which folders and what a harness may
+do there, see docs/DEPLOY.md, Runs. Agents reach the boards through the `orbit://self` server of the MCP hub (`kanban_*` tools): each tool
 follows the hub's rules, each board says whether agents may change it, read it or not see it, and deleting always asks. Every change is in the card's history, and deletions are in the audit log. Deleting a board asks for a recent
 passkey login. No office data belongs here.
 

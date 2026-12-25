@@ -43,7 +43,8 @@ var (
 	uuidRe    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	modelRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,59}$`)
 	runRe     = regexp.MustCompile(`^r_[A-Za-z0-9_-]{11}$`)
-	harnesses = []string{"claude"}
+	harnesses = []string{"claude", "cmd", "dsh"}
+	sessionRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$`)
 	modes     = []string{"default", "accept-edits", "plan", "full"}
 )
 
@@ -113,19 +114,21 @@ func (w Workspace) check() error {
 
 // Spec is what Orbit asks for.
 type Spec struct {
-	ID        string `json:"-"`
-	Workspace string `json:"workspace,omitempty"`
-	Harness   string `json:"harness,omitempty"`
-	Prompt    string `json:"prompt,omitempty"`
-	Session   string `json:"session,omitempty"`
-	Resume    bool   `json:"resume,omitempty"`
-	Model     string `json:"model,omitempty"`
+	ID        string       `json:"-"`
+	Workspace string       `json:"workspace,omitempty"`
+	Harness   string       `json:"harness,omitempty"`
+	Prompt    string       `json:"prompt,omitempty"`
+	Session   string       `json:"session,omitempty"`
+	Resume    bool         `json:"resume,omitempty"`
+	Model     string       `json:"model,omitempty"`
+	Card      string       `json:"card,omitempty"`
+	Files     []Attachment `json:"files,omitempty"`
 }
 
 // Event is one thing that happened in a run. They are numbered, so that Orbit gets each once.
 type Event struct {
 	Seq  int    `json:"seq"`
-	Kind string `json:"kind"` // queued, started, text, tool, note, done
+	Kind string `json:"kind"` // queued, started, text, tool, note, diff, done
 	At   int64  `json:"at"`
 	Text string `json:"text,omitempty"`
 	Tool string `json:"tool,omitempty"`
@@ -134,6 +137,9 @@ type Event struct {
 	Code    string   `json:"code,omitempty"`
 	Session string   `json:"session,omitempty"`
 	Denied  []string `json:"denied,omitempty"`
+	// A decision the harness wants from the owner before it goes on.
+	Question string   `json:"question,omitempty"`
+	Options  []string `json:"options,omitempty"`
 }
 
 const (
@@ -170,7 +176,8 @@ type Runner struct {
 	mu      sync.Mutex
 	runs    map[string]*run
 	queue   []string
-	busy    map[string]bool // workspaces in use
+	busy    map[string]bool // cards and folders in use
+	trees   trees
 	active  int
 	watched time.Time
 	closed  bool
@@ -184,6 +191,7 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 		return nil, err
 	}
 	r := &Runner{cfg: cfg, dir: dir, strip: strip, runs: map[string]*run{}, busy: map[string]bool{}, news: make(chan struct{}, 1)}
+	r.trees = trees{dir: filepath.Join(filepath.Dir(dir), "worktrees"), git: git{strip}}
 	files, err := filepath.Glob(filepath.Join(dir, "r_*.jsonl"))
 	if err != nil {
 		return nil, err
@@ -246,7 +254,12 @@ func (r *Runner) refuse(s Spec) string {
 	switch {
 	case !ok || !slices.Contains(w.Harness, s.Harness):
 		return "not_shared"
-	case !uuidRe.MatchString(s.Session) || (s.Model != "" && !modelRe.MatchString(s.Model)) || strings.TrimSpace(s.Prompt) == "" || len(s.Prompt) > maxPrompt:
+	// Claude Code takes the id of a new session, the others make their own.
+	case (s.Harness == "claude" && !uuidRe.MatchString(s.Session)) || (s.Resume && !sessionRe.MatchString(s.Session)),
+		s.Model != "" && (!modelRe.MatchString(s.Model) || s.Harness == "dsh"),
+		s.Card != "" && !cardRe.MatchString(s.Card),
+		strings.TrimSpace(s.Prompt) == "" || len(s.Prompt) > maxPrompt,
+		!goodFiles(s.Files):
 		return "bad_request"
 	case len(r.runs) >= maxKnown:
 		return "too_busy"
@@ -273,7 +286,17 @@ func (r *Runner) Start(s Spec) {
 	r.next()
 }
 
-// next starts queued runs while there is room. Two runs never share a folder.
+// key is what two runs must not share: the worktree of a card, or else the folder itself.
+func (r *Runner) key(w Workspace, s Spec) string {
+	if s.Card != "" {
+		if _, err := os.Stat(filepath.Join(w.Path, ".git")); err == nil {
+			return w.ID + "/" + s.Card
+		}
+	}
+	return w.ID
+}
+
+// next starts queued runs while there is room.
 func (r *Runner) next() {
 	for i := 0; i < len(r.queue) && r.active < r.cfg.Parallel && !r.closed; {
 		u := r.runs[r.queue[i]]
@@ -281,32 +304,31 @@ func (r *Runner) next() {
 			r.queue = slices.Delete(r.queue, i, i+1)
 			continue
 		}
-		if r.busy[u.spec.Workspace] {
+		w, _ := r.workspace(u.spec.Workspace)
+		key := r.key(w, u.spec)
+		if r.busy[key] {
 			i++
 			continue
 		}
 		r.queue = slices.Delete(r.queue, i, i+1)
-		w, _ := r.workspace(u.spec.Workspace)
 		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(r.cfg.Minutes)*time.Minute)
 		u.running, u.cancel = true, cancel
-		r.busy[w.ID] = true
+		r.busy[key] = true
 		r.active++
 		r.wg.Add(1)
-		go r.work(ctx, u, w)
+		go r.work(ctx, u, w, key)
 	}
 }
 
-func (r *Runner) work(ctx context.Context, u *run, w Workspace) {
+func (r *Runner) work(ctx context.Context, u *run, w Workspace, key string) {
 	defer r.wg.Done()
 	defer u.cancel()
-	r.mu.Lock()
-	r.add(u, Event{Kind: "started"})
-	r.mu.Unlock()
-	end := execute(ctx, w, u.spec, r.strip, func(e Event) {
+	say := func(e Event) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.emit(u, e)
-	})
+	}
+	end := r.perform(ctx, u.spec, w, say)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -321,14 +343,90 @@ func (r *Runner) work(ctx context.Context, u *run, w Workspace) {
 	end.Kind = "done"
 	r.add(u, end)
 	u.running = false
-	r.busy[w.ID] = false
+	r.busy[key] = false
 	r.active--
 	r.next()
+}
+
+// perform prepares the folder, runs the harness and reports what changed.
+func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Event)) Event {
+	dir, t, isRepo := w.Path, tree{}, false
+	if s.Card != "" {
+		var err error
+		if t, isRepo, err = r.trees.open(ctx, w, s.Card); err != nil {
+			return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
+		}
+		if isRepo {
+			dir = t.work()
+		}
+	}
+	say(Event{Kind: "started", Text: t.Branch})
+	if len(s.Files) > 0 {
+		names, err := attach(dir, s.Files)
+		if err != nil {
+			return Event{Code: "attachment", Text: cut(err.Error(), 2000)}
+		}
+		s.Prompt += "\n\nFiles that belong to this task:\n" + strings.Join(names, "\n")
+		defer os.RemoveAll(filepath.Join(dir, attachDir))
+	}
+	end := execute(ctx, dir, w, s, r.strip, say)
+	if isRepo {
+		// Also after a stop: what was changed until then can be looked at.
+		diff, err := r.trees.diff(context.WithoutCancel(ctx), t)
+		if err != nil {
+			say(Event{Kind: "note", Code: "no_diff", Text: cut(err.Error(), 500)})
+		}
+		for _, piece := range pieces(diff, chunk) {
+			say(Event{Kind: "diff", Text: piece})
+		}
+	}
+	return end
+}
+
+// Review keeps or drops the work of a card, when the owner has looked at it.
+func (r *Runner) Review(ctx context.Context, workspace, card, action, title string) (map[string]any, error) {
+	w, ok := r.workspace(workspace)
+	if !ok || !cardRe.MatchString(card) || (action != "approve" && action != "discard") {
+		return nil, &Error{Code: "not_shared"}
+	}
+	r.mu.Lock()
+	key := w.ID + "/" + card
+	if r.busy[key] || r.busy[w.ID] {
+		r.mu.Unlock()
+		return nil, &Error{Code: "too_busy"}
+	}
+	r.busy[key] = true
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.busy[key] = false
+		r.next()
+	}()
+	if action == "discard" {
+		if t, ok := r.trees.load(w.ID, card); ok {
+			if err := r.trees.remove(ctx, w.ID, card, t); err != nil {
+				return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
+			}
+			_, _ = r.trees.git.run(ctx, t.Repo, "branch", "-D", t.Branch)
+		}
+		return map[string]any{}, nil
+	}
+	branch, commit, err := r.trees.keep(ctx, w.ID, card, strings.TrimSpace(cut(strings.ReplaceAll(title, "\n", " "), 200)))
+	if err != nil {
+		return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
+	}
+	return map[string]any{"branch": branch, "commit": commit}, nil
 }
 
 // emit gathers text into pieces, so that a stream of words is not a stream of messages.
 func (r *Runner) emit(u *run, e Event) {
 	if u.done {
+		return
+	}
+	// The diff comes last and has its own limit: it must not be cut away with the chatter.
+	if e.Kind == "diff" || e.Kind == "started" || e.Kind == "note" {
+		r.add(u, e)
 		return
 	}
 	if u.output > maxOutput {
@@ -355,17 +453,26 @@ func (r *Runner) flush(u *run) {
 	}
 	s := u.text.String()
 	u.text.Reset()
+	for _, p := range pieces(s, chunk) {
+		r.append(u, Event{Kind: "text", Text: p})
+	}
+}
+
+// pieces cuts s without cutting a letter in half.
+func pieces(s string, size int) []string {
+	var out []string
 	for len(s) > 0 {
 		n := len(s)
-		if n > chunk {
-			n = chunk
-			for n > 0 && s[n]&0xC0 == 0x80 { // not in the middle of a letter
+		if n > size {
+			n = size
+			for n > 0 && s[n]&0xC0 == 0x80 {
 				n--
 			}
 		}
-		r.append(u, Event{Kind: "text", Text: s[:n]})
+		out = append(out, s[:n])
 		s = s[n:]
 	}
+	return out
 }
 
 // add keeps the order: text that was gathered comes before whatever follows it.

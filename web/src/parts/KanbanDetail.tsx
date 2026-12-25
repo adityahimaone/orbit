@@ -10,6 +10,7 @@ import { TextArea, TextField } from '../ui/form'
 import { Confirm, Load } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import { SidePanel } from '../ui/sheet'
+import { KanbanFiles } from './KanbanFiles'
 import { CardForm } from './KanbanForms'
 import { KanbanRun } from './KanbanRun'
 
@@ -46,6 +47,8 @@ function Body({ card: c, cards, open, move, readOnly }: { card: Detail; cards: C
       </p>
       {c.prompt && <><h3>{t('kanban.prompt')}</h3><p className="cardtext">{c.prompt}</p></>}
       {c.acceptance && <><h3>{t('kanban.acceptance')}</h3><p className="cardtext">{c.acceptance}</p></>}
+
+      <KanbanFiles card={c} readOnly={readOnly} />
 
       <KanbanRun card={c} readOnly={readOnly} />
 

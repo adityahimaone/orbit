@@ -46,6 +46,9 @@ type call struct {
 	Spec
 	Seq int  `json:"seq"`
 	On  bool `json:"on"`
+	// For the review of a card.
+	Action string `json:"action"`
+	Title  string `json:"title"`
 }
 
 type offer struct {
@@ -148,6 +151,19 @@ func (c *Client) once(ctx context.Context) error {
 		case m.Type == "call":
 			go c.answer(ctx, conn, m)
 		case c.Runs == nil:
+		case m.Type == "review":
+			go func() {
+				work, cancel := context.WithTimeout(ctx, time.Minute)
+				defer cancel()
+				res, err := c.Runs.Review(work, m.Workspace, m.Card, m.Action, m.Title)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
 		case m.Type == "run":
 			spec := m.Spec
 			spec.ID = m.ID

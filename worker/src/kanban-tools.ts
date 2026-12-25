@@ -3,6 +3,7 @@
 import type { Tool } from './builtin.ts'
 import { addComment, addNeed, type Actor, board, card, createBoard, createCard, editCard, moveCard, removeCard, removeNeed, saveBoard, shown } from './modules/kanban.ts'
 import type { Registry } from './registry.ts'
+import { runLog, startRun, stopRun, targets } from './runs.ts'
 import { HttpError } from './util.ts'
 import { modes, startable, statuses } from '../../web/src/kanban.ts'
 
@@ -127,5 +128,29 @@ export const kanbanTools: Record<string, Tool> = {
     await addComment(reg, actor(who), c.id, a.summary)
     const status = await moveCard(reg, actor(who), c.id, { status: a.status ?? 'review', version: c.version })
     return changed(reg, { card: c.id, status })
+  }),
+  kanban_run_targets: tool('Computers that offer to run a coding harness for a card, with their folders.', {}, [], async (reg) => ({ machines: await targets(reg) })),
+  // Code runs on a computer of the owner, so this is marked like a delete: it always asks.
+  kanban_run_start: change('Let a coding harness work on a managed card. The owner approves every call.', { card: CARD, machine: str('From kanban_run_targets, or `auto`.'), workspace: str('The folder id.'), harness: str('One the folder offers.'), model: str('Optional.'), resume: { type: 'boolean', description: 'Go on with the last session of this card there.' } }, ['card', 'machine', 'workspace', 'harness'], async (reg, a, who) => {
+    const c = await open(reg, a.card, true)
+    // No note: what an agent wants said goes into the card, where the owner can read it.
+    const run = await startRun(reg, actor(who), c.id, { machine: a.machine, workspace: a.workspace, harness: a.harness, model: a.model, resume: a.resume })
+    return changed(reg, { run })
+  }, { destroys: true }),
+  kanban_run_stop: change('Stop the run of a card.', { card: CARD }, ['card'], async (reg, a, who) => {
+    const c = await open(reg, a.card, true)
+    await stopRun(reg, actor(who), c.id)
+    return changed(reg, { stopped: true })
+  }),
+  kanban_run_log: tool('The state, output and diff of the newest run of a card.', { card: CARD, after: { type: 'integer', description: 'The last seq already read.' } }, ['card'], async (reg, a, who) => {
+    const c = await open(reg, a.card)
+    const r = await reg.db.prepare('SELECT id FROM runs WHERE card_id = ? ORDER BY created_at DESC, started_at DESC LIMIT 1').bind(c.id).first<{ id: string }>()
+    if (!r) return { run: null }
+    const { run, events } = await runLog(reg, r.id, Math.max(0, Number(a.after) || 0), false)
+    // Output of a harness is text of others: it read files and pages the owner did not write.
+    await reg.db.prepare('UPDATE agents SET outside_until = ? WHERE id = ? AND cautious = 1').bind(reg.now() + 30 * 60, who).run()
+    let room = 60_000
+    const shown = events.filter((e) => e.kind === 'text' || e.kind === 'tool' || e.kind === 'diff').filter((e) => (room -= (e.text?.length ?? 0) + 40) > 0)
+    return { run, events: shown, ...(room <= 0 ? { more: 'Read on with after.' } : {}) }
   }),
 }

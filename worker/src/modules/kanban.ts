@@ -127,6 +127,7 @@ const reads: Read[] = [
     ])
     return {
       ...shown(c), needs: (needs.results as { needs_id: string }[]).map((d) => d.needs_id), comments: comments.results,
+      files: (await reg.db.prepare('SELECT id, name, size FROM card_files WHERE card_id = ? ORDER BY id').bind(id).all()).results,
       runs: (await reg.db.prepare('SELECT * FROM runs WHERE card_id = ? ORDER BY created_at DESC, started_at DESC LIMIT 10').bind(id).all<Run>()).results.map(shownRun),
       events: (events.results as { data: string }[]).map((e) => ({ ...e, data: JSON.parse(e.data) })),
     }

@@ -2,7 +2,7 @@
 // that the computer offers, and sends the words of the task. It never sends a command.
 import { record } from './audit.ts'
 import type { RunEvent, RunOffer } from './link.ts'
-import { board, card, OWNER } from './modules/kanban.ts'
+import { addComment, board, card, moveCard, OWNER } from './modules/kanban.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { ACTIVE, finishRun } from './run-state.ts'
 import { body, HttpError, json, token } from './util.ts'
@@ -12,8 +12,14 @@ const RUN = '(r_[\\w-]{11})'
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,59}$/
 /** What the computer accepts, a little under its limit in bytes. */
 const MAX_PROMPT = 60 * 1024
+const MAX_FILES = 5
+/** All files of a card together. They travel to the computer in one message. */
+const MAX_FILE_BYTES = 1024 * 1024
+const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/
+/** The one form of a question that the computer reads, so that nothing is guessed. */
+const ASK = 'If you need a decision from the owner before you can go on, do not guess. End your answer with a block in exactly this form, and stop:\n```question\n{"question": "...", "options": ["...", "..."]}\n```'
 
-export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number }
+export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number }
 
 const link = (reg: Registry, machine: string) => reg.env.LINK?.get(reg.env.LINK.idFromName(machine))
 
@@ -24,7 +30,7 @@ const tell = async (reg: Registry, machine: string, path: string, what: unknown)
   try { return !!(await (await link(reg, machine)!.fetch(`https://link/${path}`, { method: 'POST', body: JSON.stringify(what) })).json<{ ok: boolean }>()).ok } catch { return false }
 }
 
-export const shownRun = ({ denied, session: _, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[] })
+export const shownRun = ({ denied, question, session: _, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
 
 /** The computers that offer to run something, and what. */
 export async function targets(reg: Registry) {
@@ -46,34 +52,40 @@ const string = (v: unknown, max: number) => {
   return v.trim()
 }
 
-export async function startRun(reg: Registry, actor: string, key: string, b: Record<string, unknown>) {
+/** `answering`: the run goes on with what the harness asked about. */
+export async function startRun(reg: Registry, actor: string, key: string, b: Record<string, unknown>, answering = false) {
   const c = await card(reg, key)
   if ((await board(reg, c.board_id)).archived_at) throw new HttpError(409, 'board_archived')
   if (c.mode !== 'managed') throw new HttpError(409, 'card_not_managed')
   if (await busy(reg, key)) throw new HttpError(409, 'card_running')
-  if (!['backlog', 'todo', 'review', 'failed'].includes(c.status)) throw new HttpError(409, c.status === 'blocked' ? 'card_blocked' : 'move_not_allowed')
+  if (!(answering ? ['waiting_input'] : ['backlog', 'todo', 'review', 'failed']).includes(c.status)) throw new HttpError(409, c.status === 'blocked' ? 'card_blocked' : 'move_not_allowed')
   if (await reg.db.prepare("SELECT 1 FROM card_deps d JOIN cards n ON n.id = d.needs_id WHERE d.card_id = ? AND n.status <> 'done'").bind(key).first()) throw new HttpError(409, 'card_blocked')
 
-  const machine = string(b.machine, 40), workspace = string(b.workspace, 40), harness = string(b.harness, 40)
+  let machine = string(b.machine, 40)
+  const workspace = string(b.workspace, 40), harness = string(b.harness, 40)
   const model = string(b.model ?? '', 60), note = string(b.note ?? '', 8000)
-  if (model && !MODEL.test(model)) throw new HttpError(400, 'invalid_input')
+  if (model && (!MODEL.test(model) || harness === 'dsh')) throw new HttpError(400, 'invalid_input')
   if (!(await reg.enabled('tools'))) throw new HttpError(403, 'module_off')
+  if (machine === 'auto') machine = await freest(reg, workspace, harness)
   const m = await reg.db.prepare("SELECT runs FROM machines WHERE id = ? AND enabled = 1 AND runs <> ''").bind(machine).first<{ runs: string }>()
   const w = m && (JSON.parse(m.runs) as RunOffer).workspaces.find((x) => x.id === workspace)
   if (!w || !w.harness.includes(harness)) throw new HttpError(409, 'not_offered')
   if (!(await online(reg, machine))) throw new HttpError(409, 'machine_offline')
 
   // Going on with a session only works where that session is.
-  const last = b.resume === true ? await reg.db.prepare("SELECT session, created_at FROM runs WHERE card_id = ? AND machine = ? AND workspace = ? AND harness = ? AND started_at > 0 ORDER BY created_at DESC, started_at DESC LIMIT 1")
+  const last = b.resume === true ? await reg.db.prepare("SELECT session, created_at FROM runs WHERE card_id = ? AND machine = ? AND workspace = ? AND harness = ? AND started_at > 0 AND session <> '' ORDER BY created_at DESC, started_at DESC LIMIT 1")
     .bind(key, machine, workspace, harness).first<{ session: string; created_at: number }>() : null
   if (b.resume === true && !last) throw new HttpError(409, 'no_session')
   // Only the owner's words go along: comments of agents and imports are not instructions.
   const { results: said } = await reg.db.prepare('SELECT body FROM card_comments WHERE card_id = ? AND author = ? AND at >= ? ORDER BY id DESC LIMIT 10').bind(key, OWNER, last?.created_at ?? 0).all<{ body: string }>()
   const comments = said.length ? `Comments of the owner:\n${said.reverse().map((s) => `- ${s.body}`).join('\n')}` : ''
-  const prompt = (last ? [note, comments, note || comments ? '' : 'Go on with the task.'] : [c.title, c.prompt, c.acceptance && `Done when:\n${c.acceptance}`, comments, note]).filter(Boolean).join('\n\n')
+  const task = (last ? [note, comments, note || comments ? '' : 'Go on with the task.'] : [c.title, c.prompt, c.acceptance && `Done when:\n${c.acceptance}`, comments, note]).filter(Boolean).join('\n\n')
+  const prompt = `${task}\n\n${ASK}`
   if (new TextEncoder().encode(prompt).length > MAX_PROMPT) throw new HttpError(400, 'prompt_too_long')
+  const { results: files } = await reg.db.prepare('SELECT name, data FROM card_files WHERE card_id = ? ORDER BY id').bind(key).all<{ name: string; data: string }>()
 
-  const id = `r_${token(8)}`, session = last?.session ?? crypto.randomUUID(), now = reg.now()
+  // Claude Code takes the id of a new session from us; the others make their own.
+  const id = `r_${token(8)}`, session = last?.session ?? (harness === 'claude' ? crypto.randomUUID() : ''), now = reg.now()
   await record(reg.db, now, actor, 'kanban.run.start', `${machine}/${workspace} ${harness} ${w.permission}: ${c.title}`)
   // One card has one run at a time: an index refuses the second of two that start together.
   try {
@@ -86,8 +98,70 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     if (await busy(reg, key)) throw new HttpError(409, 'card_running')
     throw e
   }
-  if (!(await tell(reg, machine, 'run', { id, workspace, harness, prompt, session, resume: !!last, model }))) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
+  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, files }))) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
   return id
+}
+
+/** Of the computers that offer this folder and harness and are there, the one with least to do. */
+async function freest(reg: Registry, workspace: string, harness: string) {
+  const offer = (await targets(reg)).filter((m) => m.online && m.workspaces.some((w) => w.id === workspace && w.harness.includes(harness)))
+  if (!offer.length) throw new HttpError(409, 'machine_offline')
+  const { results } = await reg.db.prepare(`SELECT machine, COUNT(*) AS n FROM runs WHERE state IN ${ACTIVE} GROUP BY machine`).all<{ machine: string; n: number }>()
+  const load = new Map(results.map((r) => [r.machine, r.n]))
+  return offer.sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.id.localeCompare(b.id))[0].id
+}
+
+const lastRun = (reg: Registry, key: string, where = '1') => reg.db.prepare(`SELECT * FROM runs WHERE card_id = ? AND ${where} ORDER BY created_at DESC, started_at DESC LIMIT 1`).bind(key).first<Run>()
+
+export async function answerRun(reg: Registry, actor: string, key: string, b: Record<string, unknown>) {
+  const answer = string(b.answer, 4000)
+  if (!answer) throw new HttpError(400, 'invalid_input')
+  const r = await lastRun(reg, key)
+  if (!r?.question) throw new HttpError(409, 'no_question')
+  const { question } = JSON.parse(r.question) as { question: string }
+  const id = await startRun(reg, actor, key, { machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, resume: true, note: `You asked: ${question}\nThe owner answers: ${answer}` }, true)
+  await addComment(reg, actor, key, `${question}\n→ ${answer}`)
+  return id
+}
+
+/** Commits, or throws away, the changes of a card on the computer that holds them. */
+async function review(reg: Registry, key: string, action: 'approve' | 'discard') {
+  const c = await card(reg, key)
+  if (c.status !== 'review') throw new HttpError(409, 'move_not_allowed')
+  if (await busy(reg, key)) throw new HttpError(409, 'card_running')
+  const r = await lastRun(reg, key, "branch <> ''")
+  let kept: { branch?: string; commit?: string } = {}
+  if (r && !r.approved_at) {
+    await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}: ${c.title}`)
+    const res = await link(reg, r.machine)?.fetch('https://link/review', { method: 'POST', body: JSON.stringify({ workspace: r.workspace, card: key, action, title: c.title }) })
+    const a = res ? await res.json<{ type: string; code?: string; result?: typeof kept }>() : { type: 'error', code: 'machine_offline' }
+    if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : 'review_failed')
+    kept = a.result ?? {}
+    await reg.db.prepare('UPDATE runs SET approved_at = ? WHERE id = ?').bind(reg.now(), r.id).run()
+  }
+  await moveCard(reg, OWNER, key, { status: action === 'approve' ? 'done' : 'todo', version: c.version })
+  if (kept.commit) await addComment(reg, 'orbit', key, `Kept on branch ${String(kept.branch).slice(0, 100)}, commit ${String(kept.commit).slice(0, 12)}.`)
+}
+
+/** Sends the work back with what is wrong. It stays where it is for the next run. */
+async function reject(reg: Registry, key: string, b: Record<string, unknown>) {
+  const c = await card(reg, key)
+  if (c.status !== 'review') throw new HttpError(409, 'move_not_allowed')
+  const words = string(b.comment, 4000)
+  if (!words) throw new HttpError(400, 'invalid_input')
+  await addComment(reg, OWNER, key, words)
+  await moveCard(reg, OWNER, key, { status: 'todo', version: c.version })
+}
+
+export async function addFile(reg: Registry, key: string, b: Record<string, unknown>) {
+  await card(reg, key)
+  const name = string(b.name, 100), data = typeof b.data === 'string' ? b.data : ''
+  if (!FILE_NAME.test(name) || !data || data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'bad_file')
+  const size = (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0)
+  const have = (await reg.db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS size, COUNT(CASE WHEN name = ? THEN 1 END) AS same FROM card_files WHERE card_id = ?').bind(name, key).first<{ n: number; size: number; same: number }>())!
+  if (have.same) throw new HttpError(409, 'name_taken')
+  if (have.n >= MAX_FILES || have.size + size > MAX_FILE_BYTES) throw new HttpError(409, 'too_many_files')
+  await reg.db.prepare('INSERT INTO card_files (card_id, name, size, data, created_at) VALUES (?,?,?,?,?)').bind(key, name, size, data, reg.now()).run()
 }
 
 export async function stopRun(reg: Registry, actor: string, key: string) {
@@ -110,11 +184,26 @@ export async function runLog(reg: Registry, id: string, after: number, wait: boo
 
 export const runReads: Read[] = [
   { path: /^targets$/, run: async (reg) => ({ machines: await targets(reg) }) },
+  { path: new RegExp(`^cards/${CARD}/files/(\\d{1,12})$`), run: async (reg, [key, file]) => {
+    const f = await reg.db.prepare('SELECT name, data FROM card_files WHERE id = ? AND card_id = ?').bind(Number(file), key).first()
+    if (!f) throw new HttpError(404, 'not_found')
+    return f
+  } },
   { path: new RegExp(`^runs/${RUN}/log$`), run: (reg, [id], q) => runLog(reg, id, Math.max(0, Number(q.get('after')) || 0), q.get('wait') === '1') },
 ]
 
 export const runWrites: Write[] = [
   // Code runs on a computer of the owner, so this needs a new passkey login. Stopping does not.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => json({ id: await startRun(reg, OWNER, key, await body(req, 64 * 1024)) }) },
+  // Each of these runs or keeps code on a computer, so they need the passkey too.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/answer$`), own: true, fresh: true, run: async (reg, [key], req) => json({ id: await answerRun(reg, OWNER, key, await body(req, 16 * 1024)) }) },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, fresh: true, run: async (reg, [key]) => { await review(reg, key, 'approve'); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/discard$`), own: true, fresh: true, run: async (reg, [key]) => { await review(reg, key, 'discard'); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/reject$`), own: true, run: async (reg, [key], req) => { await reject(reg, key, await body(req, 16 * 1024)); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/files$`), own: true, run: async (reg, [key], req) => { await addFile(reg, key, await body(req, 1500 * 1024)); return json({ ok: true }) } },
+  { method: 'DELETE', path: new RegExp(`^cards/${CARD}/files/(\\d{1,12})$`), own: true, run: async (reg, [key, file]) => {
+    await reg.db.prepare('DELETE FROM card_files WHERE id = ? AND card_id = ?').bind(Number(file), key).run()
+    return json({ ok: true })
+  } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/stop$`), own: true, run: async (reg, [key]) => { await stopRun(reg, OWNER, key); return json({ ok: true }) } },
 ]

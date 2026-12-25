@@ -5,7 +5,7 @@ export const ACTIVE = "('queued', 'running')"
 /** A card that failed this many times in a row is moved to Failed, to be looked at. */
 export const MAX_FAILS = 3
 
-export type End = { ok: boolean; code: string; summary: string; denied: string[] }
+export type End = { ok: boolean; code: string; summary: string; denied: string[]; session?: string; question?: { question: string; options: string[] } | null }
 
 /** Tells open pages to read again, as Registry.changed does. */
 export const changed = (db: D1Database) => db.prepare("INSERT INTO meta VALUES ('rev', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1")
@@ -13,14 +13,16 @@ export const changed = (db: D1Database) => db.prepare("INSERT INTO meta VALUES (
 /** Ends a run once. A second end of the same run changes nothing. */
 export async function finishRun(db: D1Database, id: string, end: End, now: number) {
   const state = end.ok ? 'done' : end.code === 'stopped' ? 'stopped' : 'failed'
-  const r = await db.prepare(`UPDATE runs SET state = ?, code = ?, summary = ?, denied = ?, ended_at = ? WHERE id = ? AND state IN ${ACTIVE}`)
-    .bind(state, end.ok ? '' : end.code, end.summary, JSON.stringify(end.denied), now, id).run()
+  const asks = end.ok && end.question ? JSON.stringify(end.question) : ''
+  // Claude Code takes the session id it is given; the other harnesses say theirs at the end.
+  const r = await db.prepare(`UPDATE runs SET state = ?, code = ?, summary = ?, denied = ?, question = ?, session = CASE WHEN ? <> '' THEN ? ELSE session END, ended_at = ? WHERE id = ? AND state IN ${ACTIVE}`)
+    .bind(state, end.ok ? '' : end.code, asks ? end.summary.replace(/```question[ \t]*\n[\s\S]*?\n[ \t]*```/g, '').trim() : end.summary, JSON.stringify(end.denied), asks, end.session ?? '', end.session ?? '', now, id).run()
   if (!r.meta.changes) return
   const run = (await db.prepare('SELECT card_id FROM runs WHERE id = ?').bind(id).first<{ card_id: string }>())!
   const { results } = await db.prepare('SELECT state FROM runs WHERE card_id = ? ORDER BY created_at DESC, started_at DESC LIMIT ?').bind(run.card_id, MAX_FAILS).all<{ state: string }>()
   const fails = results.length === MAX_FAILS && results.every((x) => x.state === 'failed')
   const open = "EXISTS (SELECT 1 FROM card_deps d JOIN cards n ON n.id = d.needs_id WHERE d.card_id = cards.id AND n.status <> 'done')"
-  const to = state === 'done' ? "'review'" : fails ? "'failed'" : `CASE WHEN ${open} THEN 'blocked' ELSE 'todo' END`
+  const to = asks ? "'waiting_input'" : state === 'done' ? "'review'" : fails ? "'failed'" : `CASE WHEN ${open} THEN 'blocked' ELSE 'todo' END`
   await db.batch([
     // Only a card that still shows the run as going on is moved: the owner's own move stands.
     db.prepare(`UPDATE cards SET status = ${to}, version = version + 1, updated_at = ? WHERE id = ? AND status = 'in_progress'`).bind(now, run.card_id),

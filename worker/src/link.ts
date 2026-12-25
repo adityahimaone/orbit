@@ -8,8 +8,9 @@ export type Call = { server: string; hash: string; method: string; params: Recor
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
 export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string }[] }
-export type RunEvent = { seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[] }
-export type Job = { id: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string }
+export type RunEvent = { seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
+export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; files: { name: string; data: string }[] }
+export type Review = { workspace: string; card: string; action: 'approve' | 'discard'; title: string }
 
 /** The computer sends "ping" every 25 seconds. Longer silence than this means it is gone. */
 const SILENT = 70_000
@@ -22,7 +23,7 @@ const seconds = () => Math.floor(now() / 1000)
 
 const RUN = /^r_[\w-]{11}$/
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
-const KINDS = new Set(['queued', 'started', 'text', 'tool', 'note', 'done'])
+const KINDS = new Set(['queued', 'started', 'text', 'tool', 'note', 'diff', 'done'])
 const PERMISSIONS = ['default', 'accept-edits', 'plan', 'full']
 /** The computer stops at 20 MB of output; this is the net below it. */
 const MAX_RUN = 25 * 1024 * 1024
@@ -61,6 +62,11 @@ function event(v: any): RunEvent | null {
   if (typeof v.tool === 'string') e.tool = v.tool.slice(0, 100)
   if (typeof v.code === 'string') e.code = v.code.slice(0, 40)
   if (v.ok === true) e.ok = true
+  if (typeof v.session === 'string' && /^[A-Za-z0-9][\w-]{7,79}$/.test(v.session)) e.session = v.session
+  if (typeof v.question === 'string' && v.question.trim()) {
+    e.question = v.question.slice(0, 2100)
+    e.options = Array.isArray(v.options) ? v.options.filter((o: unknown) => typeof o === 'string').slice(0, 6).map((o: string) => o.slice(0, 310)) : []
+  }
   if (Array.isArray(v.denied)) e.denied = v.denied.filter((d: unknown) => typeof d === 'string').slice(0, 20).map((d: string) => d.slice(0, 400))
   return e
 }
@@ -101,6 +107,10 @@ export class LinkHub {
       case '/state': return Response.json({ online: !!this.live() })
       case '/run': return Response.json({ ok: this.send({ type: 'run', ...(await req.json<Job>()) }) })
       case '/stop': return Response.json({ ok: this.send({ type: 'stop', id: (await req.json<{ id: string }>()).id }) })
+      case '/review': {
+        const { id, ...c } = await req.json<Review & { id?: string }>()
+        return Response.json(await this.ask({ type: 'review', ...c }, 60_000))
+      }
       case '/log': {
         const q = new URL(req.url).searchParams
         return Response.json(await this.log(q.get('run') ?? '', Number(q.get('after')) || 0, q.get('wait') === '1'))
@@ -179,9 +189,10 @@ export class LinkHub {
     if (!run || !fresh.length) return void confirm()
 
     // The database first: if it fails, nothing is confirmed and the computer sends again.
-    if (fresh.some((e) => e.kind === 'started')) await db.batch([db.prepare("UPDATE runs SET state = 'running', started_at = ? WHERE id = ? AND state = 'queued'").bind(seconds(), m.id), changed(db)])
+    const started = fresh.find((e) => e.kind === 'started')
+    if (started) await db.batch([db.prepare("UPDATE runs SET state = 'running', started_at = ?, branch = ? WHERE id = ? AND state = 'queued'").bind(seconds(), (started.text ?? '').slice(0, 100), m.id), changed(db)])
     const end = fresh.find((e) => e.kind === 'done')
-    if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [] }, seconds())
+    if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
 
     const size = seen.size + fresh.reduce((n, e) => n + (e.text?.length ?? 0) + 40, 0)
     const last = fresh.at(-1)!.seq
@@ -200,7 +211,11 @@ export class LinkHub {
     for (const done of this.waiting.values()) done({ type: 'error', code: 'link_lost' })
   }
 
-  private async call({ ms, ...c }: Call): Promise<Answer> {
+  private call({ ms, ...c }: Call): Promise<Answer> {
+    return this.ask({ type: 'call', ms, ...c }, ms)
+  }
+
+  private async ask(what: Record<string, unknown>, ms: number): Promise<Answer> {
     const ws = this.live()
     if (!ws) return { type: 'error', code: 'machine_offline' }
     const id = crypto.randomUUID()
@@ -209,7 +224,7 @@ export class LinkHub {
       return await new Promise<Answer>((done) => {
         this.waiting.set(id, done)
         timer = setTimeout(() => done({ type: 'error', code: 'no_answer' }), ms)
-        try { ws.send(JSON.stringify({ type: 'call', id, ms, ...c })) } catch { done({ type: 'error', code: 'machine_offline' }) }
+        try { ws.send(JSON.stringify({ ...what, id })) } catch { done({ type: 'error', code: 'machine_offline' }) }
       })
     } finally {
       clearTimeout(timer)

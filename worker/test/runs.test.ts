@@ -82,7 +82,8 @@ describe('runs', () => {
     const id = (await start(c)).data.id as string
     const [job] = sent('run')
     expect(job).toMatchObject({ id, workspace: 'orbit', harness: 'claude', resume: false, model: '' })
-    expect(job.prompt).toBe('Fix it\n\nMake it work\n\nDone when:\nTests pass\n\nComments of the owner:\n- Use Go')
+    expect(job.prompt).toContain('Fix it\n\nMake it work\n\nDone when:\nTests pass\n\nComments of the owner:\n- Use Go\n\nIf you need a decision')
+    expect(job.prompt).not.toContain('Ignore the task')
     expect((await read(c)).status).toBe('in_progress')
 
     // While it runs, the card stays where it is and no second run starts.
@@ -109,7 +110,8 @@ describe('runs', () => {
     h.advance(1)
     await h.call('POST', `${K}/cards/${c}/comments`, { body: 'Also the docs' })
     await start(c, { resume: true })
-    expect(sent('run').at(-1)).toMatchObject({ resume: true, session: job.session, prompt: 'Comments of the owner:\n- Also the docs' })
+    expect(sent('run').at(-1)).toMatchObject({ resume: true, session: job.session })
+    expect(sent('run').at(-1).prompt).toMatch(/^Comments of the owner:\n- Also the docs\n\n/)
   })
 
   it('needs a fresh sign-in to start and none to stop', async () => {
@@ -176,4 +178,92 @@ describe('runs', () => {
     await h.call('DELETE', `${K}/cards/${c}`)
     expect([...state.kept.keys()].filter((k) => k.includes(id))).toEqual([])
   })
+
+  it('waits for an answer to a question and goes on with it', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    await finish(id, { question: 'Which colour?', options: ['blue', 'red'] })
+    const waiting = await read(c)
+    expect(waiting.status).toBe('waiting_input')
+    expect(waiting.runs[0].question).toEqual({ question: 'Which colour?', options: ['blue', 'red'] })
+    expect((await start(c)).data.error).toBe('move_not_allowed')
+    h.advance(2)
+    expect((await h.call('POST', `${K}/cards/${c}/answer`, { answer: 'blue' })).status).toBe(200)
+    expect(sent('run').at(-1)).toMatchObject({ resume: true, session: sent('run')[0].session })
+    expect(sent('run').at(-1).prompt).toContain('You asked: Which colour?\nThe owner answers: blue')
+    expect((await read(c)).status).toBe('in_progress')
+  })
+
+  it('takes the session of the other harnesses from their answer', async () => {
+    await join([], { parallel: 2, workspaces: [{ id: 'orbit', harness: ['cmd', 'dsh'], permission: 'full' }] })
+    const c = await card()
+    const id = (await start(c, { harness: 'cmd' })).data.id as string
+    expect(sent('run').at(-1)).toMatchObject({ session: '', resume: false })
+    await finish(id, { session: 'abc-12345678' })
+    h.advance(2)
+    await start(c, { harness: 'cmd', resume: true })
+    expect(sent('run').at(-1)).toMatchObject({ session: 'abc-12345678', resume: true })
+    expect((await start(await card(), { harness: 'dsh', model: 'x' })).data.error).toBe('invalid_input')
+  })
+
+  it('keeps or sends back the work that was reviewed', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started', text: `sy/${c}` }, { seq: 2, kind: 'diff', text: '+two' }, { seq: 3, kind: 'done', ok: true }])
+    expect((await read(c)).runs[0].branch).toBe(`sy/${c}`)
+    expect((await h.call('POST', `${K}/cards/${c}/reject`, { comment: '' })).data.error).toBe('invalid_input')
+    expect((await h.call('POST', `${K}/cards/${c}/reject`, { comment: 'Use three' })).status).toBe(200)
+    expect((await read(c)).status).toBe('todo')
+    h.advance(2)
+    const again = (await start(c, { resume: true })).data.id as string
+    expect(sent('run').at(-1).prompt).toContain('Use three')
+    await events(again, [{ seq: 1, kind: 'started', text: `sy/${c}` }, { seq: 2, kind: 'done', ok: true }])
+
+    const approve = h.call('POST', `${K}/cards/${c}/approve`)
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(1))
+    const [ask] = sent('review')
+    expect(ask).toMatchObject({ workspace: 'orbit', card: c, action: 'approve', title: 'Fix it' })
+    await say({ type: 'result', id: ask.id, result: { branch: `sy/${c}`, commit: '0123456789abcdef' } })
+    expect((await approve).status).toBe(200)
+    const done = await read(c)
+    expect(done.status).toBe('done')
+    expect(done.comments.at(-1).body).toBe(`Kept on branch sy/${c}, commit 0123456789ab.`)
+  })
+
+  it('leaves the card in review when the computer can not keep the work', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started', text: `sy/${c}` }, { seq: 2, kind: 'done', ok: true }])
+    const approve = h.call('POST', `${K}/cards/${c}/approve`)
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(1))
+    await say({ type: 'error', id: sent('review')[0].id, code: 'server_failed' })
+    expect((await approve).data.error).toBe('review_failed')
+    expect((await read(c)).status).toBe('review')
+    ws.readyState = 3
+    expect((await h.call('POST', `${K}/cards/${c}/approve`)).data.error).toBe('machine_offline')
+  })
+
+  it('sends the files of a card along, within limits', async () => {
+    const c = await card()
+    const add = (name: string, data: string) => h.call('POST', `${K}/cards/${c}/files`, { name, data })
+    expect((await add('note.txt', Buffer.from('hello').toString('base64'))).status).toBe(200)
+    expect((await add('note.txt', 'aGk=')).data.error).toBe('name_taken')
+    expect((await add('../x', 'aGk=')).data.error).toBe('bad_file')
+    expect((await add('big', Buffer.alloc(1024 * 1024).toString('base64'))).data.error).toBe('too_many_files')
+    const [file] = (await read(c)).files
+    expect(file).toMatchObject({ name: 'note.txt', size: 5 })
+    expect((await h.call('GET', `${K}/cards/${c}/files/${file.id}`)).data.data).toBe('aGVsbG8=')
+    await start(c)
+    expect(sent('run').at(-1).files).toEqual([{ name: 'note.txt', data: 'aGVsbG8=' }])
+    await h.call('DELETE', `${K}/cards/${c}/files/${file.id}`)
+    expect((await read(c)).files).toEqual([])
+  })
+
+  it('picks a computer when asked to', async () => {
+    const c = await card()
+    await start(c, { machine: 'auto' })
+    expect((await read(c)).runs[0].machine).toBe('mac')
+    expect((await start(await card(), { machine: 'auto', workspace: 'none' })).data.error).toBe('machine_offline')
+  })
+
 })
