@@ -297,6 +297,12 @@ tr[aria-selected=true]{background:var(--tint)!important;box-shadow:inset 2px 0 0
 .kpi strong,.big{font-size:var(--t-2xl);line-height:1.2;font-weight:500;letter-spacing:-.03em;margin:0}
 .spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:42px}
 .rowspark{display:block;width:96px;height:28px}
+tr.failing>*{background:var(--dngtint)}
+.mailbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);min-width:0}
+.mailbar>[data-slot=segmented-control]{max-width:100%;overflow-x:auto}
+.mailbar .select{width:auto;min-width:160px}
+td.does{white-space:normal;min-width:240px;max-width:420px;overflow-wrap:anywhere}
+td.does>span,.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 td p.wrap,th p.wrap{white-space:normal;min-width:130px;margin:2px 0 8px}
 th:has(p.wrap){padding-top:8px}
 path.area{fill:var(--act);opacity:.16}
@@ -511,7 +517,10 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .panel{background:var(--s1);color:var(--ink);border-left:1px solid var(--line);width:min(440px,100vw);max-width:100%;height:100dvh;max-height:100dvh;overflow-y:auto;padding:var(--sp-4) var(--sp-5)}
 .panel header{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 .panel dl{margin:0;align-items:start}
-@media(max-width:800px){.filtercard:not(.open) .filters{display:none}.filtercard .filtertoggle{display:inline-flex}}
+.filtercard:not(.open) .filters{display:none}
+.filtercard .filtertoggle{display:inline-flex}
+.levelrow{flex:none;display:flex;padding:var(--sp-3) var(--pad);overflow-x:auto}
+.levelrow>[data-slot=segmented-control]{flex:none}
 @media(max-width:560px){.filters{grid-template-columns:minmax(0,1fr)}.filters .wide{grid-column:auto}.panel dl{grid-template-columns:minmax(0,1fr);gap:2px}.panel dd{margin-bottom:10px}}
 
 /* Apps. Colours of the bklit charts come from the same tokens. */
@@ -561,7 +570,6 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .check{width:20px;height:20px;min-height:20px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--ink2);border-radius:6px;background:none;color:var(--onact);font-size:13px;line-height:1;cursor:pointer;vertical-align:middle}
 .check[data-checked],.check[data-indeterminate]{background:var(--act);border-color:var(--act)}
 .check:disabled,.check[data-disabled]{opacity:.35;cursor:default}
-.does{max-width:420px;overflow:hidden;text-overflow:ellipsis}
 .list li.approval{flex-direction:column;align-items:stretch;flex-wrap:nowrap;padding-block:16px}
 .list li.approval>div:first-child{flex:none}
 .list li.machine{flex-direction:column;align-items:stretch;flex-wrap:nowrap}
@@ -684,7 +692,17 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .kfilters .field{flex:0 1 180px}
 .kboard [data-slot=scroll-area-content]{display:flex;align-items:stretch;gap:var(--sp-3);min-width:max-content;padding-bottom:14px}
 .kcol{width:272px;flex:none;min-height:max(360px,calc(100dvh - 330px));background:var(--s1);border-radius:14px;box-shadow:0 0 0 1px var(--line);padding:var(--sp-2);transition:box-shadow .15s,opacity .15s}
-.kcol.slim{width:148px}
+.kcol.slim{width:184px}
+.kcol.folded{width:56px;overflow:hidden}
+.kcol.folded header{flex-direction:column}
+.kcol.folded h2{writing-mode:vertical-rl}
+.kcol header .fold{margin-left:0}
+.kcol .empty-column{padding:var(--sp-2) var(--sp-2)}
+.edges{position:relative;min-width:0}
+.edges::before,.edges::after{content:'';position:absolute;top:0;bottom:14px;width:40px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:2}
+.edges::before{left:0;background:linear-gradient(90deg,var(--bg),transparent)}
+.edges::after{right:0;background:linear-gradient(270deg,var(--bg),transparent)}
+.edges[data-before]::before,.edges[data-after]::after{opacity:1}
 .kcol.no{opacity:.45}
 .kcol.over{box-shadow:0 0 0 2px var(--act2)}
 .kcol header{display:flex;align-items:center;gap:8px;min-height:36px;padding-left:6px}

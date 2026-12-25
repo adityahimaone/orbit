@@ -116,6 +116,12 @@ export default function Tools({ go, url }: PageProps) {
         {(data) => (
           <>
             <Approvals data={data} wanted={query.get('approval')} />
+            {(tab === 'apps' || tab === 'accounts') && !adding && data.connections.filter((c) => c.enabled && (signedOut(c) || c.error === 'refused')).map((c) => (
+              <p key={c.id} className="banner" role="status">
+                <span>{t('mcp.refused', { name: c.name })}</span>{' '}
+                <Button type="button" className="btn small" onClick={() => setOpen(signedOut(c) ? { signIn: c } : { edit: c })}>{t(signedOut(c) ? 'mcp.signIn' : 'common.edit')}</Button>
+              </p>
+            ))}
             {!data.vault && <p className="note">{t('tools.noVault')}</p>}
             {(app || adding) && <div className="row"><Button type="button" className="btn small" onClick={() => go('/tools')}><Icon name="left" size={15} />{t('mcp.tabs.apps')}</Button></div>}
             <Suspense fallback={<Skeleton rows={6} />}>

@@ -19,7 +19,8 @@ describe('settings menu', () => {
   // The Worker checks that every setting has words, and this that every one of those words has a page.
   it('has a page for every setting', () => {
     const wanted = Object.entries(en.items).flatMap(([group, list]) => Object.keys(list).map((page) => `/settings/${group}/${page}`))
-    expect(wanted.filter((to) => !pages.some((p) => p.to === to))).toEqual([])
+    // A small page can be part of another one, listed there under `also`.
+    expect(wanted.filter((to) => !pages.some((p) => p.to === to || p.also?.some((id) => to === `/settings/${p.group}/${id}`)))).toEqual([])
   })
 
   it('finds the page of an address and of a single setting', () => {

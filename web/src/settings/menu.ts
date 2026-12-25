@@ -4,7 +4,8 @@ import type { Key } from '../i18n'
 import type { SettingsGroup } from '../nav'
 
 /** `panel` is for what a list of settings can not show. The settings of the page always follow below it. */
-export type Page = { id: string; label: Key; lead: Key; panel?: ComponentType<PageProps> }
+/** `also`: smaller pages whose settings are shown on this one. */
+export type Page = { id: string; label: Key; lead: Key; panel?: ComponentType<PageProps>; also?: string[] }
 
 type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'send' | 'quiet' | 'bell' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
 const page = (id: PageId, load?: () => Promise<ComponentType<PageProps>>): Page =>
@@ -17,8 +18,7 @@ const module = (id: 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal' | '
 /** The menu inside Settings: a heading for each group, with its pages below it. A setting with the key `security.lock.idle` shows up on security, lock by itself. */
 export const groups: Record<SettingsGroup, Page[]> = {
   general: [
-    page('language', () => import('./general').then((m) => m.Language)),
-    page('appearance', () => import('./general').then((m) => m.Appearance)),
+    page('language', () => import('./general').then((m) => m.General)),
   ],
   security: [
     page('lock', () => import('./security').then((m) => m.Lock)),
@@ -29,8 +29,7 @@ export const groups: Record<SettingsGroup, Page[]> = {
   ],
   notifications: [
     page('telegram', () => import('./notifications').then((m) => m.Telegram)),
-    page('send'),
-    page('quiet'),
+    { ...page('send'), also: ['quiet'] },
     page('bell'),
   ],
   modules: [
@@ -45,8 +44,7 @@ export const groups: Record<SettingsGroup, Page[]> = {
     module('jev', () => import('./modules').then((m) => m.Jev)),
   ],
   agents: [
-    page('approvals'),
-    page('careful'),
+    { ...page('approvals'), also: ['careful'] },
     page('tokens', () => import('./agents').then((m) => m.Tokens)),
   ],
   data: [
@@ -61,7 +59,8 @@ export const pages = Object.entries(groups).flatMap(([group, list]) => list.map(
 /** The address that opens the page of a setting and points at it. */
 export const place = (key: string) => {
   const [group, id] = key.split('.')
-  return `/settings/${group}/${id}?s=${key}`
+  const host = pages.find((p) => p.group === group && p.also?.includes(id))?.id ?? id
+  return `/settings/${group}/${host}?s=${key}`
 }
 
 /** `at` is unset on /settings itself: a phone shows the menu there, a wide screen the first page. */

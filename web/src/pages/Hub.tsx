@@ -1,9 +1,9 @@
 import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/react/meter'
-import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { actionName, age, appMark, attentionDetail, attentionTitle, certDays, dateTime, itemPath, moduleName, ms, number, pct, rank, status, type Item, type Mark, type SourceState, visible } from '../format'
-import { t, type Key } from '../i18n'
+import { t } from '../i18n'
 import { useLive } from '../live'
 import type { Widget } from '../layout'
 import { Surface } from '../parts/Surface'
@@ -13,8 +13,9 @@ import { Button } from '../ui/button'
 import { Chevrons } from '../ui/chevrons'
 import { SearchBox } from '../ui/form'
 import { Icon } from '../ui/icons'
-import { Card, Dot, Empty, ErrorState, Roll, Skeleton, Spark, Status } from '../ui/kit'
+import { Card, Dot, Empty, ErrorState, Skeleton, Spark, Status } from '../ui/kit'
 import { ExtLink } from '../ui/link'
+import { Pager } from '../ui/pager'
 import { Scroll } from '../ui/scroll'
 import * as Table from '../ui/table'
 
@@ -23,7 +24,9 @@ const Globe = lazy(() => import('../parts/Globe'))
 
 type View = 'all' | 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal' | 'jev' | 'mail' | 'databases'
 
-const w = (id: string, wide: 1 | 2 = 1, h: 1 | 2 = 1): Widget => ({ id, w: wide, h, hidden: false })
+// Most widgets repeat what the grid and the list already say, so a new browser starts with two. Edit widgets adds the rest.
+const SHOWN = ['activity', 'disk']
+const w = (id: string, wide: 1 | 2 = 1, h: 1 | 2 = 1): Widget => ({ id, w: wide, h, hidden: !SHOWN.includes(id) })
 const DEFAULTS = [w('apps', 2), w('disk', 2), w('tls'), w('next'), w('bars'), w('github', 2), w('activity', 1, 2), w('memory'), w('deploys', 2), w('databases', 2), w('mail', 2), w('jev')]
 const owner: Record<string, View> = { apps: 'apps', disk: 'devices', bars: 'devices', memory: 'devices', tls: 'cloudflare', deploys: 'cloudflare', github: 'github', next: 'renewal', activity: 'all', jev: 'jev', mail: 'mail', databases: 'databases' }
 
@@ -47,7 +50,7 @@ export default function Hub({ go, url }: PageProps) {
   const [showSnoozed, setShowSnoozed] = useState(false)
   const [query, setQuery] = useState('')
   const [byName, setByName] = useState(false)
-  const attentionCard = useRef<HTMLDivElement>(null)
+  const [page, setPage] = useState(1)
   const attention = useLive<Item[]>('/api/attention')
   const snoozed = useLive<Snoozed[]>('/api/attention/snoozed')
   const apps = useLive<Apps>('/api/m/apps/list')
@@ -75,30 +78,11 @@ export default function Hub({ go, url }: PageProps) {
   const dues = renewals.data?.items ?? []
   const watched = (apps.data?.monitors ?? []).filter((m) => m.state !== 'paused').sort((a, b) => rank[appMark[a.state]] - rank[appMark[b.state]] || a.position - b.position)
   const online = nodes.filter((n) => n.online).length
-  const up = hosts.filter((x) => x.status > 0 && x.status < 500).length
   const nextDue = dues[0]
   const certs = hosts.filter((x) => x.cert_expires).sort((a, b) => a.cert_expires - b.cert_expires)
   const measured = nodes.filter((n) => n.disk_pct !== null).sort((a, b) => b.disk_pct! - a.disk_pct!)
   const fullest = measured[0]
   const urgent = items.filter((i) => i.severity === 'danger').length
-
-  /** Change since a day ago, only when there is history that old. */
-  const delta = (key: string) => {
-    const points = h[key]
-    if (!points?.length) return ''
-    const target = now / 1000 - 86400
-    const past = [...points].reverse().find(([at]) => at <= target + 1800 && at >= target - 7200)
-    if (!past) return ''
-    const d = Math.round(points[points.length - 1][1] - past[1])
-    return d ? t('hub.delta', { change: `${d > 0 ? '+' : ''}${number(d)}` }) : t('hub.deltaSame')
-  }
-
-  const kpis: { label: Key; value: string; note: string; key: string; to: string }[] = [
-    { label: 'hub.kpiAttention', value: number(items.length), note: t('hub.kpiUrgent', { count: urgent }), key: 'attention.open', to: '' },
-    { label: 'hub.kpiOnline', value: stale ? '—' : `${online}/${nodes.length}`, note: stale ? t('hub.kpiUnknown') : t('hub.kpiOnlineNote', { count: nodes.length - online }), key: 'devices.online', to: '/devices' },
-    { label: 'hub.kpiSites', value: hosts.length ? `${up}/${hosts.length}` : '—', note: hosts.length ? t('hub.kpiSitesNote') : t('hub.kpiSitesNone'), key: 'hosts.up', to: '/cloudflare' },
-    { label: 'hub.kpiBill', value: nextDue ? dueIn(nextDue.days) : '—', note: nextDue?.name ?? t('hub.kpiBillNone'), key: '', to: '/renewal' },
-  ]
 
   const list = <T,>(data: T[], height: 1 | 2, render: (x: T) => ReactNode, empty: string) =>
     data.length ? <ul className="mini">{data.slice(0, height === 2 ? 10 : 3).map(render)}</ul> : <Empty>{empty}</Empty>
@@ -162,7 +146,7 @@ export default function Hub({ go, url }: PageProps) {
       title: t('widget.activity'), source: t('source.records'),
       body: (x) => list(activity.data ?? [], x.h, (e) => (
         <li key={`${e.at}${e.kind}${e.code}${JSON.stringify(e.params)}`}>
-          <span>{e.kind === 'audit' ? actionName(e.code) : e.kind === 'resolved' ? t('widget.resolved', { title: attentionTitle(e.code, e.params) }) : attentionTitle(e.code, e.params)}</span>
+          <span>{e.kind === 'audit' ? [actionName(e.code), e.params.target].filter(Boolean).join(': ') : e.kind === 'resolved' ? t('widget.resolved', { title: attentionTitle(e.code, e.params) }) : attentionTitle(e.code, e.params)}</span>
           <span className="m">{age(e.at, now)}</span>
         </li>
       ), t('widget.noActivity')),
@@ -222,10 +206,11 @@ export default function Hub({ go, url }: PageProps) {
     .filter((r) => (view === 'all' || r.module === view) && `${r.name} ${moduleName(r.module)}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (byName ? 0 : rank[a.mark] - rank[b.mark]) || a.name.localeCompare(b.name))
 
+  const pages = Math.max(1, Math.ceil(lines.length / 15))
+  const at = Math.min(page, pages)
   const snooze = (key: string) => send(`/api/attention/${encodeURIComponent(key)}/snooze`, 'POST', undefined, t('hub.snoozedToast'))
   const headline = items[0] ? attentionTitle(items[0].code, items[0].params) : attention.error ? t('hub.untrusted') : t('hub.allClear')
   const mood: Mark = urgent ? 'danger' : items.length ? 'warn' : attention.error ? 'unknown' : 'ok'
-  const toAttention = () => { attentionCard.current?.scrollIntoView({ block: 'start' }); attentionCard.current?.focus({ preventScroll: true }) }
 
   return (
     <>
@@ -244,21 +229,10 @@ export default function Hub({ go, url }: PageProps) {
       </header>
       {attention.error && <ErrorState message={attention.error} stale />}
 
-      <section className="card kpi" aria-label={t('hub.summary')}><div className="well">
-        {kpis.map((k) => (
-          <Button key={k.label} type="button" onClick={() => (k.to ? go(k.to) : toAttention())}>
-            <Spark points={h[k.key]} />
-            <span className="kpitop"><span className="eyebrow">{t(k.label)}</span><span className="m">{delta(k.key)}</span></span>
-            <strong><Roll text={k.value} /></strong>
-            <span className="m">{k.note}</span>
-          </Button>
-        ))}
-      </div></section>
-
       <Surface lines={all} view={view} onView={(v) => setView(v as View)} />
 
       <div className="anchor">
-        <div ref={attentionCard} tabIndex={-1} className="attentionwrap">
+        <div className="attentionwrap">
           <Card title={t('hub.attention')} note={t('hub.attentionNote')} className="attention">
             <Scroll label={t('hub.attention')} className="attentionscroll">
               {!items.length && <Empty>{t('hub.attentionEmpty')}</Empty>}
@@ -295,7 +269,7 @@ export default function Hub({ go, url }: PageProps) {
         title={t('hub.sources')} className="all"
         actions={
           <div className="row">
-            <SearchBox label={t('hub.searchLabel')} placeholder={t('hub.searchPlaceholder')} value={query} onChange={setQuery} />
+            <SearchBox label={t('hub.searchLabel')} placeholder={t('hub.searchPlaceholder')} value={query} onChange={(v) => { setQuery(v); setPage(1) }} />
             <Button type="button" className="btn" onClick={() => setByName(!byName)}><Icon name="sort" size={16} />{byName ? t('hub.byName') : t('hub.byUrgency')}</Button>
           </div>
         }
@@ -303,7 +277,7 @@ export default function Hub({ go, url }: PageProps) {
         <Table.Table label={t('hub.sources')}>
           <Table.Head columns={[t('hub.colName'), t('hub.colModule'), t('hub.colStatus'), t('hub.colData'), { text: t('hub.colValue'), num: true }]} />
           <Table.Body>
-            {lines.map((r) => (
+            {lines.slice((at - 1) * 15, at * 15).map((r) => (
               <Table.Row key={`${r.module}:${r.name}`}>
                 <Table.RowHead><Button type="button" className="link" onClick={() => go(r.to)}>{r.name}</Button></Table.RowHead>
                 <Table.Cell className="m">{moduleName(r.module)}</Table.Cell>
@@ -315,6 +289,7 @@ export default function Hub({ go, url }: PageProps) {
           </Table.Body>
         </Table.Table>
         {!lines.length && <Empty>{t('hub.noMatch')}</Empty>}
+        <Pager page={at} pages={pages} onChange={setPage} />
       </Card>
     </>
   )

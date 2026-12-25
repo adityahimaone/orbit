@@ -31,3 +31,7 @@ export function Appearance() {
     </Card>
   )
 }
+
+export function General() {
+  return <><Language /><Appearance /></>
+}

@@ -2,6 +2,7 @@ import type en from './skills.en'
 
 export default {
   skills: {
+    search: 'Cari skill', filter: 'Tampilkan', filters: { all: 'Semua', files: 'Berisi file', off: 'Mati' }, noMatch: 'Tidak ada skill yang cocok.', clear: 'Hapus filter', scriptRisk: 'Script berjalan di komputermu dengan hak aksesmu saat agen menjalankannya. Baca skill seperti itu dan setujui lewat review; tidak bisa disetujui sekaligus.',
     waiting_one: '{{count}} skill menunggu kamu', waiting_other: '{{count}} skill menunggu kamu', waitingNote: 'Dikirim dari komputermu. Belum ada agen yang bisa membacanya sampai kamu setujui.', start: 'Tinjau', read: 'Baca', replaces: 'mengganti milikmu', sent: 'dari {{name}}, {{age}}', files_one: '{{count}} file lain', files_other: '{{count}} file lain',
     reviewTitle: 'Tinjau {{name}}', sentBy: 'Dikirim oleh {{name}}', left_one: 'tersisa {{count}}', left_other: 'tersisa {{count}}', runs: 'Ada perintah yang dijalankan Claude Code saat memuat skill ini. orbit-link tidak akan menyalinnya ke komputer.', leftOut: 'File ini tetap di komputer, karena bukan teks, terlalu besar, atau mungkin pribadi: {{files}}. Skill ini mungkin membutuhkannya.',
     state: { new: 'baru', changed: 'berubah', same: 'sama', gone: 'akan dihapus' }, later: 'Nanti', refuse: 'Tolak', approve: 'Setujui', approved: '{{name}} masuk ke perpustakaanmu.', refused: '{{name}} ditolak. Salinan di komputer tetap ada.', withFiles: 'File lain, yang tidak berubah: {{files}}. Untuk mengubahnya, kirim lagi skill ini.',
@@ -28,7 +29,6 @@ export default {
     scripts_other: '{{count}} script',
     opened: 'sudah dibuka',
     pick: 'Pilih {{name}}',
-    pickAll: 'Pilih semua',
     pickPlain: 'Pilih yang tanpa script',
     approvePicked: 'Setujui yang dipilih ({{count}})',
     approving: 'Menyetujui {{n}} dari {{count}}',
@@ -37,8 +37,6 @@ export default {
     approveTitle_one: 'Setujui {{count}} skill?',
     approveTitle_other: 'Setujui {{count}} skill?',
     approveText: 'Semua agen yang boleh memakai Orbit akan mengikutinya. Skill tanpa script pun tetap bisa menyuruh agen melakukan hal yang merugikan.',
-    approveUnread_one: '{{count}} berisi script atau perintah dan belum kamu buka di sini: {{names}}.',
-    approveUnread_other: '{{count}} berisi script atau perintah dan belum kamu buka di sini: {{names}}.',
     updateNote: 'Untuk mengirim versi baru dari skill yang berasal dari komputermu, jalankan ini di sana. Perintahnya membandingkan dulu, dan tiap perubahan menunggu kamu di sini.',
     updateCommand: 'orbit-link skills update',
   },

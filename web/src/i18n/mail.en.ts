@@ -1,5 +1,5 @@
 export default {
-  mail: {
+  mail: { search: 'Search loaded mail', noMatch: 'No loaded mail matches.',
     lead: 'Mail from your Gmail connections, sorted by rules. Orbit reads only: it never sends, deletes or marks anything in Gmail.',
     keep: 'Sender and subject are kept encrypted for {{days}} days. Message bodies are never stored.',
     empty: 'Nothing here.', none: 'No mail account yet.', setup: 'Add an account', more: 'Older mail is not shown. Mark mail done or filter to narrow the list.',

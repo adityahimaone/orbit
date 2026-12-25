@@ -12,6 +12,7 @@ export default {
     },
     history: 'Riwayat', what: 'Metrik', span: 'Rentang', d31: '31 hari', d365: '1 tahun', chart: '{{name}} per hari', split: 'Per sumber, hari terakhir', name: 'Sumber', value: 'Jumlah',
     writes: 'Query yang paling banyak menulis, 24 jam terakhir', reads: 'Query yang paling banyak membaca, 24 jam terakhir', statement: 'Query', runs: 'Jalan', rowsRead: 'Baris dibaca', rowsWritten: 'Baris ditulis', efficiency: 'Hasil per baris dibaca',
+    database: 'Database', part: { d1: 'Operasi D1', d1_size: 'Penyimpanan D1', d1_queries: 'Statement D1', workers: 'Workers', do: 'Durable Objects', do_rows: 'Baris Durable Object', do_size: 'Penyimpanan Durable Object', r2: 'Operasi R2', r2_size: 'Penyimpanan R2' },
     partial: 'Sebagian angka tidak bisa dibaca', error: '{{part}}: {{error}}',
   },
 } as const

@@ -1,7 +1,7 @@
 import type en from './mail.en'
 
 export default {
-  mail: {
+  mail: { search: 'Cari di email yang dimuat', noMatch: 'Tidak ada email yang cocok.',
     lead: 'Email dari koneksi Gmail Anda, disortir dengan aturan. Orbit hanya membaca: tidak pernah mengirim, menghapus, atau menandai apa pun di Gmail.',
     keep: 'Pengirim dan subjek disimpan terenkripsi selama {{days}} hari. Isi email tidak pernah disimpan.',
     empty: 'Tidak ada apa-apa.', none: 'Belum ada akun email.', setup: 'Tambah akun', more: 'Email lama tidak ditampilkan. Tandai selesai atau saring agar daftarnya lebih pendek.',

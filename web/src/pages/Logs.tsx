@@ -11,7 +11,7 @@ import { Button } from '../ui/button'
 import { DateField } from '../ui/date'
 import { SearchBox } from '../ui/form'
 import { Icon } from '../ui/icons'
-import { Card, Empty, ErrorState, PageHeader, Skeleton, Status } from '../ui/kit'
+import { Card, Empty, ErrorState, PageHeader, Segmented, Skeleton, Status } from '../ui/kit'
 import { Pager } from '../ui/pager'
 import { Picker } from '../ui/picker'
 import { SidePanel } from '../ui/sheet'
@@ -101,6 +101,9 @@ export default function Logs({ go, url }: PageProps) {
           </Button>
         </div>
       }>
+        <div className="levelrow">
+          <Segmented label={t('logs.level')} value={filters.level ?? 'any'} onChange={(v) => set('level', v === 'any' ? '' : v)} options={[['any', t('logs.any')] as const, ...LEVELS.map((l) => [l, t(`logs.levels.${l}`)] as const)]} />
+        </div>
         <div className="filters" role="search">
           <div className="field wide"><span aria-hidden="true">{t('logs.search')}</span><SearchBox label={t('logs.search')} placeholder={t('logs.searchPlaceholder')} value={text} onChange={setText} /></div>
           <DateField label={t('logs.from')} value={filters.from ?? ''} onChange={(v) => set('from', v)} />
@@ -108,7 +111,6 @@ export default function Logs({ go, url }: PageProps) {
           {pick('log', 'logs.log', KINDS.map((k) => [k, t(`logs.kinds.${k}`)]))}
           {pick('module', 'logs.module', facets.modules.map((m) => [m, moduleName(m)]))}
           {pick('source', 'logs.source', facets.sources.map((s) => [s, s]))}
-          {pick('level', 'logs.level', LEVELS.map((l) => [l, t(`logs.levels.${l}`)]))}
           {pick('actor', 'logs.actor', ACTORS.map((a) => [a, t(`logs.actors.${a}`)]))}
           {pick('action', 'logs.action', facets.actions.map((a) => [a, actionName(a)]))}
           {pick('status', 'logs.status', STATUSES.map((s) => [s, t(`logs.statuses.${s}`)]))}
