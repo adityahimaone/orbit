@@ -18,6 +18,8 @@ import { renewal } from './modules/renewal.ts'
 import { t3 } from './modules/t3.ts'
 import { tools } from './modules/tools.ts'
 import { vault } from './modules/vault.ts'
+// After the modules: kanban and runs import each other, and kanban has to be first.
+import { letAgentsGoOn, lockEverything } from './emergency.ts'
 import { closeTerminals } from './terminal.ts'
 import { sendSkills } from './skills.ts'
 import { clientDocument } from './oauth.ts'
@@ -173,6 +175,10 @@ const routes: Route[] = [
     await c.sessions.touch(c.token)
     return ok()
   }, guarded),
+  // Stopping never waits for a passkey. Letting agents go on does.
+  read('emergency', async (c) => ({ paused_at: await c.reg.paused() })),
+  route('POST', 'emergency', async (c) => { await lockEverything(c.reg); return json({ ok: true }, 200, { 'Set-Cookie': cookie(c.secure, '', 0) }) }),
+  route('DELETE', 'emergency', async (c) => { await fresh(c); await letAgentsGoOn(c.reg); return ok() }),
   route('POST', 'auth/lock', async (c) => { await c.audit('lock'); await c.sessions.lock(c.token); return ok() }),
 
   // Visible tabs poll this instead of holding a stream open: whether data changed, and when to lock.
@@ -337,6 +343,8 @@ export function createApp(deps: Deps = realDeps) {
       if (url.pathname === '/api/agent/devices' && req.method === 'POST') return pushDevices(reg, req)
       if (url.pathname === '/api/agent/services' && req.method === 'POST') return pushServices(reg, req)
       if (url.pathname === '/api/agent/vault' && req.method === 'POST') return pushVault(reg, req)
+      // Sending readings goes on while agents are paused, so monitoring does. Reading from Orbit does not.
+      if (/\/(vault|skills)$/.test(url.pathname) && req.method === 'GET' && (await reg.paused())) throw new HttpError(403, 'agents_paused')
       if (url.pathname === '/api/agent/vault' && req.method === 'GET') return sendVault(reg, req)
       if (url.pathname === '/api/agent/skills' && req.method === 'GET') return sendSkills(reg, req)
       if (url.pathname === '/api/agent/link' && req.method === 'GET') return connectMachine(reg, req)

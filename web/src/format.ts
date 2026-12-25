@@ -67,7 +67,7 @@ export type Mark = 'ok' | 'warn' | 'danger' | 'off' | 'unknown'
 export const rank: Record<Mark, number> = { danger: 0, warn: 1, unknown: 2, off: 3, ok: 4 }
 
 export const moduleName = (id: string) => tx(`nav.${id}`, id)
-export { modulePath } from './paths'
+export { itemPath } from './paths'
 
 export const appMark: Record<'up' | 'degraded' | 'down' | 'unknown' | 'paused', Mark> = { up: 'ok', degraded: 'warn', down: 'danger', unknown: 'unknown', paused: 'off' }
 

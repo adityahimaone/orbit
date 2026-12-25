@@ -2,7 +2,7 @@ import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/react/meter'
 import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { actionName, age, appMark, attentionDetail, attentionTitle, certDays, dateTime, modulePath, moduleName, ms, number, pct, rank, status, type Item, type Mark, type SourceState } from '../format'
+import { actionName, age, appMark, attentionDetail, attentionTitle, certDays, dateTime, itemPath, moduleName, ms, number, pct, rank, status, type Item, type Mark, type SourceState } from '../format'
 import { t, type Key } from '../i18n'
 import { useLive } from '../live'
 import type { Widget } from '../layout'
@@ -38,6 +38,8 @@ function from(sources: SourceState[] | undefined, id: string, now: number) {
 
 const days = (count: number) => t('hub.days', { count })
 const dueIn = (count: number) => (count < 0 ? t('hub.overdue', { count: -count }) : days(count))
+
+const itemPlace = (i: Item) => (i.code === 'agents_paused' ? t('nav.settings') : moduleName(i.module))
 
 export default function Hub({ go, url }: PageProps) {
   const [view, setView] = useState<View>('all')
@@ -207,7 +209,7 @@ export default function Hub({ go, url }: PageProps) {
           {stale ? t('hub.onlineUnknown') : t('hub.online', { online, total: nodes.length })}
         </p>
         <div className="row">
-          {items[0] && <Button type="button" className="primary" onClick={() => go(modulePath[items[0].module] ?? '/')}>{t('hub.open', { module: moduleName(items[0].module) })}<Chevrons /></Button>}
+          {items[0] && <Button type="button" className="primary" onClick={() => go(itemPath(items[0]))}>{t('hub.open', { module: itemPlace(items[0]) })}<Chevrons /></Button>}
           <Button type="button" className="white" aria-pressed={edit} onClick={() => setEdit(!edit)}><Icon name="edit" size={16} />{edit ? t('hub.done') : t('hub.editWidgets')}</Button>
         </div>
       </header>
@@ -238,7 +240,7 @@ export default function Hub({ go, url }: PageProps) {
                     <strong>{attentionTitle(it.code, it.params)}</strong>
                     <p className="m">{attentionDetail(it)}</p>
                     <div className="row">
-                      <Button type="button" className="btn small" onClick={() => go(modulePath[it.module] ?? '/')}>{t('hub.open', { module: moduleName(it.module) })}</Button>
+                      <Button type="button" className="btn small" onClick={() => go(itemPath(it))}>{t('hub.open', { module: itemPlace(it) })}</Button>
                       <Button type="button" className="btn small" onClick={() => snooze(it.key)}>{t('hub.snooze')}</Button>
                     </div>
                   </div>

@@ -1,8 +1,11 @@
 // The contract every Orbit feature implements, plus polling, attention items and the
 // per-module kill switch.
 import { alertSettings, dispatch } from './alerts.ts'
+import { keepCalls } from './agents.ts'
+import { wait } from './approvals.ts'
+import { carefulFor } from './careful.ts'
 import { type Deps, type Env, seconds } from './env.ts'
-import { type Actor, type Event, insertEvent, KEEP_EVENTS } from './events.ts'
+import { type Actor, type Event, insertEvent, keepEvents } from './events.ts'
 import { sessionSettings } from './session.ts'
 import { choice, type Setting, Settings, type Value } from './settings.ts'
 import { HttpError } from './util.ts'
@@ -63,7 +66,7 @@ export class Registry {
   readonly sending: Map<string, Setting<boolean>>
   constructor(readonly env: Env, readonly deps: Deps, readonly modules: Module[]) {
     this.sending = new Map(modules.filter((m) => m.settled).map((m) => [m.id, choice(`notifications.send.${m.id}`, { options: [true, false], default: !!m.alerts, module: m.id })]))
-    this.settings = new Settings(env.DB, [...sessionSettings, ...alertSettings, ...this.sending.values(), ...modules.flatMap((m) => m.settings ?? [])])
+    this.settings = new Settings(env.DB, [...sessionSettings, ...alertSettings, ...this.sending.values(), wait, carefulFor, keepEvents, keepCalls, ...modules.flatMap((m) => m.settings ?? [])])
   }
 
   /** The value of a setting: `await reg.setting(idle)`. */
@@ -106,6 +109,11 @@ export class Registry {
   /** When the last cron run got through its checks and alerts. The agent watches this. */
   async cronAt() {
     return (await this.db.prepare("SELECT value FROM meta WHERE key = 'cron'").first<{ value: number }>())?.value ?? 0
+  }
+
+  /** Since when all agents are paused by the emergency button, or 0. See emergency.ts. */
+  async paused() {
+    return (await this.db.prepare("SELECT value FROM meta WHERE key = 'paused'").first<{ value: number }>())?.value ?? 0
   }
 
   async rev() {
@@ -341,7 +349,7 @@ export class Registry {
     await dispatch(this)
     await this.db.batch([
       this.db.prepare("INSERT INTO meta VALUES ('cron', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(this.now()),
-      this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - KEEP_EVENTS),
+      this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - (await this.setting(keepEvents))),
       ...this.settings.sweep(this.now()),
     ])
     if (best) await this.poll(best.module, best.source, 'cron')

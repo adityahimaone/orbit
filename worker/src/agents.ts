@@ -2,10 +2,11 @@
 import { PATTERN } from '../../web/src/pattern.ts'
 import { record } from './audit.ts'
 import type { Read, Registry, Write } from './registry.ts'
+import { choice } from './settings.ts'
 import { body, HttpError, json, sha256, token } from './util.ts'
 
 const MAX_AGENTS = 20
-const KEEP_CALLS = 30 * 86400
+export const keepCalls = choice('data.retention.calls', { options: [7 * 86400, 14 * 86400, 30 * 86400, 90 * 86400], default: 30 * 86400, unit: 'duration', safer: 'last' })
 const ID = '([a-z0-9][a-z0-9-]{0,39})'
 
 export async function listAgents(reg: Registry) {
@@ -17,7 +18,7 @@ export async function listAgents(reg: Registry) {
   return agents.results.map(({ signer, ...a }: any) => ({ ...a, browser: !!signer, connections: JSON.parse(a.connections), only_tools: JSON.parse(a.only_tools), direct: !!a.direct, cautious: !!a.cautious, enabled: !!a.enabled, expired: a.expires_at !== null && a.expires_at <= reg.now(), calls: n.get(a.id) ?? 0 }))
 }
 
-export const pruneCalls = (reg: Registry) => reg.db.prepare('DELETE FROM tool_calls WHERE at < ?').bind(reg.now() - KEEP_CALLS).run()
+export const pruneCalls = async (reg: Registry) => reg.db.prepare('DELETE FROM tool_calls WHERE at < ?').bind(reg.now() - (await reg.setting(keepCalls))).run()
 
 async function input(reg: Registry, req: Request) {
   const b = await body(req)

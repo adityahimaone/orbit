@@ -64,7 +64,7 @@ belong to phase 7, and writing there stays behind approval.
 | Tokens encrypted and never shown again | Built |
 | Rules per tool: allow, ask, block. A changed tool returns to review | Built |
 | One address per agent with `search`, `describe`, `call`; own token, expiry, off switch, call history | Built |
-| Approvals: exact input shown, 15 minutes, works once, fresh passkey for dangerous tools, `resume` | Built |
+| Approvals: exact input shown, 15 minutes unless set otherwise, works once, fresh passkey for dangerous tools, `resume` | Built |
 | Everything else in this plan | Not built |
 
 This is roughly the core of Executor for one kind of server. Nothing in it needs to be thrown away: every new kind of

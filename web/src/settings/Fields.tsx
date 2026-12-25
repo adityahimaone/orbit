@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { send } from '../actions'
-import { t } from '../i18n'
+import { t, tx } from '../i18n'
 import { check, useLive } from '../live'
 import type { Setting } from '../types'
 import { Button } from '../ui/button'
@@ -58,7 +58,7 @@ export function Fields({ page, hit }: { page: string; hit?: string }) {
     <Card quiet title={t('settings.title')}>
       <Load q={q}>{(list) => <ul className="list fields">{list.filter(mine).map((s) => <Row key={s.key} s={s} hit={s.key === hit} change={change} />)}</ul>}</Load>
       {ask && (
-        <Confirm title={t('settings.loosenTitle', { name: label(ask.s.key), to: show(ask.to, ask.s.unit) })} text={t('settings.loosenText', { from: show(ask.s.value, ask.s.unit) })}
+        <Confirm title={t('settings.loosenTitle', { name: label(ask.s.key), to: show(ask.to, ask.s.unit) })} text={tx(`settings.items.${ask.s.key}.loosen`, t('settings.loosenText', { from: show(ask.s.value, ask.s.unit) }))}
           action={t('settings.loosen')} onClose={() => setAsk(null)} onYes={() => { void save(ask) }} />
       )}
     </Card>

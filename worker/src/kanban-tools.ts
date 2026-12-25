@@ -1,6 +1,7 @@
 // The kanban as tools for agents. Which agent may call which tool is decided by the rules of the
 // hub like for every tool. On top of that, each board says whether agents may see or change it.
 import type { Tool } from './builtin.ts'
+import { readOthers } from './careful.ts'
 import { addComment, addNeed, type Actor, board, card, createBoard, createCard, editCard, moveCard, removeCard, removeNeed, saveBoard, shown } from './modules/kanban.ts'
 import type { Registry } from './registry.ts'
 import { runLog, startRun, stopRun, targets } from './runs.ts'
@@ -31,7 +32,7 @@ async function careful(reg: Registry, who: string, ids: string[]) {
   const list = JSON.stringify(ids), self = actor(who)
   const other = await reg.db.prepare(`SELECT 1 FROM card_events WHERE card_id IN (SELECT value FROM json_each(?1)) AND actor NOT IN ('owner', 'orbit', ?2)
     UNION ALL SELECT 1 FROM card_comments WHERE card_id IN (SELECT value FROM json_each(?1)) AND author NOT IN ('owner', ?2) LIMIT 1`).bind(list, self).first()
-  if (other) await reg.db.prepare('UPDATE agents SET outside_until = ? WHERE id = ? AND cautious = 1').bind(reg.now() + 30 * 60, who).run()
+  if (other) await readOthers(reg, who)
 }
 
 /** After a change: attention items, and open pages learn that something moved. */
@@ -148,7 +149,7 @@ export const kanbanTools: Record<string, Tool> = {
     if (!r) return { run: null }
     const { run, events } = await runLog(reg, r.id, Math.max(0, Number(a.after) || 0), false)
     // Output of a harness is text of others: it read files and pages the owner did not write.
-    await reg.db.prepare('UPDATE agents SET outside_until = ? WHERE id = ? AND cautious = 1').bind(reg.now() + 30 * 60, who).run()
+    await readOthers(reg, who)
     let room = 60_000
     const shown = events.filter((e) => e.kind === 'text' || e.kind === 'tool' || e.kind === 'diff').filter((e) => (room -= (e.text?.length ?? 0) + 40) > 0)
     return { run, events: shown, ...(room <= 0 ? { more: 'Read on with after.' } : {}) }

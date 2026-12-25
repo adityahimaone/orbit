@@ -36,6 +36,9 @@ PIN pepper are set.
   Safer values save at once; looser ones, the PIN and passkeys need a recent passkey login.
 - Lock after leaving the tab: visible tabs report every 15 s. "At once" is sent by the browser; if that message is lost, the
   Worker locks 45 s after the last report.
+- Settings > Security > Emergency signs out every browser, pauses all agents, turns down waiting approvals, stops runs and closes
+  terminals (`worker/src/emergency.ts`). It needs no passkey; letting agents go on does. Monitoring and alerts continue, and so do
+  T3 Code threads that already run.
 - Writes need a same-origin `Origin` header. Each module has a kill switch.
 - The agent has its own Access application (service token) and its own revocable token. Its scopes
   (`devices`, `services`) say which snapshots it may write; it can read nothing.
@@ -118,7 +121,7 @@ passkey login, full access is never asked for. Setup: [docs/DEPLOY.md](docs/DEPL
 
 `/logs` shows the audit chain together with source syncs, attention changes and proxied DNS changes.
 Filters live in the address. Export covers the filtered rows, up to 5,000. The audit chain is permanent;
-other events are kept for 30 days. A source that keeps succeeding is logged once an hour, not on every run.
+other events are kept for 30 days, unless you choose otherwise under Settings, Retention. A source that keeps succeeding is logged once an hour, not on every run.
 
 ## Not done yet
 

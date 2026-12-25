@@ -9,15 +9,29 @@ export default {
     pin: { label: 'PIN', lead: 'Membuka lagi sesi yang terkunci. PIN tidak bisa dipakai untuk login.' },
     passkeys: { label: 'Passkey', lead: 'Daftarkan minimal dua supaya tidak terkunci di luar.' },
     sessions: { label: 'Sesi', lead: 'Semua browser yang sedang login.' },
+    emergency: { label: 'Darurat', lead: 'Untuk saat ada yang tidak beres: laptop hilang, atau agent melakukan yang tidak seharusnya.' },
     telegram: { label: 'Telegram', lead: 'Satu pesan saat ada yang rusak dan satu saat sudah beres. Cakupannya kamu pilih di Yang dikirim.' },
     send: { label: 'Yang dikirim', lead: 'Masalah apa yang dikabarkan Telegram, dan kapan. Notifikasi harus menyala.' },
     quiet: { label: 'Jam tenang', lead: 'Masalah mendesak tetap dikirim, tanpa suara. Sisanya menunggu sampai jam tenang selesai.' },
     switches: { label: 'Saklar modul', lead: 'Saklar mati: tidak dipoll, tidak bisa dibaca, dan hilang dari daftar perhatian.' },
+    approvals: { label: 'Persetujuan', lead: 'Untuk panggilan yang menunggu izinmu. Tool mana yang bertanya diatur di MCP hub, bagian Tools.' },
+    careful: { label: 'Mode hati-hati', lead: 'Halaman web, email, atau issue bisa menyembunyikan perintah. Setelah membaca teks orang lain, agent yang hati-hati bertanya dulu sebelum mengubah apa pun.' },
     tokens: { label: 'Token agent', lead: 'Dipakai agent di VPS untuk mengirim data perangkat dan service. Token baru hanya dibuat lewat CLI admin.' },
     sources: { label: 'Sumber', lead: 'Dari mana data berasal, kapan terakhir tiba, dan kenapa gagal.' },
     integrations: { label: 'Integrasi', lead: 'Token disimpan sebagai secret Worker, tidak pernah dikirim ke browser.' },
+    retention: { label: 'Penyimpanan', lead: 'Berapa lama riwayat disimpan. Log audit tidak pernah dipotong.' },
   },
   items: {
+    agents: {
+      approvals: { wait: { label: 'Permintaan menunggu selama', note: 'Berlaku untuk permintaan berikutnya. Setelah kamu setujui, agent punya 15 menit untuk memakainya.' } },
+      careful: { length: { label: 'Lama mode hati-hati', note: 'Dihitung sejak terakhir agent membaca teks seperti itu. Agent mana yang hati-hati kamu pilih di MCP hub.' } },
+    },
+    data: {
+      retention: {
+        events: { label: 'Log kejadian', note: 'Sinkronisasi, perhatian, Telegram, dan perubahan DNS di halaman Log.', loosen: 'Entri yang lebih lama dari ini dihapus dalam semenit dan tidak bisa dikembalikan. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.' },
+        calls: { label: 'Panggilan agent', note: 'Agent mana menjalankan tool apa, dan hasilnya. Input dan jawabannya tidak pernah disimpan.', loosen: 'Panggilan yang lebih lama dari ini dihapus dalam beberapa menit dan tidak bisa dikembalikan. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.' },
+      },
+    },
     notifications: {
       send: {
         level: { label: 'Seberapa serius', note: 'Mendesak berarti mati, gagal, kedaluwarsa, atau lewat jatuh tempo. Semua berarti termasuk peringatan.' },
@@ -65,6 +79,17 @@ export default {
   reset: 'Kembali ke {{value}}', changed: 'Kamu ubah.', ignored: 'Nilai yang tersimpan sudah tidak ada di pilihan, jadi yang berlaku nilai bawaan.', forget: 'Hapus nilainya',
   loosenTitle: '{{name}}: {{to}}?', loosenText: 'Ini lebih longgar daripada {{from}}. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.', loosen: 'Ubah',
   when: 'Artinya', stop: 'Kamu berhenti pukul 14:00', stopNote: 'Orbit terkunci.', leave: 'Kamu meninggalkan tab pukul 14:00', leaveNote: 'Orbit terkunci.', leaveOff: 'Sama seperti tidak ada input. Meninggalkan tab tidak berpengaruh.', signed: 'Kamu login pukul 09:00', signedNote: 'Sesi berakhir. Kamu perlu passkey.', nextDay: '{{time}}, besoknya', byPin: 'PIN membukanya lagi.', byKey: 'Passkey membukanya lagi.',
+  emergency: {
+    agents: 'Agent', running: 'Agent boleh bekerja', runningNote: 'Masing-masing dalam aturannya sendiri.', paused: 'Semua agent dijeda', since: 'Sejak {{date}}. Pengaturan dan tokennya tetap ada.', resume: 'Izinkan agent lanjut', resumed: 'Agent boleh bekerja lagi.',
+    lock: 'Kunci semuanya', lockNote: 'Sekali tekan, semua ini langsung terjadi.', done: 'Semuanya terkunci.',
+    does: {
+      sessions: { label: 'Mengeluarkan semua browser', note: 'Termasuk yang ini. Kamu masuk lagi dengan passkey; PIN tidak cukup.' },
+      agents: { label: 'Menjeda semua agent', note: 'Panggilannya ditolak, dan permintaan yang menunggumu ikut ditolak.' },
+      runs: { label: 'Menghentikan run dan menutup terminal', note: 'Komputer yang offline menghentikan run-nya begitu tersambung lagi.' },
+      not: { label: 'Tetap berjalan', note: 'Pemantauan dan notifikasi. Thread T3 Code yang sudah berjalan: hentikan di halaman T3 Code atau di komputernya.' },
+    },
+    title: 'Kunci semuanya sekarang?', text: 'Semua browser keluar, termasuk yang ini, dan semua agent berhenti sampai kamu mengizinkannya lagi.',
+  },
   passkeys: 'Passkey terdaftar', passkeyAdded: 'Passkey ditambahkan.',
   created: 'Dibuat {{date}}', used: 'dipakai {{date}}', unused: 'belum dipakai login', rename: 'Ubah nama', renameTitle: 'Ubah nama passkey',
   lastPasskey: 'Passkey terakhir tidak bisa dihapus', removeKeyTitle: 'Hapus passkey {{name}}?', removeKeyText: 'Perangkat itu tidak bisa login lagi, dan semua sesi lain ikut diputus.', removeKey: 'Hapus passkey', keyRemoved: 'Passkey dihapus.',

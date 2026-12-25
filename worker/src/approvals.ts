@@ -1,12 +1,16 @@
 // Calls that wait for the owner. An approval belongs to one agent, one version of one tool on
-// one server and one set of arguments. It lasts 15 minutes and works once.
+// one server and one set of arguments. It waits as long as the owner chose and works once.
 import { notify } from './alerts.ts'
 import { record } from './audit.ts'
 import type { Read, Registry, Write } from './registry.ts'
+import { choice } from './settings.ts'
 import { HttpError, json, sha256, token } from './util.ts'
 import { type Sealed, seal, unseal } from './vault.ts'
 
-const LASTS = 15 * 60
+/** How long a request waits for an answer. Counts for the next request. */
+export const wait = choice('agents.approvals.wait', { options: [300, 900, 1800, 3600, 4 * 3600, 12 * 3600], default: 900, unit: 'duration', safer: 'first' })
+/** How long the agent has to use the answer. Fixed, so that a long wait does not leave approved calls lying around. */
+const PICK_UP = 15 * 60
 const KEEP = 86400
 const MAX_PENDING = 10
 /** Longer input can not be read before approving it. */
@@ -36,7 +40,7 @@ export async function ask(reg: Registry, agent: { id: string; name: string }, t:
   const s = await seal(reg.env, bound(id), t.url, text)
   await record(reg.db, now, `agent:${agent.id}`, 'tools.approval_asked', label({ id, agent: agent.id, connection: t.connection, tool: t.name }))
   await reg.db.prepare('INSERT INTO approvals (id, agent, connection, tool, hash, url, args_hash, secret, nonce, key_id, created_at, expires_at, caution) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, agent.id, t.connection, t.name, t.hash, t.url, hash, s.secret, s.nonce, s.key_id, now, now + LASTS, caution ? 1 : 0).run()
+    .bind(id, agent.id, t.connection, t.name, t.hash, t.url, hash, s.secret, s.nonce, s.key_id, now, now + (await reg.setting(wait)), caution ? 1 : 0).run()
   await refresh(reg, 'agent')
   // Whoever opens Orbit for the first one sees the others too.
   if (!results.length) await notify(reg, 'mcp_approval', { name: agent.name, count: 1 }, `${t.connection}/${t.name}`, approvalPath(id))
@@ -91,8 +95,8 @@ async function decide(reg: Registry, id: string, approve: boolean) {
   if (approve) await unseal(reg.env, bound(a.id), a.url, a)
   await record(reg.db, now, 'owner', approve ? 'tools.approved' : 'tools.approval_denied', label(a))
   const r = approve
-    // The agent gets the full time to pick it up, however late the answer came.
-    ? await reg.db.prepare("UPDATE approvals SET state = 'approved', dangerous = ?, expires_at = ? WHERE id = ? AND state = 'pending'").bind((await risky(reg, id))?.dangerous ?? 0, now + LASTS, id).run()
+    // The time to use it starts now, however late the answer came.
+    ? await reg.db.prepare("UPDATE approvals SET state = 'approved', dangerous = ?, expires_at = ? WHERE id = ? AND state = 'pending'").bind((await risky(reg, id))?.dangerous ?? 0, now + PICK_UP, id).run()
     : await reg.db.prepare("UPDATE approvals SET state = 'denied', secret = '' WHERE id = ? AND state = 'pending'").bind(id).run()
   if (r.meta.changes !== 1) throw new HttpError(409, 'approval_gone')
   return json({ ok: true })

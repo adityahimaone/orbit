@@ -141,7 +141,7 @@ export default {
     dangerous: 'Tool ini kamu tandai berbahaya. Menyetujuinya butuh passkey-mu.', changed: 'Server mengubah tool ini setelah pertanyaan dikirim, jadi tidak bisa dijalankan.', unreadable: 'Input tidak bisa dibaca karena kunci vault berganti. Kamu hanya bisa menolak.',
   },
   agents: {
-    caution: 'Setelah membaca teks orang lain', cautions: { on: 'Perubahan bertanya dulu', off: 'Tidak ada bedanya' }, cautionNote: 'Berlaku 30 menit. Halaman web, email, atau issue bisa menyembunyikan perintah untuk agen. Di setiap aplikasi kamu memilih siapa yang bisa menulis di sana.',
+    caution: 'Setelah membaca teks orang lain', cautions: { on: 'Perubahan bertanya dulu', off: 'Tidak ada bedanya' }, cautionNote: 'Lamanya diatur di Pengaturan, Mode hati-hati. Halaman web, email, atau issue bisa menyembunyikan perintah untuk agen. Di setiap aplikasi kamu memilih siapa yang bisa menulis di sana.',
     title: 'Agent', note: 'Tiap agent punya token sendiri dan hanya melihat server yang kamu pilih.', add: 'Tambah agent', empty: 'Belum ada agent yang terhubung.', setup: 'Agent belum bisa mencapai Orbit. Buat aplikasi Cloudflare Access untuk /mcp dan isi ORBIT_ACCESS_MCP_AUD; langkahnya ada di docs/DEPLOY.md.',
     allowed: 'Diizinkan', neverUsed: 'Belum dipakai', expired: 'Kedaluwarsa', notReady: 'Menunggu setup', noServers: 'Tanpa server', calls_one: '{{count}} panggilan dalam 24 jam', calls_other: '{{count}} panggilan dalam 24 jam', used: 'terakhir {{age}}',
     servers: 'Server yang boleh dipakai', serversNote: 'Aturan tiap tool berlaku untuk semua agent. Server yang tidak dipilih tidak terlihat oleh agent ini.', access: 'Akses',
@@ -150,7 +150,7 @@ export default {
     only: 'Hanya tool ini, opsional', onlyExample: 'linear/list_*', badPattern: '{{pattern}} bukan pola. Tulis server/tool, dengan * untuk teks apa pun.', reach_one: 'Agen ini bisa menemukan {{count}} tool.', reach_other: 'Agen ini bisa menemukan {{count}} tool.', limited: 'hanya {{list}}',
     shape: 'Yang dilihat', shapes: { search: 'Cari dan jalankan', direct: 'Tool-nya langsung' }, directNote: 'Untuk agen yang kurang lancar memakai pencarian tool. Berlaku sampai 40 tool; di atas itu agen kembali memakai cari dan jalankan.',
     browser: 'Masuk lewat browser', browserTitle: 'Izinkan {{name}} masuk lewat browser?', browserText: 'Agen membuka Cloudflare Access dan kamu masuk sebagai dirimu sendiri, jadi tidak ada token yang disimpan. Token lamanya berhenti berlaku. Managed OAuth harus aktif dulu untuk /mcp; langkahnya ada di docs/DEPLOY.md.', browserMade: 'Tambahkan alamat ini ke agen. Browser terbuka satu kali, dan hanya kamu yang bisa masuk.', address: 'Alamat',
-    history: 'Panggilan terakhir', historyNote: 'Disimpan 30 hari, tanpa input dan jawabannya.', noCalls: 'Belum ada panggilan.', tool: 'Tool', outcome: 'Hasil', agent: 'Agent', when: 'Kapan', took: 'Lama',
+    history: 'Panggilan terakhir', historyNote: 'Tanpa input dan jawabannya. Lama simpannya diatur di Pengaturan, Penyimpanan.', noCalls: 'Belum ada panggilan.', tool: 'Tool', outcome: 'Hasil', agent: 'Agent', when: 'Kapan', took: 'Lama',
     outcomes: { ok: 'Selesai', tool_error: 'Tool melaporkan error', refused: 'Ditolak', needs_approval: 'Bertanya ke kamu', input_required: 'Minta jawaban dari orang' },
   },
   skills: {
@@ -238,6 +238,7 @@ export default {
     kanban_board_delete: 'Board kanban dihapus', kanban_card_delete: 'Kartu kanban dihapus',
     t3_start: 'Thread T3 Code dimulai', t3_message: 'Pesan dikirim ke thread T3 Code', t3_stop: 'Thread T3 Code dihentikan', t3_projects: 'Proyek T3 Code dipilih',
     tools_view_saved: 'Tampilan disimpan', tools_view_removed: 'Tampilan dihapus', tools_outside: 'Penulis isi aplikasi diubah', tools_agent_browser: 'Agen memakai masuk lewat browser', tools_skill_saved: 'Skill disimpan', tools_skill_removed: 'Skill dihapus', tools_pattern: 'Aturan banyak tool disimpan', tools_pattern_removed: 'Aturan banyak tool dihapus', tools_rule: 'Aturan tool diubah', tools_machine_added: 'Komputer ditambahkan', tools_machine_removed: 'Komputer dihapus', tools_call: 'Tool dijalankan agent', tools_approval_asked: 'Agent minta persetujuan', tools_approved: 'Panggilan tool disetujui', tools_approval_denied: 'Panggilan tool ditolak', tools_agent_added: 'Agent ditambah', tools_agent_changed: 'Agent diubah', tools_agent_token: 'Token baru untuk agent', tools_agent_removed: 'Agent dihapus',
+    emergency_lock: 'Semuanya dikunci', emergency_resume: 'Agent boleh bekerja lagi',
     alerts_change: 'Pengaturan notifikasi diubah', setting_change: 'Pengaturan diubah', alerts_test: 'Pesan tes diminta', alert_sent: 'Pesan Telegram terkirim', alert_failed: 'Pesan Telegram gagal',
     agent_scopes: 'Izin token agent diganti', login: 'Masuk dengan passkey', login_denied: 'Login ditolak', logout: 'Keluar', lock: 'Layar dikunci', unlock: 'Dibuka dengan PIN', unlock_denied: 'PIN salah', pin_set: 'PIN diganti', pin_locked_out: 'PIN salah 5 kali, sesi diakhiri',
     bootstrap_code: 'Kode pendaftaran dibuat', passkey_register: 'Passkey didaftarkan', passkey_register_denied: 'Pendaftaran passkey ditolak', passkey_rename: 'Passkey diganti nama', passkey_delete: 'Passkey dihapus', session_revoke: 'Sesi diputus',
@@ -245,6 +246,7 @@ export default {
     sync_ok: 'Sinkronisasi berhasil', sync_failed: 'Sinkronisasi gagal', attention_opened: 'Peringatan muncul', attention_resolved: 'Peringatan selesai', attention_snoozed: 'Peringatan ditunda', attention_woken: 'Peringatan dibangunkan', dns_added: 'Hostname bertambah', dns_removed: 'Hostname hilang',
   },
   attention: {
+    agents_paused: 'Semua agent dijeda',
     usage_high: '{{name}} sudah {{pct}}% dari batas gratis',
     kanban_today: '{{name}} jatuh tempo hari ini', kanban_overdue_one: '{{name}} lewat {{count}} hari', kanban_overdue_other: '{{name}} lewat {{count}} hari',
     t3_waiting: '{{name}} di {{project}} menunggumu', t3_failed: '{{name}} di {{project}} gagal',
@@ -274,7 +276,7 @@ export default {
     tool_changed: 'Tool ini berubah barusan. Lihat lagi dulu.', tool_forbidden: 'Tool jenis ini selalu diblokir.', connection_off: 'Server ini dimatikan.',
     telegram_not_configured: 'Telegram belum diatur.', telegram_failed: 'Telegram menolak pesannya. Alasannya tampil di halaman ini.',
     missing_scope: 'Token agent ini tidak boleh mengirim data itu.', too_many_monitors: 'Maksimal 12 aplikasi dicek sekaligus. Jeda salah satu dulu.', name_taken: 'Nama itu sudah dipakai.', approval_gone: 'Permintaan ini sudah dijawab atau kedaluwarsa.', too_many_agents: 'Paling banyak 20 agent bisa terhubung.', generic: 'Gagal ({{status}})', network: 'Orbit tidak bisa dihubungi. Cek koneksimu.',
-    unauthorized: 'Masuk lagi.', unknown_setting: 'Pengaturan ini sudah tidak ada. Muat ulang halaman.', bad_setting: 'Nilai ini tidak ada di pilihan.', locked: 'Sesi terkunci.', reauth: 'Konfirmasi dengan passkey dulu.', module_off: 'Modul ini dimatikan.', unknown_source: 'Sumber tidak dikenal.', confirm_name: 'Namanya tidak cocok.', machine_offline: 'Komputernya offline.', unknown_module: 'Modul tidak dikenal.',
+    unauthorized: 'Masuk lagi.', agents_paused: 'Semua agent dijeda. Izinkan lagi di Pengaturan, Darurat.', unknown_setting: 'Pengaturan ini sudah tidak ada. Muat ulang halaman.', bad_setting: 'Nilai ini tidak ada di pilihan.', locked: 'Sesi terkunci.', reauth: 'Konfirmasi dengan passkey dulu.', module_off: 'Modul ini dimatikan.', unknown_source: 'Sumber tidak dikenal.', confirm_name: 'Namanya tidak cocok.', machine_offline: 'Komputernya offline.', unknown_module: 'Modul tidak dikenal.',
     pushed_source: 'Sumber ini dikirim oleh agent di VPS.', bad_snapshot: 'Snapshot ditolak.', rate_limited: 'Terlalu banyak percobaan. Tunggu sebentar.', bad_code: 'Kode tidak berlaku.',
     register_failed: 'Registrasi gagal.', login_failed: 'Login gagal.', pin_length: 'PIN minimal 6 karakter.', not_locked: 'Tidak ada sesi terkunci.', pin_locked_out: 'Terlalu banyak PIN salah, masuk lagi dengan passkey.',
     wrong_pin: 'PIN salah.', not_found: 'Tidak ditemukan.', label_length: 'Nama 1 sampai 64 karakter.', last_passkey: 'Passkey terakhir tidak bisa dihapus.', bad_request: 'Permintaan tidak valid.', read_only: 'Data ini baca saja.',

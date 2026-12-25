@@ -231,6 +231,7 @@ const writes: Write[] = [
   { method: 'POST', path: new RegExp(`^connections/${ID}/threads$`), fresh: true, run: async (reg, [id], req) => {
     const b = await body(req, 128 * 1024)
     const text = message(b.message), clientRequestId = requestId(b.request)
+    if (await reg.paused()) throw new HttpError(409, 'agents_paused')
     const branch = typeof b.branch === 'string' ? b.branch.trim() : ''
     const model = b.model as { provider?: unknown; model?: unknown } | null
     if (!MODES.includes(b.mode as string) || (branch && !/^[\w.][\w./-]{0,199}$/.test(branch))
@@ -251,6 +252,7 @@ const writes: Write[] = [
   { method: 'POST', path: new RegExp(`^connections/${ID}/threads/${THREAD}/messages$`), fresh: true, run: async (reg, [id, raw], req) => {
     const b = await body(req, 128 * 1024)
     const text = message(b.message), clientRequestId = requestId(b.request)
+    if (await reg.paused()) throw new HttpError(409, 'agents_paused')
     const c = await server(reg, id)
     const token = await credential(reg, c)
     const t = await readThread(reg, c, token, raw)
