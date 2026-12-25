@@ -334,6 +334,6 @@ export default {
     agent_scopes: 'Agent token scopes changed', login: 'Signed in with passkey', login_denied: 'Sign-in rejected', logout: 'Signed out', lock: 'Screen locked', unlock: 'Unlocked with PIN', unlock_denied: 'Wrong PIN', confirm_denied: 'Confirmation rejected', pin_set: 'PIN changed', pin_locked_out: 'Wrong PIN 5 times, session ended',
     bootstrap_code: 'Enrolment code created', passkey_register: 'Passkey registered', passkey_register_denied: 'Passkey registration rejected', passkey_rename: 'Passkey renamed', passkey_delete: 'Passkey deleted', session_revoke: 'Session revoked',
     module_enable: 'Module switched on', module_disable: 'Module switched off', module_write: 'Data changed', attention_snooze: 'Alert snoozed', attention_wake: 'Alert shown again', source_refresh: 'Source fetched again', agent_token: 'Agent token created', agent_revoke: 'Agent token revoked',
-    sync_ok: 'Sync succeeded', sync_failed: 'Sync failed', attention_opened: 'Alert opened', attention_resolved: 'Alert resolved', attention_snoozed: 'Alert snoozed', attention_woken: 'Alert woken', dns_added: 'Hostname added', dns_removed: 'Hostname removed',
+    sync_ok: 'Sync succeeded', sync_failed: 'Sync failed', backup_ok: 'Backup made', backup_failed: 'Backup failed', attention_opened: 'Alert opened', attention_resolved: 'Alert resolved', attention_snoozed: 'Alert snoozed', attention_woken: 'Alert woken', dns_added: 'Hostname added', dns_removed: 'Hostname removed',
   },
 }

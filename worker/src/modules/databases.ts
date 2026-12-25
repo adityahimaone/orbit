@@ -1,5 +1,5 @@
 // Every database in one place: Cloudflare's from the numbers Usage already reads, Turso's and
-// custom libSQL servers from their own APIs. Read only: no rows, no console (ADR 0002).
+// custom libSQL servers from their own APIs. No rows are shown, there is no console (ADR 0003).
 // One owner per number: what is per database is judged here, account limits stay with Usage.
 import { daysUntilFull } from '../../../web/src/forecast.ts'
 import * as backup from '../backup.ts'
@@ -252,7 +252,7 @@ const counts = async (query: backup.Query) => {
   return out
 }
 
-/** A libSQL database's tables with their row counts. Never the rows themselves (ADR 0002). */
+/** A libSQL database's tables with their row counts. Never the rows themselves (ADR 0003). */
 async function libsqlCounts(reg: Registry, host: string, token: string): Promise<TableRows[]> {
   const [list] = await backup.pipeline(reg, host, token, [{ sql: TABLE_NAMES }])
   const names = list.map((r) => String(r[0]?.value)).slice(0, 200)

@@ -138,7 +138,8 @@ other events are kept for 30 days, unless you choose otherwise under Settings, R
 - Jev (`worker/src/jev.ts`): the one client for TypeSafe. Daily caps, a log without the judged text, MCP tools.
 - Mail (`worker/src/modules/mail.ts`, `mail-rules.ts`): reads Gmail through the hub. Your rules, then built-in ones,
   then Jev if switched on for that mailbox. Bodies are fetched when opened and never stored.
-- Databases (`worker/src/modules/databases.ts`): metrics and health only, never rows (docs/adr/0002).
+- Databases (`worker/src/modules/databases.ts`): a tree by provider with metrics, health and row counts, never rows
+  (docs/adr/0003). D1 backups to Turso are `worker/src/backup.ts`, run by the `BackupRunner` Durable Object.
 - Bell (`worker/src/notices.ts`): "open now" is the attention list, "happened" is the `notices` table. A module picks
   its place with `category`. Never put secrets or mail text into a notice.
 - Cut-off (`worker/src/upstreams.ts`): a service that refuses or keeps failing is left alone for a while. See

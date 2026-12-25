@@ -755,3 +755,17 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 td .spark{position:static;display:block;width:90px;height:28px}
 .option{display:flex;align-items:center;gap:8px;padding:4px 0}
 .bell .seg>*{padding-inline:8px;font-size:13px}
+
+/* Databases as a tree: provider, then its databases, backups folded away. */
+.dbtree,.dbtree ul{list-style:none;margin:0;padding:0}
+.dbtree ul{margin-left:calc(var(--pad) + 6px);border-left:1px solid var(--line)}
+.dbtree .twig{display:flex;width:100%;height:auto;justify-content:flex-start;border-radius:0;align-items:center;gap:8px;padding:10px var(--pad);background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dbtree .twig[aria-expanded=true] svg{transform:rotate(90deg)}
+.dbtree .leaf{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px var(--pad);border-top:1px solid var(--line);overflow-wrap:anywhere}
+.dbtree .leaf>div:first-child{flex:1 1 220px;min-width:0}
+.dbtree .leaf p{margin:0}
+.dbtree .leaf .spark{position:static;width:90px;height:26px;flex:none}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.facts dt{color:var(--ink2);font-size:12px}
+.facts dd{margin:0}
+@media (max-width:720px){.facts{grid-template-columns:minmax(0,1fr)}}

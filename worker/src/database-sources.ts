@@ -204,7 +204,10 @@ async function demoTurso(reg: Registry) {
   const now = reg.now()
   const today = dayOf(now)
   const stmts: D1PreparedStatement[] = []
-  const demo = [['cpns', 'ap-northeast-1', 1], ['social-vault', 'ap-southeast-1', 0.3], ['switchyard', 'ap-southeast-1', 0]] as const
+  const demo: [string, string, number][] = [['cpns', 'ap-northeast-1', 1], ['social-vault', 'ap-southeast-1', 0.3], ['switchyard', 'ap-southeast-1', 0]]
+  // Backups made in the demo show up like Turso would list them.
+  const copies = (await reg.db.prepare("SELECT target FROM backup_runs WHERE status = 'ok'").all<{ target: string }>()).results
+  demo.push(...copies.map((c): [string, string, number] => [c.target, 'ap-southeast-1', 0]))
   demo.forEach(([name, region, weight], n) => {
     const id = `turso:demo-${name}`
     const days = Array.from({ length: BACKFILL }, (_, i) => shift(today, i - BACKFILL + 1))
