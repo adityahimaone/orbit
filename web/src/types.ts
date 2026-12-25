@@ -112,3 +112,11 @@ export type Usage = {
 }
 
 export type Version = { commit: string; latest: string; stale: boolean }
+
+export type MailCategory = 'security' | 'money' | 'dev' | 'personal' | 'newsletter' | 'promotion' | 'social' | 'other'
+export type MailLevel = 'urgent' | 'important' | 'normal' | 'low'
+export type Mail = { account: string; thread: string; at: number; from: string; subject: string; snippet?: string; unread: boolean; done: boolean; category: MailCategory; level: MailLevel; reason: string; rule?: string; confidence: number | null; review: boolean; facts: string[]; due?: string }
+export type MailAccount = { id: string; name: string; kind: 'personal' | 'work'; jev: boolean; synced_at: number; error: string; stale: boolean; missing: string[] }
+export type MailRule = { id: number; field: 'from' | 'domain' | 'subject'; op: 'is' | 'contains'; value: string; category: MailCategory; level: MailLevel; hits: number }
+export type MailView = { accounts: MailAccount[]; free: { id: string; name: string }[]; jev_ready: boolean; vault: boolean; rules: MailRule[]; keep_days: number; digest: { counts: { account: string; category: MailCategory; level: MailLevel; review: number; n: number; unread: number }[]; top: Mail[] } }
+export type MailBody = { messages: { from: string; to: string[]; date: string; subject: string; body: string; cut: boolean }[] }

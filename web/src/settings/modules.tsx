@@ -53,7 +53,7 @@ const switchOf = (id: string) => function One() {
     </Card>
   )
 }
-export const Renewal = switchOf('renewal'), Devices = switchOf('devices'), Cloudflare = switchOf('cloudflare'), Apps = switchOf('apps'), Jev = switchOf('jev')
+export const Renewal = switchOf('renewal'), Devices = switchOf('devices'), Cloudflare = switchOf('cloudflare'), Apps = switchOf('apps'), Jev = switchOf('jev'), Mail = switchOf('mail')
 
 const IGNORE = 'modules.github.ignore'
 

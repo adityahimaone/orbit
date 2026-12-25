@@ -736,3 +736,12 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));list-style:none;margin:0;padding:0}
 .stats li{display:flex;flex-direction:column;gap:2px;padding:14px var(--pad);min-width:0}
 .stats strong{font-size:var(--t-2xl);line-height:1.2;font-weight:500;letter-spacing:-.03em;overflow-wrap:anywhere}
+.list.mails li{padding:0;display:block}
+.list.mails li.picked{background:var(--tint)}
+.mailrow{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;height:auto;padding:10px var(--pad);border:0;background:none;text-align:left;font-weight:400;white-space:normal}
+.mailrow .who.unread,.mailrow .who.unread+.subject{font-weight:600}
+.mailrow .when{margin-left:auto}
+.mailrow .subject{overflow-wrap:anywhere}
+.mailrow .chip{margin-left:0}
+.reader{display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
+.mailbody{margin:6px 0 14px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}

@@ -13,7 +13,7 @@ import { harness } from './harness.ts'
 const KEYS = [
   'security.lock.idle', 'security.lock.away', 'security.lock.length', 'security.lock.recent',
   'notifications.send.level', 'notifications.send.wait', 'notifications.send.summary', 'notifications.send.snooze',
-  ...['apps', 'devices', 'cloudflare', 'github', 'renewal', 'vault', 'tools', 't3', 'kanban', 'usage', 'jev'].map((m) => `notifications.send.${m}`),
+  ...['apps', 'devices', 'cloudflare', 'github', 'renewal', 'vault', 'tools', 't3', 'kanban', 'usage', 'jev', 'mail'].map((m) => `notifications.send.${m}`),
   'notifications.quiet.on', 'notifications.quiet.from', 'notifications.quiet.to',
   'modules.apps.slow', 'modules.devices.disk', 'modules.cloudflare.cert', 'modules.github.ignore', 'modules.renewal.monthly', 'modules.renewal.yearly',
   'modules.jev.calls', 'modules.jev.tokens', 'modules.jev.sure',
