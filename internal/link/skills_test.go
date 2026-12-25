@@ -2,6 +2,8 @@ package link
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -219,16 +221,95 @@ func TestLocalSkills(t *testing.T) {
 	if _, ok := by["from-orbit"]; ok || by["animate"].Source != "emil/skills" || by["leaky"].Source != "" || (runtime.GOOS != "windows" && by["linked"].Dir == "") {
 		t.Fatalf("%+v", all)
 	}
-	p, err := by["animate"].Pack()
+	p, err := by["animate"].Pack(false)
 	if err != nil || len(p.Files) != 1 || p.Files[0].Path != "references/a.md" || p.Text != head || !slices.Equal(p.LeftOut, []string{".env", "logo.png", "node_modules/"}) {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if b, _ := json.Marshal(Parcel{Files: []SkillFile{}, LeftOut: []string{}}); !strings.Contains(string(b), `"files":[],"left_out":[]`) {
-		t.Errorf("%s", b)
-	}
 	for _, n := range []string{"leaky", "work"} {
-		if _, err := by[n].Pack(); err == nil {
+		if _, err := by[n].Pack(false); err == nil {
 			t.Errorf("packed %s", n)
 		}
+	}
+}
+
+func TestPackLarge(t *testing.T) {
+	dir := t.TempDir()
+	s := LocalSkill{Name: "big", Dir: dir}
+	file(t, filepath.Join(dir, "SKILL.md"), "x")
+	file(t, filepath.Join(dir, "data.csv"), strings.Repeat("a", 150_000))
+	if p, err := s.Pack(false); err != nil || !slices.Equal(p.LeftOut, []string{"data.csv"}) {
+		t.Fatalf("%v %v", p.LeftOut, err)
+	}
+	for i := range 61 {
+		file(t, filepath.Join(dir, "docs", fmt.Sprint(i)), fmt.Sprint(i))
+	}
+	if _, err := s.Pack(false); !errors.Is(err, ErrLarge) {
+		t.Fatal(err)
+	}
+	if p, err := s.Pack(true); err != nil || len(p.Files) != 62 || len(p.LeftOut) != 0 {
+		t.Fatalf("%d %v %v", len(p.Files), p.LeftOut, err)
+	}
+	file(t, filepath.Join(dir, "huge"), strings.Repeat("a", skillMaxFile+1))
+	if p, err := s.Pack(true); err != nil || !slices.Equal(p.LeftOut, []string{"huge"}) {
+		t.Fatalf("%v %v", p.LeftOut, err)
+	}
+}
+
+func TestSendOnlyWhatIsMissing(t *testing.T) {
+	f := func(path, text string) SkillFile { return SkillFile{Path: path, Text: text, Hash: sum([]byte(text))} }
+	big := strings.Repeat("b", 900_000)
+	p := Parcel{Name: "a", Text: "x", Files: []SkillFile{f("z", big), f("b", "known"), f("c", strings.Repeat("c", 900_000)), f("d", "small")}}
+	// The same value as in worker/test/skill-imports.test.ts: SKILL.md has its place in the order of paths.
+	if one := (Parcel{Text: "x", Files: []SkillFile{f("a", "1"), f("A", "2")}}); one.Mark() != sum([]byte(sum([]byte("2"))+"  A\n"+sum([]byte("x"))+"  SKILL.md\n"+sum([]byte("1"))+"  a\n")) {
+		t.Error("wrong mark")
+	}
+	have := map[string]bool{sum([]byte("known")): true}
+	posts := 0
+	post := func(kind string, v, into any) error {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		var in struct {
+			Files, LeftOut []SkillFile
+			Texts          []string
+		}
+		if err := json.Unmarshal(b, &in); err != nil {
+			return err
+		}
+		answer := `{"state":"waiting"}`
+		if kind == "skill-texts" {
+			posts++
+			for _, x := range in.Texts {
+				if x == "known" {
+					t.Error("sent a text again")
+				}
+				have[sum([]byte(x))] = true
+			}
+		} else {
+			var need []string
+			for _, x := range in.Files {
+				if x.Text != "" {
+					t.Error("sent a text with the offer")
+				}
+				if !have[x.Hash] {
+					need = append(need, x.Hash)
+				}
+			}
+			if need != nil {
+				b, _ := json.Marshal(map[string]any{"state": "send", "need": need})
+				answer = string(b)
+			}
+		}
+		return json.Unmarshal([]byte(answer), into)
+	}
+	if state, err := p.Send(post); err != nil || state != "waiting" || posts != 2 {
+		t.Fatal(state, err, posts)
+	}
+	never := func(kind string, v, into any) error {
+		return json.Unmarshal([]byte(`{"state":"send","need":["`+p.Files[0].Hash+`"]}`), into)
+	}
+	if _, err := p.Send(never); err == nil {
+		t.Error("asked for ever")
 	}
 }

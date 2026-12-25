@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filePath, parseSkill, SECRET, writeSkill } from './skill'
+import { canRun, filePath, parseSkill, SECRET, writeSkill } from './skill'
 
 describe('SKILL.md', () => {
   it('is read the way people write it', () => {
@@ -18,5 +18,9 @@ describe('SKILL.md', () => {
   it('knows which file names are safe on every computer', () => {
     for (const x of ['a.md', 'references/easing curves.md', 'scripts/run.py', '[id].tsx', '__init__.py']) expect(filePath(x), x).toBe(true)
     for (const x of ['../a', '/a', 'a/', '.env', 'a/.git/b', 'CON', 'a/nul.txt', 'x/skill.md', 'a.', 'a:b', 'a\\b']) expect(filePath(x), x).toBe(false)
+  })
+  it('marks everything that is not a usual text as something that can run', () => {
+    for (const x of ['a.sh', 'scripts/run.py', 'x/install', 'a.mjs', 'a.svg', 'Makefile', 'readme.sh']) expect(canRun(x), x).toBe(true)
+    for (const x of ['README.md', 'LICENSE', 'data/a.json', 'a.CSV', 'x/LICENSE-MIT']) expect(canRun(x), x).toBe(false)
   })
 })

@@ -215,7 +215,7 @@ names; it cannot recognise every renamed server, so the last check is yours.
 | Direct mode, showing real tools instead of `search` and `call` | Built (PR 13), up to 40 tools per agent | |
 | "Did you mean", short type descriptions, paging | Built (PR 13) | |
 | Command line: `call`, `tools` | Built as `orbit-link tools`, `describe`, `call` and `resume` | |
-| `skills` tool | Built: a library in Orbit, read as tools and offered as MCP prompts. `orbit-link skills` copies it to disk, and `orbit-link skills send` brings whole folders in for your review | |
+| `skills` tool | Built: a library in Orbit, read as tools and offered as MCP prompts. `orbit-link skills` copies it to disk, and `orbit-link skills send` and `skills update` bring whole folders and their new versions in for your review | |
 | Managing Executor through Executor | Read only. An agent may *propose* a change, which waits for you | 6 |
 | OpenAPI, GraphQL | Built: you pick operations by hand, or paste named GraphQL queries | |
 | Google and Microsoft presets | Calendar and Drive read only; no mail sending | 7 |
