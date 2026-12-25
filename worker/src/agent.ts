@@ -57,6 +57,9 @@ export async function authAgent(reg: Registry, req: Request, scope: string) {
   return row.id
 }
 
+/** When a token was last used, to about ten minutes. It pushes every minute, and each write counts. */
+export const touch = (reg: Registry, id: string) => reg.db.prepare('UPDATE agent_tokens SET used_at = ?1 WHERE id = ?2 AND (used_at IS NULL OR used_at < ?1 - 600)').bind(reg.now(), id).run()
+
 type Part = { collected_at?: unknown; error?: unknown }
 
 /** An error the agent reported, or the collection time and the validated payload. */
@@ -75,17 +78,18 @@ async function push(reg: Registry, req: Request, moduleId: string, scope: string
   const module = reg.module(moduleId)!
   if (!(await reg.enabled(moduleId))) throw new HttpError(403, 'module_off')
   // Validate everything before writing anything.
+  let fresh = false
   const writes = parts(await body(req, MAX_BODY))
   if (!writes.length) throw new HttpError(400, 'bad_snapshot')
   for (const w of writes) {
-    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); continue }
+    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); fresh = true; continue }
     const old = await reg.db.prepare('SELECT ok_at FROM source_state WHERE source = ?').bind(w.source).first<{ ok_at: number | null }>()
     if ((old?.ok_at ?? 0) > w.at) continue // replayed or out of order
-    await reg.succeed(w.source, w.payload, w.at, 'agent')
+    if (await reg.succeed(w.source, w.payload, w.at, 'agent')) fresh = true
   }
   await keep?.()
-  await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
-  await reg.settle(module, 'agent')
+  await touch(reg, id)
+  await reg.settle(module, 'agent', fresh)
   return json({ ok: true, cron_at: await reg.cronAt() })
 }
 
@@ -112,6 +116,6 @@ export async function pushVault(reg: Registry, req: Request) {
 export async function sendVault(reg: Registry, req: Request) {
   const id = await authAgent(reg, req, 'vault-read')
   if (!(await reg.enabled('vault'))) throw new HttpError(403, 'module_off')
-  await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
+  await touch(reg, id)
   return json(await summary(reg))
 }
