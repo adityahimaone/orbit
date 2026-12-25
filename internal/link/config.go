@@ -1,14 +1,17 @@
 // Package link shares MCP servers of this computer with Orbit over one outgoing connection.
-// Orbit can only name a server from the local file. It can never send a command, change the
-// file or widen what is shared.
+// Orbit can only name a server from the local file. It can not send a command. It can change the
+// file only after its owner allowed that on this computer, and each change carries a signature
+// of the owner's passkey that is checked here, see edit.go.
 package link
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -82,10 +85,32 @@ func Read(file string) (File, error) {
 	if st, err := f.Stat(); !windows && err == nil && st.Mode().Perm()&0o022 != 0 {
 		return c, fmt.Errorf("%s can be changed by other users: chmod go-w it", file)
 	}
-	d := json.NewDecoder(f)
+	b, err := io.ReadAll(io.LimitReader(f, maxConfig+1))
+	if err != nil {
+		return c, err
+	}
+	if c, err = Parse(b); err != nil {
+		return File{}, fmt.Errorf("%s: %w", file, err)
+	}
+	return c, nil
+}
+
+// maxConfig is far more than a full file needs, and fits in one message.
+const maxConfig = 128 << 10
+
+// Parse checks the text of a link.json.
+func Parse(b []byte) (File, error) {
+	var c File
+	if len(b) > maxConfig {
+		return c, errors.New("the file is too large")
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&c); err != nil {
-		return File{}, fmt.Errorf("%s: %w", file, err)
+		return File{}, err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return File{}, errors.New("there is text after the last }")
 	}
 	if len(c.Servers) > maxServers {
 		return File{}, fmt.Errorf("at most %d servers", maxServers)

@@ -213,6 +213,17 @@ func (p *Plugs) Do(ctx context.Context, id, action string) (json.RawMessage, err
 	return b, nil
 }
 
+func (p *Plugs) idle() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, s := range p.state {
+		if s.busy != "" {
+			return false
+		}
+	}
+	return true
+}
+
 // Wait is for stopping: actions that started are allowed to finish.
 func (p *Plugs) Wait() { p.wg.Wait() }
 

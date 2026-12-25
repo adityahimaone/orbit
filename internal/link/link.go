@@ -16,7 +16,7 @@ import (
 )
 
 // Version is sent to Orbit.
-const Version = "2"
+const Version = "3"
 
 const (
 	pingEvery = 25 * time.Second
@@ -35,6 +35,7 @@ type Client struct {
 	Power                        *Plugs   // nil: this computer turns nothing on or off
 	Shells                       *Shells  // nil: no terminals
 	Metrics                      *Metrics // nil: says nothing about itself
+	Edit                         *Editor  // nil: link.json is changed on this computer only
 }
 
 type call struct {
@@ -58,6 +59,8 @@ type call struct {
 	Data string `json:"data"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
+	// For link.json.
+	Edit
 }
 
 type offer struct {
@@ -128,6 +131,11 @@ func (c *Client) once(ctx context.Context) error {
 	if c.Shells != nil {
 		hello["terminals"] = c.Shells.Offer()
 	}
+	if c.Edit != nil {
+		if state := c.Edit.State(); state != "" {
+			hello["manage"] = state
+		}
+	}
 	// Terminals end with the connection they were opened on.
 	connected, gone := context.WithCancel(ctx)
 	defer gone()
@@ -184,6 +192,17 @@ func (c *Client) once(ctx context.Context) error {
 				}
 				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
 			}()
+		case m.Type == "config" && c.Edit != nil:
+			go func() {
+				res, err := c.Edit.Do(m.Action, m.Edit)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
 		case strings.HasPrefix(m.Type, "term-"):
 			c.terminal(connected, conn, m)
 		case c.Runs == nil:
@@ -212,6 +231,11 @@ func (c *Client) once(ctx context.Context) error {
 			c.Runs.Watch(m.On)
 		}
 	}
+}
+
+// Idle says whether nothing would be cut off by starting again with another link.json.
+func (c *Client) Idle() bool {
+	return len(c.Pool.slots) == 0 && (c.Runs == nil || c.Runs.idle()) && (c.Power == nil || c.Power.idle())
 }
 
 // report sends how this computer is doing, now and every minute.

@@ -1,5 +1,6 @@
 // WebAuthn ceremonies for the single owner of this instance.
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server'
+import { decodeCredentialPublicKey } from '@simplewebauthn/server/helpers'
 import { type Deps, seconds } from './env.ts'
 import { HttpError, sha256, token } from './util.ts'
 
@@ -78,15 +79,35 @@ export class Passkeys {
 
   async finishLogin(id: string, response: any) {
     const c = await this.take(id, 'login')
+    await this.verify(c.challenge, response)
+  }
+
+  /** Checks an answer of a passkey to this challenge (base64url), and counts its use. */
+  async verify(challenge: string, response: any) {
     const cred = await this.db.prepare('SELECT id, public_key, counter, transports FROM credentials WHERE id = ?').bind(String(response?.id ?? '')).first<Credential>()
     if (!cred) throw new HttpError(401, 'unknown_passkey')
     // Throws when the signature counter goes backwards (a cloned authenticator).
     const v = await verifyAuthenticationResponse({
-      response, expectedChallenge: c.challenge, expectedOrigin: this.origin, expectedRPID: this.rpID, requireUserVerification: true,
+      response, expectedChallenge: challenge, expectedOrigin: this.origin, expectedRPID: this.rpID, requireUserVerification: true,
       credential: { id: cred.id, publicKey: new Uint8Array(Buffer.from(cred.public_key, 'base64url')), counter: cred.counter, transports: JSON.parse(cred.transports) },
     })
     if (!v.verified) throw new HttpError(401, 'not_verified')
     await this.db.prepare('UPDATE credentials SET counter = ?, used_at = ? WHERE id = ?').bind(v.authenticationInfo.newCounter, seconds(this.deps), cred.id).run()
+  }
+
+  /**
+   * The public half of every passkey as a JSON Web Key, for `orbit-link manage`. A computer
+   * keeps these and checks signatures itself, so it does not have to trust this Worker.
+   */
+  async keys() {
+    const { results } = await this.db.prepare('SELECT id, label, public_key FROM credentials ORDER BY created_at').all<{ id: string; label: string; public_key: string }>()
+    return results.map(({ id, label, public_key }) => {
+      const k = decodeCredentialPublicKey(new Uint8Array(Buffer.from(public_key, 'base64url'))) as Map<number, unknown>
+      const part = (n: number) => Buffer.from(k.get(n) as Uint8Array).toString('base64url')
+      const kty = { 1: 'OKP', 2: 'EC', 3: 'RSA' }[k.get(1) as number]
+      if (!kty) throw new HttpError(500, 'internal')
+      return { id, label, kty, ...(kty === 'RSA' ? { n: part(-1), e: part(-2) } : { x: part(-2), ...(kty === 'EC' ? { y: part(-3) } : {}) }) }
+    })
   }
 
   async list() {

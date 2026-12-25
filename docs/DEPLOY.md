@@ -255,7 +255,8 @@ address then goes in the list of allowed ones. None of this was tested on a real
 ### Orbit Link: servers without a public address
 
 `orbit-link` runs on a computer, connects out to Orbit and shares the MCP servers listed in a file on that computer. Orbit
-can only name a server from that file. It cannot send a command, change the file or see more tools than the file shares.
+can only name a server from that file. It cannot send a command or see more tools than the file shares. It can change the file
+only after you allow that on the computer, see [Edit link.json from Orbit](#edit-linkjson-from-orbit-optional).
 
 On the VPS, from the unpacked release:
 
@@ -277,7 +278,8 @@ sudo systemd-run -q --pipe --wait -p User=orbit-link -p EnvironmentFile=/etc/orb
 6. `sudo systemctl enable --now orbit-link`. The page must say "Connected"; if not, see `journalctl -u orbit-link -n 20`.
 7. Choose **Use** next to a server, then set the rules of its tools as usual, and tick the server for your agents.
 
-After a change in `link.json` run `sudo systemctl restart orbit-link`. When a server is run or reached differently, Orbit
+`orbit-link` (version 3) uses a changed `link.json` by itself within seconds, or once its runs, calls and power actions have
+ended. It closes open terminals then. A file with a mistake is not used; the log says why. When a server is run or reached differently, Orbit
 blocks it until you choose **Accept change**. `npx` and similar need an exact version. To stop everything: `sudo systemctl
 stop orbit-link` on the computer, or **Switch off** in Orbit. Do not install it on an office computer.
 
@@ -299,7 +301,7 @@ Only on your own computer, never on one from the office. The program runs as you
    `orbit-link set NAME`.
 5. MCP hub > Computers > Add a computer, with the public key.
 6. `orbit-link install` starts it now and at every login. `orbit-link uninstall` ends that. Run `install` again after a change in
-   `link.json` or in your `PATH`.
+   your `PATH` or in a saved secret.
 
 While the computer sleeps, its servers show as offline and calls to them fail at once.
 
@@ -340,6 +342,43 @@ What to know:
 - An agent of the hub that you give these tools does not go through the T3 Code page. It could ask for threads of **every** project,
   office ones included. Leave them unticked for agents unless that is fine.
 
+#### Edit link.json from Orbit (optional)
+
+Off until you allow it on each computer. Needs `orbit-link` version 3 there.
+
+1. Work > Harness > **Edit link.json** shows a command with the public half of your passkeys. Run it on that computer:
+   `orbit-link manage CODE` (on a Linux server with `sudo`). Only do this with
+   a code you just copied from your own Orbit.
+2. Open `link.json` in Orbit with a passkey or your PIN, change it with the forms or as JSON, and choose **Review changes**. The
+   computer checks the text and lists what would change.
+3. **Sign with passkey and save.** A PIN is not enough here, because the computer cannot check one.
+
+How far a signature goes is decided by the command, not by Orbit:
+
+| | takes access away | gives Orbit more access |
+| --- | --- | --- |
+| `orbit-link manage CODE` | applies at once | waits for `orbit-link approve` on the computer |
+| `orbit-link manage CODE --direct` | applies at once | applies at once |
+
+What protects it:
+
+- The passkey signs the exact new text, the version it replaces, this computer and a number that works once for five minutes.
+  `orbit-link` checks that against the passkeys saved there. A stolen session, a guessed PIN or a copy of the database is not enough.
+- It does **not** protect against an Orbit that was taken over and shows you something else than you sign; your next
+  sign-in could be misused the same way. That is what the wait for `orbit-link approve` is for: it prints the new entries on
+  the computer. Use `--direct` only where you accept that.
+- The rules for `link.json` still hold: no office machines, exact versions, no vaults.
+- Orbit does not store or log the file. The log says who opened and signed, with the start of the file's hash.
+- Secrets are not in the file, only their names. Set values on the computer with `orbit-link set NAME`.
+
+`orbit-link undo` puts the previous version back; the last 10 are kept in `link.json.old` and can be loaded in Orbit.
+`orbit-link manage off` ends it. After you add or remove a passkey, run the command again.
+
+On a Linux server the service cannot write in `/etc`. The command copies the file to `/var/lib/orbit-link/link.json`, which is
+used from then on, and saves the passkeys in `/etc/orbit/owner.json`, which the service cannot change. Run `approve` and `undo`
+there as the user of the service: `sudo -u orbit-link orbit-link approve`. If you set `ORBIT_LINK_CONFIG` yourself, that file stays
+in use; run `manage` with the same variables and let the service's user write in that folder.
+
 #### Runs: a coding harness works on a kanban card
 
 A computer can also let Orbit start Claude Code (`claude`), Command Code (`cmd`) or DeepSeek Harness (`dsh`) in folders that
@@ -370,8 +409,7 @@ Command Code in a run can change files or run commands only with `full`: without
 also under `accept-edits` (read in the code of `command-code` 1.100.3, not tried signed in). Use `claude` or `dsh` for a
 folder that should allow edits and nothing more.
 
-`orbit-link check` shows the folders and whether each harness was found. Then `orbit-link install` again (or restart the
-service). On a card that moves **in steps**, open **Runs**, choose the computer and folder and press **Start run** (needs
+`orbit-link check` shows the folders and whether each harness was found. On a card that moves **in steps**, open **Runs**, choose the computer and folder and press **Start run** (needs
 your passkey). With the same folder id on several computers, **Any computer** takes the one with the least to do.
 
 What happens to your code:
@@ -434,7 +472,7 @@ or a key; it sends the name of the target and of the action.
 ```
 
 `device` is the name in Tailscale. The scripts use your SSH keys, so run `orbit-link` on the VPS as your own user, as
-for runs. `orbit-link check` lists the targets; restart `orbit-link` after a change. The buttons appear on Devices and
+for runs. `orbit-link check` lists the targets. The buttons appear on Devices and
 ask for your passkey; cutting the outlet also asks you to type the name. Switching the Devices module or the computer
 off removes them. `tariff` is rupiah per kWh and only multiplies what the plug reports.
 

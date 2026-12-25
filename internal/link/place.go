@@ -8,15 +8,24 @@ import (
 
 // Places are the files of this program. A server keeps them in system folders, a laptop in
 // the folders of its user.
-type Places struct{ Key, Config, Log string }
+// Owner holds the passkeys that may change Config from Orbit.
+type Places struct{ Key, Config, Log, Owner string }
+
+const systemConfig = "/etc/orbit/link.json"
 
 // Desktop says whether this is a personal computer, where the program runs as its user.
 const Desktop = runtime.GOOS == "darwin" || runtime.GOOS == "windows"
 
 func Where() (Places, error) {
-	p := Places{Key: "/var/lib/orbit-link/key", Config: "/etc/orbit/link.json"}
+	p := Places{Key: "/var/lib/orbit-link/key", Config: systemConfig, Owner: "/etc/orbit/owner.json"}
 	if dir := os.Getenv("STATE_DIRECTORY"); dir != "" { // set by systemd
 		p.Key = filepath.Join(dir, "key")
+	}
+	// A service can not write in /etc, so a file that Orbit may change lies next to the key.
+	if own := filepath.Join(filepath.Dir(p.Key), "link.json"); !Desktop {
+		if _, err := os.Stat(own); err == nil {
+			p.Config = own
+		}
 	}
 	if Desktop {
 		dir, err := os.UserConfigDir()
@@ -24,13 +33,16 @@ func Where() (Places, error) {
 			return p, err
 		}
 		dir = filepath.Join(dir, "orbit-link")
-		p = Places{Key: filepath.Join(dir, "key"), Config: filepath.Join(dir, "link.json"), Log: filepath.Join(dir, "link.log")}
+		p = Places{Key: filepath.Join(dir, "key"), Config: filepath.Join(dir, "link.json"), Log: filepath.Join(dir, "link.log"), Owner: filepath.Join(dir, "owner.json")}
 	}
 	if v := os.Getenv("ORBIT_LINK_KEY"); v != "" {
 		p.Key = v
 	}
 	if v := os.Getenv("ORBIT_LINK_CONFIG"); v != "" {
 		p.Config = v
+	}
+	if v := os.Getenv("ORBIT_LINK_OWNER"); v != "" {
+		p.Owner = v
 	}
 	return p, nil
 }

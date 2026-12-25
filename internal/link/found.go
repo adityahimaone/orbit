@@ -283,7 +283,8 @@ func Import(p Places, store Secrets, found []Found) (map[string]string, error) {
 		have = append(have, *f.Server)
 		did[f.Name] = "added"
 	}
-	return did, writeFile(p.Config, File{Servers: have, Runs: file.Runs})
+	file.Servers = have
+	return did, writeFile(p.Config, file)
 }
 
 // writeFile replaces the file in one step, readable by its owner only.

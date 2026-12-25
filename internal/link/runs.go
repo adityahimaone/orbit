@@ -638,6 +638,12 @@ func (r *Runner) deliver(ctx context.Context, send func([]byte) error) {
 	}
 }
 
+func (r *Runner) idle() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.active == 0 && len(r.queue) == 0
+}
+
 // Close ends every harness. What was cut off is told to Orbit at the next start.
 func (r *Runner) Close() {
 	r.mu.Lock()
