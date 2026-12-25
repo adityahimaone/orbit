@@ -54,6 +54,8 @@ type File struct {
 	Servers []Server `json:"servers"`
 	// Runs lets Orbit start coding harnesses in the folders listed here. Without it, it can not.
 	Runs *Runs `json:"runs,omitempty"`
+	// Power lets Orbit run these commands to turn a computer on or off.
+	Power []PowerTarget `json:"power,omitempty"`
 }
 
 // Load reads and checks the servers of the file.
@@ -91,6 +93,9 @@ func Read(file string) (File, error) {
 			return File{}, fmt.Errorf("server %q is listed twice", s.Name)
 		}
 		seen[s.Name] = true
+	}
+	if err := checkPower(c.Power); err != nil {
+		return File{}, fmt.Errorf("power: %w", err)
 	}
 	if c.Runs != nil {
 		if err := c.Runs.check(); err != nil {

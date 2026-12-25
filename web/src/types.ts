@@ -14,7 +14,7 @@ export type AppMonitor = {
 export type Apps = { monitors: AppMonitor[]; units: Unit[]; timers: Timer[]; maintenance: { id: number; monitor: string; starts_at: number; ends_at: number; note: string }[]; max_monitors: number; sources: SourceState[] }
 export type AppSeries = { step: number; points: [at: number, ms: number | null, good: number, degraded: number, down: number, maintenance: number][]; avg: number | null; p95: number | null; pct: number | null; coverage: number }
 export type Incident = { id: number; state: 'degraded' | 'down'; cause: string; detail: string; opened_at: number; closed_at: number | null }
-export type Devices = { nodes: Node[]; sources: SourceState[] }
+export type Devices = { nodes: Node[]; sources: SourceState[]; power?: import('./parts/Power').Target[] }
 export type Host = { name: string; status: number; cert_expires: number }
 export type Cloudflare = {
   account: { zones: { name: string; status: string }[]; workers: { name: string; deployed_at?: string }[]; buckets: string[]; token_expires_on?: string } | null

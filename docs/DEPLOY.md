@@ -390,6 +390,30 @@ Where it works: made for a Mac or a Windows PC. The hardened systemd unit of a s
 the VPS run `orbit-link` as your own user instead if you want runs there. On Windows, Command Code is looked for as `cmdc`,
 never as `cmd`, which is the system's shell.
 
+### Power: turn a PC on and off (optional)
+
+Add a `power` part to `link.json` on the VPS. Each command is a program with its arguments, with its full path, run
+without a shell. The Tuya key stays where your script reads it, such as `~/bin/tuya.conf`. Orbit never sees a command
+or a key; it sends the name of the target and of the action.
+
+```json
+"power": [{
+  "id": "pc",
+  "device": "windows",
+  "on": ["/home/you/switchyard/scripts/power/pc-on"],
+  "shutdown": ["/home/you/switchyard/scripts/power/win-off"],
+  "cut": ["/home/you/switchyard/scripts/power/plug-force", "off"],
+  "live": ["/home/you/switchyard/scripts/power/plug", "live"],
+  "energy": ["/home/you/switchyard/scripts/power/plug", "energy", "7"],
+  "tariff": 1444.70
+}]
+```
+
+`device` is the name in Tailscale. The scripts use your SSH keys, so run `orbit-link` on the VPS as your own user, as
+for runs. `orbit-link check` lists the targets; restart `orbit-link` after a change. The buttons appear on Devices and
+ask for your passkey; cutting the outlet also asks you to type the name. Switching the Devices module or the computer
+off removes them. `tariff` is rupiah per kWh and only multiplies what the plug reports.
+
 ### Skills on your own computer (optional)
 
 Agents read your skills through Orbit already. `orbit-link skills` also puts them into the folders of Claude Code

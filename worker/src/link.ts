@@ -2,6 +2,7 @@
 // the computer opened. It passes a request down and an answer up, and decides nothing.
 // The computer has the last word on what it runs: Orbit can name a server, never a command.
 import { host, spec } from './net.ts'
+import { powerOffer } from './power.ts'
 import type { Env } from './env.ts'
 import { ACTIVE, changed, finishRun } from './run-state.ts'
 
@@ -108,6 +109,10 @@ export class LinkHub {
       case '/state': return Response.json({ online: !!this.live() })
       case '/run': return Response.json({ ok: this.send({ type: 'run', ...(await req.json<Job>()) }) })
       case '/stop': return Response.json({ ok: this.send({ type: 'stop', id: (await req.json<{ id: string }>()).id }) })
+      case '/power': {
+        const c = await req.json<{ target: string; action: string }>()
+        return Response.json(await this.ask({ type: 'power', ...c }, 40_000))
+      }
       case '/review': {
         const { id, ...c } = await req.json<Review & { id?: string }>()
         return Response.json(await this.ask({ type: 'review', ...c }, 60_000))
@@ -249,11 +254,12 @@ export class LinkHub {
     const { machine, at: since } = ws.deserializeAttachment() as { machine: string; at: number }
     const db = this.env.DB
     const runs = m.runs ? runOffer(m.runs) : null
+    const power = m.power ? powerOffer(m.power) : null
     const hardware = m.specs as { host?: unknown } | undefined
     const name = host(hardware?.host)
     const own = spec(hardware)
     await db.batch([
-      db.prepare('UPDATE machines SET offers = ?, runs = ?, version = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', String(m.version ?? '').slice(0, 40), seconds(), machine),
+      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, version = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', String(m.version ?? '').slice(0, 40), seconds(), machine),
       // Whatever was wrong may be fixed now, so the next run checks these servers again.
       db.prepare('UPDATE connections SET checked_at = 0 WHERE url LIKE ?').bind(`link://${machine}/%`),
       ...(name && own ? [db.prepare('INSERT INTO device_specs VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at WHERE data <> excluded.data').bind(name, JSON.stringify(own), seconds())] : []),

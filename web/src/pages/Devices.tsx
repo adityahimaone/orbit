@@ -4,6 +4,7 @@ import { dateTime, gigabytes, pct, status, type Node } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import Connection from '../parts/Connection'
+import Power from '../parts/Power'
 import type { Devices as Data, History } from '../types'
 import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader, Sources, Spark, Status } from '../ui/kit'
@@ -42,7 +43,7 @@ export default function Devices({ go, url }: PageProps) {
     <>
       <PageHeader title={t('devices.title')} lead={t('devices.lead')} />
       <Load q={q} rows={6}>
-        {({ nodes, sources }) => {
+        {({ nodes, sources, power = [] }) => {
           const stale = !!q.error || !sources.some((s) => s.state === 'live')
           const node = nodes.find((n) => n.name === wanted) ?? nodes[0]
           const chart = (key: string, metric: string, limit?: number) => (
@@ -96,6 +97,7 @@ export default function Devices({ go, url }: PageProps) {
                   </Card>
                 )}
               </div>
+              {node && power.filter((p) => p.device.toLowerCase() === node.name.toLowerCase()).map((p) => <Power key={`${p.machine}/${p.id}`} target={p} />)}
               {node && !node.self && <Connection key={node.name} name={node.name} />}
             </>
           )

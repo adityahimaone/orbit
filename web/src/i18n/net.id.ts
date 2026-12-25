@@ -6,6 +6,13 @@ export default {
     path: { direct: 'Langsung', derp: 'Relay (DERP)', peer: 'Peer relay' },
     live: 'Live, diperbarui tiap 10 detik', delayed: 'Diperbarui tiap menit', quiet: 'Belum ada ping di rentang ini. Agent di VPS yang mengirim; perbarui orbit-agent kalau masih versi lama.',
     noAnswer: 'Tidak menjawab', chart: 'Ping ke {{name}} selama {{range}}',
+    power: {
+      title: 'Daya', note: 'Lewat smart plug, dijalankan VPS.', on: 'Nyalakan', shutdown: 'Matikan', cut: 'Putus stopkontak',
+      plug: 'Plug', plugOn: 'Nyala', plugOff: 'Mati', draw: 'Daya sekarang', today: 'Hari ini', days: '{{days}} hari terakhir', started: 'Dimulai', busy: 'Sedang jalan. Bisa beberapa menit.',
+      done: 'Aksi terakhir selesai {{at}}', failed: 'Aksi terakhir gagal {{at}}',
+      onText: 'Nyalakan {{name}}. Plug dimatikan lalu dinyalakan lagi kalau komputernya tidak menjawab.', shutdownText: 'Minta {{name}} shutdown. Kerjaan yang belum disimpan di sana hilang.',
+      cutText: 'Ini memutus listrik {{name}} seketika. Komputer yang masih nyala bisa kehilangan data.', type: 'Ketik {{name}} untuk konfirmasi',
+    },
     cpu: 'Prosesor', cores: '{{cores}} thread', memory: 'Memori', disk: 'Disk', gpu: 'Grafis', system: 'Sistem', relay: 'Relay terdekat', specs: 'Hardware',
   },
 }

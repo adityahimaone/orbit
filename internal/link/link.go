@@ -32,6 +32,7 @@ type Client struct {
 	Key                          ed25519.PrivateKey
 	Pool                         *Pool
 	Runs                         *Runner // nil: this computer runs nothing for Orbit
+	Power                        *Plugs  // nil: this computer turns nothing on or off
 }
 
 type call struct {
@@ -49,6 +50,8 @@ type call struct {
 	// For the review of a card.
 	Action string `json:"action"`
 	Title  string `json:"title"`
+	// For power.
+	Target string `json:"target"`
 }
 
 type offer struct {
@@ -113,6 +116,9 @@ func (c *Client) once(ctx context.Context) error {
 		offers = append(offers, offer{s.Name, s.Kind(), s.Hash()})
 	}
 	hello := map[string]any{"type": "hello", "version": Version, "servers": offers, "specs": Specs()}
+	if c.Power != nil {
+		hello["power"] = c.Power.Offer()
+	}
 	if c.Runs != nil {
 		hello["runs"] = c.Runs.Offer()
 		hello["active"] = c.Runs.Known()
@@ -150,6 +156,19 @@ func (c *Client) once(ctx context.Context) error {
 		switch {
 		case m.Type == "call":
 			go c.answer(ctx, conn, m)
+		case m.Type == "power" && c.Power != nil:
+			go func() {
+				work, cancel := context.WithTimeout(ctx, time.Minute)
+				defer cancel()
+				res, err := c.Power.Do(work, m.Target, m.Action)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
 		case c.Runs == nil:
 		case m.Type == "review":
 			go func() {
