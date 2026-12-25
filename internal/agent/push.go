@@ -73,29 +73,36 @@ var client = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.R
 // Push sends one snapshot; kind is "devices" or "services". It returns when Orbit's own
 // checks last ran, or the zero time when Orbit does not say.
 func Push(ctx context.Context, c Config, kind string, snapshot any) (time.Time, error) {
+	at, _, err := PushWatched(ctx, c, kind, snapshot)
+	return at, err
+}
+
+// PushWatched is Push, and also says whether somebody is looking at the connection charts.
+func PushWatched(ctx context.Context, c Config, kind string, snapshot any) (time.Time, bool, error) {
 	var none time.Time
 	b, err := json.Marshal(snapshot)
 	if err != nil {
-		return none, err
+		return none, false, err
 	}
 	res, err := c.do(ctx, http.MethodPost, kind, bytes.NewReader(b))
 	if err != nil {
-		return none, err
+		return none, false, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return none, fmt.Errorf("push %s: status %d", kind, res.StatusCode)
+		return none, false, fmt.Errorf("push %s: status %d", kind, res.StatusCode)
 	}
 	var reply struct {
 		CronAt int64 `json:"cron_at"`
+		Watch  bool  `json:"watch"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&reply); err != nil {
-		return none, fmt.Errorf("push %s: unexpected answer", kind)
+		return none, false, fmt.Errorf("push %s: unexpected answer", kind)
 	}
 	if reply.CronAt == 0 {
-		return none, nil
+		return none, reply.Watch, nil
 	}
-	return time.Unix(reply.CronAt, 0), nil
+	return time.Unix(reply.CronAt, 0), reply.Watch, nil
 }
 
 // Get reads one kind of data that this token may read.

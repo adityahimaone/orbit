@@ -112,7 +112,7 @@ func (c *Client) once(ctx context.Context) error {
 	for _, s := range c.Pool.servers {
 		offers = append(offers, offer{s.Name, s.Kind(), s.Hash()})
 	}
-	hello := map[string]any{"type": "hello", "version": Version, "servers": offers}
+	hello := map[string]any{"type": "hello", "version": Version, "servers": offers, "specs": Specs()}
 	if c.Runs != nil {
 		hello["runs"] = c.Runs.Offer()
 		hello["active"] = c.Runs.Known()

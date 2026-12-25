@@ -1,6 +1,7 @@
 // Orbit Link, the Cloudflare half: one Durable Object per computer holds the connection that
 // the computer opened. It passes a request down and an answer up, and decides nothing.
 // The computer has the last word on what it runs: Orbit can name a server, never a command.
+import { host, spec } from './net.ts'
 import type { Env } from './env.ts'
 import { ACTIVE, changed, finishRun } from './run-state.ts'
 
@@ -248,10 +249,14 @@ export class LinkHub {
     const { machine, at: since } = ws.deserializeAttachment() as { machine: string; at: number }
     const db = this.env.DB
     const runs = m.runs ? runOffer(m.runs) : null
+    const hardware = m.specs as { host?: unknown } | undefined
+    const name = host(hardware?.host)
+    const own = spec(hardware)
     await db.batch([
       db.prepare('UPDATE machines SET offers = ?, runs = ?, version = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', String(m.version ?? '').slice(0, 40), seconds(), machine),
       // Whatever was wrong may be fixed now, so the next run checks these servers again.
       db.prepare('UPDATE connections SET checked_at = 0 WHERE url LIKE ?').bind(`link://${machine}/%`),
+      ...(name && own ? [db.prepare('INSERT INTO device_specs VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at WHERE data <> excluded.data').bind(name, JSON.stringify(own), seconds())] : []),
       changed(db),
     ])
     // A run from before this connection that the computer does not know never reached it, or

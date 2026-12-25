@@ -22,13 +22,14 @@ export const menu: Group[] = [
       { id: 'apps', to: '/apps', label: 'nav.apps', icon: 'pulse', module: 'apps' },
       { id: 'devices', to: '/devices', label: 'nav.devices', icon: 'dev', module: 'devices' },
       { id: 'cloudflare', to: '/cloudflare', label: 'nav.cloudflare', icon: 'cloud', module: 'cloudflare' },
-      { id: 'github', to: '/github', label: 'nav.github', icon: 'git', module: 'github' },
+      { id: 'usage', to: '/usage', label: 'nav.usage', icon: 'chart', module: 'usage' },
     ],
   },
   {
     label: 'nav.agents',
     entries: [
       { id: 'work', label: 'nav.work', icon: 'board', module: 'kanban', children: [{ to: '/kanban', label: 'nav.boards' }, { to: '/kanban/runs', label: 'nav.runs' }, { to: '/kanban/harness', label: 'nav.harness' }, { to: '/t3code', label: 'nav.t3' }] },
+      { id: 'github', to: '/github', label: 'nav.github', icon: 'git', module: 'github' },
       { id: 'tools', label: 'nav.tools', icon: 'plug', module: 'tools', children: [{ to: '/tools', label: 'mcp.tabs.apps', lead: 'tools.lead' }, tool('agents'), tool('accounts'), tool('tools'), tool('skills'), tool('views'), tool('activity'), tool('computers')] },
     ],
   },

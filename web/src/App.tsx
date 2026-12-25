@@ -3,7 +3,7 @@ import { api } from './api'
 import { Boundary } from './Boundary'
 import { Gate } from './Gate'
 import { guard } from './guard'
-import { kanbanWords, lang, setLang, settingsWords, t, t3Words, useLang } from './i18n'
+import { kanbanWords, lang, netWords, setLang, settingsWords, t, t3Words, usageWords, useLang } from './i18n'
 import { forget } from './live'
 import { Mark } from './Logo'
 import { canonical } from './nav'
@@ -13,7 +13,7 @@ import { ErrorState, Skeleton } from './ui/kit'
 const pages = {
   '/': lazy(() => import('./pages/Hub')),
   '/apps': lazy(() => import('./pages/Apps')),
-  '/devices': lazy(() => import('./pages/Devices')),
+  '/devices': lazy(async () => (await Promise.all([import('./pages/Devices'), netWords()]))[0]),
   '/cloudflare': lazy(() => import('./pages/Cloudflare')),
   '/github': lazy(() => import('./pages/GitHub')),
   '/passwords': lazy(() => import('./pages/Vault')),
@@ -24,6 +24,7 @@ const pages = {
   '/kanban': lazy(async () => (await Promise.all([import('./pages/Kanban'), kanbanWords()]))[0]),
   '/kanban/runs': lazy(async () => (await Promise.all([import('./pages/Runs'), kanbanWords()]))[0]),
   '/kanban/harness': lazy(async () => (await Promise.all([import('./pages/Harness'), kanbanWords()]))[0]),
+  '/usage': lazy(async () => (await Promise.all([import('./pages/Usage'), usageWords()]))[0]),
   '/logs': lazy(() => import('./pages/Logs')),
   '/settings': lazy(async () => (await Promise.all([import('./pages/Settings'), settingsWords()]))[0]),
 }

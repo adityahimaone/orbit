@@ -1,8 +1,9 @@
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { dateTime, pct, status, type Node } from '../format'
+import { dateTime, gigabytes, pct, status, type Node } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
+import Connection from '../parts/Connection'
 import type { Devices as Data, History } from '../types'
 import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader, Sources, Spark, Status } from '../ui/kit'
@@ -79,12 +80,23 @@ export default function Devices({ go, url }: PageProps) {
                       <dt>{t('devices.keyExpiry')}</dt><dd>{node.key_expiry ? dateTime(node.key_expiry) : '—'}</dd>
                       <dt>{t('devices.load')}</dt><dd>{node.load_avg ?? '—'}</dd>
                     </dl>
+                    {node.spec && (
+                      <dl aria-label={t('net.specs')}>
+                        {node.spec.cpu && <><dt>{t('net.cpu')}</dt><dd>{node.spec.cpu}{node.spec.cores ? ` · ${t('net.cores', { cores: node.spec.cores })}` : ''}</dd></>}
+                        {node.spec.gpu && <><dt>{t('net.gpu')}</dt><dd>{node.spec.gpu}</dd></>}
+                        {!!node.spec.mem_total && <><dt>{t('net.memory')}</dt><dd>{gigabytes(node.spec.mem_total)}</dd></>}
+                        {!!node.spec.disk_total && <><dt>{t('net.disk')}</dt><dd>{gigabytes(node.spec.disk_total)}</dd></>}
+                        {node.spec.os && <><dt>{t('net.system')}</dt><dd>{node.spec.os}</dd></>}
+                        {node.relay && <><dt>{t('net.relay')}</dt><dd>{node.relay}</dd></>}
+                      </dl>
+                    )}
                     <div className="pad"><Place key={node.name} node={node} /></div>
                     {chart('disk', t('devices.disk'), 90)}
                     {chart('mem', t('devices.memory'))}
                   </Card>
                 )}
               </div>
+              {node && !node.self && <Connection key={node.name} name={node.name} />}
             </>
           )
         }}

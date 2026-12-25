@@ -126,9 +126,11 @@ export class Registry {
    * and otherwise at most once an hour, so a 1-minute source does not flood it.
    */
   async succeed(source: string, payload: unknown, at: number, actor: Actor) {
+    let fresh = false
     const { module, source: def } = this.source(source)!
     const old = await this.previous(source)
     const now = this.now()
+    fresh = !old || !!old.error || old.payload !== JSON.stringify(payload)
     const log = actor === 'user' || !old || old.ok_at === null || !!old.error || now - old.logged_at >= 3600
     const events: Event[] = log ? [{ kind: 'sync', module: module.id, source, actor, action: 'sync.ok', level: 'info', status: 'ok' }] : []
     if (def.diff && old?.payload) {
@@ -140,6 +142,7 @@ export class Registry {
         .bind(source, JSON.stringify(payload), at, now, log ? now : old!.logged_at),
       ...events.map((e) => insertEvent(this.db, now, e)),
     ])
+    return fresh
   }
 
   async failed(source: string, error: string, actor: Actor) {
@@ -159,52 +162,64 @@ export class Registry {
   /** Runs one pulled source and re-evaluates its module. */
   async poll(module: Module, source: Source, actor: Actor) {
     if (!source.fetch || !(await this.enabled(module.id))) return
+    let fresh = true
     try {
       const { payload, at } = await source.fetch(this)
-      await this.succeed(source.name, payload, at, actor)
+      fresh = await this.succeed(source.name, payload, at, actor)
     } catch (e) {
       await this.failed(source.name, e instanceof Error ? e.message : 'failed', actor)
     }
-    await this.settle(module, actor)
+    await this.settle(module, actor, fresh)
   }
 
-  /** After new data or a write: attention items, chart samples, and the change marker. */
-  async settle(module: Module, actor: Actor) {
-    await this.refresh(module, actor)
+  /**
+   * After new data or a write: attention items, chart samples, and the change marker. Every row
+   * written counts against a daily limit, so a run that changes nothing writes nothing here.
+   * `fresh` false means the data is the same as before.
+   */
+  async settle(module: Module, actor: Actor, fresh = true) {
+    const moved = await this.refresh(module, actor)
     const values = (await module.samples?.(this)) ?? {}
     values['attention.open'] = (await this.open()).length
     await this.record(this.now(), values)
-    await this.changed()
+    if (moved || fresh || actor === 'user') await this.changed()
   }
 
-  /** Upserts attention items by stable key and resolves the ones that are gone, atomically. */
+  /** Writes the attention items that appeared, changed or are gone, atomically. True if any did. */
   async refresh(module: Module, actor: Actor) {
     const items = await module.attention(this)
     const now = this.now()
-    const { results: before } = await this.db.prepare('SELECT key, severity, title, params FROM attention WHERE module = ? AND resolved_at IS NULL')
-      .bind(module.id).all<{ key: string; severity: string; title: string; params: string }>()
-    const had = new Set(before.map((r) => r.key))
+    const { results: before } = await this.db.prepare('SELECT key, severity, title, params, detail FROM attention WHERE module = ? AND resolved_at IS NULL')
+      .bind(module.id).all<{ key: string; severity: string; title: string; params: string; detail: string }>()
+    const had = new Map(before.map((r) => [r.key, r]))
     const has = new Set(items.map((i) => i.key))
     const note = (action: string, status: 'open' | 'resolved', severity: string, code: string, params: Record<string, unknown>) =>
       insertEvent(this.db, now, { kind: 'attention', module: module.id, actor, action, status, level: severity === 'danger' ? 'error' : 'warn', target: code, params })
-    const stmts = [this.db.prepare('UPDATE attention SET resolved_at = -1 WHERE module = ? AND resolved_at IS NULL').bind(module.id)]
+    const stmts: D1PreparedStatement[] = []
     for (const i of items) {
+      const old = had.get(i.key)
+      const params = JSON.stringify(i.params), detail = i.detail ?? ''
+      if (old && old.severity === i.severity && old.title === i.code && old.params === params && old.detail === detail) continue
       stmts.push(this.db.prepare(`INSERT INTO attention (key, module, severity, title, params, detail, first_seen) VALUES (?,?,?,?,?,?,?)
         ON CONFLICT(key) DO UPDATE SET severity=excluded.severity, title=excluded.title, params=excluded.params, detail=excluded.detail,
         first_seen=CASE WHEN attention.resolved_at > 0 THEN excluded.first_seen ELSE attention.first_seen END,
         snoozed_until=CASE WHEN attention.resolved_at > 0 THEN NULL ELSE attention.snoozed_until END,
-        resolved_at=NULL`).bind(i.key, module.id, i.severity, i.code, JSON.stringify(i.params), i.detail ?? '', now))
-      if (!had.has(i.key)) stmts.push(note('attention.opened', 'open', i.severity, i.code, i.params))
+        resolved_at=NULL`).bind(i.key, module.id, i.severity, i.code, params, detail, now))
+      if (!old) stmts.push(note('attention.opened', 'open', i.severity, i.code, i.params))
     }
-    for (const r of before) if (!has.has(r.key)) stmts.push(note('attention.resolved', 'resolved', r.severity, r.title, JSON.parse(r.params)))
-    stmts.push(this.db.prepare('UPDATE attention SET resolved_at = ? WHERE module = ? AND resolved_at = -1').bind(now, module.id))
-    await this.db.batch(stmts)
+    for (const r of before) {
+      if (has.has(r.key)) continue
+      stmts.push(this.db.prepare('UPDATE attention SET resolved_at = ? WHERE key = ?').bind(now, r.key), note('attention.resolved', 'resolved', r.severity, r.title, JSON.parse(r.params)))
+    }
+    if (stmts.length) await this.db.batch(stmts)
+    return stmts.length > 0
   }
 
   /** One value per key and 10-minute slot; points older than a week are dropped. */
   async record(at: number, values: Record<string, number>) {
+    const rounded = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Math.round(v)]))
     await this.db.batch([
-      this.db.prepare('INSERT INTO history VALUES (?,?) ON CONFLICT(at) DO UPDATE SET data = json_patch(data, excluded.data)').bind(at - (at % BUCKET), JSON.stringify(values)),
+      this.db.prepare('INSERT INTO history VALUES (?,?) ON CONFLICT(at) DO UPDATE SET data = json_patch(data, excluded.data) WHERE data <> json_patch(data, excluded.data)').bind(at - (at % BUCKET), JSON.stringify(rounded)),
       this.db.prepare('DELETE FROM history WHERE at < ?').bind(this.now() - KEEP),
     ])
   }

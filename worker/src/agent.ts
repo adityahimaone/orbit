@@ -3,6 +3,7 @@
 // write (and, in production, a Cloudflare Access service token).
 import type { Services, Timer, Unit } from './modules/apps.ts'
 import type { Node } from './modules/devices.ts'
+import { parseNet, saveNet, spec, watched } from './net.ts'
 import { counts, type Counts, saveCheck, summary } from './modules/vault.ts'
 import type { Registry } from './registry.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
@@ -25,6 +26,7 @@ function nodes(v: unknown): Node[] {
       last_seen: text(n.last_seen, 40), key_expiry: text(n.key_expiry, 40),
       load_avg: text(n.load_avg, 40) ?? null, mem_pct: pct(n.mem_pct), disk_pct: pct(n.disk_pct),
       lat: null, lon: null, self: n.self === true,
+      spec: spec(n.spec), relay: text(n.relay, 40) || undefined,
     }
   })
 }
@@ -57,6 +59,9 @@ export async function authAgent(reg: Registry, req: Request, scope: string) {
   return row.id
 }
 
+/** When a token was last used, to about ten minutes. It pushes every minute, and each write counts. */
+export const touch = (reg: Registry, id: string) => reg.db.prepare('UPDATE agent_tokens SET used_at = ?1 WHERE id = ?2 AND (used_at IS NULL OR used_at < ?1 - 600)').bind(reg.now(), id).run()
+
 type Part = { collected_at?: unknown; error?: unknown }
 
 /** An error the agent reported, or the collection time and the validated payload. */
@@ -70,27 +75,33 @@ function part<P extends Part>(reg: Registry, source: string, p: P, build: (p: P)
 
 async function push(reg: Registry, req: Request, moduleId: string, scope: string, parts: (b: Record<string, unknown>) => ReturnType<typeof part>[],
   /** Extra rows that attention reads, so they are written before it is worked out. */
-  keep?: () => Promise<unknown>) {
+  keep?: () => Promise<unknown>, reply?: () => Promise<object>) {
   const id = await authAgent(reg, req, scope)
   const module = reg.module(moduleId)!
   if (!(await reg.enabled(moduleId))) throw new HttpError(403, 'module_off')
   // Validate everything before writing anything.
+  let fresh = false
   const writes = parts(await body(req, MAX_BODY))
   if (!writes.length) throw new HttpError(400, 'bad_snapshot')
   for (const w of writes) {
-    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); continue }
+    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); fresh = true; continue }
     const old = await reg.db.prepare('SELECT ok_at FROM source_state WHERE source = ?').bind(w.source).first<{ ok_at: number | null }>()
     if ((old?.ok_at ?? 0) > w.at) continue // replayed or out of order
-    await reg.succeed(w.source, w.payload, w.at, 'agent')
+    if (await reg.succeed(w.source, w.payload, w.at, 'agent')) fresh = true
   }
   await keep?.()
-  await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
-  await reg.settle(module, 'agent')
-  return json({ ok: true, cron_at: await reg.cronAt() })
+  await touch(reg, id)
+  await reg.settle(module, 'agent', fresh)
+  return json({ ok: true, cron_at: await reg.cronAt(), ...(await reply?.()) })
 }
 
-export const pushDevices = (reg: Registry, req: Request) => push(reg, req, 'devices', 'devices', (b) =>
-  (['tailscale', 'tailmon'] as const).filter((k) => b[k] !== undefined).map((k) => part(reg, k, b[k] as Part & { nodes?: unknown }, (p) => nodes(p.nodes))))
+export function pushDevices(reg: Registry, req: Request) {
+  let net: ReturnType<typeof parseNet> | undefined
+  return push(reg, req, 'devices', 'devices', (b) => {
+    if (b.net !== undefined) net = parseNet(b.net)
+    return (['tailscale', 'tailmon'] as const).filter((k) => b[k] !== undefined).map((k) => part(reg, k, b[k] as Part & { nodes?: unknown }, (p) => nodes(p.nodes)))
+  }, async () => { if (net) await saveNet(reg, net) }, async () => ({ watch: await watched(reg) }))
+}
 
 export const pushServices = (reg: Registry, req: Request) => push(reg, req, 'apps', 'services', (b) =>
   (b.services === undefined ? [] : [part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services)]))
@@ -112,6 +123,6 @@ export async function pushVault(reg: Registry, req: Request) {
 export async function sendVault(reg: Registry, req: Request) {
   const id = await authAgent(reg, req, 'vault-read')
   if (!(await reg.enabled('vault'))) throw new HttpError(403, 'module_off')
-  await reg.db.prepare('UPDATE agent_tokens SET used_at = ? WHERE id = ?').bind(reg.now(), id).run()
+  await touch(reg, id)
   return json(await summary(reg))
 }

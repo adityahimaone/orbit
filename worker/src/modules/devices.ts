@@ -2,6 +2,7 @@
 // Worker never connects to the VPS or the tailnet. Two sources stay separate so one can
 // fail without hiding the other.
 import { list } from '../env.ts'
+import { netView, type Spec } from '../net.ts'
 import type { Item, Module, Registry, State, Write } from '../registry.ts'
 import { body, HttpError, json } from '../util.ts'
 
@@ -17,6 +18,8 @@ export type Node = {
   lat: number | null
   lon: number | null
   self: boolean
+  spec?: Spec
+  relay?: string
 }
 
 // Tailmon is optional: it only shows up once the agent has sent it at least once.
@@ -39,8 +42,16 @@ async function view(reg: Registry) {
       const key = n.name.toLowerCase()
       const have = byName.get(key)
       if (!have) { byName.set(key, n); continue }
+      if (n.spec) have.spec = { ...have.spec, ...n.spec }
+      have.relay ??= n.relay
       Object.assign(have, { load_avg: n.load_avg, mem_pct: n.mem_pct, disk_pct: n.disk_pct, online: have.online ?? n.online })
     }
+  }
+  // A computer's own word about its hardware wins over what was probed from outside.
+  const own = await reg.db.prepare('SELECT name, data FROM device_specs').all<{ name: string; data: string }>()
+  for (const s of own.results) {
+    const n = byName.get(s.name)
+    if (n) n.spec = { ...n.spec, ...JSON.parse(s.data) }
   }
   const { results } = await reg.db.prepare('SELECT name, lat, lon FROM places').all<{ name: string; lat: number; lon: number }>()
   for (const p of results) Object.assign(byName.get(p.name) ?? {}, { lat: p.lat, lon: p.lon })
@@ -97,6 +108,7 @@ export const devices: Module = {
   id: 'devices',
   sources: () => sources,
   read: view,
+  reads: [{ path: /^net\/([^/]+)$/, run: (reg, [name], query) => netView(reg, decodeURIComponent(name).toLowerCase(), query.get('range') ?? '1h') }],
   writes,
   attention,
   samples,

@@ -30,6 +30,17 @@ type Node struct {
 	MemPct    *float64 `json:"mem_pct"`
 	DiskPct   *float64 `json:"disk_pct"`
 	Self      bool     `json:"self"` // the host the agent runs on
+	Spec      *Spec    `json:"spec,omitempty"`
+	Relay     string   `json:"relay,omitempty"`
+}
+
+// Spec is the hardware of a device, as far as somebody could tell.
+type Spec struct {
+	CPU       string `json:"cpu,omitempty"`
+	Cores     int    `json:"cores,omitempty"`
+	MemTotal  uint64 `json:"mem_total,omitempty"`
+	DiskTotal uint64 `json:"disk_total,omitempty"`
+	OS        string `json:"os,omitempty"`
 }
 
 type peer struct {
@@ -86,6 +97,10 @@ func parseTailmon(b []byte) ([]Node, time.Time, error) {
 			MemTotal   uint64 `json:"mem_total"`
 			MemUsed    uint64 `json:"mem_used"`
 			Disk       []Disk `json:"disk"`
+			CPUModel   string `json:"cpu_model"`
+			CPUCores   int    `json:"cpu_cores"`
+			OSVersion  string `json:"os_version"`
+			Relay      string `json:"relay"`
 		} `json:"devices"`
 	}
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -101,7 +116,15 @@ func parseTailmon(b []byte) ([]Node, time.Time, error) {
 		n := Node{Name: d.Hostname, OS: d.OS, Online: &on, LastSeen: d.LastSeen, KeyExpiry: d.KeyExpiry}
 		// Tailmon omits zero values, so spec_status decides whether a
 		// missing number means zero or unknown.
+		n.Relay = d.Relay
 		if d.SpecStatus == "ok" {
+			spec := Spec{CPU: d.CPUModel, Cores: d.CPUCores, MemTotal: d.MemTotal, OS: d.OSVersion}
+			for _, k := range d.Disk {
+				spec.DiskTotal = max(spec.DiskTotal, k.Total) // the largest; mounts often repeat one disk
+			}
+			if spec != (Spec{}) {
+				n.Spec = &spec
+			}
 			if d.LoadAvg != "" {
 				n.LoadAvg = &d.LoadAvg
 			}

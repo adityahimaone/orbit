@@ -1,7 +1,9 @@
 import { locale, t, tx } from './i18n'
 
 export type SourceState = { source: string; state: 'live' | 'stale' | 'never'; ok_at: number; tried_at: number; error?: string }
-export type Node = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; lat: number | null; lon: number | null; self: boolean; last_seen?: string; key_expiry?: string }
+export type Node = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; lat: number | null; lon: number | null; self: boolean
+  spec?: { cpu?: string; cores?: number; mem_total?: number; disk_total?: number; os?: string; gpu?: string }
+  relay?: string; last_seen?: string; key_expiry?: string }
 export type Params = Record<string, string | number>
 export type Item = { key: string; module: string; severity: 'danger' | 'warn'; code: string; params: Params; detail: string }
 
@@ -59,13 +61,14 @@ export type Mark = 'ok' | 'warn' | 'danger' | 'off' | 'unknown'
 export const rank: Record<Mark, number> = { danger: 0, warn: 1, unknown: 2, off: 3, ok: 4 }
 
 export const moduleName = (id: string) => tx(`nav.${id}`, id)
-export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal', vault: '/passwords', tools: '/tools', t3: '/t3code', kanban: '/kanban' }
+export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', usage: '/usage', github: '/github', renewal: '/renewal', vault: '/passwords', tools: '/tools', t3: '/t3code', kanban: '/kanban' }
 
 export const appMark: Record<'up' | 'degraded' | 'down' | 'unknown' | 'paused', Mark> = { up: 'ok', degraded: 'warn', down: 'danger', unknown: 'unknown', paused: 'off' }
 
 export const ms = (v: number | null) => (v === null ? '—' : `${number(Math.round(v))} ms`)
 /** Rounds down, so 99.99% with one failure never reads as 100%. */
 export const percent = (v: number | null) => (v === null ? '—' : `${number(Math.floor(v * 100) / 100)}%`)
+export const gigabytes = (v: number) => `${number(Math.round(v / 1024 ** 3))} GB`
 export const bytes = (v: number | null) => (v === null ? '—' : `${number(Math.round(v / 1024 / 1024))} MB`)
 
 /** A length of time in its two largest units. */
