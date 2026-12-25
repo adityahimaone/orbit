@@ -665,7 +665,8 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .list li.fix>.check{flex:none;margin-top:2px}
 .list li.fix>div{flex:1;min-width:0}
 .warnink{color:var(--wrnink,var(--wrn))}
-a.btn{display:inline-flex;align-items:center;text-decoration:none}
+a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line2);border-radius:10px;color:inherit;font-weight:500;text-decoration:none}
+a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 /* T3 Code */
 .messages{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3)}
 .messages li{padding:10px 12px;border-radius:12px;background:var(--s2)}
@@ -717,3 +718,16 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .budget.warn i{background:var(--wrn)}
 .budget.danger i{background:var(--dng)}
 .sql{display:block;max-width:46ch;font:12px/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-weight:400;min-width:15rem}
+.linkedit,.linksetup{display:flex;flex-direction:column;gap:var(--sp-4)}
+.linkedit>.card{margin:0}
+.linkedit .note,.linksetup p{margin:0}
+.linksetup .seg{align-self:flex-start}
+.list.linkentries li{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3);padding-block:16px}
+.linkentries .formgrid{align-items:start}
+.linkproblem{flex:1 0 100%;margin:0;color:var(--dng);overflow-wrap:anywhere}
+.linkbar{position:sticky;top:60px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px;background:var(--s1);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.14)}
+.linkbar>.row{margin-left:auto}
+.linkedit>p{margin:0}
+.linkchanges{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.linkchanges p{margin:0}
+.linkchanges li:first-child{border-top:0}

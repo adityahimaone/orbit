@@ -35,6 +35,9 @@ const MAX_PAGE = 1024 * 1024
 const WAIT = 20_000
 const at = (seq: number) => String(seq).padStart(9, '0')
 
+/** What a computer says about changing its link.json from here: right away, after a yes there, or it can not write it. */
+const MANAGE = ['direct', 'confirm', 'readonly']
+
 /** Rebuilds the list from known fields only. */
 export function offers(v: unknown): Offer[] | null {
   if (!Array.isArray(v) || v.length > MAX_OFFERS) return null
@@ -124,6 +127,7 @@ export class LinkHub {
         const c = await req.json<{ target: string; action: string }>()
         return Response.json(await this.ask({ type: 'power', ...c }, 40_000))
       }
+      case '/config': return Response.json(await this.ask({ type: 'config', ...(await req.json<Record<string, unknown>>()) }, 20_000))
       case '/review': {
         const { id, ...c } = await req.json<Review & { id?: string }>()
         return Response.json(await this.ask({ type: 'review', ...c }, 60_000))
@@ -280,11 +284,12 @@ export class LinkHub {
     const runs = m.runs ? runOffer(m.runs) : null
     const power = m.power ? powerOffer(m.power) : null
     const terminals = m.terminals ? terminalOffer(m.terminals) : null
+    const manage = MANAGE.includes(m.manage as string) ? (m.manage as string) : ''
     const hardware = m.specs as { host?: unknown } | undefined
     const name = host(hardware?.host)
     const own = spec(hardware)
     await db.batch([
-      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, terminals = ?, version = ?, host = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), name ?? '', seconds(), machine),
+      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, terminals = ?, version = ?, host = ?, manage = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), name ?? '', manage, seconds(), machine),
       // Whatever was wrong may be fixed now, so the next run checks these servers again.
       db.prepare('UPDATE connections SET checked_at = 0 WHERE url LIKE ?').bind(`link://${machine}/%`),
       ...(name && own ? [db.prepare('INSERT INTO device_specs VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at WHERE data <> excluded.data').bind(name, JSON.stringify(own), seconds())] : []),

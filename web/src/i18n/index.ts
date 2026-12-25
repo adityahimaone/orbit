@@ -4,6 +4,7 @@ import i18next from 'i18next'
 import { useSyncExternalStore } from 'react'
 import en from './en'
 import type kanban from './kanban.en'
+import type link from './link.en'
 import type net from './net.en'
 import type settings from './settings.en'
 import type skills from './skills.en'
@@ -15,7 +16,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'>>>
+export type Key = Base<Paths<typeof en & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -39,6 +40,7 @@ const parts = {
   t3: { en: () => import('./t3.en').then((m) => m.default), id: () => import('./t3.id').then((m) => m.default) },
   usage: { en: () => import('./usage.en').then((m) => m.default), id: () => import('./usage.id').then((m) => m.default) },
   net: { en: () => import('./net.en').then((m) => m.default), id: () => import('./net.id').then((m) => m.default) },
+  link: { en: () => import('./link.en').then((m) => m.default), id: () => import('./link.id').then((m) => m.default) },
   skills: { en: () => import('./skills.en').then((m) => m.default), id: () => import('./skills.id').then((m) => m.default) },
   kanban: { en: () => import('./kanban.en').then((m) => m.default), id: () => import('./kanban.id').then((m) => m.default) },
 }
@@ -56,6 +58,8 @@ export const t3Words = () => words('t3')
 export const usageWords = () => words('usage')
 /** The same for `net.*`. */
 export const netWords = () => words('net')
+/** The same for `link.*`, and the errors of editing link.json. */
+export const linkWords = () => words('link')
 /** The same for `skills.*`. */
 export const skillsWords = () => words('skills')
 /** The same for `kanban.*`. */

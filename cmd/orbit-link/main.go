@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -25,6 +26,13 @@ import (
 const help = `orbit-link             keep the connection to Orbit open
 orbit-link key         print the public key to enter in Orbit; makes the key the first time
 orbit-link check       start every server in link.json and show which tools would be shared
+orbit-link manage      show whether Orbit may change link.json
+orbit-link manage CODE let it, with the code from Orbit > Harness. Each change needs your passkey,
+                       and one that lets Orbit do more also waits for "approve" here
+    --direct           apply every change right after the passkey, without "approve"
+orbit-link manage off  only change link.json on this computer again
+orbit-link approve     show the change that waits here, and apply it after a yes
+orbit-link undo        put the previous link.json back
 orbit-link import      show the MCP servers that other agents on this computer use
 orbit-link import FILE the same for one settings file
     --write            add the ones that run here to link.json
@@ -85,6 +93,12 @@ func run(args []string) error {
 		return check(p)
 	case "import":
 		return importServers(p, args[1:])
+	case "manage":
+		return manage(p, args[1:])
+	case "approve":
+		return approve(p)
+	case "undo":
+		return undo(p)
 	case "vault":
 		return checkVault(p, args[1:])
 	case "tools", "describe", "call", "resume":
@@ -283,53 +297,102 @@ func servers(p link.Places) ([]link.Server, error) {
 	return list, err
 }
 
+// serve keeps the connection open, and starts again with the new link.json when that changes.
 func serve(p link.Places) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	// A secret stays in this program's variables after its server is gone, so it stays on the
+	// list of what other programs must not see.
+	var secrets []string
+	// Kept over a new start, so that whoever is editing in Orbit can go on.
+	var editor *link.Editor
+	var from link.Places
+	for ctx.Err() == nil {
+		slog.Info("reading " + p.Config)
+		stamp := link.Stamp(p)
+		c, end, err := client(p, &secrets)
+		if err != nil {
+			return err
+		}
+		if editor == nil || from != p {
+			editor, from = c.Edit, p
+		}
+		c.Edit = editor
+		work, again := context.WithCancel(ctx)
+		go func() {
+			if link.Changed(work, p, stamp, c.Idle) {
+				slog.Info("link.json changed, starting again with it")
+				again()
+			}
+		}()
+		c.Run(work)
+		again()
+		end()
+		// "manage" can have moved the file.
+		if now, err := link.Where(); err == nil {
+			p = now
+		}
+	}
+	return nil
+}
+
+// client reads the files. end stops what it started.
+func client(p link.Places, secrets *[]string) (c *link.Client, end func(), err error) {
 	key, err := link.Key(p.Key)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	list, err := servers(p)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	c := link.Client{URL: os.Getenv(link.OrbitURL), AccessClientID: os.Getenv(link.AccessID), AccessSecret: os.Getenv(link.AccessSecret), Key: key, Pool: link.NewPool(list, nil)}
 	file, err := link.Read(p.Config)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	if len(file.Power) > 0 {
-		c.Power = link.NewPlugs(file.Power, link.SecretNames(list))
-		defer c.Power.Wait()
-	}
-	if file.Metrics == nil || *file.Metrics {
-		c.Metrics = link.NewMetrics(file.Probes, link.SecretNames(list))
-	}
-	if len(file.Terminals) > 0 {
-		c.Shells = link.NewShells(file.Terminals, link.SecretNames(list))
-	}
-	if file.Runs != nil {
-		// The output of runs that Orbit has not confirmed is kept next to the key.
-		if c.Runs, err = link.NewRunner(*file.Runs, filepath.Join(filepath.Dir(p.Key), "runs"), link.SecretNames(list)); err != nil {
-			return err
-		}
-		defer c.Runs.Close()
-	}
+	c = &link.Client{URL: os.Getenv(link.OrbitURL), AccessClientID: os.Getenv(link.AccessID), AccessSecret: os.Getenv(link.AccessSecret), Key: key, Pool: link.NewPool(list, nil)}
 	u, err := url.Parse(c.URL)
 	if err != nil || u.Hostname() == "" {
-		return fmt.Errorf("ORBIT_URL is not a URL")
+		return nil, nil, fmt.Errorf("ORBIT_URL is not a URL")
 	}
 	ip := net.ParseIP(u.Hostname())
 	local := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
 	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
-		return fmt.Errorf("ORBIT_URL must be https")
+		return nil, nil, fmt.Errorf("ORBIT_URL must be https")
 	}
 	if !local && (c.AccessClientID == "" || c.AccessSecret == "") {
-		return fmt.Errorf("set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET")
+		return nil, nil, fmt.Errorf("set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET")
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	c.Run(ctx)
-	return nil
+	c.Edit = link.NewEditor(p, c.URL, link.Public(key))
+	for _, n := range link.SecretNames(list) {
+		if !slices.Contains(*secrets, n) {
+			*secrets = append(*secrets, n)
+		}
+	}
+	hide := slices.Clone(*secrets)
+	if len(file.Power) > 0 {
+		c.Power = link.NewPlugs(file.Power, hide)
+	}
+	if file.Metrics == nil || *file.Metrics {
+		c.Metrics = link.NewMetrics(file.Probes, hide)
+	}
+	if len(file.Terminals) > 0 {
+		c.Shells = link.NewShells(file.Terminals, hide)
+	}
+	if file.Runs != nil {
+		// The output of runs that Orbit has not confirmed is kept next to the key.
+		if c.Runs, err = link.NewRunner(*file.Runs, filepath.Join(filepath.Dir(p.Key), "runs"), hide); err != nil {
+			return nil, nil, err
+		}
+	}
+	return c, func() {
+		if c.Runs != nil {
+			c.Runs.Close()
+		}
+		if c.Power != nil {
+			c.Power.Wait()
+		}
+	}, nil
 }
 
 // check runs on this computer only and sends nothing to Orbit.

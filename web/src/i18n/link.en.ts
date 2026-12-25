@@ -1,0 +1,31 @@
+// Words of the link.json editor. They load with it, see linkWords in index.ts.
+export default {
+  link: {
+    off: { title: 'Allow editing from Orbit', old: 'This computer runs an older Orbit Link. Install the newest one there first, then come back.', text: 'Run this once on {{name}}. It saves the public half of your passkeys there, so that the computer can tell your signature from anybody else\'s.', how: 'After your passkey', direct: 'Apply everything', confirm: 'Ask there for more access',
+      directNote: 'Every change applies within seconds. If Orbit itself were taken over, it could show you one change and have you sign another.', confirmNote: 'Changes that take access away apply within seconds. New servers, folders, hosts or commands also wait for orbit-link approve on the computer. That holds even if Orbit itself is taken over.',
+      command: 'Command', server: 'On a Linux server put sudo in front.', passkeys: 'Passkeys in it: {{list}}. Run it again after you add or remove a passkey.', stop: 'orbit-link manage off ends it at any time.', offline: 'This computer is offline. It can be edited when it is connected.' },
+    open: 'Open link.json', openNote: 'It names folders, hosts and commands of this computer, so Orbit asks who you are first.', opened: 'link.json opened.', readonly: 'Orbit Link can not write this file. Run orbit-link manage again on the computer, or let its user write in that folder.',
+    waiting: 'A signed change waits on the computer. Run orbit-link approve there. A new save replaces it.', missing: 'No value on the computer yet for {{names}}. Set each there with orbit-link set NAME (on a Linux server in link.env).', noForms: 'The forms can not show this text. Fix it here first.',
+    view: 'View', forms: 'Forms', json: 'JSON', text: 'Text of link.json', textHint: 'JSON',
+    mode: { direct: 'Applies right after your passkey', confirm: 'More access also needs a yes on the computer' },
+    runs: 'Folders for harnesses', runsNote: 'Where Claude Code, Command Code or DeepSeek Harness may work on cards.', runsEmpty: 'No folder. Orbit can not start a harness here.',
+    servers: 'MCP servers', serversNote: 'Programs and addresses on this computer that your agents may use through Orbit.', serversEmpty: 'No server is shared.',
+    terminals: 'Terminals', terminalsNote: 'Hosts you can open a shell on from Devices. Whoever gets in there can do what that user can.', terminalsEmpty: 'No terminal.',
+    power: 'Power', powerNote: 'Commands that turn a computer on or off. Each needs its full path.', powerEmpty: 'Nothing to turn on or off.',
+    probes: 'Servers to measure', probesNote: 'Linux servers without Orbit Link that this computer reads over ssh.', probesEmpty: 'No other server.',
+    metrics: 'Tell Orbit how busy and full this computer is', other: 'This computer',
+    add: 'Add', added: 'New', remove: 'Remove', removeNamed: 'Remove {{name}}',
+    id: 'Name (a-z, 0-9, -)', path: 'Full path of the folder', harness: 'Harnesses', permission: 'Permission', permissions: { plan: 'Only plan', default: 'Nothing that needs a yes', 'accept-edits': 'Edit files', full: 'Everything, commands too' }, parallel: 'Runs at once', minutes: 'Minutes per run',
+    kind: 'Reached by', kinds: { command: 'Program', url: 'Address', socket: 'Unix socket' }, command: 'Program and arguments, one per line', url: 'Address', socket: 'Socket', socketPath: 'Path (default /mcp)', bearer: 'Name of the token variable', secrets: 'Names of secrets, one per line', env: 'Plain settings, NAME=value per line', tools: 'Tools Orbit may see, one per line. * is all', hint: 'One per line',
+    device: 'Name in Tailscale', ssh: 'ssh host or user@host', on: 'Turn on', shutdown: 'Shut down', cut: 'Cut the outlet', live: 'Read the plug', energy: 'Read the history', tariff: 'Price per kWh',
+    older: 'Earlier versions', olderNote: 'The computer keeps the last 10. Loading one only fills the editor.', load: 'Load', loaded: 'Loaded into the editor. Review it to save.',
+    dirty: 'Not saved yet', clean: 'No changes', discard: 'Discard', review: 'Review changes', checked: 'Checked on the computer.',
+    confirmTitle: 'Save on {{name}}?', none: 'Only the layout of the text changes.', opens: 'More access', less: 'No new access', waits: 'This gives Orbit more access, so after your passkey it waits for orbit-link approve on the computer.', sign: 'Sign with passkey and save', pin: 'Saving needs a passkey. The computer can not check a PIN.',
+    saved: 'Saved. The computer uses it within seconds, or when its current runs end.', sent: 'Signed. Now run orbit-link approve on the computer.', keyless: 'This computer does not know any passkey of Orbit any more. Run the command there again.',
+    changedThere: 'link.json changed on the computer. Your text is kept: review it again, it is now compared with the newer version.', again: 'Open it again to go on. Your text is kept.',
+    kindOf: { added: 'New', removed: 'Removed', changed: 'Changed' }, part: { servers: 'MCP server', runs: 'Folder', power: 'Power', terminals: 'Terminal', probes: 'Measured server', metrics: 'Readings of this computer', file: 'The file, which could not be read before' },
+  },
+  errors: {
+    config_off: 'This computer does not let Orbit change link.json.', config_expired: 'This took too long. Try again.', config_changed: 'link.json changed on the computer in the meantime.', config_readonly: 'Orbit Link can not write link.json there.', config_proof: 'That passkey was refused. Use one this computer knows, or run the orbit-link manage command there again.',
+  },
+}

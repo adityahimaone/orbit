@@ -12,7 +12,7 @@ install -m 0644 "$here/orbit-link.service" /etc/systemd/system/orbit-link.servic
 systemctl daemon-reload
 new=
 [ -f /etc/orbit/link.env ] || { install -m 0600 "$here/link.env.example" /etc/orbit/link.env; new=1; }
-[ -f /etc/orbit/link.json ] || { install -m 0644 "$here/link.json.example" /etc/orbit/link.json; new=1; }
+[ -f /etc/orbit/link.json ] || [ -f /var/lib/orbit-link/link.json ] || { install -m 0644 "$here/link.json.example" /etc/orbit/link.json; new=1; }
 if [ -n "$new" ]; then
 	echo "Fill in /etc/orbit/link.env and /etc/orbit/link.json, then follow 'Orbit Link' in docs/DEPLOY.md."
 	echo "Public key of this computer, for MCP tools > Add a computer:"

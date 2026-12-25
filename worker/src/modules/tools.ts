@@ -7,6 +7,7 @@ import { apiFetch, checkOperations, fetchSpec } from '../api.ts'
 import { SELF, selfFetch } from '../builtin.ts'
 import { appOf, catalogue, forbiddenHost, reachable } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
+import { configReads, configWrites } from '../link-config.ts'
 import { linkFetch, listMachines, machineOf, machineWrites, startOver } from '../machines.ts'
 import { registryReads, registryWrites } from '../mcpregistry.ts'
 import { callTool, type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
@@ -204,6 +205,7 @@ const reads: Read[] = [
     return { operations: JSON.parse(r.operations), sign_in: r.sign_in && JSON.parse(r.sign_in) }
   } },
   ...agentReads,
+  ...configReads,
   ...approvalReads,
   ...registryReads,
   ...skillReads,
@@ -251,6 +253,7 @@ const writes: Write[] = [
   ...skillWrites,
   ...importWrites, ...versionWrites,
   ...viewWrites(reader),
+  ...configWrites,
   ...machineWrites(async (reg, id) => sync(reg, await one(reg, id)), MAX_CONNECTIONS),
   ...oauthWrites(async (reg, id) => sync(reg, await one(reg, id))),
   { method: 'POST', path: /^connections$/, own: true, run: async (reg, _, req) => {

@@ -1,12 +1,16 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { reason } from '../api'
 import { age } from '../format'
-import { t, tx } from '../i18n'
+import type { PageProps } from '../App'
+import { linkWords, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { KanbanComputers } from '../types'
-import { Card, Empty, Load, PageHeader, Status } from '../ui/kit'
+import { Card, Empty, Load, PageHeader, Skeleton, Status } from '../ui/kit'
+import { NavLink } from '../ui/link'
 import { Copy } from '../parts/Copy'
 import Unlinked from '../parts/Unlinked'
+
+const LinkEditor = lazy(async () => (await Promise.all([import('../parts/LinkEditor'), linkWords()]))[0])
 
 /** A starting point for link.json, the same as in docs/DEPLOY.md, Runs. */
 const FILE = 'link.json'
@@ -37,11 +41,27 @@ function Setup() {
   )
 }
 
-/** What each computer offers to run, and how its runs went. Read only: the computer decides. */
-export default function Harness() {
+/** What each computer offers to run, and how its runs went. `?computer=` opens its link.json. */
+export default function Harness({ go, url }: PageProps) {
   const q = useLive<KanbanComputers>('/api/m/kanban/harness')
   const [now] = useState(Date.now)
   const ago = (at: number) => age(at, Math.max(now, at * 1000))
+  const id = new URLSearchParams(url.split('?')[1]).get('computer')
+  if (id) {
+    return (
+      <Load q={q}>
+        {({ machines }) => {
+          const m = machines.find((x) => x.id === id)
+          return (
+            <>
+              <PageHeader title={m ? t('kanban.machines.editTitle', { name: m.name }) : t('nav.harness')} lead={t(m ? 'kanban.machines.editLead' : 'kanban.machines.gone')}><NavLink className="btn" to="/kanban/harness" go={go}>{t('kanban.machines.back')}</NavLink></PageHeader>
+              {m && <Suspense fallback={<Skeleton rows={6} />}><LinkEditor key={m.id} computer={m} /></Suspense>}
+            </>
+          )
+        }}
+      </Load>
+    )
+  }
   return (
     <>
       <PageHeader title={t('nav.harness')} lead={t('kanban.machines.lead')} />
@@ -50,7 +70,7 @@ export default function Harness() {
           <>
             {machines.length ? machines.map((m) => (
           <Card
-            key={m.id} className="harness" title={m.name} actions={<Status s={m.online ? 'ok' : 'unknown'} label={t(m.online ? 'kanban.machines.online' : 'kanban.machines.offline')} />}
+            key={m.id} className="harness" title={m.name} actions={<div className="row"><Status s={m.online ? 'ok' : 'unknown'} label={t(m.online ? 'kanban.machines.online' : 'kanban.machines.offline')} /><NavLink className="btn small" to={`/kanban/harness?computer=${m.id}`} go={go} aria-label={`${t('kanban.machines.edit')}: ${m.name}`}>{t('kanban.machines.edit')}</NavLink></div>}
             note={[m.version && t('kanban.machines.version', { version: m.version }), m.parallel && t('kanban.machines.parallel', { count: m.parallel }), !m.online && m.seen_at && t('kanban.machines.seen', { age: ago(m.seen_at) })].filter(Boolean).join(' · ')}
           >
             {m.workspaces.length ? (

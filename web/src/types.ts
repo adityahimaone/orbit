@@ -88,7 +88,7 @@ export type KanbanRunLog = { run: KanbanRunInfo; events: KanbanRunEvent[]; onlin
 export type KanbanTargets = { machines: { id: string; name: string; online: boolean; workspaces: { id: string; harness: string[]; permission: string }[] }[] }
 export type KanbanListedRun = { id: string; card_id: string; machine: string; machine_name: string; workspace: string; harness: string; state: string; code: string; created_at: number; question: string; title: string; status: CardStatus; board_id: string; board: string; emoji: string }
 export type KanbanOverview = { waiting: KanbanListedRun[]; active: KanbanListedRun[]; recent: KanbanListedRun[] }
-export type KanbanComputers = { machines: (KanbanTargets['machines'][number] & { host?: string; version: string; seen_at: number; parallel: number; stats: { harness: string; done: number; failed: number; stopped: number; active: number; last_failure: { code: string; at: number } | null }[] })[] }
+export type KanbanComputers = { machines: (KanbanTargets['machines'][number] & { host?: string; manage: string; version: string; seen_at: number; parallel: number; stats: { harness: string; done: number; failed: number; stopped: number; active: number; last_failure: { code: string; at: number } | null }[] })[] }
 export type KanbanDetail = KanbanCard & {
   runs: KanbanRunInfo[]
   files: { id: number; name: string; size: number }[]

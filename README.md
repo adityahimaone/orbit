@@ -42,6 +42,8 @@ PIN pepper are set.
 - Writes need a same-origin `Origin` header. Each module has a kill switch.
 - The agent has its own Access application (service token) and its own revocable token. Its scopes
   (`devices`, `services`) say which snapshots it may write; it can read nothing.
+- `link.json` of a computer can be edited from Orbit once that computer allows it. Each save is a passkey signature over the new
+  text, checked on the computer (`internal/link/edit.go`), not only by the Worker.
 - Audit log is hash-chained and append-only (`node scripts/admin.mjs verify`). Removal of the newest rows is not detectable yet.
 - Tabs poll `/api/events` for a revision number every 15 s. There is no long-lived stream: it would
   spend the Worker CPU limit and need D1 polling anyway.
