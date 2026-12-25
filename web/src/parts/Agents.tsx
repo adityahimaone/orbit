@@ -6,7 +6,7 @@ import type { HubAgent, Tools } from '../types'
 import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
-import { Card, Empty, Status } from '../ui/kit'
+import { Card, Empty, Skeleton, Status } from '../ui/kit'
 
 const AgentForm = lazy(() => import('./AgentForm'))
 const Connect = lazy(() => import('./Connect'))
@@ -29,7 +29,7 @@ export default function Agents({ data, adding, go }: { data: Tools; adding: bool
   return (
     <>
       {!data.agents_ready && <p className="note">{t('agents.setup')}</p>}
-      <Suspense fallback={null}>
+      <Suspense fallback={<Skeleton rows={4} />}>
         {adding ? <NewConnection data={data} onCancel={() => go('/tools/agents')} onMade={(agent, token) => { go('/tools/agents'); setConnecting({ agent, token }) }} />
           : !data.agents.length ? <Card><Empty>{t('agents.empty')}</Empty></Card>
           : (
