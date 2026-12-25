@@ -15,7 +15,7 @@ describe('notice center', () => {
     await insert('a')
     await insert('a')
     expect((await view()).notices).toEqual([expect.objectContaining({ times: 2, unread: true })])
-    expect((await h.call('GET', '/api/notices/count')).data.unread).toBe(1)
+    expect((await h.call('GET', '/api/notices/count')).data).toEqual({ unread: 1, actionable: 0 })
     await h.call('POST', '/api/notices/read', {})
     expect((await view()).unread).toBe(0)
     await insert('a')

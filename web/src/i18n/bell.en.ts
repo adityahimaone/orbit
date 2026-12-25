@@ -1,6 +1,6 @@
 export default {
   bell: {
-    category: 'Category', tab: { all: 'All', security: 'Security', system: 'System', email: 'Email', data: 'Data', agents: 'Agents' },
+    actions: 'Actions for {{title}}', viewAll: 'View all', category: 'Category', tab: { all: 'All', security: 'Security', system: 'System', email: 'Email', data: 'Data', agents: 'Agents' },
     markAll: 'Mark all read', allRead: 'All read', markRead: 'Mark read', settings: 'Bell settings', open: 'Open now', happened: 'Happened', fine: 'Nothing is wrong here.', quiet: 'Nothing new in the last 30 days.',
     openPage: 'Open', snooze: 'Snooze', mute: 'Mute this kind', muted: 'Muted', unmute: 'Unmute', times: '{{count}} times', new: 'new', resolved: 'Resolved: {{title}}',
     code: {
