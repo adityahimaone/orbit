@@ -3,7 +3,7 @@ export default {
   confirm: { passkey: 'Use passkey', pin: 'PIN', withPin: 'Confirm with PIN' },
   app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry', crashTitle: 'This page stopped working', crashText: 'Reload to continue. Your data on the server is not affected.', reload: 'Reload', stale: 'Older code is live ({{commit}}); the last deploy was {{latest}}. Run the deploy workflow again, unless you rolled back on purpose.' },
   nav: {
-    hub: 'Hub', kanban: 'Kanban', work: 'Work', boards: 'Boards', runs: 'Runs', harness: 'Harness', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Accounts', mailRules: 'Rules', digest: 'Digest', inbox: 'Inbox', mail: 'Mail', overview: 'Overview', callLog: 'Calls', playground: 'Playground', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
+    hub: 'Hub', kanban: 'Kanban', work: 'Work', boards: 'Boards', runs: 'Runs', harness: 'Harness', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Accounts', mailRules: 'Rules', digest: 'Digest', inbox: 'Inbox', mail: 'Mail', notices: 'Notifications', overview: 'Overview', callLog: 'Calls', playground: 'Playground', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
     monitor: 'Infrastructure', agents: 'Agents', records: 'Records', manage: 'Manage', plane: 'Personal control plane', menu: 'Orbit menu', resize: 'Resize the menu', connected: 'Connected', disconnected: 'Not refreshing', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',
     needsAttention_one: '{{count}} item needs attention', needsAttention_other: '{{count}} items need attention',
     session: 'Passkey session', autoLock: 'Locks itself when you stop using it.', set: { general: 'General', security: 'Security', notifications: 'Notifications', modules: 'Modules', agents: 'Agents', data: 'Data', appearance: 'Appearance' }, lockNow: 'Lock now', signOut: 'Sign out',
@@ -36,6 +36,8 @@ export default {
     usage_high: '{{name}} is at {{pct}}% of the free limit',
     mail_urgent_one: '1 urgent mail in {{name}}',
     mail_urgent_other: '{{count}} urgent mails in {{name}}',
+    mail_urgent_work_one: '1 urgent work mail',
+    mail_urgent_work_other: '{{count}} urgent work mails',
     mail_sync: '{{name}} stopped syncing',
     jev_cap: 'Jev reached its cap for today',
     jev_model: 'Jev no longer offers {{model}}',

@@ -2,6 +2,7 @@
 // key or one outage does not slow or break the parts of Orbit that have nothing to do with it.
 // It belongs to the service and not to a module, because several modules may call the same one.
 import { insertEvent } from './events.ts'
+import { noticeStmt } from './notices.ts'
 
 export type Reason = 'auth' | 'rate' | 'down' | 'owner'
 export type Upstream = { id: string; cut: boolean; reason: Reason | ''; since: number; retry_at: number | null; by_owner: boolean; failures: number }
@@ -37,7 +38,7 @@ export class Upstreams {
     if (!r || r.by_owner) return
     rows.delete(id)
     const stmts = [this.db.prepare('DELETE FROM upstreams WHERE id = ? AND by_owner = 0').bind(id)]
-    if (r.cut) stmts.push(this.event('upstream.restored', id, 'info', {}))
+    if (r.cut) stmts.push(this.event('upstream.restored', id, 'info', {}), this.notice('upstream_restored', id, 'info'))
     await this.db.batch(stmts)
   }
 
@@ -57,7 +58,7 @@ export class Upstreams {
     const next: Row = { id, cut: cut ? 1 : 0, failures, level, reason: cut ? reason : '', since: old?.cut ? old.since : cut ? now : 0, retry_at: retry, by_owner: 0 }
     rows.set(id, next)
     const stmts = [this.put(next)]
-    if (cut && !old?.cut) stmts.push(this.event('upstream.cut', id, 'error', { reason }))
+    if (cut && !old?.cut) stmts.push(this.event('upstream.cut', id, 'error', { reason }), this.notice('upstream_cut', id, 'danger'))
     await this.db.batch(stmts)
   }
 
@@ -100,6 +101,11 @@ export class Upstreams {
     return this.db.prepare(`INSERT INTO upstreams VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET cut=excluded.cut,
       failures=excluded.failures, level=excluded.level, reason=excluded.reason, since=excluded.since, retry_at=excluded.retry_at, by_owner=excluded.by_owner`)
       .bind(r.id, r.cut, r.failures, r.level, r.reason, r.since, r.retry_at, r.by_owner)
+  }
+
+  /** Only what Orbit did on its own: the owner knows about their own switch. */
+  private notice(code: string, id: string, level: 'danger' | 'info') {
+    return noticeStmt(this.db, this.now(), { category: 'system', module: 'core', level, code, params: { name: id }, key: `upstream:${id}`, href: '/settings/data/sources' })
   }
 
   private event(action: string, target: string, level: 'info' | 'warn' | 'error', params: Record<string, unknown>) {

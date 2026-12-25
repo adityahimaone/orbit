@@ -4,6 +4,7 @@ import { demoMode, type Env } from '../env.ts'
 import { askJev, hasKey as hasJev, sure } from '../jev.ts'
 import { address, type Category, CATEGORIES, dueDate, facts, type Letter, type Level, LEVELS, mask, matches, type Rule, sort, type Sorted } from '../mail-rules.ts'
 import { appOf } from '../catalogue.ts'
+import { noticeStmt } from '../notices.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
 import { ruleQuery, type Rule as ToolRules } from '../rules.ts'
 import { CutOff } from '../upstreams.ts'
@@ -133,6 +134,7 @@ async function sync(reg: Registry, a: Account) {
   const stmts: D1PreparedStatement[] = []
   const hits = new Map<number, number>()
   let asked = 0
+  let urgent = 0
   for (const m of [...found.values()].sort((x, y) => y.at - x.at)) {
     const was = old.get(m.thread)
     if (was && was.at === m.at) {
@@ -151,6 +153,7 @@ async function sync(reg: Registry, a: Account) {
       const id = Number(ruled.reason.slice(5))
       hits.set(id, (hits.get(id) ?? 0) + 1)
     }
+    if (!was && sorted.level === 'urgent' && m.unread) urgent++
     const words: Words = { from: m.from, subject: mask(m.subject), ...(a.kind === 'personal' ? { snippet: mask(m.snippet) } : {}) }
     const s = await hide(reg.env, a.connection, m.thread, words)
     // A new message in a thread opens it again. What the owner set by hand stays.
@@ -160,6 +163,8 @@ async function sync(reg: Registry, a: Account) {
       confidence=CASE WHEN manual THEN confidence ELSE excluded.confidence END, review=CASE WHEN manual THEN 0 ELSE excluded.review END`)
       .bind(a.connection, m.thread, m.at, s.secret, s.nonce, s.key_id, sender, m.unread ? 1 : 0, sorted.category, sorted.level, sorted.reason, sorted.confidence, sorted.review ? 1 : 0))
   }
+  // The first sync brings two weeks at once: that is not news. No sender and no subject here.
+  if (urgent && a.synced_at) stmts.push(noticeStmt(reg.db, now, { category: 'email', module: 'mail', level: 'danger', code: a.kind === 'work' ? 'mail_new_urgent_work' : 'mail_new_urgent', params: { count: urgent }, key: `mail:new:${a.connection}`, href: '/mail' }))
   for (const [id, n] of hits) stmts.push(reg.db.prepare('UPDATE mail_rules SET hits = hits + ? WHERE id = ?').bind(n, id))
   stmts.push(reg.db.prepare("UPDATE mail_accounts SET synced_at = ?1, tried_at = ?1, error = '' WHERE connection = ?2").bind(now, a.connection))
   stmts.push(reg.db.prepare('DELETE FROM mails WHERE at < ?').bind(now - KEEP))
@@ -367,16 +372,21 @@ const writes: Write[] = [
 /** One item per account and no subject anywhere: these also go to Telegram and into the log. */
 async function attention(reg: Registry) {
   const [urgent, broken] = await reg.db.batch<any>([
-    reg.db.prepare("SELECT m.account, c.name, COUNT(*) AS n, MAX(m.at) AS last FROM mails m JOIN mail_accounts a ON a.connection = m.account JOIN connections c ON c.id = m.account WHERE m.level = 'urgent' AND m.done = 0 AND m.unread = 1 AND m.at > ? GROUP BY m.account").bind(reg.now() - 3 * 86400),
+    reg.db.prepare("SELECT m.account, c.name, a.kind, COUNT(*) AS n, MAX(m.at) AS last FROM mails m JOIN mail_accounts a ON a.connection = m.account JOIN connections c ON c.id = m.account WHERE m.level = 'urgent' AND m.done = 0 AND m.unread = 1 AND m.at > ? GROUP BY m.account").bind(reg.now() - 3 * 86400),
     reg.db.prepare("SELECT a.connection AS account, c.name, a.error FROM mail_accounts a JOIN connections c ON c.id = a.connection WHERE a.error <> '' AND c.enabled = 1"),
   ])
-  const out: Item[] = (urgent.results as { account: string; name: string; n: number }[]).map((r) => ({ key: `mail:urgent:${r.account}`, module: 'mail', severity: 'danger', code: 'mail_urgent', params: { name: r.name, count: r.n } }))
+  const out: Item[] = (urgent.results as { account: string; name: string; kind: string; n: number }[]).map((r): Item => ({
+    key: `mail:urgent:${r.account}`, module: 'mail', severity: 'danger',
+    // Work mail says only how many, also in Telegram.
+    ...(r.kind === 'work' ? { code: 'mail_urgent_work', params: { count: r.n } } : { code: 'mail_urgent', params: { name: r.name, count: r.n } }),
+  }))
   for (const r of broken.results as { account: string; name: string; error: string }[]) out.push({ key: `mail:sync:${r.account}`, module: 'mail', severity: 'warn', code: 'mail_sync', params: { name: r.name } })
   return out
 }
 
 export const mail: Module = {
   id: 'mail',
+  category: 'email',
   sources: () => [source],
   read: view,
   reads,

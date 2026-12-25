@@ -6,6 +6,8 @@ import { wait } from './approvals.ts'
 import { carefulFor } from './careful.ts'
 import { type Deps, type Env, seconds } from './env.ts'
 import { type Actor, type Event, insertEvent, keepEvents } from './events.ts'
+import { itemPath } from '../../web/src/paths.ts'
+import { type Category, categoryOf, KEEP_NOTICES, noticeStmt } from './notices.ts'
 import { sessionSettings } from './session.ts'
 import { choice, type Setting, Settings, type Value } from './settings.ts'
 import { Upstreams } from './upstreams.ts'
@@ -48,6 +50,8 @@ export interface Module {
   reads?: Read[]
   writes?: Write[]
   attention: (reg: Registry) => Promise<Item[]>
+  /** Where its items sit in the bell. `system` when left out. */
+  category?: Category
   /**
    * Modules with this can send alerts. An item can also leave the list because nobody can see it
    * any more, so this says what became of it: fixed, no longer watched, or not known yet.
@@ -236,6 +240,8 @@ export class Registry {
     for (const r of before) {
       if (has.has(r.key)) continue
       stmts.push(this.db.prepare('UPDATE attention SET resolved_at = ? WHERE key = ?').bind(now, r.key), note('attention.resolved', 'resolved', r.severity, r.title, JSON.parse(r.params)))
+      // What the owner just fixed by hand is no news to them.
+      if (actor !== 'user') stmts.push(noticeStmt(this.db, now, { category: categoryOf(this, module.id), module: module.id, level: 'resolved', code: r.title, params: JSON.parse(r.params), key: `resolved:${r.key}`, href: itemPath({ code: r.title, module: module.id }) }))
     }
     if (stmts.length) await this.db.batch(stmts)
     return stmts.length > 0
@@ -374,6 +380,7 @@ export class Registry {
     await this.db.batch([
       this.db.prepare("INSERT INTO meta VALUES ('cron', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(this.now()),
       this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - (await this.setting(keepEvents))),
+      this.db.prepare('DELETE FROM notices WHERE at < ?').bind(this.now() - KEEP_NOTICES),
       ...this.settings.sweep(this.now()),
     ])
     for (const { module, source } of picked) await this.poll(module, source, 'cron')

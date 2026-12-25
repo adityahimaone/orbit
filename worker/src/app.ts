@@ -4,6 +4,7 @@ import { accessClaims } from './access.ts'
 import { version } from './version.ts'
 import { pushDevices, pushServices, pushVault, sendVault } from './agent.ts'
 import { configured, readConfig, sendTest, snoozeFor, writeConfig } from './alerts.ts'
+import { markRead, mute, readNotices, unreadCount } from './notices.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
 import { serveAgent } from './hub.ts'
@@ -223,6 +224,23 @@ const routes: Route[] = [
     const snooze = c.params[1] === 'snooze'
     await c.audit(`attention.${c.params[1]}`, key)
     if (!(await c.reg.snooze(key, snooze ? c.reg.now() + (await c.reg.setting(snoozeFor)) : null))) throw new HttpError(404, 'not_found')
+    await c.reg.changed()
+    return ok()
+  }),
+  read('notices', (c) => readNotices(c.reg)),
+  read('notices/count', (c) => unreadCount(c.reg)),
+  route('POST', 'notices/read', async (c) => {
+    const { id } = await body(c.req)
+    if (id !== undefined && !Number.isInteger(id)) throw new HttpError(400, 'invalid_input')
+    await markRead(c.reg, id as number | undefined)
+    await c.reg.changed()
+    return ok()
+  }),
+  route('POST', 'notices/mute', async (c) => {
+    const { module, code, on } = await body(c.req)
+    if (typeof module !== 'string' || typeof code !== 'string' || typeof on !== 'boolean' || !/^[a-z0-9_]{1,40}$/.test(module) || !/^[a-z0-9_]{1,60}$/.test(code)) throw new HttpError(400, 'invalid_input')
+    await c.audit(on ? 'notices.mute' : 'notices.unmute', `${module}/${code}`)
+    await mute(c.reg, module, code, on)
     await c.reg.changed()
     return ok()
   }),

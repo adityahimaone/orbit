@@ -6,7 +6,7 @@ import type { SettingsGroup } from '../nav'
 /** `panel` is for what a list of settings can not show. The settings of the page always follow below it. */
 export type Page = { id: string; label: Key; lead: Key; panel?: ComponentType<PageProps> }
 
-type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'send' | 'quiet' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
+type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'send' | 'quiet' | 'bell' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
 const page = (id: PageId, load?: () => Promise<ComponentType<PageProps>>): Page =>
   ({ id, label: `settings.pages.${id}.label`, lead: `settings.pages.${id}.lead`, panel: load && lazy(async () => ({ default: await load() })) })
 
@@ -31,6 +31,7 @@ export const groups: Record<SettingsGroup, Page[]> = {
     page('telegram', () => import('./notifications').then((m) => m.Telegram)),
     page('send'),
     page('quiet'),
+    page('bell'),
   ],
   modules: [
     page('switches', () => import('./modules').then((m) => m.Switches)),

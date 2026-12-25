@@ -395,7 +395,7 @@ async function settled(reg: Registry, key: string): Promise<Settled> {
   return on ? 'ok' : 'gone'
 }
 
-export const tools: Module = { id: 'tools', sources: (_: Env) => [connections, views], read: view, reads, writes, attention, settled }
+export const tools: Module = { id: 'tools', category: 'agents', sources: (_: Env) => [connections, views], read: view, reads, writes, attention, settled }
 
 /** Sample tools for local development, where no server is contacted. */
 function demo(id: string) {

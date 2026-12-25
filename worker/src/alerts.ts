@@ -5,6 +5,7 @@ import id from '../../web/src/i18n/id.ts'
 import { modulePath } from '../../web/src/paths.ts'
 import { demoMode, type Env } from './env.ts'
 import { insertEvent } from './events.ts'
+import { bellSettings, categoryOf, toTelegram } from './notices.ts'
 import type { Module, Registry } from './registry.ts'
 import { choice, type Setting } from './settings.ts'
 import { HttpError } from './util.ts'
@@ -29,7 +30,7 @@ export const snoozeFor = choice('notifications.send.snooze', { options: [4 * 360
 const quietOn = choice('notifications.quiet.on', { options: [true, false], default: true })
 const quietFrom = choice('notifications.quiet.from', { options: HOURS, default: 22, unit: 'hour' })
 const quietTo = choice('notifications.quiet.to', { options: HOURS, default: 7, unit: 'hour' })
-export const alertSettings: Setting[] = [level, wait, summary, snoozeFor, quietOn, quietFrom, quietTo]
+export const alertSettings: Setting[] = [level, wait, summary, snoozeFor, quietOn, quietFrom, quietTo, ...bellSettings]
 
 /** Asking for approval already sent its own message at once. */
 const TOLD = 'mcp_approval'
@@ -146,7 +147,7 @@ export async function dispatch(reg: Registry) {
   if (!configured(reg.env)) return
   const now = reg.now()
   const watched: Module[] = []
-  for (const m of reg.modules) if (reg.sending.has(m.id) && (await reg.setting(reg.sending.get(m.id)!))) watched.push(m)
+  for (const m of reg.modules) if (reg.sending.has(m.id) && (await reg.setting(reg.sending.get(m.id)!)) && (await reg.setting(toTelegram[categoryOf(reg, m.id)]))) watched.push(m)
   const [config, lang, off, sent, open] = await reg.db.batch<any>([
     reg.db.prepare(configSQL),
     reg.db.prepare(langSQL),

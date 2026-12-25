@@ -120,3 +120,11 @@ export type MailAccount = { id: string; name: string; kind: 'personal' | 'work';
 export type MailRule = { id: number; field: 'from' | 'domain' | 'subject'; op: 'is' | 'contains'; value: string; category: MailCategory; level: MailLevel; hits: number }
 export type MailView = { accounts: MailAccount[]; free: { id: string; name: string }[]; jev_ready: boolean; vault: boolean; rules: MailRule[]; keep_days: number; digest: { counts: { account: string; category: MailCategory; level: MailLevel; review: number; n: number; unread: number }[]; top: Mail[] } }
 export type MailBody = { messages: { from: string; to: string[]; date: string; subject: string; body: string; cut: boolean }[] }
+
+export type NoticeCategory = 'security' | 'system' | 'email' | 'data' | 'agents'
+export type NoticeView = {
+  open: (Item & { category: NoticeCategory; at: number; unread: boolean })[]
+  notices: { id: number; at: number; category: NoticeCategory; module: string; level: string; code: string; params: Params; times: number; href: string; unread: boolean }[]
+  muted: string[]
+  unread: number
+}

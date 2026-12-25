@@ -274,6 +274,7 @@ const writes: Write[] = [
 
 export const t3: Module = {
   id: 't3',
+  category: 'agents',
   sources: () => [threads],
   read: async (reg) => {
     const [k, all, hub] = [await known(reg), await servers(reg), await reg.enabled('tools')]

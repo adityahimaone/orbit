@@ -745,3 +745,9 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .mailrow .chip{margin-left:0}
 .reader{display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
 .mailbody{margin:6px 0 14px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.bellbtn{position:relative}
+.bellbtn .count{position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--dng);color:#fff;font-size:11px;font-weight:600;line-height:16px}
+.bell{display:flex;flex-direction:column;gap:12px}
+.bell h3{margin:6px 0 0;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2)}
+.bell .list li{padding:10px 0}
+.bell .list li.new p:first-child,.bell .list li.new .status{font-weight:600}

@@ -84,6 +84,7 @@ async function attention(reg: Registry) {
 
 export const jev: Module = {
   id: 'jev',
+  category: 'agents',
   sources,
   read: view,
   reads: [{ path: /^calls$/, run: (reg, _, query) => calls(reg, query) }],
