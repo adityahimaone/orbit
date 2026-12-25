@@ -26,6 +26,7 @@ import (
 const help = `orbit-link             keep the connection to Orbit open
 orbit-link key         print the public key to enter in Orbit; makes the key the first time
 orbit-link check       start every server in link.json and show which tools would be shared
+orbit-link scan        run the checks of the "scan" part once and print what they found
 orbit-link manage      show whether Orbit may change link.json
 orbit-link manage CODE let it, with the code from Orbit > Harness. Each change needs your passkey,
                        and one that lets Orbit do more also waits for "approve" here
@@ -99,6 +100,8 @@ func run(args []string) error {
 		return approve(p)
 	case "undo":
 		return undo(p)
+	case "scan":
+		return scanOnce(p)
 	case "vault":
 		return checkVault(p, args[1:])
 	case "tools", "describe", "call", "resume":
@@ -378,6 +381,21 @@ func client(p link.Places, secrets *[]string) (c *link.Client, end func(), err e
 	}
 	if len(file.Terminals) > 0 {
 		c.Shells = link.NewShells(file.Terminals, hide)
+	}
+	if file.Scan != nil {
+		if n := file.Scan.Token; n != "" {
+			// The token is for reading repositories here; no other program gets to see it.
+			if os.Getenv(n) == "" {
+				if v, ok, _ := link.Store(p).Get(n); ok {
+					_ = os.Setenv(n, v)
+				}
+			}
+			hide = append(hide, n)
+			if !slices.Contains(*secrets, n) {
+				*secrets = append(*secrets, n)
+			}
+		}
+		c.Scan = link.NewScanner(*file.Scan, filepath.Join(filepath.Dir(p.Key), "scan.json"), hide)
 	}
 	if file.Runs != nil {
 		// The output of runs that Orbit has not confirmed is kept next to the key.

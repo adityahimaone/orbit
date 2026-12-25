@@ -5,7 +5,7 @@ export default {
   app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi', crashTitle: 'Halaman ini berhenti bekerja', crashText: 'Muat ulang untuk melanjutkan. Datamu di server tidak terpengaruh.', reload: 'Muat ulang', stale: 'Yang live kode lama ({{commit}}); deploy terakhir {{latest}}. Jalankan lagi workflow deploy, kecuali memang sengaja rollback.' },
   nav: {
     context: 'Konteks',
-    hub: 'Hub', kanban: 'Kanban', work: 'Kerja', boards: 'Board', runs: 'Run', harness: 'Harness', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Akun', mailRules: 'Aturan', digest: 'Ringkasan', inbox: 'Kotak masuk', mail: 'Email', notices: 'Notifikasi', databases: 'Database', overview: 'Ringkasan', callLog: 'Panggilan', playground: 'Uji coba', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
+    hub: 'Hub', security: 'Keamanan', checks: 'Pemeriksaan', playbooks: 'Playbook', kanban: 'Kanban', work: 'Kerja', boards: 'Board', runs: 'Run', harness: 'Harness', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Akun', mailRules: 'Aturan', digest: 'Ringkasan', inbox: 'Kotak masuk', mail: 'Email', notices: 'Notifikasi', databases: 'Database', overview: 'Ringkasan', callLog: 'Panggilan', playground: 'Uji coba', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
     monitor: 'Infrastruktur', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
     unread_one: '{{count}} pemberitahuan baru', unread_other: '{{count}} pemberitahuan baru',
     needsAttention_one: '{{count}} perlu perhatian', needsAttention_other: '{{count}} perlu perhatian',
@@ -52,6 +52,7 @@ export default {
     db_full_soon_one: '{{name}} penuh sekitar 1 hari lagi',
     db_full_soon_other: '{{name}} penuh sekitar {{count}} hari lagi',
     db_allowance: '{{name}} sudah {{pct}}% dari jatah paket',
+    sec_secret: 'Secret bocor dan belum dirotasi', sec_malware: 'Ada paket berbahaya yang dipakai', sec_tripwire: 'Token umpan dipakai', sec_kev: 'Kerentanan yang sedang diserang mengenaimu', sec_exposed_admin: 'Port admin terbuka ke internet', sec_week_one: '{{count}} temuan keamanan untuk minggu ini', sec_week_other: '{{count}} temuan keamanan untuk minggu ini', sec_gap_one: '{{count}} pemeriksaan keamanan berhenti', sec_gap_other: '{{count}} pemeriksaan keamanan berhenti',
     db_backup_failed: 'Backup {{name}} gagal',
     db_backup_unreadable: 'Backup terakhir {{name}} tidak bisa dipakai restore',
     db_backup_many_one: '{{count}} database backup di Turso', db_backup_many_other: '{{count}} database backup di Turso, hapus yang lama',

@@ -4,6 +4,7 @@
 import { readings, saveMetrics } from './metrics.ts'
 import { host, spec } from './net.ts'
 import { powerOffer } from './power.ts'
+import { computerScan } from './security/store.ts'
 import { termSocket, Terminals, terminalOffer } from './terminal.ts'
 import type { Env } from './env.ts'
 import { ACTIVE, changed, finishRun } from './run-state.ts'
@@ -122,6 +123,7 @@ export class LinkHub {
         return Response.json({ ticket: await this.terms.ticket(t.machine, t.target) })
       }
       case '/term': return this.terms.attach(new URL(req.url))
+      case '/scan': return Response.json({ ok: this.send({ type: 'scan', id: 'scan' }) })
       case '/term-end': await this.terms.endAll('closed from Orbit'); return Response.json({ ok: true })
       case '/power': {
         const c = await req.json<{ target: string; action: string }>()
@@ -264,6 +266,7 @@ export class LinkHub {
     else if (m?.type === 'events') await this.events(ws, m)
     else if (m?.type === 'hello') await this.hello(ws, m)
     else if (m?.type === 'metrics') await this.metrics(ws, m.readings)
+    else if (m?.type === 'scan') await this.scan(ws, m)
     else if (m?.type === 'term' || m?.type === 'term-closed') await this.terms.computer(m.id, m.data, m.type === 'term-closed')
   }
 
@@ -276,6 +279,16 @@ export class LinkHub {
     await saveMetrics({ db: this.env.DB, now: seconds() }, a.machine, list)
   }
 
+  /** Only a computer whose file switches scanning on is listened to. */
+  private async scan(ws: WebSocket, m: Record<string, unknown>) {
+    const { machine } = ws.deserializeAttachment() as { machine: string }
+    const db = this.env.DB
+    const on = await db.prepare("SELECT 1 FROM machines WHERE id = ? AND enabled = 1 AND scan <> ''").bind(machine).first()
+    if (!on || (await db.prepare("SELECT 1 FROM modules WHERE id = 'security' AND enabled = 0").first())) return
+    await computerScan(db, seconds(), machine, m)
+    await db.batch([changed(db)])
+  }
+
   private async hello(ws: WebSocket, m: Record<string, unknown>) {
     const list = offers(m.servers)
     if (!list) return ws.close(1008, 'bad hello')
@@ -285,11 +298,12 @@ export class LinkHub {
     const power = m.power ? powerOffer(m.power) : null
     const terminals = m.terminals ? terminalOffer(m.terminals) : null
     const manage = MANAGE.includes(m.manage as string) ? (m.manage as string) : ''
+    const scan = Array.isArray(m.scan) ? m.scan.filter((s): s is string => typeof s === 'string' && /^[a-z]{2,20}$/.test(s)).slice(0, 10) : []
     const hardware = m.specs as { host?: unknown } | undefined
     const name = host(hardware?.host)
     const own = spec(hardware)
     await db.batch([
-      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, terminals = ?, version = ?, host = ?, manage = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), name ?? '', manage, seconds(), machine),
+      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, terminals = ?, version = ?, host = ?, manage = ?, scan = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), name ?? '', manage, scan.length ? JSON.stringify(scan) : '', seconds(), machine),
       // Whatever was wrong may be fixed now, so the next run checks these servers again.
       db.prepare('UPDATE connections SET checked_at = 0 WHERE url LIKE ?').bind(`link://${machine}/%`),
       ...(name && own ? [db.prepare('INSERT INTO device_specs VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at WHERE data <> excluded.data').bind(name, JSON.stringify(own), seconds())] : []),

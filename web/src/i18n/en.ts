@@ -4,7 +4,7 @@ export default {
   app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry', crashTitle: 'This page stopped working', crashText: 'Reload to continue. Your data on the server is not affected.', reload: 'Reload', stale: 'Older code is live ({{commit}}); the last deploy was {{latest}}. Run the deploy workflow again, unless you rolled back on purpose.' },
   nav: {
     context: 'Context',
-    hub: 'Hub', kanban: 'Kanban', work: 'Work', boards: 'Boards', runs: 'Runs', harness: 'Harness', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Accounts', mailRules: 'Rules', digest: 'Digest', inbox: 'Inbox', mail: 'Mail', notices: 'Notifications', databases: 'Databases', overview: 'Overview', callLog: 'Calls', playground: 'Playground', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
+    hub: 'Hub', security: 'Security', checks: 'Checks', playbooks: 'Playbooks', kanban: 'Kanban', work: 'Work', boards: 'Boards', runs: 'Runs', harness: 'Harness', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Accounts', mailRules: 'Rules', digest: 'Digest', inbox: 'Inbox', mail: 'Mail', notices: 'Notifications', databases: 'Databases', overview: 'Overview', callLog: 'Calls', playground: 'Playground', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
     monitor: 'Infrastructure', agents: 'Agents', records: 'Records', manage: 'Manage', plane: 'Personal control plane', menu: 'Orbit menu', resize: 'Resize the menu', connected: 'Connected', disconnected: 'Not refreshing', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',
     unread_one: '{{count}} new notice', unread_other: '{{count}} new notices',
     needsAttention_one: '{{count}} item needs attention', needsAttention_other: '{{count}} items need attention',
@@ -51,6 +51,7 @@ export default {
     db_full_soon_one: '{{name}} is full in about 1 day',
     db_full_soon_other: '{{name}} is full in about {{count}} days',
     db_allowance: '{{name}} is at {{pct}}% of the plan',
+    sec_secret: 'A secret is out and not rotated', sec_malware: 'A malicious package is in use', sec_tripwire: 'A decoy token was used', sec_kev: 'A vulnerability under attack affects you', sec_exposed_admin: 'An admin port is open to the internet', sec_week_one: '{{count}} security finding due this week', sec_week_other: '{{count}} security findings due this week', sec_gap_one: '{{count}} security check stopped working', sec_gap_other: '{{count}} security checks stopped working',
     db_backup_failed: 'Backup of {{name}} failed',
     db_backup_unreadable: 'The last backup of {{name}} cannot be restored from',
     db_backup_many_one: '{{count}} backup database in Turso', db_backup_many_other: '{{count}} backup databases in Turso, delete old ones',
