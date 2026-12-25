@@ -7,6 +7,36 @@ import { useLive } from '../live'
 import type { KanbanComputers } from '../types'
 import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader, Status } from '../ui/kit'
+import { Copy } from '../parts/Copy'
+
+/** A starting point for link.json, the same as in docs/DEPLOY.md, Runs. */
+const FILE = 'link.json'
+const EXAMPLE = `{
+  "servers": [],
+  "runs": {
+    "parallel": 2,
+    "minutes": 60,
+    "workspaces": [
+      { "id": "orbit", "path": "/Users/you/code/orbit", "harness": ["claude", "dsh"], "permission": "accept-edits" }
+    ]
+  }
+}`
+
+/** How to offer a folder. It is done on the computer, so this only shows what to write. */
+function Setup() {
+  return (
+    <div className="setup">
+      <p>{t('kanban.machines.nothing')}</p>
+      <ul className="m">
+        <li>{t('kanban.machines.file')}</li>
+        <li>{t('kanban.machines.keep')}</li>
+        <li>{t('kanban.machines.values')}</li>
+        <li>{t('kanban.machines.then')}</li>
+      </ul>
+      <Copy label={FILE} text={EXAMPLE} />
+    </div>
+  )
+}
 
 /** What each computer offers to run, and how its runs went. Read only: the computer decides. */
 export default function Harness({ go }: PageProps) {
@@ -38,7 +68,7 @@ export default function Harness({ go }: PageProps) {
                   ))}
                 </ul>
               </>
-            ) : <p className="m">{t('kanban.machines.nothing')}</p>}
+            ) : <Setup />}
             {!!m.stats.length && (
               <>
                 <h3>{t('kanban.machines.lately')}</h3>

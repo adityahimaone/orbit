@@ -555,7 +555,10 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .machinehead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 .machinehead>div:first-child{flex:1 1 220px;min-width:0}
 .harness .well>h3{margin:0;padding:14px 20px 8px;font-size:13px}
-.harness .well>p{margin:0;padding:14px 20px}
+.harness .setup{padding:14px 20px}
+.setup p{margin:0}
+.setup ul{margin:8px 0;padding-left:18px}
+.setup pre{overflow-x:auto}
 .offers{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px}
 .list .offers li{padding:8px 12px;min-height:44px}
 .list .offers li:first-child{border-top:0}
