@@ -14,6 +14,7 @@ import { cloudflare } from './modules/cloudflare.ts'
 import { usage } from './modules/usage.ts'
 import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
+import { jev } from './modules/jev.ts'
 import { kanban } from './modules/kanban.ts'
 import { renewal } from './modules/renewal.ts'
 import { t3 } from './modules/t3.ts'
@@ -34,7 +35,7 @@ import { type Change, describe, loosens, moved, owner } from './settings.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 import { hasKey } from './vault.ts'
 
-export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage]
+export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage, jev]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -328,6 +329,7 @@ const routes: Route[] = [
       { id: 'usage', name: 'Cloudflare analytics', configured: !!e.ORBIT_CF_ANALYTICS_TOKEN, env: 'ORBIT_CF_ANALYTICS_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Account Analytics: Read' },
       { id: 'github', name: 'GitHub', configured: !!e.ORBIT_GITHUB_TOKEN, env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
       { id: 'vault', name: 'MCP credentials', configured: hasKey(e), env: 'ORBIT_VAULT_KEY', scope: 'encrypts the tokens of MCP servers' },
+      { id: 'jev', name: 'Jev (TypeSafe)', configured: !!e.ORBIT_JEV_KEY, env: 'ORBIT_JEV_KEY', scope: 'ask Jev questions; it has no other permissions' },
       { id: 'telegram', name: 'Telegram', configured: configured(e), env: 'ORBIT_TELEGRAM_TOKEN, ORBIT_TELEGRAM_CHAT', scope: 'send messages to one chat' },
     ]
   }),

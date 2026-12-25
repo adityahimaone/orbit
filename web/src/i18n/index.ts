@@ -3,6 +3,7 @@
 import i18next from 'i18next'
 import { useSyncExternalStore } from 'react'
 import en from './en'
+import type jev from './jev.en'
 import type kanban from './kanban.en'
 import type link from './link.en'
 import type net from './net.en'
@@ -17,7 +18,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
+export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof jev, 'jev'> & Pick<typeof net, 'net'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -40,6 +41,7 @@ const parts = {
   pages: { en: () => import('./pages.en').then((m) => m.default), id: () => import('./pages.id').then((m) => m.default) },
   settings: { en: () => import('./settings.en').then((m) => ({ settings: m.default })), id: () => import('./settings.id').then((m) => ({ settings: m.default })) },
   t3: { en: () => import('./t3.en').then((m) => m.default), id: () => import('./t3.id').then((m) => m.default) },
+  jev: { en: () => import('./jev.en').then((m) => m.default), id: () => import('./jev.id').then((m) => m.default) },
   usage: { en: () => import('./usage.en').then((m) => m.default), id: () => import('./usage.id').then((m) => m.default) },
   net: { en: () => import('./net.en').then((m) => m.default), id: () => import('./net.id').then((m) => m.default) },
   link: { en: () => import('./link.en').then((m) => m.default), id: () => import('./link.id').then((m) => m.default) },
@@ -58,6 +60,8 @@ export const pageWords = () => words('pages')
 export const settingsWords = () => words('settings')
 /** The same for `t3.*`. */
 export const t3Words = () => words('t3')
+/** The same for `jev.*`. */
+export const jevWords = () => words('jev')
 /** The same for `usage.*`. */
 export const usageWords = () => words('usage')
 /** The same for `net.*`. */

@@ -2,6 +2,8 @@
 // through the same client, rules, approvals and history as every other server. Every answer says
 // how old the data is, so that an agent does not present old numbers as current.
 import { title } from './alerts.ts'
+import { askJev, callCap, parse, usedToday } from './jev.ts'
+import { today } from './modules/renewal.ts'
 import { MODERN } from './mcp.ts'
 import type { apps } from './modules/apps.ts'
 import type { Registry, State } from './registry.ts'
@@ -63,6 +65,16 @@ const tools: Record<string, Tool> = {
     const v = await view<{ items: { name: string; due: string; cycle: string; amount: string; days: number }[] }>(reg, 'renewal')
     return { renewals: v.items.filter((r) => named(a, r.name)).map(({ name, due, cycle, amount, days }) => ({ name, due, days_left: days, cycle, amount })) }
   } },
+  jev_decide: { module: 'jev', writes: true, description: 'Ask Jev, a decision model, about a text you give: a choice between options, a score on levels, or a yes/no probability (noul). Each call costs the owner money. Answers carry a calibrated confidence.', input: {
+    state: { type: 'string', description: 'The text to judge, up to 8000 characters.' },
+    questions: { type: 'object', description: 'Name to question: {"type":"choice","instructions":"...","criteria":{"option":"when it applies"}}, {"type":"score","instructions":"...","criteria":["lowest","highest"]} or {"type":"noul","instructions":"..."}. Up to 10.' },
+  }, required: ['state', 'questions'], run: async (reg, a, who) => {
+    // One agent may use up to half of the day, so that it can not leave the owner without any.
+    const mine = await reg.db.prepare('SELECT COUNT(*) AS n FROM jev_calls WHERE caller = ? AND at >= ?').bind(`agent:${who}`, Date.parse(`${today(reg.now())}T00:00:00+07:00`) / 1000).first<{ n: number }>()
+    if (mine!.n >= (await reg.setting(callCap)) / 2) throw new HttpError(429, 'jev_cap')
+    return askJev(reg, { caller: `agent:${who}`, feature: 'mcp', ...parse(a.state, a.questions) })
+  } },
+  jev_usage: { module: 'jev', description: 'How many Jev calls and tokens were used today and the daily caps.', run: async (reg) => ({ today: await usedToday(reg), call_cap: await reg.setting(callCap) }) },
   list_skills: { description: 'Instructions the owner wrote for agents. Look here before a task that may have its own way of working.', run: async (reg) => ({ skills: (await listSkills(reg)).map(({ name, description, updated_at }) => ({ name, description, updated: iso(updated_at) })) }) },
   read_skill: { description: 'The full instructions of one skill.', input: { name: { type: 'string', description: 'The name that `list_skills` returned.' } }, required: ['name'], run: async (reg, a) => {
     const s = await readSkill(reg, a.name)

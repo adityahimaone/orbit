@@ -731,3 +731,8 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .linkchanges{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
 .linkchanges p{margin:0}
 .linkchanges li:first-child{border-top:0}
+
+/* Numbers side by side, each with its name above and a note below. */
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));list-style:none;margin:0;padding:0}
+.stats li{display:flex;flex-direction:column;gap:2px;padding:14px var(--pad);min-width:0}
+.stats strong{font-size:var(--t-2xl);line-height:1.2;font-weight:500;letter-spacing:-.03em;overflow-wrap:anywhere}

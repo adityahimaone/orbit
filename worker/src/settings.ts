@@ -8,7 +8,7 @@ import { HttpError } from './util.ts'
 
 export type Names = readonly string[]
 export type Value = string | number | boolean | Names
-export type Unit = 'duration' | 'days' | 'hour' | 'percent' | 'ms'
+export type Unit = 'duration' | 'days' | 'hour' | 'percent' | 'ms' | 'count'
 
 export type Setting<T extends Value = Value> = {
   /** `group.page.name`: the first two parts are the page it is shown on. Never reuse the key of a removed setting. */

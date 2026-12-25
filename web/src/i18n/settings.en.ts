@@ -41,6 +41,7 @@ export default {
         devices: { label: 'Devices', note: 'Important devices offline, full disks, Tailscale keys that expire.' },
         cloudflare: { label: 'Cloudflare', note: 'Sites that do not answer, certificates and the Orbit token that expire.' },
         usage: { label: 'Usage', note: 'A free limit at 70% and at 90%.' },
+        jev: { label: 'Jev', note: 'The daily cap is reached, or the pinned model is gone.' },
         github: { label: 'GitHub', note: 'Failed CI and Dependabot findings.' },
         renewal: { label: 'Renewal', note: 'Bills and domains that are due soon.' },
         vault: { label: 'Passwords', note: 'Leaked passwords, and reminders with the name you gave them.' },
@@ -55,6 +56,11 @@ export default {
       },
     },
     modules: {
+      jev: {
+        calls: { label: 'Calls a day', note: 'Orbit stops asking Jev for the rest of the day (WIB). One agent gets at most half.' },
+        tokens: { label: 'Input tokens a day', note: 'What Jev bills. A million tokens cost about $0.04.' },
+        sure: { label: 'Trust an answer from', note: 'Below this confidence an answer is marked for you to check.' },
+      },
       apps: { slow: { label: 'Slow limit for new apps', note: 'An app that answers later than this counts as slow. Apps you already added keep their own limit.' } },
       devices: { disk: { label: 'Disk is too full at', note: 'Counts for every device that reports its disk.' } },
       cloudflare: { cert: { label: 'Notice before something expires', note: 'For certificates and for the Cloudflare token Orbit uses.' } },
@@ -98,7 +104,7 @@ export default {
   changePin: 'Change PIN', createPin: 'Create PIN', pinNote: 'An open screen is not enough: Orbit asks for your passkey, unless you signed in with it a moment ago.', newPin: 'New PIN, at least 6 characters', savePin: 'Save PIN', pinSaved: 'PIN saved.',
   stepUp: 'Adding or deleting a passkey and changing the PIN ask for your passkey again after a while. You choose how long under Lock and session.',
   openModule: 'Settings of {{name}}', module: 'Module', moduleOn: 'Switched on', moduleOnNote: 'Off: not polled, not readable, and gone from the attention list. Its settings are kept.', moduleOffNote: 'Its settings are hidden, and come back unchanged.', repoSwitch: 'Watch {{name}}', repoOn: 'Watching {{name}}.', repoOff: 'Ignoring {{name}}.', noRepos: 'No repositories read yet.', moduleSwitch: 'Module {{name}}', moduleSaved: 'Module updated.',
-  about: { usage: 'Reads how much of the free Cloudflare and GitHub limits is used.', kanban: 'Keeps your boards and cards in the Orbit database. It does not run anything.', t3: 'Lists the threads of the T3 Code projects you chose, and starts, messages or stops one when you ask. Starting and messaging need your passkey.', apps: 'Checks your apps every minute and shows services and timers of the VPS. It never restarts anything.', devices: 'Reads tailnet status. Power and terminals only reach what you listed on the VPS, and ask for your passkey.', cloudflare: 'Reads zones, DNS, Workers, R2 and checks sites.', github: 'Reads pull requests, CI and Dependabot findings.', renewal: 'Dates you enter yourself.', vault: 'Keeps numbers that your own computer counted in Bitwarden, and your own reminders. It cannot open your vault.', tools: 'Reads which tools your MCP servers offer and keeps your rules for them. Tokens are stored encrypted.' },
+  about: { jev: 'Keeps a log of what Orbit asked Jev and what it cost, and lets agents ask it over MCP. The text that was judged is never stored.', usage: 'Reads how much of the free Cloudflare and GitHub limits is used.', kanban: 'Keeps your boards and cards in the Orbit database. It does not run anything.', t3: 'Lists the threads of the T3 Code projects you chose, and starts, messages or stops one when you ask. Starting and messaging need your passkey.', apps: 'Checks your apps every minute and shows services and timers of the VPS. It never restarts anything.', devices: 'Reads tailnet status. Power and terminals only reach what you listed on the VPS, and ask for your passkey.', cloudflare: 'Reads zones, DNS, Workers, R2 and checks sites.', github: 'Reads pull requests, CI and Dependabot findings.', renewal: 'Dates you enter yourself.', vault: 'Keeps numbers that your own computer counted in Bitwarden, and your own reminders. It cannot open your vault.', tools: 'Reads which tools your MCP servers offer and keeps your rules for them. Tokens are stored encrypted.' },
   upstream: {
     title: 'Outside services', note: 'A service that keeps failing is cut off for a while, so the rest of Orbit goes on. Cut one off yourself if it misbehaves.',
     ok: '{{name}} is being called', failing: '{{name}} failed {{count}} times in a row', cut: '{{name}} is cut off', stop: 'Cut off', try: 'Try now', retry: 'Tries again at {{time}}.',
