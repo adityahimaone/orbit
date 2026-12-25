@@ -123,3 +123,17 @@ export function flowLayout(nodes: FlowNode[], links: FlowLink[], width: number, 
   for (const r of [...ribbons].sort((p, q) => by.get(p.from)!.y - by.get(q.from)!.y)) r.y1 = by.get(r.to)!.y + take(`in ${r.to}`, r.h1)
   return { blocks, ribbons }
 }
+
+/** What fits inside a half ring that is `width` wide: the size of the number and whether the line under it fits too. */
+export function dialFit(width: number, value: string, sub = ''): { size: number; value: boolean; sub: boolean } {
+  const inner = width * 0.38 // the inner radius: 76 of the 200 units of the drawing
+  const fits = (top: number, text: number) => top < inner && text / 2 + 4 <= Math.sqrt(inner * inner - top * top)
+  const largest = Math.floor(Math.min(32, width * 0.16))
+  for (const withSub of sub ? [true, false] : [false]) {
+    const under = withSub ? 15 : 0
+    for (let size = largest; size >= 14; size--) {
+      if (fits(under + size * 1.05, value.length * size * 0.6) && (!withSub || fits(under, sub.length * 6.4))) return { size, value: true, sub: withSub }
+    }
+  }
+  return { size: 14, value: false, sub: false }
+}

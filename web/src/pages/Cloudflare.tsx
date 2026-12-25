@@ -36,8 +36,8 @@ export default function Cloudflare() {
                   <div className="pageviz">
                     <div className="pageviz-grid withdial">
                       <div className="pageviz-pane">
-                        <Dial value={(soonest.days / full) * 100} marks={[(3 / full) * 100, (notice / full) * 100]} color={markColor[tone(soonest.days) ?? 'ok']} label={t('net.viz.cfTlsGauge', { days: soonest.days })} />
-                        <p className="dialtext"><strong>{left(soonest.days)}</strong><span className="m">{soonest.name}</span></p>
+                        <Dial max={260} text={left(soonest.days)} bad={tone(soonest.days) === 'danger'} value={(soonest.days / full) * 100} marks={[(3 / full) * 100, (notice / full) * 100]} color={markColor[tone(soonest.days) ?? 'ok']} label={t('net.viz.cfTlsGauge', { days: soonest.days })} />
+                        <p className="dialtext"><span className="m">{soonest.name}</span></p>
                       </div>
                       <div className="pageviz-pane">
                         <p className="m">{t('net.viz.tlsRunway')}</p>

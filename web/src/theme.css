@@ -381,9 +381,10 @@ path.area{fill:var(--act);opacity:.16}
 .item .row{margin-top:8px}
 .snoozed{border-top:1px solid var(--line);padding:8px var(--pad)}
 .snoozed p{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.globe{height:620px}
-.globe .well{display:flex;flex-direction:column;min-height:0;background:radial-gradient(60% 60% at 50% 46%,color-mix(in srgb,var(--act) 16%,var(--card)),var(--card) 75%)}
-.globe canvas{flex:1;min-height:0;width:100%;touch-action:pan-y;cursor:grab}
+.mapbody{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--sp-2);margin:calc(-1 * var(--sp-2)) -14px calc(-1 * var(--sp-3));padding-top:var(--sp-2);background:radial-gradient(60% 60% at 50% 46%,color-mix(in srgb,var(--act) 16%,var(--card)),var(--card) 75%)}
+.mapbody>.seg{align-self:center;flex:none}
+.mapbody>.sa{flex:none}
+.mapbody canvas{flex:1;min-height:0;width:100%;touch-action:pan-y;cursor:grab}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:4px 12px 12px}
 .chips button{flex:1 0 112px;min-height:58px;flex-direction:column;align-items:flex-start;gap:0;background:var(--s1);border-color:var(--line);border-radius:12px;padding:8px 12px;white-space:nowrap}
 .chips button[aria-pressed=true]{border-color:var(--act2);background:var(--tint)}
@@ -399,6 +400,7 @@ path.area{fill:var(--act);opacity:.16}
 .widget.w3{grid-column:span 3}
 .widget.w4{grid-column:1 / -1}
 .widget.h2{grid-row:span 2}
+.widget.h3{grid-row:span 3}
 .widget header,.whead{display:flex;gap:var(--sp-2);align-items:center;min-height:48px;padding:8px 14px}
 .widget header>div,.whead>div{flex:1;min-width:0}
 .widget header p,.whead p{margin:0;color:var(--ink3);font:var(--t-xs) var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -510,8 +512,14 @@ path.area{fill:var(--act);opacity:.16}
 .stack{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--sp-3)}
 .frame[data-shape=wide] .stack:not(:has(.fill)){justify-content:center}
 .fill{flex:1;min-height:0;display:flex;flex-direction:column}
-.dial{flex:1 1 0;min-height:0;display:flex;align-items:center;justify-content:center}
-.dial svg{width:100%;height:100%;max-width:200px;max-height:104px;fill:none;stroke-width:16}
+.dial{flex:1 1 0;min-height:0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.dialbox{position:relative;flex:none;aspect-ratio:200/104}
+.dialbox svg{display:block;width:100%;height:100%;fill:none;stroke-width:16}
+.dialin,.dialout{display:flex;flex-direction:column;align-items:center;margin:0;line-height:1.25;text-align:center;white-space:nowrap}
+.dialin{position:absolute;left:0;right:0;bottom:0;pointer-events:none}
+.dialin strong,.dialout strong{font-weight:500;line-height:1.05;letter-spacing:-.02em}
+.dialin .m,.dialout .m{font-size:var(--t-xs)}
+.dial strong.bad{color:var(--dngink)}
 
 .plot{min-width:0;font-size:var(--t-sm);font-variant-numeric:tabular-nums}
 .plot.fit,.plot.scroll{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
@@ -579,11 +587,12 @@ ul.plotlegend{list-style:none;margin:0;padding:0;font-size:var(--t-xs);font-vari
 .widget.dragging{opacity:.45;border-style:dashed;border-color:var(--ink2)}
 .grip{touch-action:none;cursor:grab;margin:-6px -10px 0 0}
 .wtools{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 6px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow);overflow-x:auto;scrollbar-width:none}
-.wsizepicker{display:flex;align-items:center;gap:2px;flex:1;justify-content:center;min-width:0}
-.wsizepill{min-height:28px;padding:0 7px;border-radius:var(--r-sm);border:1px solid transparent;background:none;color:var(--ink2);font:var(--t-xs) var(--mono);font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;transition:transform 160ms var(--out),background-color 160ms var(--out),color 160ms var(--out),border-color 160ms var(--out)}
-.wsizepill:active{transform:scale(.95)}
-.wsizepill[aria-pressed=true]{background:var(--act);color:#fff;font-weight:600}
-@media(hover:hover) and (pointer:fine){.wsizepill:not([aria-pressed=true]):hover{background:var(--s2);color:var(--ink)}}
+.wsizenow{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px;border-radius:var(--r-sm);border:1px solid var(--line);background:none;color:var(--ink);font:var(--t-xs) var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;transition:transform 160ms var(--out),background-color 160ms var(--out)}
+.wsizenow:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.wsizenow:hover{background:var(--s2)}}
+.wset{display:flex;flex-direction:column;gap:var(--sp-3)}
+.wsetlist{display:flex;flex-direction:column}
+.wset p{margin:0}
 .widget .empty{flex:1;padding:0!important;font-size:13px!important}
 .widget .chart{flex:1;min-height:0;height:auto;margin:6px -14px -12px;width:calc(100% + 28px)}
 @media(hover:hover) and (pointer:fine){
@@ -660,12 +669,12 @@ ul.plotlegend{list-style:none;margin:0;padding:0;font-size:var(--t-xs);font-vari
 @media(max-width:1100px){
   .anchor,.cols,.master{grid-template-columns:minmax(0,1fr)}
   .attention{height:auto;max-height:560px}
-  .globe{height:520px}
   .kpi .well{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpi button:nth-child(3){border-left:0}
   .kpi button:nth-child(n+3){border-top:1px solid var(--line)}
   .wgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .widget.w3,.widget.w4{grid-column:1/-1}
+  .widget.h3{grid-row:span 2}
 }
 @media(max-width:800px){
   .shell{padding:0}
@@ -686,7 +695,6 @@ ul.plotlegend{list-style:none;margin:0;padding:0;font-size:var(--t-xs);font-vari
   .tabbar [aria-current]{color:var(--ink)}
   .tabbar [aria-current] .ic{color:#fff;background:var(--act)}
   .tabbar .badge{position:absolute;top:1px;left:calc(50% + 12px)}
-  .globe{height:460px}
   .widget.w2,.widget.w3,.widget.w4{grid-column:1/-1}
 }
 @media(max-width:560px){
@@ -774,9 +782,8 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .pageviz{padding:var(--sp-4) var(--pad);display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .pageviz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--sp-4);align-items:stretch;min-width:0}
 .pageviz-grid.withdial{grid-template-columns:minmax(200px,1fr) minmax(0,3fr)}
-.pageviz .dial{flex:none;height:104px}
+.pageviz .dial{flex:none;height:136px}
 .dialtext{display:flex;flex-direction:column;align-items:center;margin:0;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
-.dialtext strong{font-size:var(--t-lg);font-weight:500}
 .dialtext .m{max-width:100%;overflow-wrap:anywhere}
 .pageviz>.m,.pageviz-pane>.m{margin:0}
 .pageviz-pane{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
@@ -1070,4 +1077,4 @@ td .spark{position:static;display:block;width:90px;height:28px}
 @media (max-width:720px){.facts{grid-template-columns:minmax(0,1fr)}}
 .bellbtn .count.dotonly{top:6px;right:6px;min-width:8px;width:8px;height:8px;padding:0}
 /* Fingers need room: 40 px at least where the pointer is coarse. */
-@media(pointer:coarse){button,.aslink,.small,.link{min-height:40px}.icon,.wsizebtn,.hero-shuffle{width:40px;height:40px;min-height:40px}.wsizepill{min-height:40px;padding:0 10px}}
+@media(pointer:coarse){button,.aslink,.small,.link{min-height:40px}.icon,.wsizebtn,.hero-shuffle{width:40px;height:40px;min-height:40px}.wsizenow{min-height:40px}}

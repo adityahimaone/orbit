@@ -1,10 +1,11 @@
 // Orbit's own charts: ranked rows, segmented bars, treemap, columns, flow, heatmap and dial. They measure the space they get and
 // decide what fits, so labels never touch and what is left out is counted. Lines are in viz.tsx.
-import { type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { number, type Mark } from '../format'
 import { t } from '../i18n'
-import { capacity, type FlowLink, flowLayout, type FlowNode, labelStep, shorten, treemap, type Part } from '../plot'
+import type { Part as WidgetPart } from '../layout'
+import { capacity, dialFit, type FlowLink, flowLayout, type FlowNode, labelStep, shorten, treemap, type Part } from '../plot'
 import { Button } from './button'
 import { Dot } from './kit'
 import { Scroll } from './scroll'
@@ -195,17 +196,33 @@ export function Segments({ parts, label, format = number }: { parts: RowPart[]; 
   )
 }
 
-/** A half ring for one share of a limit. The small marks are where it gets tight. The number itself stands beside it. */
-export function Dial({ value, marks = [], color = 'var(--g1)', label }: { value: number; marks?: number[]; color?: string; label: string }) {
+/**
+ * A half ring for one share of a limit, with the number inside it. The small marks are where it gets tight.
+ * What does not fit inside the ring goes under it, so text never touches the ring.
+ */
+export function Dial({ value, marks = [], color = 'var(--g1)', label, text, sub, bad, max = 220 }: { value: number; marks?: number[]; color?: string; label: string; text?: string; sub?: string; bad?: boolean; max?: number }) {
+  const [ref, { w, h }] = useSize<HTMLDivElement>()
   const part = Math.max(0, Math.min(100, value))
   const arc = 'M16 100A84 84 0 0 1 184 100'
+  const room = (under: number) => Math.max(0, Math.floor(Math.min(max, w, ((h - under) * 200) / 104)))
+  let width = room(0)
+  const fit = dialFit(width, text ?? '', sub)
+  // A line that goes under the ring takes its height from the ring.
+  const under = (text && !fit.value ? 22 : 0) + (sub && !fit.sub ? 18 : 0)
+  if (under) width = room(under)
+  const number_ = text && <strong className={bad ? 'bad' : undefined} style={{ fontSize: fit.value ? fit.size : undefined }}>{text}</strong>
+  const line = sub && <span className="m">{sub}</span>
   return (
-    <div className="dial" role="img" aria-label={label}>
-      <svg viewBox="0 0 200 104" aria-hidden="true">
-        <path d={arc} pathLength={100} stroke="var(--ch-track)" />
-        {part > 0 && <path d={arc} pathLength={100} stroke={color} strokeDasharray={`${part} 200`} />}
-        {marks.map((m) => <path key={m} d={arc} pathLength={100} stroke="var(--card)" strokeDasharray="1 200" strokeDashoffset={-m} />)}
-      </svg>
+    <div className="dial" role="img" aria-label={label} ref={ref}>
+      <div className="dialbox" style={{ width }}>
+        <svg viewBox="0 0 200 104" aria-hidden="true">
+          <path d={arc} pathLength={100} stroke="var(--ch-track)" />
+          {part > 0 && <path d={arc} pathLength={100} stroke={color} strokeDasharray={`${part} 200`} />}
+          {marks.map((m) => <path key={m} d={arc} pathLength={100} stroke="var(--card)" strokeDasharray="1 200" strokeDashoffset={-m} />)}
+        </svg>
+        <p className="dialin">{fit.value && number_}{fit.sub && line}</p>
+      </div>
+      {under > 0 && <p className="dialout">{!fit.value && number_}{!fit.sub && line}</p>}
     </div>
   )
 }
@@ -334,22 +351,32 @@ export type Shape = 'small' | 'wide' | 'large'
 /** The three layouts of a widget. They follow the real space, not the size that was picked. */
 export const shapeOf = ({ w, h }: Size): Shape => (h >= 230 ? 'large' : w >= 420 ? 'wide' : 'small')
 
-/** A widget body: one big number, a chart, and in the large layout a list. */
-export function Frame({ value, label, note, tone, chart, list, foot }: { value: ReactNode; label: string; note?: string; tone?: 'bad' | 'soon'; chart?: (shape: Shape, size: Size) => ReactNode; list?: ReactNode; foot?: ReactNode }) {
+/** What the settings of one widget switch off or rename. Outside a widget it is empty. */
+export const Look = createContext<{ off?: readonly WidgetPart[]; label?: string }>({})
+
+/**
+ * A widget body: one big number, a chart, and in the large layout a list. `dial` replaces the chart in the small
+ * layout and takes the big number inside it.
+ */
+export function Frame({ value, label, note, tone, chart, dial, list, foot }: { value: ReactNode; label: string; note?: string; tone?: 'bad' | 'soon'; chart?: (shape: Shape, size: Size) => ReactNode; dial?: (number: string | undefined) => ReactNode; list?: ReactNode; foot?: ReactNode }) {
   const [ref, size] = useSize<HTMLDivElement>()
+  const { off = [], label: own } = useContext(Look)
   const shape = shapeOf(size)
+  const show = (part: WidgetPart) => !off.includes(part)
+  const inside = shape === 'small' && !!dial && show('chart')
+  const words = own || label
   return (
     <div className="frame" data-shape={shape} ref={ref}>
       {size.w > 0 && (
         <>
           <TipArea className="kpi-side">
-            <strong className={tone ? `big ${tone}` : undefined}>{value}</strong>
-            <span className="m cut" data-tip={label}>{label}</span>
-            {note && shape !== 'small' && <span className="m cut" data-tip={note}>{note}</span>}
+            {show('value') && !inside && <strong className={tone ? `big ${tone}` : undefined}>{value}</strong>}
+            {show('value') && <span className="m cut" data-tip={words}>{words}</span>}
+            {note && show('note') && shape !== 'small' && <span className="m cut" data-tip={note}>{note}</span>}
             {foot && shape !== 'small' && <span className="kpi-foot">{foot}</span>}
           </TipArea>
-          {chart && <div className="framechart">{chart(shape, size)}</div>}
-          {list && shape === 'large' && <div className="framelist">{list}</div>}
+          {chart && show('chart') && <div className="framechart">{inside ? dial(show('value') ? String(value) : undefined) : chart(shape, size)}</div>}
+          {list && show('list') && shape === 'large' && <div className="framelist">{list}</div>}
         </>
       )}
     </div>
