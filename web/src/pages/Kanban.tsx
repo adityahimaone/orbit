@@ -1,0 +1,105 @@
+import { useEffect, useMemo, useState } from 'react'
+import { act, toast } from '../actions'
+import { api } from '../api'
+import type { PageProps } from '../App'
+import { t } from '../i18n'
+import { canMove, type CardStatus, place, statuses } from '../kanban'
+import { reload, useLive } from '../live'
+import { type Card, KanbanColumn } from '../parts/KanbanColumn'
+import { KanbanDetail } from '../parts/KanbanDetail'
+import { BoardForm, CardForm } from '../parts/KanbanForms'
+import type { KanbanBoards, KanbanView } from '../types'
+import { Button } from '../ui/button'
+import { SearchBox } from '../ui/form'
+import { Icon } from '../ui/icons'
+import { Card as Panel, Empty, Load, PageHeader } from '../ui/kit'
+import { Picker } from '../ui/picker'
+import { Scroll } from '../ui/scroll'
+
+const LAST = 'orbit.board'
+type Move = { id: string; to: CardStatus; before: string | null }
+
+function Board({ view, card, open }: { view: KanbanView; card: string | null; open: (id: string | null) => void }) {
+  const [text, setText] = useState('')
+  const [label, setLabel] = useState('')
+  const [priority, setPriority] = useState('')
+  const [dragged, setDragged] = useState<string | null>(null)
+  const [pending, setPending] = useState<Move | null>(null)
+  // New data from the server replaces what was shown in advance.
+  useEffect(() => setPending(null), [view])
+  const cards = useMemo(() => (pending ? place(view.cards, pending.id, pending.to, pending.before) : view.cards), [view, pending])
+  const all = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
+  const labels = useMemo(() => [...new Set(view.cards.flatMap((c) => c.labels))].sort(), [view])
+  const readOnly = !!view.board.archived_at
+
+  const move = async (id: string, to: CardStatus, before: string | null = null) => {
+    const c = view.cards.find((x) => x.id === id)
+    if (!c || pending) return
+    setPending({ id, to, before })
+    let status = to
+    const ok = await act(async () => { status = (await api<{ status: CardStatus }>(`/api/m/kanban/cards/${id}/move`, 'POST', { status: to, before, version: c.version })).status }, t('kanban.moved', { column: t(`kanban.status.${to}`) }))
+    if (!ok) { setPending(null); void reload() } else if (status !== to) toast(t('kanban.heldBack'))
+  }
+
+  const q = text.trim().toLowerCase()
+  // A label that was filtered on can disappear from the board; then the filter goes too.
+  const wanted = labels.includes(label) ? label : ''
+  const match = (c: Card) => (!q || [c.title, ...c.labels].some((v) => v.toLowerCase().includes(q))) && (!wanted || c.labels.includes(wanted)) && (!priority || c.priority === Number(priority))
+  const visible = cards.filter(match)
+  const held = dragged ? all.get(dragged) : undefined
+  return (
+    <>
+      {readOnly && <p className="banner">{t('kanban.archivedNote')}</p>}
+      <div className="row kfilters">
+        <SearchBox label={t('kanban.find')} placeholder={t('kanban.findHint')} value={text} onChange={setText} />
+        {!!labels.length && <Picker label={t('kanban.label')} hideLabel value={wanted} options={[['', t('kanban.anyLabel')] as const, ...labels.map((l) => [l, l] as const)]} onChange={setLabel} />}
+        <Picker label={t('kanban.priority')} hideLabel value={priority} options={[['', t('kanban.anyPriority')] as const, ...(['3', '2', '1'] as const).map((l) => [l as string, t(`kanban.level.p${l}`)] as const)]} onChange={setPriority} />
+      </div>
+      <Scroll label={t('kanban.columns')} axis="horizontal" className="kboard">
+        {statuses.map((s) => {
+          const column = visible.filter((c) => c.status === s)
+          return (
+            <KanbanColumn
+              key={s} board={view.board.id} status={s} all={all} readOnly={readOnly} dragged={dragged} open={open} onDrag={setDragged}
+              // Finished cards pile up, so the latest one is on top.
+              cards={s === 'done' ? column.sort((a, b) => b.updated_at - a.updated_at) : column}
+              accepts={!!held && canMove(held.mode, held.status, s) && !(s === 'done' && held.status === s)}
+              onDrop={(before) => { if (dragged && before !== dragged) void move(dragged, s, s === 'done' ? null : before); setDragged(null) }}
+            />
+          )
+        })}
+      </Scroll>
+      {card && <KanbanDetail id={card} cards={cards} open={open} move={move} readOnly={readOnly} onClose={() => open(null)} />}
+    </>
+  )
+}
+
+function Chosen({ id, card, open }: { id: string; card: string | null; open: (id: string | null) => void }) {
+  return <Load q={useLive<KanbanView>(`/api/m/kanban/boards/${id}`)}>{(view) => <Board view={view} card={card} open={open} />}</Load>
+}
+
+/** The owner's boards. The board and the open card are in the address, so both can be linked to. */
+export default function Kanban({ url, go }: PageProps) {
+  const q = useLive<KanbanBoards>('/api/m/kanban/list')
+  const [form, setForm] = useState<'new' | 'edit' | 'card' | null>(null)
+  const params = new URLSearchParams(url.split('?')[1])
+  const boards = q.data?.boards ?? []
+  const named = params.get('b') ?? localStorage.getItem(LAST)
+  const board = boards.find((b) => b.id === named) ?? boards[0]
+  const show = (b: string, card?: string | null) => { localStorage.setItem(LAST, b); go(`/kanban?b=${b}${card ? `&c=${card}` : ''}`) }
+  return (
+    <>
+      <PageHeader title={t('nav.kanban')} lead={t('kanban.lead')}>
+        {board && <Picker label={t('kanban.board')} hideLabel value={board.id} options={boards.map((b) => [b.id, `${b.emoji} ${b.name}${b.archived_at ? ` (${t('kanban.archived')})` : ''}`.trim()] as const)} onChange={(b) => show(b)} />}
+        {board && <Button type="button" className="icon btn" aria-label={t('kanban.editBoard')} onClick={() => setForm('edit')}><Icon name="set" size={16} /></Button>}
+        <Button type="button" className="btn" onClick={() => setForm('new')}>{t('kanban.newBoard')}</Button>
+        {board && !board.archived_at && <Button type="button" className="primary" onClick={() => setForm('card')}><Icon name="plus" size={16} />{t('kanban.newCard')}</Button>}
+      </PageHeader>
+      <Load q={q}>{() => (board ? <Chosen key={board.id} id={board.id} card={params.get('c')} open={(c) => show(board.id, c)} /> : <Panel><Empty>{t('kanban.firstBoard')}</Empty></Panel>)}</Load>
+      {(form === 'new' || (form === 'edit' && board)) && (
+        <BoardForm board={form === 'edit' ? board : undefined} onClose={() => setForm(null)} done={(id) => { if (id) show(id); else { localStorage.removeItem(LAST); go('/kanban') } }} />
+      )}
+      {form === 'card' && board && <CardForm board={board.id} onClose={() => setForm(null)} />}
+    </>
+  )
+}

@@ -1,4 +1,5 @@
 import type { Item, Node, Params, SourceState } from './format'
+import type { CardMode, CardStatus } from './kanban'
 import type { Slot } from './ui/strip'
 
 export type AppState = 'up' | 'degraded' | 'down' | 'unknown' | 'paused'
@@ -72,3 +73,13 @@ export type T3Connection = { id: string; name: string; enabled: boolean; link: b
 export type T3 = { hub: boolean; max: number; sources: SourceState[]; connections: T3Connection[] }
 export type T3Options = { hidden: number; projects: (T3Project & { git: boolean })[]; models: { provider: string; model: string; label: string }[] }
 export type T3Detail = { thread: T3Thread; earlier: boolean; messages: { id: string; from: 'you' | 'agent'; text: string; cut: boolean; at: string }[] }
+
+export type KanbanBoard = { id: string; name: string; emoji: string; archived_at: number }
+export type KanbanBoards = { boards: (KanbanBoard & { cards: number; open: number })[] }
+export type KanbanCard = { id: string; board_id: string; parent_id: string | null; title: string; status: CardStatus; mode: CardMode; priority: number; due: string; labels: string[]; version: number; created_at: number; updated_at: number; needs: string[] }
+export type KanbanView = { board: KanbanBoard; cards: (KanbanCard & { comments: number })[] }
+export type KanbanDetail = KanbanCard & {
+  prompt: string; acceptance: string; comments: { id: number; author: string; body: string; at: number }[]
+  events: { id: number; actor: string; kind: string; data: { from?: CardStatus; to?: CardStatus; title?: string; fields?: string[] }; at: number }[]
+}
+export type KanbanFound = { cards: { id: string; title: string; board_id: string; board: string }[] }

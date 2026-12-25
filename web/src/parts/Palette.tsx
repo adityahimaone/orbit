@@ -8,7 +8,7 @@ import { lock } from '../lock'
 import { pages } from '../nav'
 import { pages as settingsPages, place } from '../settings/menu'
 import { label } from '../settings/words'
-import type { Apps, Devices, Renewals, Setting, Source } from '../types'
+import type { Apps, Devices, KanbanFound, Renewals, Setting, Source } from '../types'
 import { Icon, type IconName } from '../ui/icons'
 import { Modal } from '../ui/kit'
 
@@ -19,6 +19,7 @@ export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: st
   const apps = useLive<Apps>('/api/m/apps/list')
   const renewals = useLive<Renewals>('/api/m/renewal/list')
 
+  const cards = useLive<KanbanFound>('/api/m/kanban/find')
   const settings = useLive<Setting[]>('/api/settings')
 
   const all: Command[] = [
@@ -28,6 +29,7 @@ export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: st
     ...(apps.data?.monitors ?? []).map((m) => ({ id: `app:${m.id}`, name: m.name, group: moduleName('apps'), icon: 'pulse' as const, run: () => go(`/apps?a=${m.id}`) })),
     ...(devices.data?.nodes ?? []).map((n) => ({ id: `node:${n.name}`, name: n.name, group: t('palette.devices'), icon: 'dev' as const, run: () => go(`/devices?n=${encodeURIComponent(n.name)}`) })),
     ...(renewals.data?.items ?? []).map((i) => ({ id: `renewal:${i.id}`, name: i.name, group: moduleName('renewal'), icon: 'ren' as const, run: () => go('/renewal') })),
+    ...(cards.data?.cards ?? []).map((c) => ({ id: `card:${c.id}`, name: c.title, group: c.board, icon: 'board' as const, run: () => go(`/kanban?b=${c.board_id}&c=${c.id}`) })),
     { id: 'theme', name: t('palette.theme'), group: t('palette.appearance'), icon: 'sun', run: () => theme() },
     { id: 'widgets', name: t('palette.widgets'), group: t('palette.appearance'), icon: 'edit', run: () => go('/?edit=1') },
     {

@@ -12,6 +12,7 @@ import { apps } from './modules/apps.ts'
 import { cloudflare } from './modules/cloudflare.ts'
 import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
+import { kanban } from './modules/kanban.ts'
 import { renewal } from './modules/renewal.ts'
 import { t3 } from './modules/t3.ts'
 import { tools } from './modules/tools.ts'
@@ -26,7 +27,7 @@ import { type Change, loosens } from './settings.ts'
 import { body, HttpError, json } from './util.ts'
 import { hasKey } from './vault.ts'
 
-export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3]
+export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 

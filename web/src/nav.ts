@@ -15,7 +15,7 @@ const log = (id: 'audit' | 'sync' | 'attention' | 'alert' | 'dns'): Child => ({ 
  * Every tab of a page is a child here, so there is one place to look for it and it has its own address.
  */
 export const menu: Group[] = [
-  { entries: [{ id: 'hub', to: '/', label: 'nav.hub', icon: 'home' }] },
+  { entries: [{ id: 'hub', to: '/', label: 'nav.hub', icon: 'home' }, { id: 'kanban', to: '/kanban', label: 'nav.kanban', icon: 'board', module: 'kanban' }] },
   {
     label: 'nav.monitor',
     entries: [
