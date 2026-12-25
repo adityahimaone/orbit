@@ -36,7 +36,7 @@ export default {
   },
   apps: {
     title: 'Aplikasi', lead: 'Tiap aplikasi dicek setiap menit dari luar, lalu dibandingkan dengan laporan VPS.',
-    allUp_one: '{{count}} aplikasi menyala', allUp_other: 'Semua {{count}} aplikasi menyala', someBad_one: '{{count}} aplikasi butuh perhatian', someBad_other: '{{count}} aplikasi butuh perhatian', someUnknown_one: '{{count}} aplikasi belum ada hasil', someUnknown_other: '{{count}} aplikasi belum ada hasil',
+    upPaused_one: '{{up}} menyala, {{count}} dijeda', upPaused_other: '{{up}} menyala, {{count}} dijeda', allUp_one: '{{count}} aplikasi menyala', allUp_other: 'Semua {{count}} aplikasi menyala', someBad_one: '{{count}} aplikasi butuh perhatian', someBad_other: '{{count}} aplikasi butuh perhatian', someUnknown_one: '{{count}} aplikasi belum ada hasil', someUnknown_other: '{{count}} aplikasi belum ada hasil',
     state: { up: 'Menyala', degraded: 'Terganggu', down: 'Mati', unknown: 'Tidak diketahui', paused: 'Dijeda' },
     groups: { vps: 'Di VPS', cloudflare: 'Di Cloudflare', other: 'Di tempat lain' },
     cause: {

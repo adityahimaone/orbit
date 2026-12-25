@@ -10,7 +10,7 @@ import { Button } from '../ui/button'
 import { Option } from '../ui/checkbox'
 import { TextArea, TextField } from '../ui/form'
 import { Card, Empty, Load, PageHeader, Segmented, Skeleton, Sources, Status } from '../ui/kit'
-import { ExtLink } from '../ui/link'
+import { ExtLink, NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 import * as Table from '../ui/table'
 
@@ -53,7 +53,7 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   return <li><span className="m">{label}</span><strong>{value}</strong>{note && <span className="m">{note}</span>}</li>
 }
 
-function Overview({ d }: { d: JevView }) {
+function Overview({ d, go }: { d: JevView; go: (to: string) => void }) {
   const sum = (k: 'calls' | 'errors' | 'tokens_in' | 'low') => d.days.reduce((n, r) => n + r[k], 0)
   const calls = sum('calls')
   const share = (n: number) => (calls ? `${Math.round((n / calls) * 100)}%` : '—')
@@ -70,8 +70,12 @@ function Overview({ d }: { d: JevView }) {
         <ul className="stats">
           <Stat label={t('jev.calls')} value={number(d.today.calls)} note={t('jev.ofCap', { cap: number(d.caps.calls) })} />
           <Stat label={t('jev.tokens')} value={number(d.today.tokens)} note={t('jev.ofCap', { cap: number(d.caps.tokens) })} />
-          <Stat label={t('jev.cost')} value={money((sum('tokens_in') * d.price) / 1e6)} note={t('jev.estimate')} />
           <Stat label={t('jev.p95')} value={d.p95 === null ? '—' : t('jev.ms', { n: number(d.p95) })} />
+        </ul>
+      </Card>
+      <Card title={t('jev.month')}>
+        <ul className="stats">
+          <Stat label={t('jev.cost')} value={money((sum('tokens_in') * d.price) / 1e6)} note={t('jev.estimate')} />
           <Stat label={t('jev.low')} value={share(sum('low'))} note={t('jev.share', { count: sum('low') })} />
           <Stat label={t('jev.errors')} value={share(sum('errors'))} note={t('jev.share', { count: sum('errors') })} />
         </ul>
@@ -93,13 +97,13 @@ function Overview({ d }: { d: JevView }) {
             </Table.Table>
           </Card>
         </>
-      ) : <Card><Empty>{t('jev.none')}</Empty></Card>}
+      ) : <Card><Empty>{t('jev.log.never')} <NavLink className="btn small" to="/jev/playground" go={go}>{t('jev.log.try')}</NavLink></Empty></Card>}
       <p className="m">{t('jev.model', { model: d.model })}. {t('jev.modelNote')}</p>
     </>
   )
 }
 
-function Calls({ sure }: { sure: number }) {
+function Calls({ sure, go }: { sure: number; go: (to: string) => void }) {
   const [feature, setFeature] = useState('')
   const [outcome, setOutcome] = useState<'' | 'ok' | 'failed'>('')
   const [low, setLow] = useState(false)
@@ -108,17 +112,22 @@ function Calls({ sure }: { sure: number }) {
   const query = new URLSearchParams({ ...(feature && { feature }), ...(outcome && { outcome }), ...(low && { low: '1' }), ...(before.length && { before: String(before.at(-1)) }) })
   const q = useLive<{ calls: JevCall[]; more: boolean }>(`/api/m/jev/calls?${query}`)
   const filter = (set: () => void) => { set(); setBefore([]) }
+  // "Nothing was ever called" and "nothing matches" are different states; only the second needs filters.
+  const filtered = !!(feature || outcome || low)
+  const none = !filtered && !before.length && q.data?.calls.length === 0
+  const clear = () => filter(() => { setFeature(''); setOutcome(''); setLow(false) })
   return (
     <Card title={t('jev.log.title')} quiet>
-      <div className="filters">
+      {!none && <div className="filters">
         <Picker label={t('jev.log.feature')} value={feature} onChange={(v) => filter(() => setFeature(v))} options={[['', t('jev.log.all')], ['playground', featureName('playground')], ['mcp', featureName('mcp')], ['mail', featureName('mail')]]} />
         <Segmented label={t('jev.log.outcome')} value={outcome} onChange={(v) => filter(() => setOutcome(v))} options={[['', t('jev.log.all')], ['ok', t('jev.log.ok')], ['failed', t('jev.log.failed')]] as const} />
         <Option label={t('jev.log.unsure')} checked={low} onChange={(v) => filter(() => setLow(v))} />
-      </div>
+      </div>}
       <Load q={q}>
         {({ calls, more }) => (
           <>
-            {!calls.length && <Empty>{t('jev.log.empty')}</Empty>}
+            {none && <Empty>{t('jev.log.never')} <NavLink className="btn small" to="/jev/playground" go={go}>{t('jev.log.try')}</NavLink></Empty>}
+            {!none && !calls.length && <Empty>{t('jev.log.empty')} {filtered && <Button type="button" className="btn small" onClick={clear}>{t('jev.log.clear')}</Button>}</Empty>}
             <ul className="list">
               {calls.map((c) => (
                 <li key={c.id}>
@@ -197,7 +206,7 @@ function Playground({ sure }: { sure: number }) {
   )
 }
 
-export default function Jev({ url }: PageProps) {
+export default function Jev({ url, go }: PageProps) {
   const q = useLive<JevView>('/api/m/jev/list')
   const [now] = useState(Date.now)
   const tab = url.split('?')[0].split('/')[2]
@@ -209,9 +218,9 @@ export default function Jev({ url }: PageProps) {
       <Load q={q} rows={6}>
         {(d) => {
           if (!d.configured) return <Card><Empty>{t('jev.setup')}</Empty></Card>
-          if (tab === 'log') return <Calls sure={d.sure} />
+          if (tab === 'log') return <Calls sure={d.sure} go={go} />
           if (tab === 'playground') return <Playground sure={d.sure} />
-          return <><Sources sources={d.sources} now={now} /><Overview d={d} /></>
+          return <><Sources sources={d.sources} now={now} /><Overview d={d} go={go} /></>
         }}
       </Load>
     </>
