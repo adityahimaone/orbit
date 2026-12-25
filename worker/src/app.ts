@@ -16,6 +16,7 @@ import { usage } from './modules/usage.ts'
 import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
 import { jev } from './modules/jev.ts'
+import { databases } from './modules/databases.ts'
 import { mail } from './modules/mail.ts'
 import { kanban } from './modules/kanban.ts'
 import { renewal } from './modules/renewal.ts'
@@ -37,7 +38,7 @@ import { type Change, describe, loosens, moved, owner } from './settings.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 import { hasKey } from './vault.ts'
 
-export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage, jev, mail]
+export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage, jev, mail, databases]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 

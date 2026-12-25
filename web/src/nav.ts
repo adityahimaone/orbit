@@ -23,6 +23,7 @@ export const menu: Group[] = [
       { id: 'mail', label: 'nav.mail', icon: 'mail', module: 'mail', children: [{ to: '/mail', label: 'nav.inbox' }, { to: '/mail/digest', label: 'nav.digest' }, { to: '/mail/rules', label: 'nav.mailRules' }, { to: '/mail/accounts', label: 'nav.mailAccounts' }] },
       { id: 'devices', to: '/devices', label: 'nav.devices', icon: 'dev', module: 'devices' },
       { id: 'cloudflare', to: '/cloudflare', label: 'nav.cloudflare', icon: 'cloud', module: 'cloudflare' },
+      { id: 'databases', to: '/databases', label: 'nav.databases', icon: 'db', module: 'databases' },
       { id: 'usage', to: '/usage', label: 'nav.usage', icon: 'chart', module: 'usage' },
     ],
   },

@@ -128,3 +128,9 @@ export type NoticeView = {
   muted: string[]
   unread: number
 }
+
+export type DbProblem = { code: string; severity: 'danger' | 'warn' | 'info'; params?: Record<string, string | number> }
+export type Db = { id: string; provider: 'cloudflare' | 'turso' | 'custom'; kind: string; name: string; named: boolean; hidden: boolean; apps: string[]; region?: string; group?: string; host?: string; tables?: number; indexes?: number; ms?: number; error?: string; reads: number | null; writes: number | null; bytes: number | null; spark: number[]; at: number; problems: DbProblem[]; full?: number }
+export type DbView = { databases: Db[]; sources: SourceState[]; apps: string[]; statements: string[]; allowances: { provider: string; metric: string; used: number; limit: number; per: 'day' | 'month' | 'total' }[]; turso: boolean; cloudflare: boolean; vault: boolean }
+export type DbDetail = { database: Db; days: { day: string; reads?: number; writes?: number; bytes?: number }[]; limit: Record<string, number>; events: { at: number; action: string; params: Record<string, string> }[] }
+export type DbStatements = { statements: { query: string; rowsRead: number; rowsWritten: number; rowsReturned?: number; runs?: number }[]; failed: boolean }
