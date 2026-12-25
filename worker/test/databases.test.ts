@@ -42,7 +42,7 @@ describe('databases', () => {
       seen.push({ method: init?.method ?? 'GET', url })
       const { pathname } = new URL(url)
       if (pathname.endsWith('/databases')) return Response.json({ databases: [{ Name: 'cpns', DbId: 'abc', Hostname: 'cpns-me.turso.io', block_reads: false, block_writes: true, delete_protection: true }] })
-      if (pathname.endsWith('/organizations/me/usage')) return Response.json({ databases: [{ uuid: 'abc', total: { rows_read: 700, rows_written: 7, storage_bytes: 8192 } }] })
+      if (pathname.endsWith('/organizations/me/usage')) return Response.json({ organization: { usage: { databases: 1, rows_read: 700 }, databases: [{ uuid: 'abc', total: { rows_read: 700, rows_written: 7, storage_bytes: 8192 } }] } })
       if (pathname.endsWith('/subscription')) return Response.json({ subscription: { plan: 'starter' } })
       if (pathname.endsWith('/plans')) return Response.json({ plans: [{ name: 'starter', quotas: { rowsRead: 1000, rowsWritten: 1000, storage: 1e9 } }] })
       return Response.json({ database: { total: { rows_read: 10, rows_written: 1, storage_bytes: 8192 } } })

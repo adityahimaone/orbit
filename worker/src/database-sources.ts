@@ -52,7 +52,8 @@ async function quotas(reg: Registry): Promise<Record<string, number> | null> {
   try {
     const { subscription } = await turso<{ subscription?: { plan?: string; name?: string } }>(reg, '/subscription')
     const { plans } = await turso<{ plans?: { name: string; quotas?: Record<string, number> }[] }>(reg, '/plans')
-    quota = plans?.find((p) => p.name === (subscription?.plan ?? subscription?.name))?.quotas ?? {}
+    const mine = typeof subscription === 'string' ? subscription : subscription?.plan ?? subscription?.name
+    quota = (Array.isArray(plans) ? plans.find((p) => p.name === mine)?.quotas : undefined) ?? {}
   } catch (e) {
     if (!(e instanceof StatusError)) throw e
   }
@@ -62,14 +63,23 @@ async function quotas(reg: Registry): Promise<Record<string, number> | null> {
 
 type TursoDb = { Name: string; DbId: string; Hostname?: string; block_reads?: boolean; block_writes?: boolean; primaryRegion?: string; group?: string; delete_protection?: boolean }
 
+/**
+ * The organization's usage lists databases under `organization.databases`; next to it,
+ * `organization.usage.databases` is only their number. Anything that is not a list is skipped.
+ */
+export function usageTotals(answer: unknown) {
+  const a = answer as { databases?: unknown; organization?: { databases?: unknown } } | null
+  const list = [a?.organization?.databases, a?.databases].find(Array.isArray) as { uuid?: string; total?: Figures }[] | undefined
+  return new Map((list ?? []).map((d) => [String(d?.uuid), d?.total ?? {}]))
+}
+
 export async function loadTurso(reg: Registry) {
   const now = reg.now()
   const today = dayOf(now)
   if (demoMode(reg.env)) return demoTurso(reg)
   const list = (await turso<{ databases?: TursoDb[] }>(reg, '/databases')).databases
   if (!Array.isArray(list)) throw new Error('unexpected answer')
-  const usage = await turso<{ databases?: { uuid: string; total?: Figures }[] }>(reg, '/usage')
-  const totals = new Map((usage.databases ?? []).map((d) => [d.uuid, d.total ?? {}]))
+  const totals = usageTotals(await turso<unknown>(reg, '/usage'))
   const quota = await quotas(reg)
   const { results } = await reg.db.prepare("SELECT id, meta, synced_at FROM databases WHERE provider = 'turso'").all<{ id: string; meta: string; synced_at: number }>()
   const old = new Map(results.map((r) => [r.id, { meta: JSON.parse(r.meta) as Meta, synced: r.synced_at }]))
@@ -139,7 +149,7 @@ export async function tursoAllowances(reg: Registry, month: { reads: number; wri
 /** The top statements of one database, asked when its page is open. */
 export async function tursoStatements(reg: Registry, name: string) {
   const out = await turso<{ top_queries?: { query: string; rows_read: number; rows_written: number }[] | null }>(reg, `/databases/${encodeURIComponent(name)}/stats`)
-  return (out.top_queries ?? []).slice(0, 10).map((q) => ({ query: String(q.query).slice(0, 300), rowsRead: num(q.rows_read), rowsWritten: num(q.rows_written) }))
+  return (Array.isArray(out.top_queries) ? out.top_queries : []).slice(0, 10).map((q) => ({ query: String(q.query).slice(0, 300), rowsRead: num(q.rows_read), rowsWritten: num(q.rows_written) }))
 }
 
 type Cell = { type: string; value?: string }
