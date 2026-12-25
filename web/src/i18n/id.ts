@@ -1,7 +1,7 @@
 import type en from './en'
 
 export default {
-  app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi', crashTitle: 'Halaman ini berhenti bekerja', crashText: 'Muat ulang untuk melanjutkan. Datamu di server tidak terpengaruh.', reload: 'Muat ulang' },
+  app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi', crashTitle: 'Halaman ini berhenti bekerja', crashText: 'Muat ulang untuk melanjutkan. Datamu di server tidak terpengaruh.', reload: 'Muat ulang', stale: 'Yang live kode lama ({{commit}}); deploy terakhir {{latest}}. Jalankan lagi workflow deploy, kecuali memang sengaja rollback.' },
   nav: {
     hub: 'Hub', kanban: 'Kanban', work: 'Kerja', boards: 'Board', runs: 'Run', harness: 'Harness', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', usage: 'Usage', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
     monitor: 'Infrastruktur', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',

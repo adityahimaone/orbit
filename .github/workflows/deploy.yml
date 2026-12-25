@@ -39,4 +39,6 @@ jobs:
           CI: 'true'
         run: |
           pnpm exec wrangler d1 migrations apply orbit --remote --config wrangler.deploy.jsonc
-          pnpm exec wrangler deploy --config wrangler.deploy.jsonc
+          pnpm exec wrangler deploy --config wrangler.deploy.jsonc --var "ORBIT_COMMIT:$GITHUB_SHA"
+          pnpm exec wrangler d1 execute orbit --remote --config wrangler.deploy.jsonc --command \
+            "INSERT INTO deploys VALUES ('$GITHUB_SHA', unixepoch()) ON CONFLICT(sha) DO UPDATE SET at = excluded.at"

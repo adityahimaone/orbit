@@ -103,3 +103,5 @@ export type Usage = {
   limits: { metric: string; limit: number; per: 'day' | 'month' | 'total'; used: number | null }[]
   days: { day: string; data: Record<string, number | Record<string, number>> }[]
 }
+
+export type Version = { commit: string; latest: string; stale: boolean }

@@ -1,6 +1,6 @@
 // Source of truth for every string in the UI. id.ts is type-checked against it.
 export default {
-  app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry', crashTitle: 'This page stopped working', crashText: 'Reload to continue. Your data on the server is not affected.', reload: 'Reload' },
+  app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry', crashTitle: 'This page stopped working', crashText: 'Reload to continue. Your data on the server is not affected.', reload: 'Reload', stale: 'Older code is live ({{commit}}); the last deploy was {{latest}}. Run the deploy workflow again, unless you rolled back on purpose.' },
   nav: {
     hub: 'Hub', kanban: 'Kanban', work: 'Work', boards: 'Boards', runs: 'Runs', harness: 'Harness', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', usage: 'Usage', github: 'GitHub', renewal: 'Renewal', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
     monitor: 'Infrastructure', agents: 'Agents', records: 'Records', manage: 'Manage', plane: 'Personal control plane', menu: 'Orbit menu', resize: 'Resize the menu', connected: 'Connected', disconnected: 'Not refreshing', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',
