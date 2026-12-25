@@ -78,7 +78,7 @@ export function Sources({ sources, now }: { sources: SourceState[]; now: number 
       {sources.map((s) => (
         <li key={s.source}>
           <Dot s={s.state === 'live' ? 'ok' : 'unknown'} />
-          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ` (${t('source.stale')})`}{s.error && `, ${t('source.failed', { age: age(s.tried_at, now), error: s.error })}`}
+          {s.source}: {age(s.ok_at, now)}{s.state === 'stale' && ` (${t('source.stale')})`}{s.error && `, ${t('source.failed', { error: s.error })}`}
         </li>
       ))}
     </ul>

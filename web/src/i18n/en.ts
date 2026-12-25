@@ -18,7 +18,7 @@ export default {
   time: { never: 'never', now: 'just now' },
   status: { ok: 'Healthy', warn: 'Warning', danger: 'Critical', off: 'Down', unknown: 'Unknown' },
   source: {
-    unset: 'No source configured. See Settings, Sources.', failed: 'failed {{age}}: {{error}}', stale: 'STALE', notSet: '{{source}}, not configured',
+    unset: 'No source configured. See Settings, Sources.', failed: 'failed: {{error}}', stale: 'STALE', notSet: '{{source}}, not configured',
     manual: 'manual entry', records: 'Orbit records', refreshFailed: 'Refresh failed. You are looking at old data.',
   },
   mcp: {
