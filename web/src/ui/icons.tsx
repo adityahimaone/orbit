@@ -23,6 +23,7 @@ const paths = {
   x: <path d="M6 6l12 12M18 6L6 18" />,
   plus: <path d="M12 5v14M5 12h14" />,
   edit: <><rect x="4" y="4" width="7" height="9" rx="1.500" /><rect x="13" y="4" width="7" height="5" rx="1.500" /><rect x="4" y="15" width="7" height="5" rx="1.500" /><rect x="13" y="11" width="7" height="9" rx="1.500" /></>,
+  shield: <><path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></>,
   key: <><circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l3 3" /></>,
   updown: <path d="M8 9.500l4-4 4 4M8 14.500l4 4 4-4" />,
   sort: <path d="M8 5v14M5 16l3 3 3-3M16 19V5M13 8l3-3 3 3" />,

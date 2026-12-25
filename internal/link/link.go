@@ -35,6 +35,7 @@ type Client struct {
 	Power                        *Plugs   // nil: this computer turns nothing on or off
 	Shells                       *Shells  // nil: no terminals
 	Metrics                      *Metrics // nil: says nothing about itself
+	Scan                         *Scanner // nil: checks nothing for the Security Center
 	Edit                         *Editor  // nil: link.json is changed on this computer only
 }
 
@@ -136,6 +137,9 @@ func (c *Client) once(ctx context.Context) error {
 			hello["manage"] = state
 		}
 	}
+	if c.Scan != nil {
+		hello["scan"] = c.Scan.Offer()
+	}
 	// Terminals end with the connection they were opened on.
 	connected, gone := context.WithCancel(ctx)
 	defer gone()
@@ -152,6 +156,9 @@ func (c *Client) once(ctx context.Context) error {
 	slog.Info("connected to Orbit", "servers", len(offers))
 	if c.Metrics != nil {
 		go c.report(connected, conn)
+	}
+	if c.Scan != nil {
+		go c.Scan.Run(connected, func(v any) error { return conn.Write(connected, websocket.MessageText, raw(v)) })
 	}
 
 	heard := make(chan struct{}, 1)
@@ -177,6 +184,8 @@ func (c *Client) once(ctx context.Context) error {
 			continue
 		}
 		switch {
+		case m.Type == "scan" && c.Scan != nil:
+			c.Scan.Ask()
 		case m.Type == "call":
 			go c.answer(ctx, conn, m)
 		case m.Type == "power" && c.Power != nil:

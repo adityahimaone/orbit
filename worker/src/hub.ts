@@ -1,6 +1,7 @@
 // The MCP server that agents connect to: POST /mcp/<agent>. It offers three tools that find,
 // explain and run the tools of the connected servers. Every rule is checked here, never in
 // the agent. It keeps no session, so it answers both the 2026-07-28 protocol and older clients.
+import { tripped } from './agent.ts'
 import { matches } from '../../web/src/pattern.ts'
 import { approvalPath, ask, look, take, wait } from './approvals.ts'
 import { record } from './audit.ts'
@@ -57,6 +58,7 @@ async function authenticate(reg: Registry, req: Request, id: string, person: str
   // Each agent takes one way in: its token, or the sign-in of the person who set it up.
   const agent = person ? await reg.db.prepare('SELECT * FROM agents WHERE signer = ? AND id = ?').bind(person, id).first<Agent>()
     : bearer && (await reg.db.prepare("SELECT * FROM agents WHERE token_hash = ? AND id = ? AND signer = ''").bind(sha256(bearer), id).first<Agent>())
+  if (!agent && bearer) await tripped(reg, bearer)
   if (!agent || !agent.enabled || (agent.expires_at !== null && agent.expires_at <= reg.now())) throw new RpcError(-32001, 'Unauthorized', 401)
   if (await reg.paused()) throw new RpcError(-32001, 'The owner paused all agents', 403)
   if (!(await reg.enabled('tools'))) throw new RpcError(-32001, 'The hub is switched off', 403)

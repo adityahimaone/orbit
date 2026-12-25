@@ -149,3 +149,19 @@ export type ContextData = {
   memories: { id: string; kind: Kind; text: string; project?: string; from?: string; pinned: boolean }[]
   proposals: ContextProposal[]
 }
+
+export type Finding = {
+  fp: string; target_kind: 'repo' | 'host' | 'orbit'; target: string; kind: 'vuln' | 'malware' | 'secret' | 'update' | 'reboot' | 'port' | 'auth' | 'supply' | 'expiry' | 'posture' | 'tripwire'
+  title: string; location: string; fix: string; advisory: string; cve: string; package: string; epss: number | null; first_seen: number; card_id: string
+  tier: 'now' | 'week' | 'later'; rule: 'secret' | 'malware' | 'tripwire' | 'kev' | 'exposed_admin' | 'exposed' | 'fix_ready' | 'update_old' | 'weakness' | 'jev' | 'other'
+  muted: { reason: string; until: number } | null
+}
+export type SecurityData = {
+  verdict: 'exposed' | 'clear' | 'unknown'; counts: { now: number; week: number; later: number }; findings: Finding[]; muted: Finding[]; total: number
+  coverage: { check: string; target: string; ok_at: number; error: string; fresh: boolean }[]
+  fixed: { title: string; target: string; package: string; resolved_at: number }[]; median_fix: number | null
+  days: { day: string; now: number; week: number; later: number }[]
+  targets: { name: string; kind: string; exposure: 'public' | 'tailnet' | 'local' }[]; inventory: { target: string; n: number }[]
+  secrets: { id: number; name: string; place: string; exposed_at: number; rotated_at: number }[]
+  steps: { playbook: string; step: string }[]; tripwires: { id: string; label: string; hit_at: number }[]
+}

@@ -63,6 +63,15 @@ const tools: Record<string, Tool> = {
     const v = await view<{ data: object | null; sources: State[] }>(reg, 'github')
     return { ...v.data, sources: sources(v.sources) }
   } },
+  security_summary: { module: 'security', description: 'The security verdict (exposed, clear or unknown), how many findings are urgent, and which checks could not be made. Read only.', run: async (reg) => {
+    const v = await view<{ verdict: string; counts: object; coverage: { check: string; target: string; fresh: boolean; error: string; ok_at: number }[] }>(reg, 'security')
+    return { verdict: v.verdict, counts: v.counts, not_checked: v.coverage.filter((c) => !c.fresh).map((c) => ({ check: c.check, target: c.target, reason: c.error, last_success: iso(c.ok_at) })) }
+  } },
+  security_findings: { module: 'security', description: 'Open security findings, most urgent first: what, where, and the version that fixes it. Read only: nothing here can hide or close one.', input: NAMED, run: async (reg, a) => {
+    const v = await view<{ findings: { tier: string; rule: string; kind: string; title: string; target: string; package: string; fix: string; advisory: string; cve: string; location: string; muted: unknown }[] }>(reg, 'security')
+    // Where a secret sits is for the owner only.
+    return { findings: v.findings.filter((f) => f.kind !== 'secret' && f.kind !== 'tripwire' && named(a, f.target)).slice(0, 50).map((f) => ({ tier: f.tier, rule: f.rule, kind: f.kind, title: f.title, target: f.target, package: f.package, fix: f.fix, advisory: f.advisory, cve: f.cve })) }
+  } },
   renewals: { module: 'renewal', description: 'Subscriptions and domains with their next date and amount. The owner enters these by hand.', input: NAMED, run: async (reg, a) => {
     const v = await view<{ items: { name: string; due: string; cycle: string; amount: string; days: number }[] }>(reg, 'renewal')
     return { renewals: v.items.filter((r) => named(a, r.name)).map(({ name, due, cycle, amount, days }) => ({ name, due, days_left: days, cycle, amount })) }

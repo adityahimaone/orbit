@@ -65,6 +65,8 @@ type File struct {
 	Metrics *bool `json:"metrics,omitempty"`
 	// Probes are Linux servers without orbit-link that this computer looks at over ssh.
 	Probes []Probe `json:"probes,omitempty"`
+	// Scan checks repositories and this computer for the Security Center.
+	Scan *ScanConfig `json:"scan,omitempty"`
 }
 
 // Load reads and checks the servers of the file.
@@ -133,6 +135,11 @@ func Parse(b []byte) (File, error) {
 	}
 	if err := checkTerminals(c.Terminals); err != nil {
 		return File{}, fmt.Errorf("terminals: %w", err)
+	}
+	if c.Scan != nil {
+		if err := c.Scan.check(); err != nil {
+			return File{}, fmt.Errorf("scan: %w", err)
+		}
 	}
 	if c.Runs != nil {
 		if err := c.Runs.check(); err != nil {
