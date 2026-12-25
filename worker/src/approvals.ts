@@ -1,6 +1,7 @@
 // Calls that wait for the owner. An approval belongs to one agent, one version of one tool on
 // one server and one set of arguments. It waits as long as the owner chose and works once.
 import { notify } from './alerts.ts'
+import { pushApproval } from './push.ts'
 import { record } from './audit.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { choice } from './settings.ts'
@@ -44,6 +45,7 @@ export async function ask(reg: Registry, agent: { id: string; name: string }, t:
   await refresh(reg, 'agent')
   // Whoever opens Orbit for the first one sees the others too.
   if (!results.length) await notify(reg, 'mcp_approval', { name: agent.name, count: 1 }, `${t.connection}/${t.name}`, approvalPath(id))
+  if (!results.length) await pushApproval(reg, { name: agent.name, count: 1 }, `${t.connection}/${t.name}`, approvalPath(id))
   return id
 }
 

@@ -618,6 +618,31 @@ this before adding it (docs/adr/0001-work-mail-metadata-only.md).
 - Restore: export the Turso database with `turso db shell <name> .dump > backup.sql`, make an empty D1 and load it
   with `npx wrangler d1 execute <new-db> --remote --file backup.sql`. Not tried yet.
 
+## Today
+
+The Today page needs no setup: it ranks what the other modules already stored, with the rules in
+`worker/src/today-engine.ts`. No model is involved.
+
+To plan around meetings:
+
+1. MCP hub > Apps: connect Google Calendar.
+2. MCP hub > Tools: approve `list_events`. Today calls no other tool and never writes to the calendar.
+3. Today > Plan: pick the calendar and press Connect a calendar.
+
+Orbit reads from the start of this month to 45 days ahead, every 15 minutes, at most 500 entries.
+
+Notifications, on each phone or computer that should get them:
+
+1. `ORBIT_VAULT_KEY` must be set. Orbit makes the signing key itself on first use.
+2. Settings > Notifications > Your devices: press Notify me here, confirm with the passkey, allow the browser's question.
+3. Send a test. On an iPhone or iPad, first add Orbit to the home screen and open it from there.
+
+Outgoing calls go to `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` or
+`*.notify.windows.com`, and to no other address.
+
+Optional, under Settings > Modules > Today: the working hours, minutes before a meeting, the morning message
+(on Telegram when alerts are on, and on your devices), and an Ask Jev button for close calls (needs `ORBIT_JEV_KEY`; off by default).
+
 ## 7. Cut over
 
 Dashboard > your zone > Workers Routes. If an `orbit.example.com/api/*` route with Worker "None"

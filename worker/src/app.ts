@@ -32,7 +32,9 @@ import { receiveSkill, receiveTexts, sendMarks } from './skill-imports.ts'
 import { sendSkillFiles, sendSkills } from './skills.ts'
 import { clientDocument } from './oauth.ts'
 import { Passkeys } from './passkey.ts'
+import { today } from './modules/today.ts'
 import { setPin, verifyPin } from './pin.ts'
+import { add, readPush, remove, start as startPush, testPush } from './push.ts'
 import { known } from './upstreams.ts'
 import { Registry } from './registry.ts'
 import { away, idle, length, Sessions } from './session.ts'
@@ -40,7 +42,7 @@ import { type Change, describe, loosens, moved, owner } from './settings.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 import { hasKey } from './vault.ts'
 
-export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage, jev, mail, databases, context, security]
+export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage, jev, mail, databases, context, today, security]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -295,7 +297,7 @@ const routes: Route[] = [
     if (result === 'unknown') throw new HttpError(404, 'not_found')
     await c.sessions.revokeOthers(c.token)
     // Or the removed device could register itself again with the PIN.
-    await c.reg.db.prepare('DELETE FROM pin').run()
+    await c.reg.db.batch([c.reg.db.prepare('DELETE FROM pin'), c.reg.db.prepare('DELETE FROM push_devices')])
     return ok()
   }),
   route('DELETE', 'account/sessions/([0-9a-f]{16})', async (c) => {
@@ -352,6 +354,17 @@ const routes: Route[] = [
     await sendTest(c.reg)
     return ok()
   }, { limited: true }),
+  read('push', (c) => readPush(c.reg)),
+  // A device that gets notifications sees titles without signing in, so adding one asks for the passkey.
+  route('POST', 'push/start', async (c) => { await fresh(c); return json(await startPush(c.reg)) }, { limited: true }),
+  route('POST', 'push', async (c) => {
+    await fresh(c)
+    const input = await body(c.req)
+    await c.audit('push.add')
+    return json(await add(c.reg, input, c.req.headers.get('User-Agent') ?? ''))
+  }, { limited: true }),
+  route('DELETE', 'push/([0-9a-f]{32})', async (c) => { await c.audit('push.remove', c.params[0].slice(0, 12)); return remove(c.reg, c.params[0]) }),
+  route('POST', 'push/test', async (c) => { await c.audit('push.test'); await testPush(c.reg); return ok() }, { limited: true }),
   read('sources', (c) => c.reg.sourceList()),
   // Every service Orbit has a key for, plus any that failed or was cut off by hand (mail accounts).
   read('upstreams', async (c) => {
@@ -485,7 +498,7 @@ export function createApp(deps: Deps = realDeps) {
       const match = r.method === req.method && r.path.exec(url.pathname)
       if (!match) continue
       c.params = match.slice(1)
-      if (r.limited) await limit(c, /sources|alerts|upstreams/.test(r.path.source) ? 'refresh' : 'auth')
+      if (r.limited) await limit(c, /sources|alerts|upstreams|push/.test(r.path.source) ? 'refresh' : 'auth')
       if (r.session) await requireSession()
       return r.run(c)
     }

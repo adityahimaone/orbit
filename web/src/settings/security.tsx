@@ -3,6 +3,7 @@ import { act, send } from '../actions'
 import { api, register } from '../api'
 import type { PageProps } from '../App'
 import { age, dateTime } from '../format'
+import { sniff } from '../browser'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import { lock } from '../lock'
@@ -16,9 +17,9 @@ import { clock } from './words'
 
 /** "Chrome on macOS" from a user agent string. */
 function browser(ua: string) {
-  const app = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : t('settings.browser')
-  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : ''
-  return os ? t('settings.browserOn', { app, os }) : app
+  const { app, os } = sniff(ua)
+  const name = app || t('settings.browser')
+  return os ? t('settings.browserOn', { app: name, os }) : name
 }
 
 /** The chosen times as clock times of one day. The settings themselves follow below it. */

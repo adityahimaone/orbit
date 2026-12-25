@@ -9,6 +9,7 @@ export default {
     passkeys: { label: 'Passkeys', lead: 'Register at least two so you cannot lock yourself out.' },
     sessions: { label: 'Sessions', lead: 'Every browser that is signed in.' },
     emergency: { label: 'Emergency', lead: 'For when something looks wrong: a lost laptop, or an agent that does what it should not.' },
+    push: { label: 'Your devices', lead: 'Notifications on your phone and computers, also when Orbit is closed. Up to five browsers.' },
     telegram: { label: 'Telegram', lead: 'One message when something breaks and one when it is resolved. You choose under What to send what it covers.' },
     send: { label: 'What to send, quiet hours', lead: 'Which problems Telegram tells you about, and when. Needs alerts to be on.' },
     bell: { label: 'Bell', lead: 'Which categories show in the bell at the top, and which may go to Telegram.' },
@@ -33,6 +34,10 @@ export default {
       },
     },
     notifications: {
+      push: {
+        problems: { label: 'Problems', note: 'Urgent means down, failed, expired or due today. Categories and kinds you muted in the bell stay quiet here too.' },
+        approvals: { label: 'Approvals', note: 'As soon as an agent waits for your answer.' },
+      },
       send: {
         level: { label: 'How serious', note: 'Urgent means down, failed, expired or overdue. Everything adds the warnings.' },
         wait: { label: 'A warning has to last', note: 'Shorter dips send nothing. Urgent problems never wait.' },
@@ -72,6 +77,14 @@ export default {
       },
     },
     modules: {
+      today: {
+        start: { label: 'The day starts at', note: 'In WIB. The plan begins here.' },
+        end: { label: 'The day ends at', note: 'In WIB. After this the page shows what got done.' },
+        minutes: { label: 'A card takes, in minutes', note: 'For cards without a label such as 30m or 2h.' },
+        remind: { label: 'Reminder before a meeting', note: 'In minutes. Needs a calendar on the Today page and a device under Notifications.' },
+        jev: { label: 'Jev for close calls', note: 'Adds an Ask Jev button when the first two are level. Nothing is sent until you press it, and never a word of a mail.', loosen: 'Titles of the first three items can then be sent to TypeSafe when you press Ask Jev.' },
+        morning: { label: 'Morning message', note: 'What is first today, at this hour (WIB), on Telegram and on your devices.' },
+      },
       security: { jev: { label: 'Ask Jev to sort the middle', note: 'Jev may move a finding between this week and later. It never sees secrets and never closes anything.' } },
       jev: {
         calls: { label: 'Calls a day', note: 'Orbit stops asking Jev for the rest of the day (WIB). One agent gets at most half.' },
@@ -121,7 +134,7 @@ export default {
   changePin: 'Change PIN', createPin: 'Create PIN', pinNote: 'An open screen is not enough: Orbit asks for your passkey, unless you signed in with it a moment ago. The PIN also adds a new device, and five wrong tries remove it.', newPin: 'New PIN, at least 6 characters', savePin: 'Save PIN', pinSaved: 'PIN saved.',
   stepUp: 'Adding or deleting a passkey and changing the PIN ask for your passkey again after a while. You choose how long under Lock and session.',
   openModule: 'Settings of {{name}}', module: 'Module', moduleOn: 'Switched on', moduleOnNote: 'Off: not polled, not readable, and gone from the attention list. Its settings are kept.', moduleOffNote: 'Its settings are hidden, and come back unchanged.', repoSwitch: 'Watch {{name}}', repoOn: 'Watching {{name}}.', repoOff: 'Ignoring {{name}}.', noRepos: 'No repositories read yet.', moduleSwitch: 'Module {{name}}', moduleSaved: 'Module updated.',
-  about: { security: 'Keeps findings from your computers, repositories and accounts in one inbox, and says what was checked. It never fixes anything by itself.', context: 'Keeps a copy of the context folder of your vault for agents, and their suggestions until you decide. It writes only what you approved.', databases: 'Shows health and use of your databases. Read only: no rows and no SQL.', mail: 'Reads your Gmail through the MCP hub, sorts it with your rules and keeps sender and subject encrypted. It never sends or changes mail.', jev: 'Keeps a log of what Orbit asked Jev and what it cost, and lets agents ask it over MCP. The text that was judged is never stored.', usage: 'Reads how much of the free Cloudflare and GitHub limits is used.', kanban: 'Keeps your boards and cards in the Orbit database. It does not run anything.', t3: 'Lists the threads of the T3 Code projects you chose, and starts, messages or stops one when you ask. Starting and messaging need your passkey.', apps: 'Checks your apps every minute and shows services and timers of the VPS. It never restarts anything.', devices: 'Reads tailnet status. Power and terminals only reach what you listed on the VPS, and ask for your passkey.', cloudflare: 'Reads zones, DNS, Workers, R2 and checks sites.', github: 'Reads pull requests, CI and Dependabot findings.', renewal: 'Dates you enter yourself.', vault: 'Keeps numbers that your own computer counted in Bitwarden, and your own reminders. It cannot open your vault.', tools: 'Reads which tools your MCP servers offer and keeps your rules for them. Tokens are stored encrypted.' },
+  about: { today: 'What to do next, a plan for the day, and what changed. It reads what the other modules already stored.', security: 'Keeps findings from your computers, repositories and accounts in one inbox, and says what was checked. It never fixes anything by itself.', context: 'Keeps a copy of the context folder of your vault for agents, and their suggestions until you decide. It writes only what you approved.', databases: 'Shows health and use of your databases. Read only: no rows and no SQL.', mail: 'Reads your Gmail through the MCP hub, sorts it with your rules and keeps sender and subject encrypted. It never sends or changes mail.', jev: 'Keeps a log of what Orbit asked Jev and what it cost, and lets agents ask it over MCP. The text that was judged is never stored.', usage: 'Reads how much of the free Cloudflare and GitHub limits is used.', kanban: 'Keeps your boards and cards in the Orbit database. It does not run anything.', t3: 'Lists the threads of the T3 Code projects you chose, and starts, messages or stops one when you ask. Starting and messaging need your passkey.', apps: 'Checks your apps every minute and shows services and timers of the VPS. It never restarts anything.', devices: 'Reads tailnet status. Power and terminals only reach what you listed on the VPS, and ask for your passkey.', cloudflare: 'Reads zones, DNS, Workers, R2 and checks sites.', github: 'Reads pull requests, CI and Dependabot findings.', renewal: 'Dates you enter yourself.', vault: 'Keeps numbers that your own computer counted in Bitwarden, and your own reminders. It cannot open your vault.', tools: 'Reads which tools your MCP servers offer and keeps your rules for them. Tokens are stored encrypted.' },
   upstream: {
     title: 'Outside services', note: 'A service that keeps failing is cut off for a while, so the rest of Orbit goes on. Cut one off yourself if it misbehaves.',
     ok: '{{name}} is being called', failing: '{{name}} failed {{count}} times in a row', cut: '{{name}} is cut off', stop: 'Cut off', try: 'Try now', retry: 'Tries again at {{time}}.',

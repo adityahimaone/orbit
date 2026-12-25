@@ -10,6 +10,7 @@ export default {
     passkeys: { label: 'Passkey', lead: 'Daftarkan minimal dua supaya tidak terkunci di luar.' },
     sessions: { label: 'Sesi', lead: 'Semua browser yang sedang login.' },
     emergency: { label: 'Darurat', lead: 'Untuk saat ada yang tidak beres: laptop hilang, atau agent melakukan yang tidak seharusnya.' },
+    push: { label: 'Perangkatmu', lead: 'Notifikasi di ponsel dan komputermu, juga saat Orbit ditutup. Paling banyak lima browser.' },
     telegram: { label: 'Telegram', lead: 'Satu pesan saat ada yang rusak dan satu saat sudah beres. Cakupannya kamu pilih di Yang dikirim.' },
     send: { label: 'Yang dikirim, jam tenang', lead: 'Masalah apa yang dikabarkan Telegram, dan kapan. Notifikasi harus menyala.' },
     bell: { label: 'Lonceng', lead: 'Kategori mana yang tampil di lonceng di atas, dan mana yang boleh ke Telegram.' },
@@ -34,6 +35,10 @@ export default {
       },
     },
     notifications: {
+      push: {
+        problems: { label: 'Masalah', note: 'Mendesak berarti mati, gagal, kedaluwarsa, atau jatuh tempo hari ini. Kategori dan jenis yang kamu bisukan di lonceng juga diam di sini.' },
+        approvals: { label: 'Persetujuan', note: 'Begitu ada agent yang menunggu jawabanmu.' },
+      },
       send: {
         level: { label: 'Seberapa serius', note: 'Mendesak berarti mati, gagal, kedaluwarsa, atau lewat jatuh tempo. Semua berarti termasuk peringatan.' },
         wait: { label: 'Peringatan harus bertahan', note: 'Gangguan yang lebih singkat tidak dikirim. Masalah mendesak tidak pernah menunggu.' },
@@ -73,6 +78,14 @@ export default {
       },
     },
     modules: {
+      today: {
+        start: { label: 'Hari mulai pukul', note: 'WIB. Rencana dimulai dari sini.' },
+        end: { label: 'Hari selesai pukul', note: 'WIB. Setelah ini halaman menampilkan yang sudah selesai.' },
+        minutes: { label: 'Satu kartu perlu, dalam menit', note: 'Untuk kartu tanpa label seperti 30m atau 2h.' },
+        remind: { label: 'Pengingat sebelum rapat', note: 'Dalam menit. Perlu kalender di halaman Hari ini dan perangkat di Notifikasi.' },
+        jev: { label: 'Jev untuk yang berdekatan', note: 'Memunculkan tombol Tanya Jev saat dua teratas seimbang. Tidak ada yang dikirim sebelum ditekan, dan tidak pernah isi email.', loosen: 'Judul tiga item teratas lalu bisa dikirim ke TypeSafe saat kamu menekan Tanya Jev.' },
+        morning: { label: 'Pesan pagi', note: 'Yang pertama hari ini, pada jam ini (WIB), lewat Telegram dan di perangkatmu.' },
+      },
       security: { jev: { label: 'Minta Jev memilah yang di tengah', note: 'Jev boleh memindahkan temuan antara minggu ini dan nanti. Jev tidak pernah melihat rahasia dan tidak menutup apa pun.' } },
       jev: {
         calls: { label: 'Panggilan per hari', note: 'Orbit berhenti bertanya ke Jev sampai besok (WIB). Satu agent paling banyak setengahnya.' },
@@ -122,7 +135,7 @@ export default {
   changePin: 'Ganti PIN', createPin: 'Buat PIN', pinNote: 'Layar yang terbuka saja tidak cukup: Orbit meminta passkey, kecuali kamu baru saja login dengan passkey. PIN juga dipakai untuk menambah perangkat baru, dan dihapus setelah lima kali salah.', newPin: 'PIN baru, minimal 6 karakter', savePin: 'Simpan PIN', pinSaved: 'PIN disimpan.',
   stepUp: 'Menambah atau menghapus passkey dan mengganti PIN meminta passkey lagi setelah beberapa waktu. Lamanya kamu atur di Kunci dan sesi.',
   openModule: 'Pengaturan {{name}}', module: 'Modul', moduleOn: 'Dinyalakan', moduleOnNote: 'Kalau mati: tidak dipoll, tidak bisa dibaca, dan hilang dari daftar perhatian. Pengaturannya tetap disimpan.', moduleOffNote: 'Pengaturannya disembunyikan, dan kembali tanpa berubah.', repoSwitch: 'Pantau {{name}}', repoOn: '{{name}} dipantau.', repoOff: '{{name}} diabaikan.', noRepos: 'Belum ada repositori yang terbaca.', moduleSwitch: 'Modul {{name}}', moduleSaved: 'Modul diperbarui.',
-  about: { security: 'Mengumpulkan temuan dari komputer, repositori, dan akunmu dalam satu kotak masuk, dan menyebut apa saja yang sudah dicek. Tidak pernah memperbaiki apa pun sendiri.', context: 'Menyimpan salinan folder context dari vault untuk agent, dan usulan mereka sampai kamu memutuskan. Hanya yang kamu setujui yang ditulis.', databases: 'Menampilkan kesehatan dan pemakaian database Anda. Hanya baca: tanpa baris dan tanpa SQL.', mail: 'Membaca Gmail Anda lewat MCP hub, menyortirnya dengan aturan Anda, dan menyimpan pengirim serta subjek terenkripsi. Tidak pernah mengirim atau mengubah email.', jev: 'Mencatat apa yang Orbit tanyakan ke Jev dan biayanya, dan agent bisa bertanya lewat MCP. Teks yang dinilai tidak pernah disimpan.', usage: 'Membaca seberapa banyak batas gratis Cloudflare dan GitHub yang terpakai.', kanban: 'Menyimpan board dan kartumu di database Orbit. Modul ini tidak menjalankan apa pun.', t3: 'Menampilkan thread dari proyek T3 Code yang kamu pilih, dan memulai, mengirimi pesan atau menghentikannya saat kamu minta. Memulai dan mengirim pesan perlu passkey.', apps: 'Mengecek aplikasimu tiap menit, dan menampilkan service serta timer di VPS. Tidak pernah me-restart apa pun.', devices: 'Membaca status tailnet. Daya dan terminal hanya menjangkau yang kamu daftarkan di VPS, dan meminta passkey.', cloudflare: 'Membaca zona, DNS, Workers, R2, dan mengecek situs.', github: 'Membaca PR, CI, dan temuan Dependabot.', renewal: 'Tanggal yang kamu isi sendiri.', vault: 'Menyimpan angka yang dihitung komputermu sendiri di Bitwarden, dan pengingatmu. Modul ini tidak bisa membuka brankasmu.', tools: 'Membaca tool yang ditawarkan server MCP-mu dan menyimpan aturannya. Token disimpan terenkripsi.' },
+  about: { today: 'Yang dikerjakan berikutnya, rencana hari ini, dan yang berubah. Membaca yang sudah disimpan modul lain.', security: 'Mengumpulkan temuan dari komputer, repositori, dan akunmu dalam satu kotak masuk, dan menyebut apa saja yang sudah dicek. Tidak pernah memperbaiki apa pun sendiri.', context: 'Menyimpan salinan folder context dari vault untuk agent, dan usulan mereka sampai kamu memutuskan. Hanya yang kamu setujui yang ditulis.', databases: 'Menampilkan kesehatan dan pemakaian database Anda. Hanya baca: tanpa baris dan tanpa SQL.', mail: 'Membaca Gmail Anda lewat MCP hub, menyortirnya dengan aturan Anda, dan menyimpan pengirim serta subjek terenkripsi. Tidak pernah mengirim atau mengubah email.', jev: 'Mencatat apa yang Orbit tanyakan ke Jev dan biayanya, dan agent bisa bertanya lewat MCP. Teks yang dinilai tidak pernah disimpan.', usage: 'Membaca seberapa banyak batas gratis Cloudflare dan GitHub yang terpakai.', kanban: 'Menyimpan board dan kartumu di database Orbit. Modul ini tidak menjalankan apa pun.', t3: 'Menampilkan thread dari proyek T3 Code yang kamu pilih, dan memulai, mengirimi pesan atau menghentikannya saat kamu minta. Memulai dan mengirim pesan perlu passkey.', apps: 'Mengecek aplikasimu tiap menit, dan menampilkan service serta timer di VPS. Tidak pernah me-restart apa pun.', devices: 'Membaca status tailnet. Daya dan terminal hanya menjangkau yang kamu daftarkan di VPS, dan meminta passkey.', cloudflare: 'Membaca zona, DNS, Workers, R2, dan mengecek situs.', github: 'Membaca PR, CI, dan temuan Dependabot.', renewal: 'Tanggal yang kamu isi sendiri.', vault: 'Menyimpan angka yang dihitung komputermu sendiri di Bitwarden, dan pengingatmu. Modul ini tidak bisa membuka brankasmu.', tools: 'Membaca tool yang ditawarkan server MCP-mu dan menyimpan aturannya. Token disimpan terenkripsi.' },
   upstream: {
     title: 'Layanan luar', note: 'Layanan yang terus gagal diputus sementara, supaya bagian Orbit yang lain tetap jalan. Putus sendiri kalau ada yang bermasalah.',
     ok: '{{name}} dipanggil', failing: '{{name}} gagal {{count}} kali berturut-turut', cut: '{{name}} diputus', stop: 'Putus', try: 'Coba sekarang', retry: 'Dicoba lagi pukul {{time}}.',
