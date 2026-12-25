@@ -6,6 +6,7 @@ import { useLive } from '../live'
 import Connection from '../parts/Connection'
 import Measured from '../parts/Measured'
 import Power from '../parts/Power'
+import NoTerminal from '../parts/NoTerminal'
 import Terminals from '../parts/Terminals'
 import { daysUntilFull } from '../forecast'
 import type { Devices as Data, History } from '../types'
@@ -106,6 +107,7 @@ export default function Devices({ go, url }: PageProps) {
               </div>
               {node && power.filter((p) => called(node, p.device)).map((p) => <Power key={`${p.machine}/${p.id}`} target={p} />)}
               {node && terminals.some((h) => called(node, h.device)) && <Terminals key={node.name} hosts={terminals.filter((h) => called(node, h.device))} />}
+              {node && !/^(ios|android|tvos)$/i.test(node.os) && !terminals.some((h) => called(node, h.device)) && <NoTerminal name={node.name} />}
               {node && !node.self && <Connection key={node.name} name={node.name} />}
             </>
           )

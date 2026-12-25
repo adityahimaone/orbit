@@ -14,8 +14,8 @@ export default {
       cutText: 'Ini memutus listrik {{name}} seketika. Komputer yang masih nyala bisa kehilangan data.', type: 'Ketik {{name}} untuk konfirmasi',
     },
     term: {
-      heading: 'Terminal', note: 'Lewat ssh di VPS. Minta passkey setiap kali; yang dicatat hanya bahwa ada sesi, bukan ketikannya.',
-      open: 'Buka {{name}}', opening: 'Membuka', title: 'Terminal: {{name}}', close: 'Tutup sesi', closeAll: 'Tutup semua sesi', closedAll: 'Semua sesi ditutup', ended: 'Sesi selesai',
+      heading: 'Terminal', note: 'Lewat ssh di VPS. Minta passkey atau PIN setiap kali; yang dicatat hanya bahwa ada sesi, bukan ketikannya.',
+      open: 'Buka {{name}}', opening: 'Membuka', title: 'Terminal: {{name}}', close: 'Tutup sesi', closeAll: 'Tutup semua sesi', closedAll: 'Semua sesi ditutup', ended: 'Sesi selesai', confirm: 'Shell bisa melakukan apa pun yang bisa dilakukan user ssh-nya. Pastikan ini kamu.', off: 'Belum disiapkan untuk device ini', how: 'Supaya bisa membuka shell di {{name}}, tambahkan ke link.json Orbit Link di komputer yang menjalankan ssh (VPS), lalu restart. User ssh di situ harus bisa masuk pakai key.',
     },
     processor: 'Pemakaian prosesor', use: 'Sekarang', uptime: 'Sudah nyala', gpuUse: 'Pemakaian GPU', gpuText: '{{util}}% · {{temp}} °C · {{used}} dari {{total}}', battery: 'Baterai', charging: '{{pct}}%, mengisi', onBattery: '{{pct}}%', measured: 'Diukur Orbit Link {{age}}',
     cpu: 'Prosesor', cores: '{{cores}} thread', memory: 'Memori', disk: 'Disk', gpu: 'Grafis', system: 'Sistem', relay: 'Relay terdekat', exit: 'Exit node', exitOffered: 'Tersedia', full: 'Dengan laju ini disk penuh sekitar {{days}} hari lagi', specs: 'Hardware',

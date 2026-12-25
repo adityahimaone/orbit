@@ -15,8 +15,8 @@ export default {
       cutText: 'This cuts the power of {{name}} at once. A running computer can lose data.', type: 'Type {{name}} to confirm',
     },
     term: {
-      heading: 'Terminal', note: 'Through ssh on your VPS. Asks for your passkey each time; only that a session happened is logged, never what was typed.',
-      open: 'Open {{name}}', opening: 'Opening', title: 'Terminal: {{name}}', close: 'Close session', closeAll: 'Close all sessions', closedAll: 'All sessions closed', ended: 'Session ended',
+      heading: 'Terminal', note: 'Through ssh on your VPS. Asks for your passkey or PIN each time; only that a session happened is logged, never what was typed.',
+      open: 'Open {{name}}', opening: 'Opening', title: 'Terminal: {{name}}', close: 'Close session', closeAll: 'Close all sessions', closedAll: 'All sessions closed', ended: 'Session ended', confirm: 'A shell can do anything that its ssh user can. Confirm it is you.', off: 'Not set up for this device', how: 'To open a shell on {{name}}, add it to link.json of Orbit Link on the computer that runs ssh (your VPS), then restart it. The ssh user there must reach it with a key.',
     },
     processor: 'Processor use', use: 'Now', uptime: 'Running for', gpuUse: 'Graphics use', gpuText: '{{util}}% · {{temp}} °C · {{used}} of {{total}}', battery: 'Battery', charging: '{{pct}}%, charging', onBattery: '{{pct}}%', measured: 'Measured by Orbit Link {{age}}',
     cpu: 'Processor', cores: '{{cores}} threads', memory: 'Memory', disk: 'Disk', gpu: 'Graphics', system: 'System', relay: 'Nearest relay', exit: 'Exit node', exitOffered: 'Offered', full: 'At this pace the disk is full in about {{days}} days', specs: 'Hardware',

@@ -5,6 +5,7 @@ import { harness, ORIGIN, sha } from './harness.ts'
 const P = '/api/m/devices/terminal/vps/tokyo'
 let h: Awaited<ReturnType<typeof harness>>
 let asked: string[]
+let key: Awaited<ReturnType<typeof h.signIn>>
 
 class FakeSocket {
   readyState = 1
@@ -21,7 +22,7 @@ beforeEach(async () => {
   vi.stubGlobal('WebSocketRequestResponsePair', class {})
   vi.stubGlobal('WebSocketPair', class { 0 = new FakeSocket(); 1 = new FakeSocket() })
   h = await harness()
-  await h.signIn()
+  key = await h.signIn()
   asked = []
   h.env.LINK = { idFromName: (n: string) => n, get: () => ({ fetch: async (url: string) => { asked.push(new URL(url).pathname); return Response.json({ ticket: 't1' }) } }) } as unknown as DurableObjectNamespace
   await h.db.prepare("INSERT INTO machines (id, name, public_key, created_at, terminals) VALUES ('vps', 'VPS', 'k', 1, ?)").bind(JSON.stringify([{ id: 'tokyo', device: 'tokyo' }])).run()
@@ -29,11 +30,33 @@ beforeEach(async () => {
 afterEach(async () => { vi.unstubAllGlobals(); await h.close() })
 
 describe('terminal routes', () => {
-  it('gives a ticket only after a fresh passkey, for a listed host', async () => {
-    expect((await h.call('POST', P)).data).toEqual({ ticket: 't1' })
-    expect((await h.call('POST', '/api/m/devices/terminal/vps/other')).status).toBe(404)
+  const open = (body?: unknown) => h.call('POST', P, body)
+  const signature = async () => {
+    const start = await h.call('POST', '/api/auth/login/start')
+    return { passkey: { id: start.data.id, response: key.assert(start.data.options.publicKey) } }
+  }
+
+  it('gives a ticket only with a passkey or PIN in the request itself, for a listed host', async () => {
+    // Just signed in, and still not enough.
+    expect((await open()).data.error).toBe('confirm')
+    expect((await open({ proof: {} })).data.error).toBe('confirm')
+    expect(asked).toEqual([])
+    const proof = await signature()
+    expect((await open({ proof })).data).toEqual({ ticket: 't1' })
+    // A signature works once.
+    expect((await open({ proof })).data.error).toBe('confirm')
+    await h.call('POST', '/api/auth/pin', { pin: '246810' })
     h.advance(600)
-    expect((await h.call('POST', P)).data.error).toBe('reauth')
+    expect((await open({ proof: { pin: '246810' } })).data).toEqual({ ticket: 't1' })
+    expect((await h.call('POST', '/api/m/devices/terminal/vps/other', { proof: { pin: '246810' } })).status).toBe(404)
+  })
+
+  it('ends the session after five wrong PINs', async () => {
+    await h.call('POST', '/api/auth/pin', { pin: '246810' })
+    for (let i = 0; i < 4; i++) expect((await open({ proof: { pin: '000000' } })).data.error).toBe('wrong_pin')
+    expect((await open({ proof: { pin: '000000' } })).data.error).toBe('pin_locked_out')
+    expect((await open({ proof: { pin: '246810' } })).status).toBe(401)
+    expect(asked).toEqual([])
   })
 
   it('opens a socket only for this site, signed in, with the module on', async () => {
@@ -47,7 +70,7 @@ describe('terminal routes', () => {
     await h.call('PUT', '/api/modules/devices', { enabled: false })
     expect(asked).toEqual(['/term-end'])
     expect((await open({ Upgrade: 'websocket', Origin: ORIGIN })).status).toBe(403)
-    expect((await h.call('POST', P)).status).toBe(403)
+    expect((await h.call('POST', P, {})).status).toBe(403)
   })
 })
 
@@ -60,7 +83,7 @@ describe('terminal sessions', () => {
   // Node refuses to build a 101 response, which only Cloudflare can do.
   const attach = async (t: string) => {
     const before = sockets.length
-    const res = await hub.fetch(new Request(`https://link/term?ticket=${t}&cols=90&rows=30`)).catch(() => undefined)
+    const res = await hub.fetch(new Request(`https://link/term?ticket=${t}&cols=90&rows=30&session=${sha(h.cookie.split('=')[1])}`)).catch(() => undefined)
     return { status: res?.status, ws: sockets.length > before ? sockets.at(-1)! : undefined }
   }
   const say = (ws: FakeSocket, m: unknown) => hub.webSocketMessage(ws as unknown as WebSocket, JSON.stringify(m))

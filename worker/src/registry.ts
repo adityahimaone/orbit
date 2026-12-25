@@ -30,8 +30,8 @@ export type Source = {
 export type Item = { key: string; module: string; severity: 'danger' | 'warn'; code: string; params: Record<string, string | number>; detail?: string }
 export type State = { source: string; state: 'live' | 'stale' | 'never'; ok_at: number; tried_at: number; error?: string; payload?: unknown }
 
-/** `own`: the write fetched what it needs itself, so the module's sources are not pulled after it. `fresh`: needs a recent passkey login. */
-export type Write = { method: string; path: RegExp; own?: boolean; fresh?: boolean | ((reg: Registry, match: string[]) => Promise<boolean>); run: (reg: Registry, match: string[], req: Request) => Promise<Response> }
+/** `own`: the write fetched what it needs itself, so the module's sources are not pulled after it. `fresh`: needs a recent passkey login. `confirm`: needs a PIN or passkey in this very request. */
+export type Write = { method: string; path: RegExp; own?: boolean; fresh?: boolean | ((reg: Registry, match: string[]) => Promise<boolean>); run: (reg: Registry, match: string[], req: Request) => Promise<Response>; confirm?: boolean }
 
 /** GET paths next to `list`. */
 export type Read = { path: RegExp; run: (reg: Registry, match: string[], query: URLSearchParams) => Promise<unknown> }

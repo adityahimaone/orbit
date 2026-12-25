@@ -37,3 +37,12 @@ export async function login() {
   const cred = (await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(s.options.publicKey) })) as PublicKeyCredential
   await api(`/api/auth/login/finish?id=${encodeURIComponent(s.id)}`, 'POST', cred.toJSON())
 }
+
+/** For a request that must carry proof of who is at the screen, see parts/StepUp. */
+export type Proof = { pin: string } | { passkey: { id: string; response: unknown } }
+
+export async function proveWithPasskey(): Promise<Proof> {
+  const s = await api<Start>('/api/auth/login/start', 'POST')
+  const cred = (await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(s.options.publicKey) })) as PublicKeyCredential
+  return { passkey: { id: s.id, response: cred.toJSON() } }
+}
