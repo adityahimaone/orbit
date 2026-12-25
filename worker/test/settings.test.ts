@@ -13,12 +13,12 @@ import { harness } from './harness.ts'
 const KEYS = [
   'security.lock.idle', 'security.lock.away', 'security.lock.length', 'security.lock.recent',
   'notifications.send.level', 'notifications.send.wait', 'notifications.send.summary', 'notifications.send.snooze',
-  ...['apps', 'devices', 'cloudflare', 'github', 'renewal', 'vault', 'tools', 't3', 'kanban', 'usage', 'jev', 'mail', 'databases'].map((m) => `notifications.send.${m}`),
+  ...['apps', 'devices', 'cloudflare', 'github', 'renewal', 'vault', 'tools', 't3', 'kanban', 'usage', 'jev', 'mail', 'databases', 'security'].map((m) => `notifications.send.${m}`),
   ...['security', 'system', 'email', 'data', 'agents'].flatMap((c) => [`notifications.bell.${c}`, `notifications.bell.tg${c}`]),
   'notifications.quiet.on', 'notifications.quiet.from', 'notifications.quiet.to',
   'modules.apps.slow', 'modules.devices.disk', 'modules.cloudflare.cert', 'modules.github.ignore', 'modules.renewal.monthly', 'modules.renewal.yearly',
   'modules.jev.calls', 'modules.jev.tokens', 'modules.jev.sure',
-  'modules.today.start', 'modules.today.end', 'modules.today.minutes', 'modules.today.jev', 'modules.today.morning',
+  'modules.today.start', 'modules.today.end', 'modules.today.minutes', 'modules.today.jev', 'modules.today.morning', 'modules.security.jev',
   'agents.approvals.wait', 'agents.careful.length', 'data.retention.events', 'data.retention.calls',
 ]
 const RETIRED: string[] = []

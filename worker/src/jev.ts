@@ -26,7 +26,7 @@ export type Answer =
   | { type: 'choice'; choice: string; confidence: number; probabilities: Record<string, number> }
   | { type: 'score'; score: number; confidence: number; probabilities: Record<string, number> }
   | { type: 'noul'; noul: number }
-export type Ask = { caller: string; feature: 'playground' | 'mcp' | 'mail' | 'today'; state: string; questions: Record<string, Question> }
+export type Ask = { caller: string; feature: 'playground' | 'mcp' | 'mail' | 'today' | 'security'; state: string; questions: Record<string, Question> }
 export type Reply = { answers: Record<string, Answer>; tokens: number }
 
 const MAX_STATE = 8000

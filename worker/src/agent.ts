@@ -6,6 +6,7 @@ import type { Node } from './modules/devices.ts'
 import { parseNet, saveNet, spec, watched } from './net.ts'
 import { counts, type Counts, saveCheck, summary } from './modules/vault.ts'
 import type { Registry } from './registry.ts'
+import { ingest } from './security/store.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 
 const MAX_BODY = 256 * 1024
@@ -51,10 +52,27 @@ function services(p: { units?: unknown; timers?: unknown }): Services {
   }
 }
 
+/** A decoy token was presented: somebody is trying what they found. */
+export async function tripped(reg: Registry, bearer: string) {
+  const hash = sha256(bearer)
+  const wire = await reg.db.prepare('SELECT label FROM sec_tripwires WHERE token_hash = ?').bind(hash).first<{ label: string }>()
+  if (!wire) return
+  await reg.db.prepare('UPDATE sec_tripwires SET hit_at = ? WHERE token_hash = ?').bind(reg.now(), hash).run()
+  await ingest(reg.db, reg.now(), { check: 'tripwire', kind: 'orbit', target: 'orbit', ok: true, complete: false, error: '', tool: 'orbit', maxAge: 10 * 365 * 86400,
+    findings: [{ key: hash.slice(0, 12), kind: 'tripwire', severity: 'critical', title: 'tripwire', location: wire.label, fix: '', advisory: '', cve: '', package: '', port: 0, epss: null, kev: 0, scope: '' }] })
+  // A finding, not a check: it has no freshness to keep.
+  await reg.db.prepare("DELETE FROM sec_coverage WHERE check_id = 'tripwire'").run()
+  const module = reg.module('security')
+  if (module && (await reg.enabled('security'))) await reg.settle(module, 'agent')
+}
+
 export async function authAgent(reg: Registry, req: Request, scope: string) {
   const bearer = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get('Authorization') ?? '')?.[1]
   const row = bearer && (await reg.db.prepare('SELECT id, scopes FROM agent_tokens WHERE token_hash = ? AND revoked_at = 0').bind(sha256(bearer)).first<{ id: string; scopes: string }>())
-  if (!row) throw new HttpError(401, 'unauthorized')
+  if (!row) {
+    if (bearer) await tripped(reg, bearer)
+    throw new HttpError(401, 'unauthorized')
+  }
   if (!row.scopes.split(',').includes(scope)) throw new HttpError(403, 'missing_scope')
   return row.id
 }

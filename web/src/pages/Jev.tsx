@@ -160,7 +160,7 @@ function Calls({ sure, go }: { sure: number; go: (to: string) => void }) {
   return (
     <Card title={t('jev.log.title')} quiet>
       {!none && <div className="filters">
-        <Picker label={t('jev.log.feature')} value={feature} onChange={(v) => filter(() => setFeature(v))} options={[['', t('jev.log.all')], ['playground', featureName('playground')], ['mcp', featureName('mcp')], ['mail', featureName('mail')], ['today', featureName('today')]]} />
+        <Picker label={t('jev.log.feature')} value={feature} onChange={(v) => filter(() => setFeature(v))} options={[['', t('jev.log.all')], ['playground', featureName('playground')], ['mcp', featureName('mcp')], ['mail', featureName('mail')], ['today', featureName('today')], ['security', featureName('security')]]} />
         <Segmented label={t('jev.log.outcome')} value={outcome} onChange={(v) => filter(() => setOutcome(v))} options={[['', t('jev.log.all')], ['ok', t('jev.log.ok')], ['failed', t('jev.log.failed')]] as const} />
         <Option label={t('jev.log.unsure')} checked={low} onChange={(v) => filter(() => setLow(v))} />
       </div>}

@@ -2,7 +2,7 @@ import { type ComponentType, Fragment, lazy, Suspense, useCallback, useEffect, u
 import { api } from './api'
 import { Boundary } from './Boundary'
 import { guard } from './guard'
-import { contextWords, dbWords, jevWords, kanbanWords, lang, mailWords, netWords, pageWords, setLang, settingsWords, t, t3Words, todayWords, usageWords, useLang } from './i18n'
+import { contextWords, dbWords, securityWords, jevWords, kanbanWords, lang, mailWords, netWords, pageWords, setLang, settingsWords, t, t3Words, todayWords, usageWords, useLang } from './i18n'
 import { forget } from './live'
 import { Mark } from './Logo'
 import { canonical } from './nav'
@@ -21,6 +21,7 @@ const pages = {
   '/apps': page(() => import('./pages/Apps')),
   '/devices': page(() => import('./pages/Devices'), netWords),
   '/cloudflare': page(() => import('./pages/Cloudflare')),
+  '/security': page(() => import('./pages/Security'), securityWords),
   '/github': page(() => import('./pages/GitHub')),
   '/context': page(() => import('./pages/Context'), contextWords),
   '/passwords': page(() => import('./pages/Vault')),

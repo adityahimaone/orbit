@@ -25,6 +25,7 @@ export const menu: Group[] = [
       // `also`: the badge of a section counts both modules. `to` is where the phone's tab bar goes.
       { id: 'cloudflare', to: '/cloudflare', label: 'nav.cloudflare', icon: 'cloud', module: 'cloudflare', also: 'usage', children: [{ to: '/cloudflare', label: 'nav.overview' }, { to: '/usage', label: 'nav.usage' }] },
       { id: 'databases', to: '/databases', label: 'nav.databases', icon: 'db', module: 'databases' },
+      { id: 'security', label: 'nav.security', icon: 'shield', module: 'security', children: [{ to: '/security', label: 'nav.inbox' }, { to: '/security/checks', label: 'nav.checks' }, { to: '/security/playbooks', label: 'nav.playbooks' }] },
     ],
   },
   {

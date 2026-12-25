@@ -24,8 +24,8 @@ listed here, never into git or chat.
 | `ORBIT_IMPORTANT_NODES` | Worker secret, optional | tailnet hostnames whose outage is urgent |
 | `ORBIT_EXTRA_HOSTS` | Worker secret, optional | extra hostnames to check |
 | `ORBIT_ACCESS_MCP_AUD` | Worker secret, optional | AUD of the Access application for `/mcp` (step 6). Without it no agent gets in |
-| `ORBIT_CF_TOKEN`, `ORBIT_CF_ACCOUNT_ID` | Worker secrets, optional | read-only API token: Zone, DNS, SSL and Certificates, Workers Scripts, Workers R2 Storage (all Read) |
-| `ORBIT_GITHUB_TOKEN` | Worker secret, optional | fine-grained, read only: Metadata, Pull requests, Actions, Dependabot alerts |
+| `ORBIT_CF_TOKEN`, `ORBIT_CF_ACCOUNT_ID` | Worker secrets, optional | read-only API token: Zone, DNS, SSL and Certificates, Workers Scripts, Workers R2 Storage (all Read). Security Center also uses Zone Settings and Access: Audit Logs (Read) |
+| `ORBIT_GITHUB_TOKEN` | Worker secret, optional | fine-grained, read only: Metadata, Pull requests, Actions, Dependabot alerts (see [security.md](security.md)) |
 | `ORBIT_TELEGRAM_TOKEN`, `ORBIT_TELEGRAM_CHAT` | Worker secrets, optional | bot token and chat id for alerts (step 6) |
 | `ORBIT_VAULT_KEY` | Worker secret, optional | `openssl rand -hex 32`; encrypts the tokens of MCP servers (step 6) |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions secret | deploy token: Account > Workers Scripts: Edit, Account > D1: Edit |

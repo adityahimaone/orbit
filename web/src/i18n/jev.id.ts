@@ -8,7 +8,7 @@ export default {
     today: 'Hari ini (WIB)', month: '30 hari terakhir', calls: 'Panggilan', tokens: 'Token masuk', cost: 'Biaya', p95: 'p95, 24 jam terakhir', low: 'Jawaban ragu', errors: 'Panggilan gagal',
     ofCap: 'dari batas {{cap}}', estimate: 'dengan harga daftar', share_one: '{{count}} panggilan', share_other: '{{count}} panggilan', ms: '{{n}} ms',
     history: 'Panggilan per hari', chart: 'Panggilan per hari selama 30 hari', byFeature: 'Per fitur, 30 hari', model: 'Model {{model}}', modelNote: 'Versi tetap, supaya jawabannya tidak berubah diam-diam.',
-    feature: { playground: 'Uji coba', mcp: 'Agent (MCP)', mail: 'Email', today: 'Hari ini' },
+    feature: { security: 'Keamanan', playground: 'Uji coba', mcp: 'Agent (MCP)', mail: 'Email', today: 'Hari ini' },
     log: { title: 'Panggilan', feature: 'Fitur', outcome: 'Hasil', all: 'Semua', ok: 'Terjawab', failed: 'Gagal', unsure: 'Hanya yang ragu', when: 'Kapan', caller: 'Siapa', tokens: 'Token', time: 'Waktu', confidence: 'Keyakinan terendah', result: 'Hasil', more: 'Tampilkan lagi', details: 'Lihat jawaban', noAnswers: 'Tidak ada jawaban: panggilannya gagal.', empty: 'Tidak ada panggilan yang cocok dengan filter.', clear: 'Hapus filter', never: 'Belum ada panggilan.', try: 'Buka uji coba' },
     play: {
       title: 'Tanya Jev', lead: 'Tulis teks dan pertanyaannya. Yang kamu ketik di sini tidak disimpan.', state: 'Teks yang dinilai', statePlaceholder: 'Tempel pesan, baris log, tiket…',

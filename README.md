@@ -133,6 +133,11 @@ other events are kept for 30 days, unless you choose otherwise under Settings, R
 - Disk and memory numbers need Tailmon, which waits for a read-only Tailmon token. Without it those
   widgets say so.
 
+## Security Center
+
+Findings from your computers, repositories and accounts in one inbox, with what was and was not checked.
+It never fixes anything by itself. Setup of the scanner and tokens: [docs/security.md](docs/security.md).
+
 ## Context and memory
 
 Who you are and what agents have learned, as six files in the Obsidian vault (`worker/src/modules/context.ts`,
