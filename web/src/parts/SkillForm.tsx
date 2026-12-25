@@ -10,7 +10,7 @@ import { Confirm, ErrorState, Modal, Skeleton } from '../ui/kit'
 import { Picker } from '../ui/picker'
 
 const base = '/api/m/tools/skills'
-type Draft = { name: string; description: string; body: string; source: string; enabled: boolean }
+type Draft = { name: string; description: string; body: string; source: string; enabled: boolean; files?: { path: string; size: number }[] }
 
 /** Writes a skill, or imports one. An empty name makes a new one. */
 export default function SkillForm({ name, onClose }: { name: string; onClose: () => void }) {
@@ -20,7 +20,7 @@ export default function SkillForm({ name, onClose }: { name: string; onClose: ()
   const [removing, setRemoving] = useState(false)
   useEffect(() => {
     let current = true
-    if (name) api<SkillInfo & { body: string }>(`${base}/${name}`).then((x) => current && setS(x), (e) => current && setError(e.message))
+    if (name) api<Omit<SkillInfo, 'files'> & { body: string; files: { path: string; size: number }[] }>(`${base}/${name}`).then((x) => current && setS(x), (e) => current && setError(e.message))
     return () => { current = false }
   }, [name])
   if (removing) return <Confirm title={t('skills.removeTitle', { name })} text={t('skills.removeText')} action={t('common.delete')} onClose={() => setRemoving(false)} onYes={async () => { if (await send(`${base}/${name}`, 'DELETE', undefined, t('skills.removed'))) onClose() }} />
@@ -55,6 +55,7 @@ export default function SkillForm({ name, onClose }: { name: string; onClose: ()
             <div className="wide"><TextField label={t('skills.when')} value={s.description} onChange={(v) => set({ description: v })} maxLength={1024} required /></div>
             <div className="wide"><TextArea label={t('skills.body')} placeholder={t('skills.bodyExample')} value={s.body} onChange={write} rows={14} /></div>
             <p className="m wide">{s.name && !SKILL_NAME.test(s.name) ? t('skills.badName') : t(s.source ? 'skills.review' : 'skills.noSecrets')}</p>
+            {!!s.files?.length && <p className="m wide">{t('skills.withFiles', { files: s.files.map((f) => f.path).join(', ') })}</p>}
           </div>
           <div className="row end">
             {name && <Button type="button" className="btn danger" onClick={() => setRemoving(true)}>{t('common.delete')}</Button>}

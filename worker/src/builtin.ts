@@ -6,7 +6,7 @@ import { MODERN } from './mcp.ts'
 import type { apps } from './modules/apps.ts'
 import type { Registry, State } from './registry.ts'
 import { kanbanTools } from './kanban-tools.ts'
-import { listSkills, readSkill } from './skills.ts'
+import { listSkills, readSkill, readSkillFile } from './skills.ts'
 import { HttpError } from './util.ts'
 
 export const SELF = 'orbit://self'
@@ -68,6 +68,7 @@ const tools: Record<string, Tool> = {
     const s = await readSkill(reg, a.name)
     return s ? s.body : null
   } },
+  read_skill_file: { description: 'Another file of a skill, such as a reference or a script. `read_skill` lists them.', input: { name: { type: 'string', description: 'The name of the skill.' }, path: { type: 'string', description: 'The path that `read_skill` listed.' } }, required: ['name', 'path'], run: (reg, a) => readSkillFile(reg, a.name, a.path) },
 }
 
 const listed = Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: { type: 'object', properties: t.input ?? {}, ...(t.required ? { required: t.required } : {}) }, annotations: { readOnlyHint: !t.writes, ...(t.writes ? { destructiveHint: !!t.destroys } : {}), openWorldHint: false } }))

@@ -31,6 +31,11 @@ orbit-link import FILE the same for one settings file
 orbit-link skills      show how the skills in Orbit differ from those of the agents here
 orbit-link skills DIR  the same for the skills folder of another agent
     --write            copy them; your own skills and local edits stay
+orbit-link skills send list the skills on this computer that did not come from Orbit
+orbit-link skills send NAME...  show which files of these would be sent
+    --from OWNER/REPO  all that npx skills got from this repository
+    --npx              all that npx skills got from GitHub
+    --write            send them; they wait in Orbit until you have read them
 orbit-link vault       count reused, weak and old passwords in Bitwarden and send the numbers
     --list             also show here which logins they are
     --leaks            also ask Have I Been Pwned, with 5 characters of a hash per password

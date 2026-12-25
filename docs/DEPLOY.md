@@ -461,6 +461,22 @@ Orbit. Name a folder for another agent. It uses the token of step 3 below. It fi
 Your own skills and files that you edited there stay as they are. A skill that would run a command while an agent loads it
 (`` !`command` `` in Claude Code) is refused, so that access to Orbit never becomes a shell on your computer.
 
+A skill brings its other files along. They are written as plain files, never as programs that start by themselves.
+
+**The other way: skills from your computer into Orbit.** The token needs the scope `skills-send`. In `worker/`, with the scopes it
+has now plus this one: `node scripts/admin.mjs agent-scopes mac vault,skills,skills-send`. Then:
+
+```sh
+orbit-link skills send                                  # list the skills here and where they come from
+orbit-link skills send --from OWNER/REPO                # show the files of all skills that npx skills got from there
+orbit-link skills send --from OWNER/REPO --write        # send them
+```
+
+You can also name skills, or use `--npx` for everything that `npx skills` got from GitHub. Each skill waits on MCP hub > Skills until
+you have read its files and approved it. Nothing reaches an agent before that. Of the header only name and description are kept.
+A skill with what looks like a key, or with an office name in it, is not sent at all. Files that are hidden, not text or over
+100 KB stay on the computer, and the review page names them. Do not send skills of your employer.
+
 ### Bitwarden (optional)
 
 `orbit-link vault` counts reused, weak and old passwords on your own computer and sends **only the numbers**. The endpoint
@@ -471,7 +487,7 @@ use it with an office account.
    and run `bw login` once. For bitwarden.eu or your own server, run `bw config server <address>` before that.
 2. `orbit-link setup` on the same computer, if you have not done it for Orbit Link.
 3. In `worker/`: `node scripts/admin.mjs agent-token mac vault,skills` prints a token that can send these numbers and read the
-   skill library, and nothing else. Keep it with `orbit-link set ORBIT_COMPUTER_TOKEN`.
+   skill library, and nothing else (`skills-send` adds sending skills for review). Keep it with `orbit-link set ORBIT_COMPUTER_TOKEN`.
 4. `orbit-link vault --no-send` shows what would be sent. `orbit-link vault` sends it. Bitwarden asks for the master password
    itself, and the vault is locked again at the end, also for other terminals. `--list` names the logins in this terminal only.
    `--leaks` also asks Have I Been Pwned about each password, with the first 5 characters of a hash.

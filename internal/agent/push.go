@@ -121,6 +121,37 @@ func Get(ctx context.Context, c Config, kind string, into any) error {
 	return nil
 }
 
+// ErrDenied says that the token may not do this.
+var ErrDenied = errors.New("Orbit refused the token: it needs the scope for this, see docs/DEPLOY.md")
+
+// Post sends one document and reads the answer. An error gives the reason that Orbit names.
+func Post(ctx context.Context, c Config, kind string, v, into any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	res, err := c.do(ctx, http.MethodPost, kind, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	answer, err := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	if err != nil {
+		return err
+	}
+	if res.StatusCode != http.StatusOK {
+		var why struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(answer, &why)
+		if res.StatusCode == http.StatusUnauthorized || why.Error == "missing_scope" {
+			return ErrDenied
+		}
+		return fmt.Errorf("status %d %s", res.StatusCode, why.Error)
+	}
+	return json.Unmarshal(answer, into)
+}
+
 func (c Config) do(ctx context.Context, method, kind string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.URL, "/")+"/api/agent/"+kind, body)
 	if err != nil {
