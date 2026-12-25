@@ -97,6 +97,24 @@ describe('backups', () => {
     expect((await view()).backups.map((b: any) => b.target)).toEqual(['orbit-backup-20261224-1600-2', 'orbit-backup-20261224-1600'])
   })
 
+  it('sends large rows in small requests and still copies every one', async () => {
+    h = await harness(ENV)
+    await h.signIn()
+    for (let i = 0; i < 12; i++) await h.db.prepare('INSERT INTO probe_minutes VALUES (?,?)').bind(i, 'x'.repeat(150_000)).run()
+    const fake = turso()
+    let largest = 0
+    h.outbound.handler = (url, init) => {
+      largest = Math.max(largest, String(init?.body ?? '').length)
+      return fake.handler(url, init)
+    }
+    await h.call('POST', `/api/m/databases/backup/${ownId()}`)
+    for (let i = 0; i < 5 && (await view()).backups[0].status === 'running'; i++) await h.app.scheduled(h.env)
+    const [run] = (await view()).backups
+    expect(run.status).toBe('ok')
+    expect((fake.made.get(run.target)!.prepare('SELECT COUNT(*) AS n FROM probe_minutes').get() as any).n).toBe(12)
+    expect(largest).toBeLessThan(1_000_000)
+  })
+
   it('starts on its own every third midnight', async () => {
     h = await harness(ENV)
     await h.signIn()
