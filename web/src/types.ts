@@ -11,18 +11,19 @@ export type AppMonitor = {
   state: AppState; cause: string; detail: string; since: number; at: number; ms: number | null; fails: number; inside: Unit | null
   uptime: { pct: number | null; coverage: number }; p95: number | null; days: Slot[]
 }
-export type Apps = { monitors: AppMonitor[]; units: Unit[]; timers: Timer[]; maintenance: { id: number; monitor: string; starts_at: number; ends_at: number; note: string }[]; max_monitors: number; sources: SourceState[] }
+export type Apps = { monitors: AppMonitor[]; units: Unit[]; timers: Timer[]; maintenance: { id: number; monitor: string; starts_at: number; ends_at: number; note: string }[]; max_monitors: number; slow_ms: number; sources: SourceState[] }
 export type AppSeries = { step: number; points: [at: number, ms: number | null, good: number, degraded: number, down: number, maintenance: number][]; avg: number | null; p95: number | null; pct: number | null; coverage: number }
 export type Incident = { id: number; state: 'degraded' | 'down'; cause: string; detail: string; opened_at: number; closed_at: number | null }
-export type Devices = { nodes: Node[]; sources: SourceState[]; power?: import('./parts/Power').Target[]; terminals?: import('./parts/Terminals').Host[] }
+export type Devices = { nodes: Node[]; sources: SourceState[]; disk_limit: number; power?: import('./parts/Power').Target[]; terminals?: import('./parts/Terminals').Host[] }
 export type Host = { name: string; status: number; cert_expires: number }
 export type Cloudflare = {
   account: { zones: { name: string; status: string }[]; workers: { name: string; deployed_at?: string }[]; buckets: string[]; token_expires_on?: string } | null
   hosts: Host[]
   sources: SourceState[]
+  cert_notice: number
 }
 export type Repo = { name: string; url: string; alerts: number | null; ci: string | null }
-export type GitHub = { data: { prs: { repo: string; title: string; url: string }[]; repos: Repo[] } | null; sources: SourceState[] }
+export type GitHub = { data: { prs: { repo: string; title: string; url: string }[]; repos: Repo[] } | null; ignored: string[]; sources: SourceState[] }
 export type Renewal = { id: number; name: string; due: string; cycle: 'once' | 'monthly' | 'yearly'; amount: string; days: number; vault_url: string }
 export type Renewals = { items: Renewal[] }
 export type History = Record<string, [at: number, value: number][]>
@@ -50,13 +51,14 @@ export type NewApp = CatalogueApp & { token?: string; place?: string }
 export type SkillInfo = { name: string; description: string; enabled: boolean; source: string; updated_at: number }
 export type OAuthClient = { issuer: string; client_id: string; source: 'auto' | 'manual'; created_at: number }
 export type Tools = { catalogue: CatalogueApp[]; clients: OAuthClient[]; callback: string; document_ready: boolean; machines: Machine[]; vault: boolean; agents_ready: boolean; agents: HubAgent[]; max_connections: number; connections: Connection[]; tools: Tool[]; rules: ToolRule[]; sources: SourceState[] }
-export type AlertConfig = { configured: boolean; enabled: boolean; quiet: boolean; quiet_from: number; quiet_to: number; sent_at: number; error: string }
+export type AlertConfig = { configured: boolean; enabled: boolean; sent_at: number; error: string }
 export type Integration = { id: string; name: string; configured: boolean; env: string; scope: string }
 export type Audit = { entries: { seq: number; at: number; actor: string; action: string; target: string }[]; intact: boolean }
 export type Module = { id: string; enabled: boolean }
 export type VaultCheck = { at: number; total: number; reused: number; weak: number; old: number; no_totp: number; plain_http: number; leaked: number | null }
-/** A setting as the server defines it, with its current value. `ignored`: the stored value is not a choice any more. */
-export type Setting = { key: string; options: (string | number | boolean)[]; default: string | number | boolean; value: string | number | boolean; unit?: 'duration'; safer?: 'first' | 'last'; ignored: boolean }
+type One = string | number | boolean
+/** A setting as the server defines it, with its current value. `ignored`: the stored value is not a choice any more. `max`: a list of names, drawn by its own page. */
+export type Setting = { key: string; options: One[]; default: One | string[]; value: One | string[]; max?: number; unit?: 'duration' | 'days' | 'hour' | 'percent' | 'ms'; safer?: 'first' | 'last'; ignored: boolean }
 export type Rotation = { id: number; url: string; label: string; due: string; every: number; days: number }
 type ByMetric<T> = Partial<Record<'leaked' | 'reused' | 'weak' | 'old' | 'plain_http' | 'no_totp', T>>
 export type Vault = {

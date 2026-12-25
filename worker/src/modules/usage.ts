@@ -239,6 +239,7 @@ export const usage: Module = {
   sources,
   read: view,
   attention,
+  alerts: true,
   settled: async (reg) => {
     const source = sources(reg.env)[0]
     if (!source) return 'gone'

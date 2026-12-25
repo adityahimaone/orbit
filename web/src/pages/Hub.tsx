@@ -62,6 +62,7 @@ export default function Hub({ go, url }: PageProps) {
   const now = Date.now()
   const h = history.data ?? {}
   const nodes = devices.data?.nodes ?? []
+  const limit = devices.data?.disk_limit ?? 90
   const stale = !!devices.error || !(devices.data?.sources ?? []).some((s) => s.state === 'live')
   const hosts = cf.data?.hosts ?? []
   const repos = gh.data?.data?.repos ?? []
@@ -101,7 +102,7 @@ export default function Hub({ go, url }: PageProps) {
     measured.length ? (
       <ul className="bars">
         {nodes.filter((n) => n[pick] !== null).slice(0, height === 2 ? 8 : 4).map((n) => (
-          <li key={n.name}><span>{n.name}</span><Meter className="meter" value={n[pick]!} aria-label={n.name} data-level={n[pick]! >= 90 ? 'high' : undefined}><MeterTrack><MeterIndicator /></MeterTrack></Meter><span>{pct(n[pick])}</span></li>
+          <li key={n.name}><span>{n.name}</span><Meter className="meter" value={n[pick]!} aria-label={n.name} data-level={n[pick]! >= (pick === 'disk_pct' ? limit : 90) ? 'high' : undefined}><MeterTrack><MeterIndicator /></MeterTrack></Meter><span>{pct(n[pick])}</span></li>
         ))}
       </ul>
     ) : <Empty>{t('widget.noFresh')}</Empty>
@@ -122,8 +123,8 @@ export default function Hub({ go, url }: PageProps) {
       title: fullest ? t('widget.diskOf', { name: fullest.name }) : t('widget.disk'), source: from(devices.data?.sources, 'tailmon', now),
       body: () => fullest ? (
         <>
-          <p className={`big${fullest.disk_pct! >= 90 ? ' bad' : ''}`}>{pct(fullest.disk_pct)}</p>
-          <Spark className="chart" points={h[`disk:${fullest.name}`]} max={100} limit={90} label={t('widget.diskHistory', { name: fullest.name })} />
+          <p className={`big${fullest.disk_pct! >= limit ? ' bad' : ''}`}>{pct(fullest.disk_pct)}</p>
+          <Spark className="chart" points={h[`disk:${fullest.name}`]} max={100} limit={limit} label={t('widget.diskHistory', { name: fullest.name, limit })} />
         </>
       ) : <Empty>{t('widget.noDisk')}</Empty>,
     },
@@ -131,7 +132,7 @@ export default function Hub({ go, url }: PageProps) {
       title: t('widget.tls'), source: from(cf.data?.sources, 'uptime', now),
       body: (x) => x.h === 2 || x.w === 2
         ? list(certs, x.h, (c) => <li key={c.name}><span>{c.name}</span><span>{days(certDays(c.cert_expires, now)!)}</span></li>, t('widget.noCheck'))
-        : certs[0] ? <><p className={`big${certDays(certs[0].cert_expires, now)! < 14 ? ' soon' : ''}`}>{days(certDays(certs[0].cert_expires, now)!)}</p><p className="m">{certs[0].name}</p></> : <Empty>{t('widget.noCheck')}</Empty>,
+        : certs[0] ? <><p className={`big${certDays(certs[0].cert_expires, now)! < (cf.data?.cert_notice ?? 14) ? ' soon' : ''}`}>{days(certDays(certs[0].cert_expires, now)!)}</p><p className="m">{certs[0].name}</p></> : <Empty>{t('widget.noCheck')}</Empty>,
     },
     next: {
       title: t('widget.next'), source: t('source.manual'),
@@ -171,17 +172,18 @@ export default function Hub({ go, url }: PageProps) {
   const all: Line[] = [
     ...watched.map((m): Line => ({ name: m.name, module: 'apps', mark: appMark[m.state], status: t(`apps.state.${m.state}`), at: m.at, value: ms(m.ms), to: `/apps?a=${m.id}` })),
     ...nodes.map((n): Line => {
-      const s = stale ? 'unknown' : status(n)
+      const s = stale ? 'unknown' : status(n, limit)
       return { name: n.name, module: 'devices', mark: s, status: t(`status.${s}`), at: sourceAt(devices.data?.sources, 'tailscale'), value: n.disk_pct === null ? '—' : t('hub.diskValue', { value: pct(n.disk_pct) }), to: `/devices?n=${encodeURIComponent(n.name)}` }
     }),
     ...hosts.map((x): Line => {
       const left = certDays(x.cert_expires, now)
-      const mark: Mark = !x.status || x.status >= 500 ? 'danger' : left !== null && left < 14 ? 'warn' : 'ok'
+      const mark: Mark = !x.status || x.status >= 500 ? 'danger' : left !== null && left < (cf.data?.cert_notice ?? 14) ? 'warn' : 'ok'
       return { name: x.name, module: 'cloudflare', mark, status: x.status ? `HTTP ${x.status}` : t('hub.noAnswer'), at: sourceAt(cf.data?.sources, 'uptime'), value: left === null ? '—' : t('hub.tlsDays', { count: left }), to: '/cloudflare' }
     }),
     ...repos.map((r): Line => {
       const unknown = r.alerts === null && !r.ci
-      return { name: r.name, module: 'github', mark: r.ci === 'failure' || r.alerts ? 'warn' : unknown ? 'unknown' : 'ok', status: r.ci === 'failure' ? t('hub.ciFailed') : r.alerts ? t('hub.hasFindings') : unknown ? t('status.unknown') : t('hub.clean'), at: sourceAt(gh.data?.sources, 'github'), value: r.alerts === null ? '—' : t('hub.findings', { count: r.alerts }), to: '/github' }
+      const quiet = gh.data?.ignored.includes(r.name)
+      return { name: r.name, module: 'github', mark: !quiet && (r.ci === 'failure' || r.alerts) ? 'warn' : unknown ? 'unknown' : 'ok', status: r.ci === 'failure' ? t('hub.ciFailed') : r.alerts ? t('hub.hasFindings') : unknown ? t('status.unknown') : t('hub.clean'), at: sourceAt(gh.data?.sources, 'github'), value: r.alerts === null ? '—' : t('hub.findings', { count: r.alerts }), to: '/github' }
     }),
     ...dues.map((d): Line => ({ name: d.name, module: 'renewal', mark: d.days <= 0 ? 'danger' : d.days <= 7 ? 'warn' : 'ok', status: d.days <= 0 ? t('hub.dueNow') : d.days <= 7 ? t('hub.dueSoon') : t('hub.dueOk'), at: 0, value: dueIn(d.days), to: '/renewal' })),
   ]
@@ -253,7 +255,7 @@ export default function Hub({ go, url }: PageProps) {
             </Scroll>
           </Card>
         </div>
-        <Suspense fallback={<section className="card globe"><div className="well"><Skeleton /></div></section>}><Globe nodes={nodes} stale={stale} /></Suspense>
+        <Suspense fallback={<section className="card globe"><div className="well"><Skeleton /></div></section>}><Globe nodes={nodes} stale={stale} limit={limit} /></Suspense>
       </div>
 
       <Widgets defaults={DEFAULTS} edit={edit} items={Object.fromEntries(Object.entries(widgets).filter(([id]) => view === 'all' || owner[id] === view || owner[id] === 'all'))} />

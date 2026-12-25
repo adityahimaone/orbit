@@ -286,6 +286,13 @@ export const t3: Module = {
   },
   reads,
   writes,
+  // Threads of a server that can not be read are missing for that reason alone.
+  settled: async (reg, key) => {
+    const k = await known(reg)
+    const id = key.split(':')[1]
+    if (!k.chosen.some((p) => p.connection === id)) return 'gone'
+    return reg.now() - k.part(id).at > FRESH ? 'unknown' : 'ok'
+  },
   attention: async (reg) => {
     const k = await known(reg)
     const now = reg.now()

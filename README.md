@@ -138,5 +138,9 @@ A setting is a definition in code (`choice(...)`, see `worker/src/settings.ts`) 
   Cmd+K, reset and audit entry follow. No migration.
 - Remove: delete the definition and move its key to `RETIRED` in the test. The type check finds code that still uses it. A stored
   value is ignored at once and deleted after 30 days.
-- A page that is not a list of values (passkeys, sessions) is a panel in `web/src/settings/menu.ts`.
+- A page that is not a list of values (passkeys, sessions) is a panel in `web/src/settings/menu.ts`. So is a list of names
+  (`names(...)`), such as the GitHub repositories to ignore.
+- A module gets its own page with one `module(...)` line in `menu.ts`. A changed value of a module counts at once.
+- A module with `settled` can send Telegram alerts and gets its switch under What to send by itself. It starts switched off,
+  unless the module says `alerts: true`.
 - `safer` says which end of the options is safest. Agents have no tool for settings.

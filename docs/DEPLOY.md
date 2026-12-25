@@ -145,8 +145,9 @@ npx wrangler secret put ORBIT_TELEGRAM_TOKEN --name orbit
 npx wrangler secret put ORBIT_TELEGRAM_CHAT --name orbit    # the numeric chat id
 ```
 
-Then Settings > Alerts > Send a test. Anything that is broken at that moment is reported by the next run. Messages
-contain app and service names, so use a private chat.
+Then Settings > Telegram > Send a test. Anything that is broken at that moment is reported by the next run. Settings >
+What to send decides which modules send. Messages contain app and device names, and titles of cards, threads and reminders
+if you switch those modules on, so use a private chat.
 
 Devices send alerts too: a device in `ORBIT_IMPORTANT_NODES` that drops or comes back, a disk at 90%, a Tailscale
 key that expires soon, and a silent agent.

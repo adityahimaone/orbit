@@ -1,15 +1,22 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import en from '../../web/src/i18n/settings.en.ts'
 import id from '../../web/src/i18n/settings.id.ts'
 import { modules } from '../src/app.ts'
 import { type Module, Registry } from '../src/registry.ts'
 import { idle } from '../src/session.ts'
-import { choice, loosens, Settings } from '../src/settings.ts'
+import { choice, loosens, names, Settings } from '../src/settings.ts'
 import { harness } from './harness.ts'
 
 // Every setting Orbit has. When you remove one, move its key to RETIRED: a new setting must
 // never pick up a value that was chosen for something else.
-const KEYS = ['security.lock.idle', 'security.lock.away', 'security.lock.length', 'security.lock.recent']
+const KEYS = [
+  'security.lock.idle', 'security.lock.away', 'security.lock.length', 'security.lock.recent',
+  'notifications.send.level', 'notifications.send.wait', 'notifications.send.summary', 'notifications.send.snooze',
+  ...['apps', 'devices', 'cloudflare', 'github', 'renewal', 'vault', 'tools', 't3', 'kanban', 'usage'].map((m) => `notifications.send.${m}`),
+  'notifications.quiet.on', 'notifications.quiet.from', 'notifications.quiet.to',
+  'modules.apps.slow', 'modules.devices.disk', 'modules.cloudflare.cert', 'modules.github.ignore', 'modules.renewal.monthly', 'modules.renewal.yearly',
+]
 const RETIRED: string[] = []
 
 let h: Awaited<ReturnType<typeof harness>>
@@ -33,8 +40,9 @@ describe('the definitions', () => {
 
   it('have a page, a default that can be chosen, and a safe direction for security', () => {
     for (const d of defs) {
-      expect(d.key).toMatch(/^[a-z]+\.[a-z]+\.[a-z]+$/)
-      expect(d.options).toContain(d.default)
+      expect(d.key).toMatch(/^[a-z]+\.[a-z]+\.[a-z0-9]+$/)
+      if (d.max === undefined) expect(d.options).toContain(d.default)
+      else expect(d.default).toEqual([])
       expect(new Set(d.options).size).toBe(d.options.length)
       if (d.key.startsWith('security.')) expect(d.safer, d.key).toBeDefined()
     }
@@ -48,7 +56,7 @@ describe('the definitions', () => {
         const entry = (words.items as any)[group]?.[page]?.[name]
         expect(entry?.label, d.key).toBeTruthy()
         expect(entry?.note, d.key).toBeTruthy()
-        for (const o of d.options) if (d.unit !== 'duration' || typeof o !== 'number' || o === 0) expect((words.value as any)[String(o)], `${d.key} ${o}`).toBeTruthy()
+        for (const o of d.options) if (!d.unit || typeof o !== 'number' || (d.unit === 'duration' && o === 0)) expect((words.value as any)[String(o)], `${d.key} ${o}`).toBeTruthy()
       }
     }
   })
@@ -152,6 +160,18 @@ describe('adding, renaming and removing', () => {
     expect((await rows()).map((r) => [r.key, r.unused_at === null])).toEqual([['old.page.gone', false], ['security.lock.idle', true]])
   })
 
+  it('keeps a list of names: checked, sorted, once each', async () => {
+    const list = names('modules.demo.list', 3)
+    const s = set([list])
+    await s.save(await s.plan({ 'modules.demo.list': ['b/two', 'a/one', 'b/two'] }))
+    expect(await s.get(list)).toEqual(['a/one', 'b/two'])
+    for (const bad of ['a/one', ['a b'], [1], [''], ['a', 'b', 'c', 'd']]) await expect(s.plan({ 'modules.demo.list': bad })).rejects.toThrow('bad_setting')
+    await s.save(await s.plan({ 'modules.demo.list': [] }))
+    expect(await rows()).toEqual([])
+    await h.db.prepare("INSERT INTO settings (key, value) VALUES ('modules.demo.list', '{oops')").run()
+    expect(await set([list]).list(new Set())).toMatchObject([{ value: [], ignored: true }])
+  })
+
   it('knows which way is looser', () => {
     const last = choice('security.x.y', { options: [1, 2, 3], default: 2, safer: 'last' })
     expect(loosens({ def: idle, from: 300, to: 900 })).toBe(true)
@@ -241,5 +261,40 @@ describe('the lock settings', () => {
     expect((await h.call('POST', '/api/auth/pin', { pin: '999999' })).data).toEqual({ error: 'reauth' })
     await h.call('POST', '/api/auth/lock')
     expect((await h.call('POST', '/api/auth/unlock', { pin: '246810' })).status).toBe(200)
+  })
+})
+
+describe('the module settings', () => {
+  beforeEach(async () => { await h.signIn() })
+  const keys = async () => (await h.call('GET', '/api/attention')).data.map((i: { key: string }) => i.key)
+
+  it('use the chosen notice for renewals at once', async () => {
+    const due = (days: number) => new Date(h.clock.now + days * 86400e3).toISOString().slice(0, 10)
+    for (const [name, days, cycle] of [['Month', 10, 'monthly'], ['Year', 45, 'yearly']] as const) await h.call('POST', '/api/m/renewal/items', { name, due: due(days), cycle, amount: '', vault_url: '' })
+    expect(await keys()).toEqual([])
+    await put({ 'modules.renewal.monthly': 14 })
+    expect(await keys()).toEqual([expect.stringMatching(new RegExp(`:${due(10)}$`))])
+    await put({ 'modules.renewal.yearly': 60 })
+    expect(await keys()).toHaveLength(2)
+    await h.call('DELETE', '/api/settings/modules.renewal.monthly')
+    expect(await keys()).toEqual([expect.stringMatching(new RegExp(`:${due(45)}$`))])
+  })
+
+  it('leave ignored repositories on the page but out of the attention list', async () => {
+    h.env.ORBIT_GITHUB_TOKEN = 't'
+    const at = Math.floor(h.clock.now / 1000)
+    const repos = ['me/a', 'me/b'].map((name) => ({ name, url: 'https://github.com', alerts: 1, ci: 'failure' }))
+    await h.db.prepare("INSERT INTO source_state (source, payload, ok_at, tried_at) VALUES ('github', ?, ?, ?)").bind(JSON.stringify({ prs: [], repos }), at, at).run()
+    await put({ 'modules.github.ignore': ['me/a'] })
+    expect((await keys()).sort()).toEqual(['github:alerts:me/b', 'github:ci:me/b'])
+    const page = (await h.call('GET', '/api/m/github/list')).data
+    expect([page.ignored, page.data.repos.length]).toEqual([['me/a'], 2])
+    expect(await audit()).toEqual(['modules.github.ignore: +me/a'])
+  })
+
+  it('carry the quiet hours over from the old table', async () => {
+    await h.db.prepare('UPDATE alert_config SET quiet = 0, quiet_from = 23').run()
+    for (const line of readFileSync(new URL('../migrations/0030_quiet_hours.sql', import.meta.url), 'utf8').split('\n')) if (line && !line.startsWith('--')) await h.db.prepare(line).run()
+    expect([(await value('notifications.quiet.on')), (await value('notifications.quiet.from')), (await value('notifications.quiet.to'))]).toMatchObject([{ value: false }, { value: 23 }, { value: 7, ignored: false }])
   })
 })

@@ -25,7 +25,7 @@ export default function Cloudflare() {
                     <ExtLink key={h.name} className="tile" href={`https://${h.name}`}>
                       <strong>{h.name}</strong>
                       <Status s={down ? 'danger' : 'ok'} label={h.status ? `HTTP ${h.status}` : t('cloudflare.noAnswer')} />
-                      <Status s={days === null ? 'unknown' : days < 3 ? 'danger' : days < 14 ? 'warn' : 'ok'} label={days === null ? t('cloudflare.certUnknown') : t('cloudflare.cert', { count: days })} />
+                      <Status s={days === null ? 'unknown' : days < 3 ? 'danger' : days < (q.data?.cert_notice ?? 14) ? 'warn' : 'ok'} label={days === null ? t('cloudflare.certUnknown') : t('cloudflare.cert', { count: days })} />
                     </ExtLink>
                   )
                 })}

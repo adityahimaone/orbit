@@ -1,12 +1,16 @@
 // Reads zones, Workers, R2 buckets and edge certificate expiry, and checks that each
 // proxied hostname answers. Read only.
 import { demoMode, type Env, list } from '../env.ts'
-import type { Item, Module, Registry, State } from '../registry.ts'
+import type { Item, Module, Registry, Settled, State } from '../registry.ts'
+import { choice } from '../settings.ts'
 import { getJSON } from './fetch.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
 // A Free-plan invocation may make 50 subrequests.
 const MAX_HOSTS = 30
+
+/** Days left on a certificate, or on Orbit's own token, before it asks for attention. */
+const notice = choice('modules.cloudflare.cert', { options: [7, 14, 21, 30], default: 14, unit: 'days' })
 
 export type Account = {
   zones: { name: string; status: string }[]
@@ -154,8 +158,14 @@ async function view(reg: Registry) {
     if (s.name === 'cloudflare') account = payload as Account
     else hosts = payload as Host[]
   }
-  return { account, hosts, sources: states }
+  return { account, hosts, sources: states, cert_notice: await reg.setting(notice) }
 }
+
+/** A hostname that the Apps module watches raises its item there, with a cause. Not twice. */
+const inApps = async (reg: Registry) =>
+  (await reg.enabled('apps')) ? (await reg.db.prepare('SELECT url FROM monitors WHERE enabled = 1').all<{ url: string }>()).results.map((r) => new URL(r.url).hostname) : []
+
+const broken = (h: Host) => !h.status || h.status >= 500
 
 async function attention(reg: Registry) {
   const v = await view(reg)
@@ -165,16 +175,29 @@ async function attention(reg: Registry) {
     if (s.state === 'stale' || (s.state === 'never' && s.error)) add(`source:${s.source}`, 'warn', 'source_failed', { source: s.source }, s.error)
   }
   const days = (at: number) => Math.trunc((at - reg.now()) / 86400)
-  // A hostname that the Apps module watches raises its item there, with a cause. Not twice.
-  const watched = (await reg.enabled('apps')) ? (await reg.db.prepare('SELECT url FROM monitors WHERE enabled = 1').all<{ url: string }>()).results.map((r) => new URL(r.url).hostname) : []
+  const watched = await inApps(reg)
   for (const h of v.hosts) {
-    if (!h.status || h.status >= 500) {
+    if (broken(h)) {
       if (!watched.includes(h.name)) add(`down:${h.name}`, 'danger', 'host_down', { name: h.name, status: h.status })
-    } else if (h.cert_expires && days(h.cert_expires) < 14) add(`cert:${h.name}`, days(h.cert_expires) < 3 ? 'danger' : 'warn', 'cert_expiry', { name: h.name, count: days(h.cert_expires) })
+    } else if (h.cert_expires && days(h.cert_expires) < v.cert_notice) add(`cert:${h.name}`, days(h.cert_expires) < 3 ? 'danger' : 'warn', 'cert_expiry', { name: h.name, count: days(h.cert_expires) })
   }
   const expires = Date.parse(v.account?.token_expires_on ?? '') / 1000
-  if (expires && days(expires) < 14) add('token', 'warn', 'token_expiry', { count: days(expires) })
+  if (expires && days(expires) < v.cert_notice) add('token', 'warn', 'token_expiry', { count: days(expires) })
   return out
+}
+
+/** For alerts: an item also leaves the list when a source stops, which fixes nothing. */
+async function settled(reg: Registry, key: string): Promise<Settled> {
+  const v = await view(reg)
+  const [, kind, name] = /^cloudflare:(source|down|cert|token):?(.*)$/.exec(key) ?? []
+  const live = (id: string) => v.sources.some((s) => s.source === id && s.state === 'live')
+  if (kind === 'source') return live(name) ? 'ok' : 'unknown'
+  if (kind === 'token') return live('cloudflare') ? 'ok' : 'unknown'
+  if (!live('uptime')) return 'unknown'
+  const h = v.hosts.find((x) => x.name === name)
+  if (!h) return 'gone'
+  if (kind === 'down') return !broken(h) ? 'ok' : (await inApps(reg)).includes(name) ? 'gone' : 'unknown'
+  return broken(h) || !h.cert_expires ? 'unknown' : 'ok'
 }
 
 export const cloudflare: Module = {
@@ -182,6 +205,8 @@ export const cloudflare: Module = {
   sources,
   read: view,
   attention,
+  settled,
+  settings: [notice],
   samples: async (reg): Promise<Record<string, number>> => {
     const { hosts } = await view(reg)
     return hosts.length ? { 'hosts.up': hosts.filter((h) => h.status > 0 && h.status < 500).length } : {}

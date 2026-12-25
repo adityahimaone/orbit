@@ -12,7 +12,7 @@ import { registryReads, registryWrites } from '../mcpregistry.ts'
 import { callTool, type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
 import { accessToken, type ApiSignIn, callbackUrl, checkSignIn, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
 import { skillReads, skillWrites } from '../skills.ts'
-import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
+import type { Item, Module, Read, Registry, Settled, Source, Write } from '../registry.ts'
 import { type Rule, ruleQuery, ruleWrites, strictest } from '../rules.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { anyDue, type RunReader, runDue, viewReads, viewWrites } from '../views.ts'
@@ -379,7 +379,14 @@ async function attention(reg: Registry) {
   return out
 }
 
-export const tools: Module = { id: 'tools', sources: (_: Env) => [connections, views], read: view, reads, writes, attention }
+/** For alerts. A server or view that was removed or switched off was not fixed. */
+async function settled(reg: Registry, key: string): Promise<Settled> {
+  const [, kind, id] = /^tools:([a-z_]+):(.+)$/.exec(key) ?? []
+  const on = await reg.db.prepare(kind === 'view' ? 'SELECT 1 FROM views v JOIN connections c ON c.id = v.connection WHERE v.id = ? AND v.every > 0 AND c.enabled = 1' : 'SELECT 1 FROM connections WHERE id = ? AND enabled = 1').bind(id).first()
+  return on ? 'ok' : 'gone'
+}
+
+export const tools: Module = { id: 'tools', sources: (_: Env) => [connections, views], read: view, reads, writes, attention, settled }
 
 /** Sample tools for local development, where no server is contacted. */
 function demo(id: string) {

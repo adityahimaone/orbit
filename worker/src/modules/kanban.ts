@@ -301,6 +301,8 @@ export const kanban: Module = {
   }),
   reads,
   writes,
+  // Boards live in Orbit, so an item leaves when the card is done, moved to another day or deleted.
+  settled: async () => 'ok',
   attention: async (reg) => {
     const day = today(reg.now()), t = parse(day)!
     const { results } = await reg.db.prepare(`SELECT c.id, c.title, c.due ${DUE} AND c.due <> '' AND c.due <= ? ORDER BY c.due LIMIT 50`).bind(day).all<{ id: string; title: string; due: string }>()

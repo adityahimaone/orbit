@@ -7,15 +7,15 @@ import { TextField } from '../ui/form'
 import { Modal } from '../ui/kit'
 import { Picker } from '../ui/picker'
 
-const text = (m: AppMonitor | null) => ({
+const text = (m: AppMonitor | null, slow: number) => ({
   name: m?.name ?? '', grp: m?.grp ?? 'vps', url: m?.url ?? 'https://', unit: m?.unit ?? '',
   field: m?.expect.field ?? '', equals: m?.expect.equals ?? '', word: m?.expect.word ?? '', date: m?.expect.date ?? '', days: String(m?.expect.days ?? 1),
-  slow_ms: String(m?.slow_ms ?? 2000), fail_after: String(m?.fail_after ?? 3),
+  slow_ms: String(m?.slow_ms ?? slow), fail_after: String(m?.fail_after ?? 3),
 })
 
 /** Adds an app, or edits one. */
-export default function AppForm({ monitor, onClose }: { monitor: AppMonitor | null; onClose: () => void }) {
-  const [f, setF] = useState(() => text(monitor))
+export default function AppForm({ monitor, slow = 2000, onClose }: { monitor: AppMonitor | null; slow?: number; onClose: () => void }) {
+  const [f, setF] = useState(() => text(monitor, slow))
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
   const submit = async (e: FormEvent) => {
     e.preventDefault()

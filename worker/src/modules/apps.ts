@@ -3,6 +3,7 @@
 import { demoMode, type Env } from '../env.ts'
 import { type AppState, type Cause, type Check, count, type Expect, fresh, type Inside, judge, type Live, locate, merge, noStats, p95, type Stats, step, uptime, wibDay } from '../probe.ts'
 import type { Item, Module, Read, Registry, Source, State, Write } from '../registry.ts'
+import { choice } from '../settings.ts'
 import { body, HttpError, json } from '../util.ts'
 
 export type Unit = { name: string; active: string; sub: string; since: number | null; restarts: number | null; memory: number | null }
@@ -11,6 +12,9 @@ export type Services = { units: Unit[]; timers: Timer[] }
 export type Monitor = { id: string; name: string; grp: string; url: string; unit: string | null; expect: Expect; slow_ms: number; fail_after: number; enabled: boolean; position: number; created_at: number }
 type Window = { id: number; monitor: string; starts_at: number; ends_at: number; note: string }
 type Minute = Record<string, [r: 0 | 1 | 2 | 3, ms: number | null]>
+
+/** What the form for a new app starts with. Every app keeps its own limit. */
+const slow = choice('modules.apps.slow', { options: [1000, 2000, 3000, 5000], default: 2000, unit: 'ms' })
 
 // Free plan: 50 outgoing requests per run, shared with whichever other source runs that minute.
 export const MAX_MONITORS = 12
@@ -218,6 +222,7 @@ async function view(reg: Registry) {
     timers: c.report.timers.map((t) => ({ ...t, state: !c.reportLive ? 'unknown' : timerOk(t) ? 'ok' : 'bad' })),
     maintenance: windows.results,
     max_monitors: MAX_MONITORS,
+    slow_ms: await reg.setting(slow),
     sources: c.sources,
   }
 }
@@ -427,6 +432,8 @@ export const apps: Module = {
   writes,
   attention,
   settled,
+  alerts: true,
+  settings: [slow],
   samples: async (reg): Promise<Record<string, number>> => {
     const states = Object.values((await current(reg)).live).filter((l) => l.state !== 'unknown' && l.state !== 'paused')
     return states.length ? { 'apps.up': states.filter((l) => l.state !== 'down').length } : {}

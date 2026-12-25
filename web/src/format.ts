@@ -21,10 +21,10 @@ export function age(at: number, now: number): string {
 export const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`)
 export const number = (v: number) => new Intl.NumberFormat(locale()).format(v)
 
-export function status(n: Node): 'danger' | 'ok' | 'off' | 'unknown' {
+export function status(n: Node, limit = 90): 'danger' | 'ok' | 'off' | 'unknown' {
   if (n.online === null) return 'unknown'
   if (!n.online) return 'off'
-  return (n.disk_pct ?? 0) >= 90 ? 'danger' : 'ok'
+  return (n.disk_pct ?? 0) >= limit ? 'danger' : 'ok'
 }
 
 export const dateTime = (v: string | number) => new Date(typeof v === 'number' ? v * 1000 : v).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
@@ -62,7 +62,7 @@ export type Mark = 'ok' | 'warn' | 'danger' | 'off' | 'unknown'
 export const rank: Record<Mark, number> = { danger: 0, warn: 1, unknown: 2, off: 3, ok: 4 }
 
 export const moduleName = (id: string) => tx(`nav.${id}`, id)
-export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', usage: '/usage', github: '/github', renewal: '/renewal', vault: '/passwords', tools: '/tools', t3: '/t3code', kanban: '/kanban' }
+export { modulePath } from './paths'
 
 export const appMark: Record<'up' | 'degraded' | 'down' | 'unknown' | 'paused', Mark> = { up: 'ok', degraded: 'warn', down: 'danger', unknown: 'unknown', paused: 'off' }
 
