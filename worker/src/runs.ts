@@ -59,7 +59,7 @@ const COUNTED = 30 * 86_400
 
 /** Every computer, what it offers to run, and how its runs went. Nothing here can be changed from Orbit. */
 export async function computers(reg: Registry) {
-  const { results } = await reg.db.prepare('SELECT id, name, runs, version, seen_at FROM machines WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; runs: string; version: string; seen_at: number }>()
+  const { results } = await reg.db.prepare('SELECT id, name, host, runs, version, seen_at FROM machines WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; host: string; runs: string; version: string; seen_at: number }>()
   const since = reg.now() - COUNTED
   const counts = (await reg.db.prepare(`SELECT machine, harness, COUNT(CASE WHEN state = 'done' THEN 1 END) AS done, COUNT(CASE WHEN state = 'failed' THEN 1 END) AS failed, COUNT(CASE WHEN state = 'stopped' THEN 1 END) AS stopped, COUNT(CASE WHEN state IN ${ACTIVE} THEN 1 END) AS active
     FROM runs WHERE created_at > ? OR state IN ${ACTIVE} GROUP BY machine, harness ORDER BY harness`).bind(since).all<{ machine: string; harness: string; done: number; failed: number; stopped: number; active: number }>()).results
@@ -67,7 +67,7 @@ export async function computers(reg: Registry) {
   return Promise.all(results.map(async (m) => {
     const offer = m.runs ? (JSON.parse(m.runs) as RunOffer) : null
     return {
-      id: m.id, name: m.name, version: m.version, seen_at: m.seen_at, online: await online(reg, m.id),
+      id: m.id, name: m.name, host: m.host, version: m.version, seen_at: m.seen_at, online: await online(reg, m.id),
       parallel: offer?.parallel ?? 0, workspaces: offer?.workspaces ?? [],
       stats: counts.filter((c) => c.machine === m.id).map(({ machine: _, ...c }) => {
         const f = failures.find((x) => x.machine === m.id && x.harness === c.harness)
