@@ -92,6 +92,14 @@ is a failure, and missing data is a gap that counts neither as up nor as down. O
 Charts use [bklit](https://bklit.com) (`@bklit/ui`, pinned beta), imported only in `web/src/ui/charts.tsx` and
 loaded when an app is opened. The build fails when that chunk passes 130 KB gzip.
 
+## Kanban
+
+`/kanban` holds your own boards and cards. The eight columns and the moves between them are the ones of Switchyard Studio
+(`web/src/kanban.ts`, used by the page and the Worker): a card that moves **in steps** follows the order of a harness run, a
+**free** card goes anywhere. A card that needs another one stays in Blocked until that one is done. Orbit keeps cards only, it
+runs nothing yet. Every change is in the card's history, and deletions are in the audit log. Deleting a board asks for a recent
+passkey login. No office data belongs here.
+
 ## T3 Code
 
 `/t3code` lists the open threads of [T3 Code](https://t3.codes) on your computers and starts, messages and stops them.

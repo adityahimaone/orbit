@@ -1,0 +1,278 @@
+// The owner's boards and cards. Nothing here runs anything: a card is a record, and the rules
+// for moving it are shared with the browser in web/src/kanban.ts.
+import { record } from '../audit.ts'
+import type { Item, Module, Read, Registry, Write } from '../registry.ts'
+import { body, HttpError, json, token } from '../util.ts'
+import { canMove, type CardMode, type CardStatus, MAX_LABELS, modes, startable, statuses } from '../../../web/src/kanban.ts'
+import { parse, today } from './renewal.ts'
+
+const MAX_BOARDS = 30
+const MAX_CARDS = 2000
+const MAX_TEXT = 20_000
+/** Titles for the command palette. */
+const MAX_FOUND = 500
+const OWNER = 'owner'
+
+const BOARD = '(b_[\\w-]{11})'
+const CARD = '(c_[\\w-]{11})'
+
+type Row = { id: string; board_id: string; parent_id: string | null; pos: number; title: string; status: CardStatus; mode: CardMode; priority: number; due: string; labels: string; version: number; created_at: number; updated_at: number }
+type Full = Row & { prompt: string; acceptance: string }
+const COLUMNS = 'id, board_id, parent_id, pos, title, status, mode, priority, due, labels, version, created_at, updated_at'
+
+const invalid = () => new HttpError(400, 'invalid_input')
+const bytes = 128 * 1024
+
+function text(v: unknown, max: number, required = false): string {
+  if (typeof v !== 'string') throw invalid()
+  const s = v.trim()
+  if (s.length > max || (required && !s)) throw invalid()
+  return s
+}
+const oneOf = <T extends string>(v: unknown, all: readonly T[]): T => {
+  if (!all.includes(v as T)) throw invalid()
+  return v as T
+}
+const versionOf = (v: unknown) => {
+  if (!Number.isInteger(v)) throw invalid()
+  return v as number
+}
+
+/** Each field of a card that can be edited, checked and in the form the database keeps. */
+const fields: Record<string, (v: unknown) => string | number> = {
+  title: (v) => text(v, 200, true),
+  prompt: (v) => text(v, MAX_TEXT),
+  acceptance: (v) => text(v, MAX_TEXT),
+  mode: (v) => oneOf(v, modes),
+  priority: (v) => { if (![0, 1, 2, 3].includes(v as number)) throw invalid(); return v as number },
+  due: (v) => { const d = text(v, 10); if (d && parse(d) === null) throw invalid(); return d },
+  labels: (v) => {
+    if (!Array.isArray(v)) throw invalid()
+    const all = [...new Set(v.map((l) => text(l, 30, true)))]
+    if (all.length > MAX_LABELS) throw invalid()
+    return JSON.stringify(all)
+  },
+}
+const given = (b: Record<string, unknown>) => Object.entries(fields).filter(([k]) => b[k] !== undefined).map(([k, check]) => [k, check(b[k])] as const)
+
+const board = async (reg: Registry, id: string) => {
+  const b = await reg.db.prepare('SELECT id, name, emoji, archived_at FROM boards WHERE id = ?').bind(id).first<{ id: string; name: string; emoji: string; archived_at: number }>()
+  if (!b) throw new HttpError(404, 'not_found')
+  return b
+}
+const card = async (reg: Registry, id: string) => {
+  const c = await reg.db.prepare(`SELECT ${COLUMNS}, prompt, acceptance FROM cards WHERE id = ?`).bind(id).first<Full>()
+  if (!c) throw new HttpError(404, 'not_found')
+  return c
+}
+const shown = <T extends Row>({ pos: _, labels, ...c }: T) => ({ ...c, labels: JSON.parse(labels) as string[] })
+
+const event = (reg: Registry, id: string, kind: string, data: object = {}) =>
+  reg.db.prepare('INSERT INTO card_events (card_id, actor, kind, data, at) VALUES (?,?,?,?,?)').bind(id, OWNER, kind, JSON.stringify(data), reg.now())
+/** Runs right after an UPDATE in the same batch and writes nothing when that changed no row. */
+const eventIfChanged = (reg: Registry, id: string, kind: string, data: string, ...args: unknown[]) =>
+  reg.db.prepare(`INSERT INTO card_events (card_id, actor, kind, data, at) SELECT ?, ?, ?, ${data}, ? WHERE changes() > 0`).bind(id, OWNER, kind, ...args, reg.now())
+
+const OPEN_NEEDS = "EXISTS (SELECT 1 FROM card_deps d JOIN cards n ON n.id = d.needs_id WHERE d.card_id = cards.id AND n.status <> 'done')"
+const HELD = `CASE WHEN ${OPEN_NEEDS} THEN 'blocked' ELSE 'todo' END`
+
+/** Holds back or releases cards after something they need has changed. Only To do and Blocked follow their needs. */
+const recheck = (reg: Registry, ids: string[]) => {
+  const where = `id IN (SELECT value FROM json_each(?)) AND status IN ('todo', 'blocked') AND status <> ${HELD}`
+  const list = JSON.stringify(ids)
+  return [
+    reg.db.prepare(`INSERT INTO card_events (card_id, actor, kind, data, at) SELECT id, 'orbit', 'moved', json_object('from', status, 'to', ${HELD}), ? FROM cards WHERE ${where}`).bind(reg.now(), list),
+    reg.db.prepare(`UPDATE cards SET status = ${HELD}, version = version + 1, updated_at = ? WHERE ${where}`).bind(reg.now(), list),
+  ]
+}
+const dependents = async (reg: Registry, id: string) =>
+  (await reg.db.prepare('SELECT card_id AS id FROM card_deps WHERE needs_id = ?').bind(id).all<{ id: string }>()).results.map((r) => r.id)
+
+/** The position in front of `before`, or at the end of the column. */
+async function position(reg: Registry, c: Row, status: CardStatus, before: string | null, retry = true): Promise<number> {
+  const at = before && (await reg.db.prepare('SELECT pos FROM cards WHERE id = ? AND board_id = ? AND status = ?').bind(before, c.board_id, status).first<{ pos: number }>())
+  // A card that has left the column in the meantime is no place to put this one: it goes to the end.
+  const { pos } = (await reg.db.prepare(`SELECT MAX(pos) AS pos FROM cards WHERE board_id = ? AND status = ? AND id <> ?${at ? ' AND pos < ?' : ''}`)
+    .bind(c.board_id, status, c.id, ...(at ? [at.pos] : [])).first<{ pos: number | null }>())!
+  if (!at) return (pos ?? 0) + 1
+  const low = pos ?? at.pos - 2
+  const middle = (low + at.pos) / 2
+  if (at.pos - low > 1e-6 || !retry) return middle
+  // Many moves to the same spot use up the space between two numbers, so the column is numbered again.
+  await reg.db.prepare('UPDATE cards SET pos = o.n FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY pos, id) AS n FROM cards WHERE board_id = ?1 AND status = ?2) AS o WHERE cards.id = o.id').bind(c.board_id, status).run()
+  return position(reg, c, status, before, false)
+}
+
+const reads: Read[] = [
+  { path: new RegExp(`^boards/${BOARD}$`), run: async (reg, [id]) => {
+    const b = await board(reg, id)
+    const [cards, deps, comments] = await reg.db.batch([
+      reg.db.prepare(`SELECT ${COLUMNS} FROM cards WHERE board_id = ? ORDER BY pos, id`).bind(id),
+      reg.db.prepare('SELECT d.card_id, d.needs_id FROM card_deps d JOIN cards c ON c.id = d.card_id WHERE c.board_id = ?').bind(id),
+      reg.db.prepare('SELECT m.card_id AS id, COUNT(*) AS n FROM card_comments m JOIN cards c ON c.id = m.card_id WHERE c.board_id = ? GROUP BY m.card_id').bind(id),
+    ])
+    const needs = Map.groupBy(deps.results as { card_id: string; needs_id: string }[], (d) => d.card_id)
+    const talk = new Map((comments.results as { id: string; n: number }[]).map((r) => [r.id, r.n]))
+    return { board: b, cards: (cards.results as Row[]).map((c) => ({ ...shown(c), needs: (needs.get(c.id) ?? []).map((d) => d.needs_id), comments: talk.get(c.id) ?? 0 })) }
+  } },
+  { path: new RegExp(`^cards/${CARD}$`), run: async (reg, [id]) => {
+    const c = await card(reg, id)
+    const [needs, comments, events] = await reg.db.batch([
+      reg.db.prepare('SELECT needs_id FROM card_deps WHERE card_id = ?').bind(id),
+      reg.db.prepare('SELECT id, author, body, at FROM (SELECT * FROM card_comments WHERE card_id = ? ORDER BY id DESC LIMIT 200) ORDER BY id').bind(id),
+      reg.db.prepare('SELECT id, actor, kind, data, at FROM card_events WHERE card_id = ? ORDER BY id DESC LIMIT 100').bind(id),
+    ])
+    return {
+      ...shown(c), needs: (needs.results as { needs_id: string }[]).map((d) => d.needs_id), comments: comments.results,
+      events: (events.results as { data: string }[]).map((e) => ({ ...e, data: JSON.parse(e.data) })),
+    }
+  } },
+  { path: /^find$/, run: async (reg) => ({
+    cards: (await reg.db.prepare(`SELECT c.id, c.title, c.board_id, b.name AS board FROM cards c JOIN boards b ON b.id = c.board_id
+      WHERE b.archived_at = 0 AND c.status <> 'done' ORDER BY c.updated_at DESC LIMIT ${MAX_FOUND}`).all()).results,
+  }) },
+]
+
+const boardInput = (b: Record<string, unknown>) => ({ name: text(b.name, 60, true), emoji: text(b.emoji ?? '', 16) })
+const id = (kind: 'b' | 'c') => `${kind}_${token(8)}`
+
+// `own`: there is nothing to fetch after a write.
+const writes: Write[] = [
+  { method: 'POST', path: /^boards$/, own: true, run: async (reg, _, req) => {
+    const b = boardInput(await body(req)), key = id('b')
+    const r = await reg.db.prepare('INSERT INTO boards (id, name, emoji, created_at) SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM boards) < ?').bind(key, b.name, b.emoji, reg.now(), MAX_BOARDS).run()
+    if (!r.meta.changes) throw new HttpError(409, 'too_many_boards')
+    return json({ id: key })
+  } },
+  { method: 'PUT', path: new RegExp(`^boards/${BOARD}$`), own: true, run: async (reg, [key], req) => {
+    const b = await body(req), { name, emoji } = boardInput(b)
+    if (typeof b.archived !== 'boolean') throw invalid()
+    await board(reg, key)
+    await reg.db.prepare('UPDATE boards SET name = ?, emoji = ?, archived_at = CASE WHEN ? THEN MAX(archived_at, ?) ELSE 0 END WHERE id = ?').bind(name, emoji, b.archived ? 1 : 0, reg.now(), key).run()
+    return json({ ok: true })
+  } },
+  // This takes every card along, so an open screen is not enough. Archiving is the way back.
+  { method: 'DELETE', path: new RegExp(`^boards/${BOARD}$`), own: true, fresh: true, run: async (reg, [key]) => {
+    const b = await board(reg, key)
+    await record(reg.db, reg.now(), OWNER, 'kanban.board.delete', b.name)
+    await reg.db.prepare('DELETE FROM boards WHERE id = ?').bind(key).run()
+    return json({ ok: true })
+  } },
+  { method: 'POST', path: new RegExp(`^boards/${BOARD}/cards$`), own: true, run: async (reg, [key], req) => {
+    const b = await body(req, bytes)
+    const status = oneOf(b.status, startable)
+    const values = Object.fromEntries(given(b))
+    if (!values.title) throw invalid()
+    if ((await board(reg, key)).archived_at) throw new HttpError(409, 'board_archived')
+    const parent = b.parent === undefined ? null : text(b.parent, 20, true)
+    if (parent && (await card(reg, parent)).board_id !== key) throw invalid()
+    const c = id('c'), now = reg.now()
+    const [r] = await reg.db.batch([
+      reg.db.prepare(`INSERT INTO cards (id, board_id, parent_id, pos, title, prompt, acceptance, status, mode, priority, due, labels, created_at, updated_at)
+        SELECT ?1, ?2, ?3, (SELECT COALESCE(MAX(pos), 0) + 1 FROM cards WHERE board_id = ?2 AND status = ?4), ?5, ?6, ?7, ?4, ?8, ?9, ?10, ?11, ?12, ?12
+        WHERE (SELECT COUNT(*) FROM cards WHERE board_id = ?2) < ?13`)
+        .bind(c, key, parent, status, values.title, values.prompt ?? '', values.acceptance ?? '', values.mode ?? 'tracker', values.priority ?? 0, values.due ?? '', values.labels ?? '[]', now, MAX_CARDS),
+      eventIfChanged(reg, c, 'created', "json_object('to', ?)", status),
+    ])
+    if (!r.meta.changes) throw new HttpError(409, 'too_many_cards')
+    return json({ id: c })
+  } },
+  { method: 'PATCH', path: new RegExp(`^cards/${CARD}$`), own: true, run: async (reg, [key], req) => {
+    const b = await body(req, bytes)
+    const version = versionOf(b.version)
+    const before = await card(reg, key) as unknown as Record<string, unknown>
+    const next = given(b).filter(([k, v]) => before[k] !== v)
+    if (!next.length) return json({ ok: true })
+    const [r] = await reg.db.batch([
+      reg.db.prepare(`UPDATE cards SET ${next.map(([k]) => `${k} = ?`).join(', ')}, version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).bind(...next.map(([, v]) => v), reg.now(), key, version),
+      eventIfChanged(reg, key, 'edited', "json_object('fields', json(?))", JSON.stringify(next.map(([k]) => k))),
+    ])
+    if (!r.meta.changes) throw new HttpError(409, 'card_changed')
+    return json({ ok: true })
+  } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/move$`), own: true, run: async (reg, [key], req) => {
+    const b = await body(req)
+    const to = oneOf(b.status, statuses), version = versionOf(b.version)
+    const before = b.before === null || b.before === undefined ? null : text(b.before, 20, true)
+    const c = await card(reg, key)
+    if (!canMove(c.mode, c.status, to)) throw new HttpError(409, 'move_not_allowed')
+    if (before === key) return json({ ok: true, status: c.status })
+    const pos = await position(reg, c, to, before)
+    // What a card needs is checked inside the write, so it cannot slip past a change made at the same time.
+    const target = to === 'todo' || to === 'in_progress' ? `CASE WHEN ${OPEN_NEEDS} THEN 'blocked' ELSE ? END` : '?'
+    const [r, , now] = await reg.db.batch<{ status: CardStatus }>([
+      reg.db.prepare(`UPDATE cards SET status = ${target}, pos = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).bind(to, pos, reg.now(), key, version),
+      // A new place in the same column is no history.
+      reg.db.prepare(`INSERT INTO card_events (card_id, actor, kind, data, at) SELECT id, ?, 'moved', json_object('from', ?, 'to', status), ? FROM cards WHERE id = ? AND status <> ? AND changes() > 0`)
+        .bind(OWNER, c.status, reg.now(), key, c.status),
+      reg.db.prepare('SELECT status FROM cards WHERE id = ?').bind(key),
+      ...recheck(reg, await dependents(reg, key)),
+    ])
+    if (!r.meta.changes) throw new HttpError(409, 'card_changed')
+    return json({ ok: true, status: now.results[0].status })
+  } },
+  { method: 'DELETE', path: new RegExp(`^cards/${CARD}$`), own: true, run: async (reg, [key]) => {
+    const c = await card(reg, key)
+    const waiting = await dependents(reg, key)
+    await record(reg.db, reg.now(), OWNER, 'kanban.card.delete', c.title)
+    await reg.db.batch([reg.db.prepare('DELETE FROM cards WHERE id = ?').bind(key), ...recheck(reg, waiting)])
+    return json({ ok: true })
+  } },
+  { method: 'PUT', path: new RegExp(`^cards/${CARD}/needs/${CARD}$`), own: true, run: async (reg, [key, need]) => {
+    const [c, n] = [await card(reg, key), await card(reg, need)]
+    if (c.board_id !== n.board_id) throw invalid()
+    const known = await reg.db.prepare('SELECT 1 FROM card_deps WHERE card_id = ? AND needs_id = ?').bind(key, need).first()
+    if (known) return json({ ok: true })
+    const [r] = await reg.db.batch([
+      // Refused when `need` already waits for this card, directly or through others.
+      reg.db.prepare(`WITH RECURSIVE up(id) AS (SELECT ?2 UNION SELECT d.needs_id FROM card_deps d JOIN up ON d.card_id = up.id)
+        INSERT INTO card_deps SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM up WHERE id = ?1)`).bind(key, need),
+      eventIfChanged(reg, key, 'need_added', "json_object('title', ?)", n.title),
+      ...recheck(reg, [key]),
+    ])
+    if (!r.meta.changes) throw new HttpError(409, 'card_cycle')
+    return json({ ok: true })
+  } },
+  { method: 'DELETE', path: new RegExp(`^cards/${CARD}/needs/${CARD}$`), own: true, run: async (reg, [key, need]) => {
+    const n = await card(reg, need)
+    const [r] = await reg.db.batch([
+      reg.db.prepare('DELETE FROM card_deps WHERE card_id = ? AND needs_id = ?').bind(key, need),
+      eventIfChanged(reg, key, 'need_removed', "json_object('title', ?)", n.title),
+      ...recheck(reg, [key]),
+    ])
+    if (!r.meta.changes) throw new HttpError(404, 'not_found')
+    return json({ ok: true })
+  } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/comments$`), own: true, run: async (reg, [key], req) => {
+    const said = text((await body(req, bytes)).body, MAX_TEXT, true)
+    await card(reg, key)
+    await reg.db.prepare('INSERT INTO card_comments (card_id, author, body, at) VALUES (?,?,?,?)').bind(key, OWNER, said, reg.now()).run()
+    return json({ ok: true })
+  } },
+]
+
+const DUE = "FROM cards c JOIN boards b ON b.id = c.board_id WHERE b.archived_at = 0 AND c.status <> 'done'"
+
+export const kanban: Module = {
+  id: 'kanban',
+  // Dates come closer without anybody touching a card, so they are looked at once an hour.
+  sources: () => [{
+    name: 'kanban', interval: 3600, staleAfter: 3 * 3600, optional: true,
+    due: async (reg) => !!(await reg.db.prepare(`SELECT 1 ${DUE} AND c.due <> '' LIMIT 1`).first()),
+    fetch: async (reg) => ({ payload: null, at: reg.now() }),
+  }],
+  read: async (reg) => ({
+    boards: (await reg.db.prepare(`SELECT b.id, b.name, b.emoji, b.archived_at, COUNT(c.id) AS cards, COUNT(CASE WHEN c.status <> 'done' THEN 1 END) AS open
+      FROM boards b LEFT JOIN cards c ON c.board_id = b.id GROUP BY b.id ORDER BY b.archived_at > 0, b.created_at, b.id`).all()).results,
+  }),
+  reads,
+  writes,
+  attention: async (reg) => {
+    const day = today(reg.now()), t = parse(day)!
+    const { results } = await reg.db.prepare(`SELECT c.id, c.title, c.due ${DUE} AND c.due <> '' AND c.due <= ? ORDER BY c.due LIMIT 50`).bind(day).all<{ id: string; title: string; due: string }>()
+    return results.map((c): Item => ({
+      key: `kanban:${c.id}:${c.due}`, module: 'kanban', severity: 'warn', code: c.due < day ? 'kanban_overdue' : 'kanban_today',
+      params: { name: c.title, count: Math.round((t - parse(c.due)!) / 86_400_000), due: c.due },
+    }))
+  },
+}

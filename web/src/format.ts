@@ -50,13 +50,16 @@ export const visible = (v: string) => v.replace(/[\p{Cf}\p{Cc}\p{Zl}\p{Zp}\p{Co}
 
 export const actionName = (action: string) => tx(`actions.${action.replaceAll('.', '_')}`, action)
 
+/** Today as YYYY-MM-DD, where the browser is. */
+export const today = () => new Date().toLocaleDateString('sv')
+
 export const certDays = (expires: number, now: number) => (expires ? Math.floor((expires - now / 1000) / 86400) : null)
 
 export type Mark = 'ok' | 'warn' | 'danger' | 'off' | 'unknown'
 export const rank: Record<Mark, number> = { danger: 0, warn: 1, unknown: 2, off: 3, ok: 4 }
 
 export const moduleName = (id: string) => tx(`nav.${id}`, id)
-export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal', vault: '/passwords', tools: '/tools', t3: '/t3code' }
+export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', github: '/github', renewal: '/renewal', vault: '/passwords', tools: '/tools', t3: '/t3code', kanban: '/kanban' }
 
 export const appMark: Record<'up' | 'degraded' | 'down' | 'unknown' | 'paused', Mark> = { up: 'ok', degraded: 'warn', down: 'danger', unknown: 'unknown', paused: 'off' }
 
