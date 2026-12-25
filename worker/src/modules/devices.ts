@@ -3,6 +3,8 @@
 // fail without hiding the other.
 import { list } from '../env.ts'
 import { netView, type Spec } from '../net.ts'
+import { terminalTargets, terminalWrites } from '../terminal.ts'
+import { powerReads, powerTargets, powerWrites } from '../power.ts'
 import type { Item, Module, Registry, State, Write } from '../registry.ts'
 import { body, HttpError, json } from '../util.ts'
 
@@ -20,6 +22,7 @@ export type Node = {
   self: boolean
   spec?: Spec
   relay?: string
+  exit?: boolean
 }
 
 // Tailmon is optional: it only shows up once the agent has sent it at least once.
@@ -44,6 +47,7 @@ async function view(reg: Registry) {
       if (!have) { byName.set(key, n); continue }
       if (n.spec) have.spec = { ...have.spec, ...n.spec }
       have.relay ??= n.relay
+      have.exit ||= n.exit
       Object.assign(have, { load_avg: n.load_avg, mem_pct: n.mem_pct, disk_pct: n.disk_pct, online: have.online ?? n.online })
     }
   }
@@ -56,7 +60,7 @@ async function view(reg: Registry) {
   const { results } = await reg.db.prepare('SELECT name, lat, lon FROM places').all<{ name: string; lat: number; lon: number }>()
   for (const p of results) Object.assign(byName.get(p.name) ?? {}, { lat: p.lat, lon: p.lon })
   const nodes = [...byName.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, n]) => n)
-  return { nodes, sources: states }
+  return { nodes, sources: states, power: await powerTargets(reg), terminals: await terminalTargets(reg) }
 }
 
 async function attention(reg: Registry) {
@@ -76,6 +80,18 @@ async function attention(reg: Registry) {
   return out
 }
 
+/** For alerts: an item also leaves the list when the agent goes silent, which fixes nothing. */
+async function settled(reg: Registry, key: string): Promise<'ok' | 'gone' | 'unknown'> {
+  const v = await view(reg)
+  const [, kind, name] = /^devices:(source|key|node|disk):(.+)$/.exec(key) ?? []
+  if (kind === 'source') return v.sources.find((s) => s.source === name)?.state === 'live' ? 'ok' : 'unknown'
+  const n = v.nodes.find((x) => x.name === name)
+  if (!n) return v.sources.some((s) => s.state === 'live') ? 'gone' : 'unknown'
+  if (kind === 'node') return n.online === true ? 'ok' : 'unknown'
+  if (kind === 'disk') return n.disk_pct === null ? 'unknown' : n.disk_pct < 90 ? 'ok' : 'unknown'
+  return v.sources.some((s) => s.state === 'live') ? 'ok' : 'unknown'
+}
+
 /** Feeds the Hub charts. Stale metrics are already null in the view. */
 async function samples(reg: Registry) {
   const out: Record<string, number> = {}
@@ -91,6 +107,8 @@ async function samples(reg: Registry) {
 }
 
 const writes: Write[] = [
+  ...powerWrites,
+  ...terminalWrites,
   { method: 'PUT', path: /^places\/([^/]+)$/, run: async (reg, [raw], req) => {
     const name = decodeURIComponent(raw).toLowerCase()
     const { lat, lon } = await body(req)
@@ -108,8 +126,9 @@ export const devices: Module = {
   id: 'devices',
   sources: () => sources,
   read: view,
-  reads: [{ path: /^net\/([^/]+)$/, run: (reg, [name], query) => netView(reg, decodeURIComponent(name).toLowerCase(), query.get('range') ?? '1h') }],
+  reads: [{ path: /^net\/([^/]+)$/, run: (reg, [name], query) => netView(reg, decodeURIComponent(name).toLowerCase(), query.get('range') ?? '1h') }, ...powerReads],
   writes,
   attention,
+  settled,
   samples,
 }

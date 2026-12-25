@@ -26,7 +26,7 @@ function nodes(v: unknown): Node[] {
       last_seen: text(n.last_seen, 40), key_expiry: text(n.key_expiry, 40),
       load_avg: text(n.load_avg, 40) ?? null, mem_pct: pct(n.mem_pct), disk_pct: pct(n.disk_pct),
       lat: null, lon: null, self: n.self === true,
-      spec: spec(n.spec), relay: text(n.relay, 40) || undefined,
+      spec: spec(n.spec), relay: text(n.relay, 40) || undefined, exit: n.exit === true || undefined,
     }
   })
 }

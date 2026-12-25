@@ -32,6 +32,7 @@ type Node struct {
 	Self      bool     `json:"self"` // the host the agent runs on
 	Spec      *Spec    `json:"spec,omitempty"`
 	Relay     string   `json:"relay,omitempty"`
+	Exit      bool     `json:"exit,omitempty"` // offers to be an exit node
 }
 
 // Spec is the hardware of a device, as far as somebody could tell.
@@ -45,7 +46,7 @@ type Spec struct {
 
 type peer struct {
 	HostName, OS, LastSeen, KeyExpiry string
-	Online                            bool
+	Online, ExitNodeOption            bool
 }
 
 func parseStatus(b []byte) ([]Node, error) {
@@ -62,7 +63,7 @@ func parseStatus(b []byte) ([]Node, error) {
 	out := []Node{}
 	add := func(p *peer, self bool) {
 		on := p.Online || self
-		out = append(out, Node{Name: p.HostName, OS: p.OS, Online: &on, LastSeen: p.LastSeen, KeyExpiry: p.KeyExpiry, Self: self})
+		out = append(out, Node{Name: p.HostName, OS: p.OS, Online: &on, LastSeen: p.LastSeen, KeyExpiry: p.KeyExpiry, Self: self, Exit: p.ExitNodeOption})
 	}
 	add(s.Self, true)
 	for _, p := range s.Peer {

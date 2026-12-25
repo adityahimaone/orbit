@@ -7,6 +7,17 @@ export default {
     path: { direct: 'Direct', derp: 'Relay (DERP)', peer: 'Peer relay' },
     live: 'Live, updates every 10 seconds', delayed: 'Updated every minute', quiet: 'No pings in this range. The agent on the VPS sends them; update orbit-agent if it is old.',
     noAnswer: 'No answer', chart: 'Ping to {{name}} over {{range}}',
-    cpu: 'Processor', cores: '{{cores}} threads', memory: 'Memory', disk: 'Disk', gpu: 'Graphics', system: 'System', relay: 'Nearest relay', specs: 'Hardware',
+    power: {
+      title: 'Power', note: 'Through the smart plug, by your VPS.', on: 'Power on', shutdown: 'Shut down', cut: 'Cut the outlet',
+      plug: 'Plug', plugOn: 'On', plugOff: 'Off', draw: 'Drawing now', today: 'Today', days: 'Last {{days}} days', started: 'Started', busy: 'Working. This can take a few minutes.',
+      done: 'Last action finished {{at}}', failed: 'Last action failed {{at}}',
+      onText: 'Turn {{name}} on. The plug is switched off and on again if the computer does not answer.', shutdownText: 'Ask {{name}} to shut down. Unsaved work there is lost.',
+      cutText: 'This cuts the power of {{name}} at once. A running computer can lose data.', type: 'Type {{name}} to confirm',
+    },
+    term: {
+      heading: 'Terminal', note: 'Through ssh on your VPS. Asks for your passkey each time; only that a session happened is logged, never what was typed.',
+      open: 'Open {{name}}', opening: 'Opening', title: 'Terminal: {{name}}', close: 'Close session', closeAll: 'Close all sessions', closedAll: 'All sessions closed', ended: 'Session ended',
+    },
+    cpu: 'Processor', cores: '{{cores}} threads', memory: 'Memory', disk: 'Disk', gpu: 'Graphics', system: 'System', relay: 'Nearest relay', exit: 'Exit node', exitOffered: 'Offered', full: 'At this pace the disk is full in about {{days}} days', specs: 'Hardware',
   },
 }

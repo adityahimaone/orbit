@@ -48,4 +48,15 @@ describe('connection chart', () => {
     expect(list.nodes[0].spec).toEqual({ cpu: 'Apple M1', cores: 8, mem_total: 8589934592, gpu: 'RTX 4070 SUPER' })
     expect(JSON.stringify(list)).not.toContain('secret')
   })
+
+  it('lets alerts tell a fixed device from one that nobody can see', async () => {
+    const { devices } = await import('../src/modules/devices.ts')
+    const { Registry } = await import('../src/registry.ts')
+    const reg = new Registry(h.env, { now: () => h.clock.now } as never, [devices])
+    await push([])
+    expect(await devices.settled!(reg, 'devices:node:Tokyo')).toBe('ok')
+    expect(await devices.settled!(reg, 'devices:node:gone')).toBe('gone')
+    h.advance(3600)
+    expect(await devices.settled!(reg, 'devices:node:Tokyo')).toBe('unknown')
+  })
 })
