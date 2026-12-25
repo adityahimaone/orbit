@@ -46,7 +46,7 @@ function Entries<T extends object>({ title, note, empty, items, blank, name, onC
             <li key={`${round}/${i}`}>
               <div className="machinehead">
                 <strong>{name(v) || t('link.added')}</strong>
-                <Button type="button" className="btn small" aria-label={t('link.removeNamed', { name: name(v) || t('link.added') })} onClick={() => { setRound(round + 1); onChange(items.filter((_, k) => k !== i)) }}>{t('link.remove')}</Button>
+                <Button type="button" className="btn small danger" aria-label={t('link.removeNamed', { name: name(v) || t('link.added') })} onClick={() => { setRound(round + 1); onChange(items.filter((_, k) => k !== i)) }}>{t('link.remove')}</Button>
               </div>
               <div className="formgrid">{children(v, (change) => onChange(items.map((x, k) => (k === i ? { ...x, ...change } : x))))}</div>
             </li>

@@ -6,6 +6,7 @@ export default {
   nav: {
     hub: 'Hub', kanban: 'Kanban', work: 'Kerja', boards: 'Board', runs: 'Run', harness: 'Harness', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Akun', mailRules: 'Aturan', digest: 'Ringkasan', inbox: 'Kotak masuk', mail: 'Email', notices: 'Notifikasi', databases: 'Database', overview: 'Ringkasan', callLog: 'Panggilan', playground: 'Uji coba', github: 'GitHub', renewal: 'Renewal', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
     monitor: 'Infrastruktur', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
+    unread_one: '{{count}} pemberitahuan baru', unread_other: '{{count}} pemberitahuan baru',
     needsAttention_one: '{{count}} perlu perhatian', needsAttention_other: '{{count}} perlu perhatian',
     session: 'Sesi passkey', autoLock: 'Terkunci sendiri saat tidak dipakai.', set: { general: 'Umum', security: 'Keamanan', notifications: 'Notifikasi', modules: 'Modul', agents: 'Agent', data: 'Data', appearance: 'Tampilan' }, lockNow: 'Kunci sekarang', signOut: 'Keluar',
     search: 'Cari cepat', theme: 'Ganti tema',

@@ -65,7 +65,7 @@ export default function SkillQueue({ waiting, opened, onRead }: { waiting: Skill
           </li>
         ))}
       </ul>
-      {asking && <Confirm title={t('skills.approveTitle', { count: chosen.length })} text={`${t('skills.approveText')}${unread.length ? ` ${t('skills.approveUnread', { count: unread.length, names: unread.map((s) => s.name).join(', ') })}` : ''}`} action={t('skills.approve')} onClose={() => setAsking(false)} onYes={approve} />}
+      {asking && <Confirm title={t('skills.approveTitle', { count: chosen.length })} text={`${t('skills.approveText')}${unread.length ? ` ${t('skills.approveUnread', { count: unread.length, names: unread.map((s) => s.name).join(', ') })}` : ''}`} action={t('skills.approve')} safe onClose={() => setAsking(false)} onYes={approve} />}
     </Card>
   )
 }

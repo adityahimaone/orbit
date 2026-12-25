@@ -100,7 +100,8 @@ export function Modal({ title, onClose, children, className = '', hideTitle }: {
   )
 }
 
-export function Confirm({ title, text, action, onYes, onClose }: { title: string; text: string; action: string; onYes: () => void; onClose: () => void }) {
+/** `safe`: nothing is lost by saying yes, so the button is not red. */
+export function Confirm({ title, text, action, onYes, onClose, safe }: { title: string; text: string; action: string; onYes: () => void; onClose: () => void; safe?: boolean }) {
   return (
     <AlertDialog
       open
@@ -116,7 +117,7 @@ export function Confirm({ title, text, action, onYes, onClose }: { title: string
         <AlertDialogDescription className="m">{text}</AlertDialogDescription>
         <div className="row end">
           <AlertDialogClose className="btn">{t('common.cancel')}</AlertDialogClose>
-          <AlertDialogClose className="danger" value="confirm">{action}</AlertDialogClose>
+          <AlertDialogClose className={safe ? 'primary' : 'danger'} value="confirm">{action}</AlertDialogClose>
         </div>
       </AlertDialogContent>
     </AlertDialog>

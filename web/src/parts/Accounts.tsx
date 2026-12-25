@@ -43,7 +43,7 @@ export default function Accounts({ data, onSignIn, onEdit }: { data: Tools; onSi
             {data.clients.map((c) => (
               <li key={c.issuer}>
                 <div><strong>{new URL(c.issuer).hostname}</strong><p className="m">{t(c.source === 'auto' ? 'mcp.clientAuto' : 'mcp.clientManual')} · <code>{c.client_id}</code></p></div>
-                <Button type="button" className="btn small" aria-label={`${t('common.delete')} ${new URL(c.issuer).hostname}`} onClick={() => setDropping(c.issuer)}>{t('common.delete')}</Button>
+                <Button type="button" className="btn small danger" aria-label={`${t('common.delete')} ${new URL(c.issuer).hostname}`} onClick={() => setDropping(c.issuer)}>{t('common.delete')}</Button>
               </li>
             ))}
           </ul>

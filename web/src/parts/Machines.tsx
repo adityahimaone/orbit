@@ -36,7 +36,7 @@ export default function Machines({ data }: { data: Tools }) {
                   </div>
                   <div className="row">
                     <Button type="button" className="btn small" onClick={() => send(`${base}/${m.id}/${m.enabled ? 'off' : 'on'}`, 'POST')}>{m.enabled ? t('machines.switchOff') : t('machines.switchOn')}</Button>
-                    <Button type="button" className="btn small" onClick={() => setRemoving(m)}>{t('common.delete')}</Button>
+                    <Button type="button" className="btn small danger" onClick={() => setRemoving(m)}>{t('common.delete')}</Button>
                   </div>
                 </div>
                 {m.servers.length > 0 && (

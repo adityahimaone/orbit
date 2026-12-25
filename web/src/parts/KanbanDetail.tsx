@@ -56,7 +56,7 @@ function Body({ card: c, cards, open, move, readOnly }: { card: Detail; cards: C
       {c.needs.length ? (
         <ul className="offers list">
           {c.needs.map((id) => cards.find((x) => x.id === id)).filter((x) => !!x).map((x) => (
-            <li key={x.id}>{item(x)}<Button type="button" className="btn small" aria-label={`${t('kanban.remove')}: ${x.title}`} onClick={() => send(`${at}/${c.id}/needs/${x.id}`, 'DELETE')}>{t('kanban.remove')}</Button></li>
+            <li key={x.id}>{item(x)}<Button type="button" className="btn small danger" aria-label={`${t('kanban.remove')}: ${x.title}`} onClick={() => send(`${at}/${c.id}/needs/${x.id}`, 'DELETE')}>{t('kanban.remove')}</Button></li>
           ))}
         </ul>
       ) : <p className="m">{t('kanban.needsNone')}</p>}
@@ -96,7 +96,7 @@ export function KanbanDetail({ id, cards, open, move, readOnly, onClose }: { id:
           <>
             <div className="row">
               <Button type="button" className="btn small" onClick={() => setEditing(true)}>{t('common.edit')}</Button>
-              <Button type="button" className="btn small" onClick={() => setRemoving(true)}>{t('common.delete')}</Button>
+              <Button type="button" className="btn small danger" onClick={() => setRemoving(true)}>{t('common.delete')}</Button>
             </div>
             <Body key={c.id} card={c} cards={cards} open={open} move={(to) => move(c.id, to)} readOnly={readOnly} />
             {editing && <CardForm board={c.board_id} card={c} onClose={() => setEditing(false)} />}

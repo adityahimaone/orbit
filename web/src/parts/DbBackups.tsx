@@ -21,7 +21,7 @@ export function BackupNow({ db, small = true }: { db: Db; small?: boolean }) {
   return (
     <>
       <Button type="button" className={small ? 'btn small' : 'btn'} onClick={() => setAsking(true)}>{t('db.backup.now')}</Button>
-      {asking && <Confirm title={t('db.backup.nowTitle', { name: db.name })} text={t('db.backup.nowText')} action={t('db.backup.now')} onClose={() => setAsking(false)} onYes={() => { void send(`/api/m/databases/backup/${db.id}`, 'POST', undefined, t('db.backup.started')) }} />}
+      {asking && <Confirm title={t('db.backup.nowTitle', { name: db.name })} text={t('db.backup.nowText')} action={t('db.backup.now')} safe onClose={() => setAsking(false)} onYes={() => { void send(`/api/m/databases/backup/${db.id}`, 'POST', undefined, t('db.backup.started')) }} />}
     </>
   )
 }
@@ -31,7 +31,7 @@ export function DeleteBackup({ backup }: { backup: DbBackup }) {
   const [asking, setAsking] = useState(false)
   return (
     <>
-      <Button type="button" className="btn small" onClick={() => setAsking(true)}>{t('db.backup.delete')}</Button>
+      <Button type="button" className="btn small danger" onClick={() => setAsking(true)}>{t('db.backup.delete')}</Button>
       {asking && <StepUp title={t('db.backup.deleteTitle', { name: backup.target })} text={t('db.backup.deleteText')} onClose={() => setAsking(false)} onProof={async (proof) => { setAsking(false); await send(`/api/m/databases/backups/${backup.id}`, 'DELETE', { proof }, t('db.backup.removed')) }} />}
     </>
   )

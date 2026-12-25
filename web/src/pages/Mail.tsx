@@ -280,7 +280,7 @@ function Rules({ d }: { d: MailView }) {
           {d.rules.map((r) => (
             <li key={r.id}>
               <div><p>{ruleText(r)}</p><p className="m">{t('mail.rules.hits', { count: r.hits })}</p></div>
-              <Button type="button" className="btn small" onClick={() => send(`/api/m/mail/rules/${r.id}`, 'DELETE')}>{t('mail.rules.delete')}</Button>
+              <Button type="button" className="btn small danger" onClick={() => send(`/api/m/mail/rules/${r.id}`, 'DELETE')}>{t('mail.rules.delete')}</Button>
             </li>
           ))}
         </ul>
@@ -342,7 +342,7 @@ function Accounts({ d, go }: { d: MailView; go: PageProps['go'] }) {
                   <Option label={t('mail.accounts.jev')} checked={a.jev} disabled={a.kind === 'work' || (!d.jev_ready && !a.jev)} onChange={(jev) => send(`/api/m/mail/accounts/${a.id}`, 'PUT', { jev })} />
                   <p className="m">{a.kind === 'work' ? t('mail.accounts.noJevWork') : d.jev_ready ? t('mail.accounts.jevNote') : t('mail.accounts.jevOff')}</p>
                 </div>
-                <Button type="button" className="btn small" onClick={() => setRemoving(a)}>{t('mail.accounts.remove')}</Button>
+                <Button type="button" className="btn small danger" onClick={() => setRemoving(a)}>{t('mail.accounts.remove')}</Button>
               </li>
             ))}
           </ul>

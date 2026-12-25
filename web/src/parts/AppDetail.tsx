@@ -108,7 +108,7 @@ export default function AppDetail({ monitor: m, now, back }: { monitor: AppMonit
         <Button type="button" className="btn" onClick={() => setEditing(true)}>{t('common.edit')}</Button>
         <Button type="button" className="btn" onClick={pause}>{m.enabled ? t('apps.pause') : t('apps.resume')}</Button>
         {m.enabled && m.cause !== 'maintenance' && <Button type="button" className="btn" onClick={() => send('/api/m/apps/maintenance', 'POST', { monitor: m.id, minutes: 60 }, t('apps.maintenanceStarted'))}>{t('apps.maintenanceHour')}</Button>}
-        <Button type="button" className="btn" onClick={() => setRemoving(true)}>{t('common.delete')}</Button>
+        <Button type="button" className="btn danger" onClick={() => setRemoving(true)}>{t('common.delete')}</Button>
       </PageHeader>
       {m.cause && <p className={`fault ${m.state}`} role="status">{causeText(m.cause, m.detail)}</p>}
       <History monitor={m} />
