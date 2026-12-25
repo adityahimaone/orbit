@@ -20,6 +20,7 @@ export default {
     hasFindings: 'Ada temuan', clean: 'Bersih', ciFailed: 'CI gagal', ciPassed: 'CI lolos', dueNow: 'Jatuh tempo', dueSoon: 'Segera', dueOk: 'Aman',
   },
   widget: {
+    jevToday: 'Jev hari ini', jevCalls: 'panggilan, batas {{cap}}', noJev: 'Jev belum disiapkan.', mailNeeds: 'Email yang butuh Anda', mailQuiet: 'Tidak ada yang mendesak atau penting dalam 24 jam.', noMail: 'Belum ada akun email.', mailSynced: 'email, {{age}}', dbHealth: 'Database', dbOk: 'sehat', noDb: 'Belum ada database.', dbUsed: 'dipakai {{apps}}',
     noApps: 'Belum ada aplikasi. Tambahkan di halaman Aplikasi.', appsUp: 'aplikasi menyala', region: 'Widget', add: 'Tambah:', allAdded: 'semua widget sudah dipasang', reset: 'Susunan awal', resetDone: 'Susunan awal dikembalikan.',
     drag: 'Geser {{title}}, pakai tombol panah', earlier: 'Pindahkan {{title}} ke depan', later: 'Pindahkan {{title}} ke belakang', resize: 'Ubah ukuran {{title}}', hide: 'Sembunyikan {{title}}',
     moved: '{{title}} dipindah.', resized: 'Ukuran {{title}} diubah.', hidden: '{{title}} disembunyikan.', added: '{{title}} ditambahkan.',

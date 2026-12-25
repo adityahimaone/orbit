@@ -19,6 +19,7 @@ export default {
     hasFindings: 'Has findings', clean: 'Clean', ciFailed: 'CI failed', ciPassed: 'CI passed', dueNow: 'Due', dueSoon: 'Soon', dueOk: 'Fine',
   },
   widget: {
+    jevToday: 'Jev today', jevCalls: 'calls, cap {{cap}}', noJev: 'Jev is not set up.', mailNeeds: 'Mail that needs you', mailQuiet: 'Nothing urgent or important in 24 h.', noMail: 'No mail account yet.', mailSynced: 'mail, {{age}}', dbHealth: 'Databases', dbOk: 'healthy', noDb: 'No database yet.', dbUsed: 'used by {{apps}}',
     noApps: 'No apps yet. Add one on the Apps page.', appsUp: 'apps up', region: 'Widgets', add: 'Add:', allAdded: 'all widgets are placed', reset: 'Default layout', resetDone: 'Default layout restored.',
     drag: 'Move {{title}}, use arrow keys', earlier: 'Move {{title}} earlier', later: 'Move {{title}} later', resize: 'Resize {{title}}', hide: 'Hide {{title}}',
     moved: '{{title}} moved.', resized: '{{title}} resized.', hidden: '{{title}} hidden.', added: '{{title}} added.',

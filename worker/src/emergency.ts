@@ -27,11 +27,24 @@ export async function lockEverything(reg: Registry) {
   // From here on nothing new starts. One computer that does not answer must not hold up the others.
   const { results } = await reg.db.prepare(`SELECT card_id FROM runs WHERE state IN ${ACTIVE}`).all<{ card_id: string }>()
   await Promise.allSettled([closeTerminals(reg), ...results.map((r) => stopRun(reg, 'owner', r.card_id))])
+  await cutOutside(reg)
   await settle(reg)
+}
+
+/** Jev and mail sync stop too. What was already cut stays the owner's to bring back. */
+async function cutOutside(reg: Registry) {
+  const { results } = await reg.db.prepare('SELECT connection FROM mail_accounts').all<{ connection: string }>()
+  const wanted = ['typesafe', ...results.map((r) => `gmail:${r.connection}`)]
+  const already = new Set((await reg.upstreams.list()).filter((u) => u.cut && u.by_owner).map((u) => u.id))
+  const cut = wanted.filter((id) => !already.has(id))
+  for (const id of cut) await reg.upstreams.cut(id)
+  await reg.db.prepare("INSERT INTO meta VALUES ('paused_cut', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(cut)).run()
 }
 
 export async function letAgentsGoOn(reg: Registry) {
   await record(reg.db, reg.now(), 'owner', 'emergency.resume', '')
-  await reg.db.prepare("DELETE FROM meta WHERE key = 'paused'").run()
+  const kept = await reg.db.prepare("SELECT value FROM meta WHERE key = 'paused_cut'").first<{ value: string }>()
+  for (const id of JSON.parse(kept?.value ?? '[]') as string[]) await reg.upstreams.reset(id)
+  await reg.db.prepare("DELETE FROM meta WHERE key IN ('paused', 'paused_cut')").run()
   await settle(reg)
 }

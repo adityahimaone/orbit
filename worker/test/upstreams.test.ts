@@ -91,3 +91,19 @@ describe('cron budget', () => {
     expect(await tried()).toEqual(expect.arrayContaining(['github', 'cloudflare', 'uptime', 'usage', 'connections', 'renewal']))
   })
 })
+
+describe('emergency button', () => {
+  it('cuts off Jev and mail sync, and brings back only what it cut itself', async () => {
+    h = await harness()
+    const key = await h.signIn()
+    const now = Math.floor(h.clock.now / 1000)
+    await h.db.prepare("INSERT INTO mail_accounts (connection, kind, added_at) VALUES ('home', 'personal', ?), ('work', 'work', ?)").bind(now, now).run()
+    await h.call('POST', '/api/upstreams/gmail:work/cut')
+    expect((await h.call('POST', '/api/emergency')).status).toBe(200)
+    const cut = async () => (await h.db.prepare('SELECT id FROM upstreams WHERE cut = 1 ORDER BY id').all<{ id: string }>()).results.map((r) => r.id)
+    expect(await cut()).toEqual(['gmail:home', 'gmail:work', 'typesafe'])
+    await h.login(key)
+    expect((await h.call('DELETE', '/api/emergency')).status).toBe(200)
+    expect(await cut()).toEqual(['gmail:work'])
+  })
+})
