@@ -4,7 +4,12 @@ export type SourceState = { source: string; state: 'live' | 'stale' | 'never'; o
 export type Node = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; lat: number | null; lon: number | null; self: boolean
   spec?: { cpu?: string; cores?: number; mem_total?: number; disk_total?: number; os?: string; gpu?: string }
   relay?: string
-  exit?: boolean; last_seen?: string; key_expiry?: string }
+  exit?: boolean
+  cpu_pct?: number
+  uptime?: number
+  gpu?: { util_pct: number; temp_c: number; mem_used: number; mem_total: number }
+  battery?: { pct: number; charging: boolean }
+  measured_at?: number; last_seen?: string; key_expiry?: string }
 export type Params = Record<string, string | number>
 export type Item = { key: string; module: string; severity: 'danger' | 'warn'; code: string; params: Params; detail: string }
 

@@ -31,9 +31,10 @@ type Client struct {
 	AccessClientID, AccessSecret string
 	Key                          ed25519.PrivateKey
 	Pool                         *Pool
-	Runs                         *Runner // nil: this computer runs nothing for Orbit
-	Power                        *Plugs  // nil: this computer turns nothing on or off
-	Shells                       *Shells // nil: no terminals
+	Runs                         *Runner  // nil: this computer runs nothing for Orbit
+	Power                        *Plugs   // nil: this computer turns nothing on or off
+	Shells                       *Shells  // nil: no terminals
+	Metrics                      *Metrics // nil: says nothing about itself
 }
 
 type call struct {
@@ -141,6 +142,9 @@ func (c *Client) once(ctx context.Context) error {
 		go c.Runs.deliver(ctx, func(b []byte) error { return conn.Write(ctx, websocket.MessageText, b) })
 	}
 	slog.Info("connected to Orbit", "servers", len(offers))
+	if c.Metrics != nil {
+		go c.report(connected, conn)
+	}
 
 	heard := make(chan struct{}, 1)
 	go func() {
@@ -206,6 +210,23 @@ func (c *Client) once(ctx context.Context) error {
 			c.Runs.Ack(m.ID, m.Seq)
 		case m.Type == "watch":
 			c.Runs.Watch(m.On)
+		}
+	}
+}
+
+// report sends how this computer is doing, now and every minute.
+func (c *Client) report(ctx context.Context, conn *websocket.Conn) {
+	t := time.NewTicker(metricsEvery)
+	defer t.Stop()
+	for {
+		readings := c.Metrics.Read(ctx)
+		if ctx.Err() != nil || conn.Write(ctx, websocket.MessageText, raw(map[string]any{"type": "metrics", "readings": readings})) != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
 		}
 	}
 }

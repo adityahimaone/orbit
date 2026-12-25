@@ -42,9 +42,9 @@ export default {
     noApps: 'No apps yet. Add one on the Apps page.', appsUp: 'apps up', region: 'Widgets', add: 'Add:', allAdded: 'all widgets are placed', reset: 'Default layout', resetDone: 'Default layout restored.',
     drag: 'Move {{title}}, use arrow keys', earlier: 'Move {{title}} earlier', later: 'Move {{title}} later', resize: 'Resize {{title}}', hide: 'Hide {{title}}',
     moved: '{{title}} moved.', resized: '{{title}} resized.', hidden: '{{title}} hidden.', added: '{{title}} added.',
-    disk: 'Fullest disk', diskOf: 'Disk of {{name}}', diskHistory: 'Disk history of {{name}}, threshold {{limit}}%', noDisk: 'No disk numbers. They need Tailmon.',
+    disk: 'Fullest disk', diskOf: 'Disk of {{name}}', diskHistory: 'Disk history of {{name}}, threshold {{limit}}%', noDisk: 'No disk numbers. They need Orbit Link.',
     tls: 'Next certificate', noCheck: 'No check result yet.', next: 'Upcoming renewal', noDate: 'No date yet.', bars: 'Disk per device', memory: 'Memory per device',
-    noFresh: 'No fresh numbers. They need Tailmon.', noGithub: 'No GitHub data yet.', openPrs: 'open PRs', noRepo: 'No repositories.',
+    noFresh: 'No fresh numbers. They need Orbit Link.', noGithub: 'No GitHub data yet.', openPrs: 'open PRs', noRepo: 'No repositories.',
     activity: 'Activity', noActivity: 'No activity yet.', resolved: 'Resolved: {{title}}', deploys: 'Worker deploys', noWorkers: 'No Workers data yet.',
   },
   globe: {
@@ -81,7 +81,7 @@ export default {
     title: 'Devices', lead: 'Tailnet nodes, read only.', all: 'All nodes', empty: 'No devices yet. Check the data source above.',
     colName: 'Name', colStatus: 'Status', colDisk: 'Disk', colMemory: 'Memory', colLoad: 'Load', agentHost: 'host running the Orbit agent',
     lastSeen: 'Last seen', onlineNow: 'online now', keyExpiry: 'Tailscale key expires', load: 'Load', disk: 'Disk', memory: 'Memory',
-    history: '{{metric}} history of {{name}}', noHistory: 'No history yet. Disk and memory need Tailmon.',
+    history: '{{metric}} history of {{name}}', noHistory: 'No history yet. Disk and memory come from Orbit Link.',
     place: 'Map location', placeCustom: 'Custom location', placeHidden: 'Not shown', placeSaved: 'Location saved.',
   },
   cloudflare: {

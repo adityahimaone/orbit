@@ -18,6 +18,7 @@ export default {
       heading: 'Terminal', note: 'Through ssh on your VPS. Asks for your passkey each time; only that a session happened is logged, never what was typed.',
       open: 'Open {{name}}', opening: 'Opening', title: 'Terminal: {{name}}', close: 'Close session', closeAll: 'Close all sessions', closedAll: 'All sessions closed', ended: 'Session ended',
     },
+    processor: 'Processor use', use: 'Now', uptime: 'Running for', gpuUse: 'Graphics use', gpuText: '{{util}}% · {{temp}} °C · {{used}} of {{total}}', battery: 'Battery', charging: '{{pct}}%, charging', onBattery: '{{pct}}%', measured: 'Measured by Orbit Link {{age}}',
     cpu: 'Processor', cores: '{{cores}} threads', memory: 'Memory', disk: 'Disk', gpu: 'Graphics', system: 'System', relay: 'Nearest relay', exit: 'Exit node', exitOffered: 'Offered', full: 'At this pace the disk is full in about {{days}} days', specs: 'Hardware',
   },
 }

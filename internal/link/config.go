@@ -58,6 +58,10 @@ type File struct {
 	Power []PowerTarget `json:"power,omitempty"`
 	// Terminals lets the owner open a shell on these hosts from Orbit. Off unless listed.
 	Terminals []Terminal `json:"terminals,omitempty"`
+	// Metrics set to false stops this computer from telling Orbit how busy and full it is.
+	Metrics *bool `json:"metrics,omitempty"`
+	// Probes are Linux servers without orbit-link that this computer looks at over ssh.
+	Probes []Probe `json:"probes,omitempty"`
 }
 
 // Load reads and checks the servers of the file.
@@ -98,6 +102,9 @@ func Read(file string) (File, error) {
 	}
 	if err := checkPower(c.Power); err != nil {
 		return File{}, fmt.Errorf("power: %w", err)
+	}
+	if err := checkProbes(c.Probes); err != nil {
+		return File{}, fmt.Errorf("probes: %w", err)
 	}
 	if err := checkTerminals(c.Terminals); err != nil {
 		return File{}, fmt.Errorf("terminals: %w", err)

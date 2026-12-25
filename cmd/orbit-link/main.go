@@ -292,6 +292,9 @@ func serve(p link.Places) error {
 		c.Power = link.NewPlugs(file.Power, link.SecretNames(list))
 		defer c.Power.Wait()
 	}
+	if file.Metrics == nil || *file.Metrics {
+		c.Metrics = link.NewMetrics(file.Probes, link.SecretNames(list))
+	}
 	if len(file.Terminals) > 0 {
 		c.Shells = link.NewShells(file.Terminals, link.SecretNames(list))
 	}
@@ -329,6 +332,9 @@ func check(p link.Places) error {
 	file, err := link.Read(p.Config)
 	if err != nil {
 		return err
+	}
+	for _, p := range file.Probes {
+		fmt.Printf("probe %s through ssh %s\n", p.Device, p.SSH)
 	}
 	for _, t := range file.Terminals {
 		fmt.Printf("terminal %s: %s through ssh %s\n", t.ID, t.Device, t.SSH)

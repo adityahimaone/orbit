@@ -1,6 +1,7 @@
 // Orbit Link, the Cloudflare half: one Durable Object per computer holds the connection that
 // the computer opened. It passes a request down and an answer up, and decides nothing.
 // The computer has the last word on what it runs: Orbit can name a server, never a command.
+import { readings, saveMetrics } from './metrics.ts'
 import { host, spec } from './net.ts'
 import { powerOffer } from './power.ts'
 import { termSocket, Terminals, terminalOffer } from './terminal.ts'
@@ -258,7 +259,17 @@ export class LinkHub {
     else if (m?.type === 'error') this.waiting.get(m.id)?.({ type: 'error', code: String(m.code), message: typeof m.message === 'string' ? m.message.slice(0, 500) : undefined })
     else if (m?.type === 'events') await this.events(ws, m)
     else if (m?.type === 'hello') await this.hello(ws, m)
+    else if (m?.type === 'metrics') await this.metrics(ws, m.readings)
     else if (m?.type === 'term' || m?.type === 'term-closed') await this.terms.computer(m.id, m.data, m.type === 'term-closed')
+  }
+
+  /** Each save is a row written, so a computer can not send more often than it should. */
+  private async metrics(ws: WebSocket, v: unknown) {
+    const a = ws.deserializeAttachment() as { machine: string; measured?: number }
+    const list = readings(v)
+    if (!list || (a.measured && Date.now() - a.measured < 30_000)) return
+    ws.serializeAttachment({ ...a, measured: Date.now() })
+    await saveMetrics({ db: this.env.DB, now: seconds() }, a.machine, list)
   }
 
   private async hello(ws: WebSocket, m: Record<string, unknown>) {
