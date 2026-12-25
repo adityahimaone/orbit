@@ -71,7 +71,7 @@ export function Passkeys() {
   return (
     <>
       <Card title={t('settings.passkeys')} note={t('settings.stepUp')}
-        actions={<Button type="button" className="primary" onClick={() => act(() => register(''), t('settings.passkeyAdded'))}><Icon name="plus" size={16} />{t('common.add')}</Button>}>
+        actions={<Button type="button" className="primary" onClick={() => act(() => register(), t('settings.passkeyAdded'))}><Icon name="plus" size={16} />{t('common.add')}</Button>}>
         <Load q={keys}>
           {(list) => (
             <ul className="list">

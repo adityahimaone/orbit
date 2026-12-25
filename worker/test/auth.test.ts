@@ -114,6 +114,50 @@ describe('passkeys and sessions', () => {
     expect((await h.call('GET', '/api/auth/state')).data).toMatchObject({ authed: false, locked: false, has_pin: false })
   })
 
+  it('lets a new device register its own passkey with the PIN', async () => {
+    await h.signIn()
+    await h.call('POST', '/api/auth/pin', { pin: '246810' })
+    h.cookie = ''
+    expect((await h.call('POST', '/api/auth/register/start', { pin: '000000' })).data).toEqual({ error: 'wrong_pin', left: 4 })
+    const start = await h.call('POST', '/api/auth/register/start', { pin: '246810' })
+    expect(start.status).toBe(200)
+    expect(h.cookie).toBe('') // the PIN alone opens nothing
+    const phone = passkey()
+    expect((await h.call('POST', `/api/auth/register/finish?id=${start.data.id}&label=phone`, phone.register(start.data.options.publicKey))).status).toBe(200)
+    expect((await h.call('GET', '/api/modules')).status).toBe(200)
+    expect((await h.call('GET', '/api/notices')).data.notices).toMatchObject([{ code: 'passkey_added', category: 'security', params: { label: 'phone' } }])
+    const actions = (await h.call('GET', '/api/audit')).data.entries.map((e: { action: string }) => e.action)
+    expect(actions).toEqual(expect.arrayContaining(['passkey.register.denied', 'passkey.register.pin', 'passkey.register']))
+    h.cookie = ''
+    expect((await h.login(phone)).status).toBe(200)
+  })
+
+  it('removes the PIN after five wrong tries from a new device, and keeps the owner signed in', async () => {
+    await h.signIn()
+    await h.call('POST', '/api/auth/pin', { pin: '246810' })
+    const laptop = h.cookie
+    h.cookie = ''
+    for (let i = 0; i < 4; i++) expect((await h.call('POST', '/api/auth/register/start', { pin: '000000' })).status).toBe(403)
+    expect((await h.call('POST', '/api/auth/register/start', { pin: '000000' })).data).toEqual({ error: 'pin_locked_out' })
+    expect((await h.call('POST', '/api/auth/register/start', { pin: '246810' })).status).toBe(403)
+    h.cookie = laptop
+    expect((await h.call('GET', '/api/auth/state')).data).toMatchObject({ authed: true, has_pin: false })
+  })
+
+  it('does not take a PIN for the first passkey', async () => {
+    expect((await h.call('POST', '/api/auth/register/start', { pin: '246810' })).data).toEqual({ error: 'no_passkey' })
+  })
+
+  it('removes the PIN when a passkey is deleted', async () => {
+    const first = await h.signIn()
+    const start = await h.call('POST', '/api/auth/register/start', {})
+    const second = passkey()
+    await h.call('POST', `/api/auth/register/finish?id=${start.data.id}&label=phone`, second.register(start.data.options.publicKey))
+    await h.call('POST', '/api/auth/pin', { pin: '246810' })
+    expect((await h.call('DELETE', `/api/account/passkeys/${first.id}`)).status).toBe(200)
+    expect((await h.call('GET', '/api/auth/state')).data).toMatchObject({ has_pin: false })
+  })
+
   it('expires after 12 hours', async () => {
     await h.signIn()
     for (let i = 0; i < 71; i++) { h.advance(600); expect((await h.call('POST', '/api/auth/ping')).status).toBe(200) }

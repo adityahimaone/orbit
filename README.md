@@ -31,7 +31,7 @@ PIN pepper are set.
 ## Security model
 
 - Every request, static files included, needs a valid `Cf-Access-Jwt-Assertion` (signature, issuer, audience, expiry).
-- Passkey session (12 h). Locks after 15 min without input; a PIN reopens it, never creates one. Five wrong PINs end the session.
+- Passkey session (12 h). Locks after 15 min without input; a PIN reopens it. On a new device the PIN lets you add a passkey for that device, which signs it in. Five wrong PINs remove the PIN and end the session they were typed in. Deleting a passkey or using Emergency removes the PIN too.
   Both times, a lock after leaving the tab, and how long a passkey login counts as recent are settings (Settings > Security).
   Safer values save at once; looser ones, the PIN and passkeys need a recent passkey login.
 - Lock after leaving the tab: visible tabs report every 15 s. "At once" is sent by the browser; if that message is lost, the
