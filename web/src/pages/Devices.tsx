@@ -6,6 +6,7 @@ import { useLive } from '../live'
 import Connection from '../parts/Connection'
 import Power from '../parts/Power'
 import Terminals from '../parts/Terminals'
+import { daysUntilFull } from '../forecast'
 import type { Devices as Data, History } from '../types'
 import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader, Sources, Spark, Status } from '../ui/kit'
@@ -82,6 +83,7 @@ export default function Devices({ go, url }: PageProps) {
                       <dt>{t('devices.keyExpiry')}</dt><dd>{node.key_expiry ? dateTime(node.key_expiry) : '—'}</dd>
                       <dt>{t('devices.load')}</dt><dd>{node.load_avg ?? '—'}</dd>
                     </dl>
+                    {node.exit && <dl><dt>{t('net.exit')}</dt><dd>{t('net.exitOffered')}</dd></dl>}
                     {node.spec && (
                       <dl aria-label={t('net.specs')}>
                         {node.spec.cpu && <><dt>{t('net.cpu')}</dt><dd>{node.spec.cpu}{node.spec.cores ? ` · ${t('net.cores', { cores: node.spec.cores })}` : ''}</dd></>}
@@ -94,6 +96,7 @@ export default function Devices({ go, url }: PageProps) {
                     )}
                     <div className="pad"><Place key={node.name} node={node} /></div>
                     {chart('disk', t('devices.disk'), 90)}
+                    {daysUntilFull(history.data?.[`disk:${node.name}`]) !== null && <p className="m pad">{t('net.full', { days: daysUntilFull(history.data?.[`disk:${node.name}`])! })}</p>}
                     {chart('mem', t('devices.memory'))}
                   </Card>
                 )}

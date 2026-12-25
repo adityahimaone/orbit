@@ -17,6 +17,6 @@ export default {
       heading: 'Terminal', note: 'Lewat ssh di VPS. Minta passkey setiap kali; yang dicatat hanya bahwa ada sesi, bukan ketikannya.',
       open: 'Buka {{name}}', opening: 'Membuka', title: 'Terminal: {{name}}', close: 'Tutup sesi', closeAll: 'Tutup semua sesi', closedAll: 'Semua sesi ditutup', ended: 'Sesi selesai',
     },
-    cpu: 'Prosesor', cores: '{{cores}} thread', memory: 'Memori', disk: 'Disk', gpu: 'Grafis', system: 'Sistem', relay: 'Relay terdekat', specs: 'Hardware',
+    cpu: 'Prosesor', cores: '{{cores}} thread', memory: 'Memori', disk: 'Disk', gpu: 'Grafis', system: 'Sistem', relay: 'Relay terdekat', exit: 'Exit node', exitOffered: 'Tersedia', full: 'Dengan laju ini disk penuh sekitar {{days}} hari lagi', specs: 'Hardware',
   },
 }

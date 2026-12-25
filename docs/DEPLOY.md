@@ -148,6 +148,9 @@ npx wrangler secret put ORBIT_TELEGRAM_CHAT --name orbit    # the numeric chat i
 Then Settings > Alerts > Send a test. Anything that is broken at that moment is reported by the next run. Messages
 contain app and service names, so use a private chat.
 
+Devices send alerts too: a device in `ORBIT_IMPORTANT_NODES` that drops or comes back, a disk at 90%, a Tailscale
+key that expires soon, and a silent agent.
+
 Orbit can not report its own outage. The agent package therefore installs `orbit-watch.timer`, which uses the VPS's own
 `vps-notify.sh` when Orbit has not accepted data for 15 minutes. Check it with `systemctl list-timers orbit-watch.timer`.
 
