@@ -3,6 +3,7 @@ import { certDays, date, dateTime } from '../format'
 import { netWords, t } from '../i18n'
 import { useLive } from '../live'
 import type { Cloudflare as Data } from '../types'
+import { Brand } from '../ui/brand'
 import { Card, Empty, Load, PageHeader, Sources, Status } from '../ui/kit'
 import { ExtLink } from '../ui/link'
 import { Dial, markColor, Rows } from '../ui/plot'
@@ -14,7 +15,7 @@ export default function Cloudflare() {
   const now = Date.now()
   return (
     <>
-      <PageHeader title={t('cloudflare.title')} lead={t('cloudflare.lead')} />
+      <PageHeader title={<><Brand app="cloudflare" />{t('cloudflare.title')}</>} lead={t('cloudflare.lead')} />
       <Load q={q} rows={6}>
         {({ account, hosts, sources, cert_notice }) => {
           const notice = cert_notice ?? 14

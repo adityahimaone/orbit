@@ -3,6 +3,7 @@ import { age, number, sourceError } from '../format'
 import { skillsWords, t } from '../i18n'
 import { useLive } from '../live'
 import type { GitHub as Data, Repo } from '../types'
+import { Brand } from '../ui/brand'
 import { Card, Empty, Load, PageHeader, Sources, Status } from '../ui/kit'
 import { ExtLink } from '../ui/link'
 import * as Table from '../ui/table'
@@ -71,7 +72,7 @@ export default function GitHub() {
   }, [])
   return (
     <>
-      <PageHeader title={t('github.title')} lead={t('github.lead')} />
+      <PageHeader title={<><Brand app="github" />{t('github.title')}</>} lead={t('github.lead')} />
       <Load q={q} rows={6}>
         {({ data, sources, actions }) => (
           <>

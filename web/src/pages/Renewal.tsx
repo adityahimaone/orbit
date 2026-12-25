@@ -7,6 +7,7 @@ import { useLive } from '../live'
 import { Rotations } from '../parts/Rotations'
 import { VaultField, VaultLink } from '../parts/VaultLink'
 import type { Renewal as Item, Renewals, Vault } from '../types'
+import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { DateField } from '../ui/date'
 import { TextField } from '../ui/form'
@@ -83,7 +84,7 @@ export default function Renewal({ url }: PageProps) {
                   {items.map((i) => (
                     <li key={i.id}>
                       <div>
-                        <Status s={i.days <= 0 ? 'danger' : i.days <= 7 ? 'warn' : 'ok'} label={i.name} />
+                        <p><Brand name={i.name} mark /><Status s={i.days <= 0 ? 'danger' : i.days <= 7 ? 'warn' : 'ok'} label={i.name} /></p>
                         <p className="m">{date(i.due)} · {relative(i.days)} · {t(`renewal.${i.cycle}`)}{i.amount && ` · ${i.amount}`}</p>
                       </div>
                       <div className="row">

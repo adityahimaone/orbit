@@ -9,6 +9,7 @@ import { T3Projects, T3Start } from '../parts/T3Forms'
 import { active, since, T3ThreadPanel, ThreadStatus } from '../parts/T3Thread'
 import { threadParts } from '../parts/summaries'
 import type { T3 as Data, T3Connection, T3Thread } from '../types'
+import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader, Sources } from '../ui/kit'
 import { ExtLink, NavLink } from '../ui/link'
@@ -100,7 +101,7 @@ export default function T3({ go }: PageProps) {
   const q = useLive<Data>('/api/m/t3/list')
   return (
     <>
-      <PageHeader title={t('nav.t3')} lead={t('t3.lead')} />
+      <PageHeader title={<><Brand app="t3code" />{t('nav.t3')}</>} lead={t('t3.lead')} />
       <Load q={q}>
         {({ hub, max, sources, connections }) => {
           const chosen = connections.reduce((n, c) => n + c.projects.length, 0)

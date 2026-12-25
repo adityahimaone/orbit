@@ -128,12 +128,14 @@ export default function Tools({ go, url }: PageProps) {
   const { child } = locate(url)
   const tab = child!.to.split('/')[2] ?? 'apps'
   const adding = url.startsWith('/tools/add')
+  const making = tab === 'agents' && query.has('new')
   const full = !!q.data && q.data.connections.length >= q.data.max_connections
   const close = () => setOpen(null)
   return (
     <>
-      <PageHeader title={t(adding ? 'mcp.catalogue' : child!.label)} lead={t(adding ? 'mcp.leads.add' : child!.lead!)}>
-        {tab === 'apps' && <Button type="button" className="btn" onClick={() => go('/tools/agents')}><Icon name="plug" size={16} />{t('mcp.connectAgent')}</Button>}
+      <PageHeader title={t(adding ? 'mcp.catalogue' : making ? 'connect.new' : child!.label)} lead={t(adding ? 'mcp.leads.add' : making ? 'connect.newLead' : child!.lead!)}>
+        {tab === 'agents' && !making && <Button type="button" className="primary" onClick={() => go('/tools/agents?new=1')}><Icon name="plus" size={16} />{t('connect.new')}</Button>}
+        {tab === 'apps' && <Button type="button" className="btn" onClick={() => go('/tools/agents?new=1')}><Icon name="plug" size={16} />{t('mcp.connectAgent')}</Button>}
         {tab === 'apps' && !adding && <Button type="button" className="primary" onClick={() => go('/tools/add')}><Icon name="plus" size={16} />{t('mcp.addApp')}</Button>}
       </PageHeader>
       <Load q={q} rows={6}>
@@ -147,12 +149,13 @@ export default function Tools({ go, url }: PageProps) {
               </p>
             ))}
             {!data.vault && <p className="note">{t('tools.noVault')}</p>}
+            {making && <div className="row"><Button type="button" className="btn small" onClick={() => go('/tools/agents')}><Icon name="left" size={15} />{t('mcp.tabs.agents')}</Button></div>}
             {(app || adding) && <div className="row"><Button type="button" className="btn small" onClick={() => go('/tools')}><Icon name="left" size={15} />{t('mcp.tabs.apps')}</Button></div>}
             <Suspense fallback={<Skeleton rows={6} />}>
               {app ? <Detail data={data} wanted={app} open={setOpen} go={go} />
                 : adding ? <Catalogue data={data} full={full} onAdd={(add) => setOpen({ add })} onOpen={(id) => go(`/tools?app=${id}`)} onCustom={() => setOpen({ paste: true })} onApi={() => setOpen({ api: null })} />
                 : tab === 'apps' ? <Shelf data={data} go={go} />
-                : tab === 'agents' ? <Agents data={data} />
+                : tab === 'agents' ? <Agents data={data} adding={making} go={go} />
                 : tab === 'accounts' ? <Accounts data={data} onSignIn={(signIn) => setOpen({ signIn })} onEdit={(edit) => setOpen({ edit })} />
                 : tab === 'tools' ? <><ToolsOverview data={data} /><Rules data={data} /><ToolTable tools={data.tools} /></>
                 : tab === 'views' ? <Views data={data} onTools={() => go('/tools/tools')} />

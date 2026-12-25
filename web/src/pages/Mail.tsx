@@ -6,6 +6,7 @@ import { age, dateTime, number, visible, type Mark } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { KanbanBoards, Mail as Item, MailAccount, MailBody, MailCategory, MailLevel, MailRule, MailView } from '../types'
+import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Option } from '../ui/checkbox'
 import { SearchBox, TextField } from '../ui/form'
@@ -371,7 +372,7 @@ function Accounts({ d, go }: { d: MailView; go: PageProps['go'] }) {
             {d.accounts.map((a) => (
               <li key={a.id}>
                 <div>
-                  <p><strong>{a.name}</strong> <span className={`chip ${a.kind === 'work' ? 'warn' : ''}`}>{t(`mail.account.${a.kind}`)}</span></p>
+                  <p><Brand name={a.name} mark /><strong>{a.name}</strong> <span className={`chip ${a.kind === 'work' ? 'warn' : ''}`}>{t(`mail.account.${a.kind}`)}</span></p>
                   <Option label={t('mail.accounts.jev')} checked={a.jev} disabled={a.kind === 'work' || (!d.jev_ready && !a.jev)} onChange={(jev) => send(`/api/m/mail/accounts/${a.id}`, 'PUT', { jev })} />
                   <p className="m">{a.kind === 'work' ? t('mail.accounts.noJevWork') : d.jev_ready ? t('mail.accounts.jevNote') : t('mail.accounts.jevOff')}</p>
                 </div>

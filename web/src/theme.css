@@ -1071,3 +1071,20 @@ td .spark{position:static;display:block;width:90px;height:28px}
 .bellbtn .count.dotonly{top:6px;right:6px;min-width:8px;width:8px;height:8px;padding:0}
 /* Fingers need room: 40 px at least where the pointer is coarse. */
 @media(pointer:coarse){button,.aslink,.small,.link{min-height:40px}.icon,.wsizebtn,.hero-shuffle{width:40px;height:40px;min-height:40px}.wsizepill{min-height:40px;padding:0 10px}}
+
+/* Connections: assistant tiles, app lists and brand marks */
+.brandmark{display:inline-flex;vertical-align:-3px;margin-right:6px;color:var(--ink)}
+.headline h1 .brand{display:inline-grid;vertical-align:-8px;margin-right:var(--sp-3)}
+.clients{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:var(--sp-2)}
+.clients>.client{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:var(--sp-2);height:auto;min-height:88px;padding:var(--sp-3) var(--sp-2);border:1px solid var(--line2);border-radius:var(--r-md);background:transparent;font-size:var(--t-xs);text-align:center;white-space:normal}
+.clients>.client[aria-pressed=true]{border-color:var(--act);background:var(--tint)}
+.newconnection{display:flex;flex-direction:column;gap:var(--sp-4)}
+.appchecks .option{display:flex;align-items:center;gap:var(--sp-3);width:100%;min-height:40px;cursor:pointer}
+.appchecks strong,.appchecks .m{display:block}
+.formfoot{position:sticky;bottom:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--card)}
+.connections>.appcard:hover{transform:none;border-color:var(--s1);box-shadow:var(--edge)}
+.connections h2{margin:0;font-size:var(--t-lg);font-weight:500}
+.connections .appcard ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.connections .appcard ul .brand{width:32px;height:32px;border-radius:var(--r-sm)}
+.connections .appcard>.row{margin-top:auto;padding-top:var(--sp-2)}
+.harnessname{margin-right:var(--sp-3);white-space:nowrap}
