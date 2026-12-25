@@ -596,10 +596,24 @@ this before adding it (docs/adr/0001-work-mail-metadata-only.md).
 ### Databases (optional)
 
 - Cloudflare: the numbers come from the Usage token (`ORBIT_CF_ANALYTICS_TOKEN`). To get D1 names, run
-  `npx wrangler d1 list` and paste the output under Databases > Add databases. The token needs no D1 permission.
-- Turso: create a platform token with scope `read` for your organization, then
-  `npx wrangler secret put ORBIT_TURSO_TOKEN` and `npx wrangler secret put ORBIT_TURSO_ORG`.
-- Custom libSQL servers are added on the same page. Orbit runs only the statements shown there.
+  `npx wrangler d1 list` and paste the output under Databases > Add database. That token needs no D1 permission.
+- To list tables of another D1 or back it up, add it there with its database ID and a separate Cloudflare token
+  with D1 Read. Orbit's own database needs nothing.
+- Turso: `npx wrangler secret put ORBIT_TURSO_TOKEN` and `npx wrangler secret put ORBIT_TURSO_ORG`. Seeing the
+  databases needs a token with scope `read`. Backups also need `db:create`, `db:delete` and `db:mint-token`:
+  `turso auth api-tokens mint orbit --org <org> --scope read --scope db:create --scope db:delete --scope db:mint-token`
+- Custom libSQL servers are added on the same page. Orbit runs only the statements shown there, and counts rows.
+
+### Backups of D1 to Turso
+
+- Every third day at 00:00 Jakarta time (17:00 UTC), and with Back up now. Each run makes a new database
+  `<name>-backup-YYYYMMDD-HHmm` in the Turso group `default` (or the first one). Nothing is deleted on its own.
+- Sessions, sign-in ceremonies and mail of work accounts are not copied. Stored credentials are copied as they are,
+  encrypted: restoring them needs the same `ORBIT_VAULT_KEY`, which is not in the backup.
+- The free Turso plan holds 100 databases. Ten are added a month, so Orbit warns at 80.
+- A run is copied table by table by a Durable Object, so it is not one instant of the database.
+- Restore: export the Turso database with `turso db shell <name> .dump > backup.sql`, make an empty D1 and load it
+  with `npx wrangler d1 execute <new-db> --remote --file backup.sql`. Not tried yet.
 
 ## 7. Cut over
 

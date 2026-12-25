@@ -82,3 +82,10 @@ A service that hosts databases: Cloudflare, Turso, or a custom server.
 **Database**:
 One data store at a **Provider** that Orbit reports on, such as a D1 database, an R2 bucket or a Turso database.
 _Avoid_: Sub-database
+
+**Backup**:
+A copy of one D1 database in a Turso database of its own, made on a schedule or by hand. It is kept until the owner deletes it.
+_Avoid_: snapshot, export
+
+**Restore Ready**:
+The newest Backup of a database answers, and its row counts are the ones it was made with. It does not mean a restore was tried.

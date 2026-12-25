@@ -18,9 +18,9 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "orbit", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
-  // Holds the connections of computers that share MCP servers (Orbit Link).
-  "durable_objects": { "bindings": [{ "name": "LINK", "class_name": "LinkHub" }] },
-  "exports": { "LinkHub": { "type": "durable-object", "storage": "sqlite" } },
+  // LINK holds the connections of computers that share MCP servers (Orbit Link); BACKUP copies D1 to Turso.
+  "durable_objects": { "bindings": [{ "name": "LINK", "class_name": "LinkHub" }, { "name": "BACKUP", "class_name": "BackupRunner" }] },
+  "exports": { "LinkHub": { "type": "durable-object", "storage": "sqlite" }, "BackupRunner": { "type": "durable-object", "storage": "sqlite" } },
   "triggers": { "crons": ["* * * * *"] },
   // A workers.dev or preview URL would bypass Cloudflare Access.
   "workers_dev": false,

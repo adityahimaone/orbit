@@ -1,6 +1,7 @@
 import { createApp } from './app.ts'
 import type { Env } from './env.ts'
 
+export { BackupRunner } from './backup-runner.ts'
 export { LinkHub } from './link.ts'
 
 const app = createApp()

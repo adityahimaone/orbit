@@ -12,7 +12,7 @@ before code depends on it.
 | 1 | Jev logs and usage cover calls made through Orbit: its own features and agents over MCP. No gateway for other apps. |
 | 2 | Jev classification of mail is a switch, **off** by default. Rules decide first; Jev answers below 0.8 go to Needs Review. |
 | 3 | When on, Jev gets sender, subject and snippet, never a body. |
-| 4 | Database pages show metrics and health only ([ADR 0002](adr/0002-database-pages-never-read-rows.md)). |
+| 4 | Database pages show metrics and health only ([ADR 0003](adr/0003-database-rows-are-copied-never-shown.md)). |
 | 5 | Email may include the office account, as a Work Account ([ADR 0001](adr/0001-work-mail-metadata-only.md)). |
 | 6 | Personal mail keeps sender, subject, snippet, labels and Classification for 90 days; bodies are never saved. |
 | 7 | Notices have five categories: Security, System, Email, Data, Agents. Only Urgent mail makes a Notice; only Urgent mail and critical items go to Telegram. |

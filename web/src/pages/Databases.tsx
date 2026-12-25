@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { age, dateTime, fileSize, number, type Mark } from '../format'
@@ -8,13 +8,15 @@ import { useLive } from '../live'
 import type { Db, DbDetail, DbStatements, DbView } from '../types'
 import { Button } from '../ui/button'
 import { Option } from '../ui/checkbox'
-import { SecretField, TextArea, TextField } from '../ui/form'
+import { TextField } from '../ui/form'
+import { Icon } from '../ui/icons'
 import { Card, Confirm, Empty, Load, PageHeader, Segmented, Skeleton, Sources, Spark, Status } from '../ui/kit'
+import { BackupNow, Backups, DeleteBackup, Migration } from '../parts/DbBackups'
 import { NavLink } from '../ui/link'
-import { Picker } from '../ui/picker'
-import * as Table from '../ui/table'
 
 const TimeChart = lazy(() => import('../ui/charts'))
+const DbAdd = lazy(() => import('../parts/DbAdd'))
+const DbTables = lazy(() => import('../parts/DbTables'))
 
 const providerName = (p: string) => tx(`db.provider.${p}`, p)
 const kindName = (k: string) => tx(`db.kind.${k}`, k)
@@ -51,89 +53,81 @@ function Allowances({ d }: { d: DbView }) {
   )
 }
 
-function Adders({ d }: { d: DbView }) {
-  const [text, setText] = useState('')
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
-  const [token, setToken] = useState('')
-  const names = async (e: FormEvent) => {
-    e.preventDefault()
-    if (await send('/api/m/databases/names', 'POST', { text }, t('db.add.named'))) setText('')
-  }
-  const custom = async (e: FormEvent) => {
-    e.preventDefault()
-    if (await send('/api/m/databases/custom', 'POST', { name, url, token })) { setName(''); setUrl(''); setToken('') }
-  }
+function Node({ x, now, go, onTables }: { x: Db; now: number; go: PageProps['go']; onTables: (x: Db) => void }) {
+  const [mark, label] = health(x)
   return (
-    <div className="cols">
-      <Card title={t('db.add.d1')} note={t('db.add.d1Note')}>
-        <form className="pad" onSubmit={names}>
-          <TextArea label={t('db.add.paste')} placeholder="" value={text} onChange={setText} rows={5} />
-          <div className="row end"><Button type="submit" className="btn" disabled={!text.trim()}>{t('db.add.save')}</Button></div>
-        </form>
-      </Card>
-      <Card title={t('db.add.custom')} note={t('db.add.customNote')}>
-        {d.vault ? (
-          <form className="pad" onSubmit={custom}>
-            {d.statements.map((s) => <p key={s}><code>{s}</code></p>)}
-            <p className="m">{t('db.add.tokenNote')}</p>
-            <TextField label={t('db.add.name')} value={name} onChange={setName} maxLength={64} required />
-            <TextField label={t('db.add.url')} value={url} onChange={setUrl} required />
-            <SecretField label={t('db.add.token')} value={token} onChange={setToken} />
-            <div className="row end"><Button type="submit" className="primary" disabled={!name || !url || !token}>{t('db.add.test')}</Button></div>
-          </form>
-        ) : <Empty>{t('db.add.vault')}</Empty>}
-      </Card>
-    </div>
+    <li className="leaf">
+      <div>
+        <p><NavLink to={to(x.id)} go={go}>{x.name}</NavLink><span className="chip">{kindName(x.kind)}</span>{x.hidden && <span className="chip">{t('db.hidden')}</span>}</p>
+        <p className="m">{[size(x.bytes), x.reads !== null && `${t('db.reads')} ${number(x.reads)}`, x.writes !== null && `${t('db.writes')} ${number(x.writes)}`, x.apps.join(', '), x.backup ? t('db.backup.of', { name: x.backup.name }) : x.at ? age(x.at, now) : ''].filter(Boolean).join(' · ')}</p>
+        <Status s={x.backup ? (x.backup.readable === false ? 'danger' : 'ok') : mark} label={x.backup ? t(x.backup.readable === false ? 'db.backup.unreadable' : 'db.backup.ok') : label} />
+      </div>
+      <Spark points={x.spark.map((v, i) => [i, v])} label={`${x.name}, ${t('db.trend')}`} />
+      <div className="row">
+        {x.kind !== 'r2' && x.kind !== 'do' && <Button type="button" className="btn small" onClick={() => onTables(x)}>{t('db.tables.show')}</Button>}
+        {x.copyable && <BackupNow db={x} />}
+        {x.backup && <DeleteBackup backup={x.backup} />}
+      </div>
+    </li>
+  )
+}
+
+function Branch({ name, list, children, closed }: { name: string; list: Db[]; children: ReactNode; closed?: boolean }) {
+  const [open, setOpen] = useState(!closed)
+  return (
+    <li className="branch">
+      <Button type="button" className="twig" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="right" size={14} />
+        <strong>{name}</strong>
+        <span className="m">{t('db.group', { count: list.length, size: fileSize(list.reduce((n, x) => n + (x.bytes ?? 0), 0)) })}</span>
+      </Button>
+      {open && <ul>{children}</ul>}
+    </li>
+  )
+}
+
+function Tree({ d, now, go }: { d: DbView; now: number; go: PageProps['go'] }) {
+  const [hidden, setHidden] = useState(false)
+  const [tables, setTables] = useState<Db | null>(null)
+  const shown = d.databases.filter((x) => hidden || !x.hidden)
+  const turso = (x: Db) => x.provider === 'turso' || x.kind === 'turso'
+  const groups = [
+    ['cloudflare', shown.filter((x) => x.provider === 'cloudflare')],
+    ['turso', shown.filter(turso)],
+    ['custom', shown.filter((x) => x.provider === 'custom' && !turso(x))],
+  ] as const
+  const node = (x: Db) => <Node key={x.id} x={x} now={now} go={go} onTables={setTables} />
+  return (
+    <Card title={t('nav.databases')} quiet>
+      {d.databases.some((x) => x.hidden) && <div className="filters"><Option label={t('db.showHidden')} checked={hidden} onChange={setHidden} /></div>}
+      <ul className="dbtree">
+        {groups.map(([provider, list]) => {
+          if (!list.length) return null
+          const copies = list.filter((x) => x.backup)
+          return (
+            <Branch key={provider} name={providerName(provider)} list={list}>
+              {list.filter((x) => !x.backup).map(node)}
+              {copies.length > 0 && <Branch name={t('db.backup.title')} list={copies} closed>{copies.map(node)}</Branch>}
+            </Branch>
+          )
+        })}
+      </ul>
+      {tables && <Suspense fallback={null}><DbTables db={tables} onClose={() => setTables(null)} /></Suspense>}
+    </Card>
   )
 }
 
 function Overview({ d, go }: { d: DbView; go: PageProps['go'] }) {
   const [now] = useState(Date.now)
-  const [provider, setProvider] = useState('')
-  const [sort, setSort] = useState<'name' | 'reads' | 'writes' | 'bytes'>('name')
-  const [hidden, setHidden] = useState(false)
-  const rows = d.databases
-    .filter((x) => (hidden || !x.hidden) && (!provider || x.provider === provider))
-    .sort((a, b) => (sort === 'name' ? 0 : (b[sort] ?? -1) - (a[sort] ?? -1)))
-  const providers = [...new Set(d.databases.map((x) => x.provider))]
   return (
     <>
       <Sources sources={d.sources} now={now} />
       {!d.turso && <p className="m">{t('db.setup.turso')}</p>}
       {!d.cloudflare && <p className="m">{t('db.setup.cloudflare')}</p>}
+      <Tree d={d} now={now} go={go} />
+      <Backups d={d} now={now} />
+      <Migration d={d} now={now} />
       <Allowances d={d} />
-      <Card title={t('nav.databases')} quiet>
-        <div className="filters">
-          <Picker label={t('db.filter')} value={provider} onChange={setProvider} options={[['', t('db.all')], ...providers.map((p) => [p, providerName(p)] as const)]} />
-          <Picker label={t('db.sort')} value={sort} onChange={setSort} options={[['name', t('db.sortName')], ['reads', t('db.sortReads')], ['writes', t('db.sortWrites')], ['bytes', t('db.sortSize')]]} />
-          {d.databases.some((x) => x.hidden) && <Option label={t('db.showHidden')} checked={hidden} onChange={setHidden} />}
-        </div>
-        {!rows.length ? <Empty>{t('db.none')}</Empty> : (
-          <Table.Table label={t('nav.databases')}>
-            <Table.Head columns={[t('db.name'), t('db.health'), t('db.usedBy'), { text: t('db.size'), num: true }, { text: t('db.reads'), num: true }, { text: t('db.writes'), num: true }, t('db.trend'), t('db.last')]} />
-            <Table.Body>
-              {rows.map((x) => {
-                const [mark, label] = health(x)
-                return (
-                  <Table.Row key={x.id}>
-                    <Table.RowHead><NavLink to={to(x.id)} go={go}>{x.name}</NavLink><span className="m block">{providerName(x.provider)} · {kindName(x.kind)}{x.hidden && ` · ${t('db.hidden')}`}</span></Table.RowHead>
-                    <Table.Cell><Status s={mark} label={label} /></Table.Cell>
-                    <Table.Cell>{x.apps.join(', ') || '—'}</Table.Cell>
-                    <Table.Cell className="num">{size(x.bytes)}</Table.Cell>
-                    <Table.Cell className="num">{count(x.reads)}</Table.Cell>
-                    <Table.Cell className="num">{count(x.writes)}</Table.Cell>
-                    <Table.Cell><Spark points={x.spark.map((v, i) => [i, v])} label={`${x.name}, ${t('db.trend')}`} /></Table.Cell>
-                    <Table.Cell>{x.at ? age(x.at, now) : '—'}</Table.Cell>
-                  </Table.Row>
-                )
-              })}
-            </Table.Body>
-          </Table.Table>
-        )}
-        <p className="m pad">{providers.map((p) => { const mine = d.databases.filter((x) => x.provider === p); return t('db.totals', { provider: providerName(p), count: mine.length, size: fileSize(mine.reduce((n, x) => n + (x.bytes ?? 0), 0)) }) }).join(' · ')}</p>
-      </Card>
-      <Adders d={d} />
     </>
   )
 }
@@ -189,7 +183,7 @@ function About({ x, apps, go }: { x: Db; apps: string[]; go: PageProps['go'] }) 
         )}
         <div className="row">
           <Button type="button" className="btn small" onClick={() => put({ hidden: !x.hidden })}>{t(x.hidden ? 'db.one.unhide' : 'db.one.hide')}</Button>
-          {x.provider === 'custom' && <Button type="button" className="btn small" onClick={() => setRemoving(true)}>{t('db.one.remove')}</Button>}
+          {(x.provider === 'custom' || x.managed) && <Button type="button" className="btn small" onClick={() => setRemoving(true)}>{t('db.one.remove')}</Button>}
         </div>
       </div>
       {removing && <Confirm title={t('db.one.removeTitle', { name: x.name })} text={t('db.one.removeText')} action={t('db.one.remove')} onClose={() => setRemoving(false)} onYes={async () => { if (await send(`/api/m/databases/custom/${x.id}`, 'DELETE')) go('/databases') }} />}
@@ -197,7 +191,14 @@ function About({ x, apps, go }: { x: Db; apps: string[]; go: PageProps['go'] }) 
   )
 }
 
-function One({ id, apps, go }: { id: string; apps: string[]; go: PageProps['go'] }) {
+const latest = (view: DbView, id: string, now: number) => {
+  const b = view.backups.find((x) => x.source === id && x.status === 'ok')
+  return b ? t('db.move.last', { age: age(b.at, now), status: t(b.readable === false ? 'db.backup.unreadable' : 'db.backup.ok') }) : t('db.move.noBackup')
+}
+
+function One({ id, view, go }: { id: string; view: DbView; go: PageProps['go'] }) {
+  const apps = view.apps
+  const [tables, setTables] = useState(false)
   const [range, setRange] = useState<'7' | '30' | '365'>('30')
   const [now] = useState(Date.now)
   const q = useLive<DbDetail>(`/api/m/databases/db/${id}?days=${range}`)
@@ -213,7 +214,12 @@ function One({ id, apps, go }: { id: string; apps: string[]; go: PageProps['go']
               <div className="pad">
                 <p><Status s={mark} label={label} /></p>
                 <p className="m">{[providerName(x.provider), kindName(x.kind), x.region && t('db.one.region', { region: x.region }), x.group && t('db.one.group', { group: x.group }), x.host, x.tables !== undefined && t('db.one.objects', { tables: x.tables, indexes: x.indexes ?? 0 }), x.ms !== undefined && t('db.one.latency', { n: x.ms })].filter(Boolean).join(' · ')}</p>
-                <p className="m">{t('db.last')}: {x.at ? age(x.at, now) : '—'} · {t('db.one.backup')}</p>
+                <p className="m">{t('db.last')}: {x.at ? age(x.at, now) : '—'}{x.copyable && ` · ${latest(view, x.id, now)}`}</p>
+                <div className="row">
+                  {x.kind !== 'r2' && x.kind !== 'do' && <Button type="button" className="btn small" onClick={() => setTables(true)}>{t('db.tables.show')}</Button>}
+                  {x.copyable && <BackupNow db={x} />}
+                </div>
+                {tables && <Suspense fallback={null}><DbTables db={x} onClose={() => setTables(false)} /></Suspense>}
                 {x.problems.filter((p) => problemText(p) !== label).map((p) => <p key={p.code} className="warnink">{problemText(p)}</p>)}
               </div>
             </Card>
@@ -252,12 +258,20 @@ function One({ id, apps, go }: { id: string; apps: string[]; go: PageProps['go']
 export default function Databases({ url, go }: PageProps) {
   const q = useLive<DbView>('/api/m/databases/list')
   const id = decodeURIComponent(url.split('?')[0].split('/')[2] ?? '')
+  const [adding, setAdding] = useState(false)
   return (
     <>
       <PageHeader title={t('nav.databases')} lead={t('db.lead')}>
-        {id && <NavLink className="btn" to="/databases" go={go}>{t('db.one.back')}</NavLink>}
+        {id ? <NavLink className="btn" to="/databases" go={go}>{t('db.one.back')}</NavLink> : <Button type="button" className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {t('db.add.title')}</Button>}
       </PageHeader>
-      <Load q={q} rows={6}>{(d) => (id ? <One key={id} id={id} apps={d.apps} go={go} /> : <Overview d={d} go={go} />)}</Load>
+      <Load q={q} rows={6}>
+        {(d) => (
+          <>
+            {id ? <One key={id} id={id} view={d} go={go} /> : <Overview d={d} go={go} />}
+            {adding && <Suspense fallback={null}><DbAdd d={d} onClose={() => setAdding(false)} /></Suspense>}
+          </>
+        )}
+      </Load>
     </>
   )
 }
