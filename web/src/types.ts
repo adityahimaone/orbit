@@ -34,7 +34,14 @@ export type Facets = { actions: string[]; sources: string[]; modules: string[] }
 export type Snoozed = Item & { until: number }
 export type Passkey = { id: string; label: string; created_at: number; used_at: number }
 export type Session = { id: string; agent: string; created_at: number; last_seen_at: number; current: boolean }
-export type Source = SourceState & { module: string; enabled: boolean; interval_seconds: number; push?: boolean }
+export type Source = SourceState & { module: string; enabled: boolean; interval_seconds: number; push?: boolean; delayed?: boolean }
+export type JevAnswer =
+  | { type: 'choice'; choice: string; confidence: number; probabilities: Record<string, number> }
+  | { type: 'score'; score: number; confidence: number; probabilities: Record<string, number> }
+  | { type: 'noul'; noul: number }
+export type JevCall = { id: number; at: number; caller: string; feature: string; model: string; tokens_in: number; ms: number; outcome: string; confidence_min: number | null; answers: Record<string, JevAnswer> }
+export type JevView = { configured: boolean; model: string; models: string[]; price: number; sure: number; caps: { calls: number; tokens: number }; today: { calls: number; tokens: number }; p95: number | null; days: { day: string; feature: string; calls: number; errors: number; tokens_in: number; low: number }[]; sources: SourceState[] }
+export type Upstream = { id: string; cut: boolean; reason: '' | 'auth' | 'rate' | 'down' | 'owner'; since: number; retry_at: number | null; by_owner: boolean; failures: number }
 export type Agent = { id: string; label: string; scopes: string; created_at: number; used_at: number }
 export type Connection = { id: string; name: string; url: string; machine: string | null; auth: 'none' | 'bearer' | 'oauth'; place: string; kind: '' | 'api'; vault_url: string; outside: boolean; app: string; created_at: number; has_secret: boolean; expires_at: number | null; enabled: boolean; protocol: string; server: string; checked_at: number; ok_at: number; error: string }
 export type Tool = { connection: string; name: string; description: string; hash: string; policy: 'allow' | 'ask' | 'block'; dangerous: boolean; read_only: boolean; state: 'new' | 'ok' | 'changed' | 'gone'; verdict: 'allow' | 'ask' | 'block' | 'review'; forbidden: boolean; rule: string }
@@ -59,7 +66,7 @@ export type Module = { id: string; enabled: boolean }
 export type VaultCheck = { at: number; total: number; reused: number; weak: number; old: number; no_totp: number; plain_http: number; leaked: number | null }
 type One = string | number | boolean
 /** A setting as the server defines it, with its current value. `ignored`: the stored value is not a choice any more. `max`: a list of names, drawn by its own page. */
-export type Setting = { key: string; options: One[]; default: One | string[]; value: One | string[]; max?: number; unit?: 'duration' | 'days' | 'hour' | 'percent' | 'ms'; safer?: 'first' | 'last'; ignored: boolean }
+export type Setting = { key: string; options: One[]; default: One | string[]; value: One | string[]; max?: number; unit?: 'duration' | 'days' | 'hour' | 'percent' | 'ms' | 'count'; safer?: 'first' | 'last'; ignored: boolean }
 export type Rotation = { id: number; url: string; label: string; due: string; every: number; days: number }
 type ByMetric<T> = Partial<Record<'leaked' | 'reused' | 'weak' | 'old' | 'plain_http' | 'no_totp', T>>
 export type Vault = {
@@ -105,3 +112,25 @@ export type Usage = {
 }
 
 export type Version = { commit: string; latest: string; stale: boolean }
+
+export type MailCategory = 'security' | 'money' | 'dev' | 'personal' | 'newsletter' | 'promotion' | 'social' | 'other'
+export type MailLevel = 'urgent' | 'important' | 'normal' | 'low'
+export type Mail = { account: string; thread: string; at: number; from: string; subject: string; snippet?: string; unread: boolean; done: boolean; category: MailCategory; level: MailLevel; reason: string; rule?: string; confidence: number | null; review: boolean; facts: string[]; due?: string }
+export type MailAccount = { id: string; name: string; kind: 'personal' | 'work'; jev: boolean; synced_at: number; error: string; stale: boolean; missing: string[] }
+export type MailRule = { id: number; field: 'from' | 'domain' | 'subject'; op: 'is' | 'contains'; value: string; category: MailCategory; level: MailLevel; hits: number }
+export type MailView = { accounts: MailAccount[]; free: { id: string; name: string }[]; jev_ready: boolean; vault: boolean; rules: MailRule[]; keep_days: number; digest: { counts: { account: string; category: MailCategory; level: MailLevel; review: number; n: number; unread: number }[]; top: Mail[] } }
+export type MailBody = { messages: { from: string; to: string[]; date: string; subject: string; body: string; cut: boolean }[] }
+
+export type NoticeCategory = 'security' | 'system' | 'email' | 'data' | 'agents'
+export type NoticeView = {
+  open: (Item & { category: NoticeCategory; at: number; unread: boolean })[]
+  notices: { id: number; at: number; category: NoticeCategory; module: string; level: string; code: string; params: Params; times: number; href: string; unread: boolean }[]
+  muted: string[]
+  unread: number
+}
+
+export type DbProblem = { code: string; severity: 'danger' | 'warn' | 'info'; params?: Record<string, string | number> }
+export type Db = { id: string; provider: 'cloudflare' | 'turso' | 'custom'; kind: string; name: string; named: boolean; hidden: boolean; apps: string[]; region?: string; group?: string; host?: string; tables?: number; indexes?: number; ms?: number; error?: string; reads: number | null; writes: number | null; bytes: number | null; spark: number[]; at: number; problems: DbProblem[]; full?: number }
+export type DbView = { databases: Db[]; sources: SourceState[]; apps: string[]; statements: string[]; allowances: { provider: string; metric: string; used: number; limit: number; per: 'day' | 'month' | 'total' }[]; turso: boolean; cloudflare: boolean; vault: boolean }
+export type DbDetail = { database: Db; days: { day: string; reads?: number; writes?: number; bytes?: number }[]; limit: Record<string, number>; events: { at: number; action: string; params: Record<string, string> }[] }
+export type DbStatements = { statements: { query: string; rowsRead: number; rowsWritten: number; rowsReturned?: number; runs?: number }[]; failed: boolean }

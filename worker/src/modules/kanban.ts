@@ -289,9 +289,10 @@ const DUE = "FROM cards c JOIN boards b ON b.id = c.board_id WHERE b.archived_at
 
 export const kanban: Module = {
   id: 'kanban',
+  category: 'agents',
   // Dates come closer without anybody touching a card, so they are looked at once an hour.
   sources: () => [{
-    name: 'kanban', interval: 3600, staleAfter: 3 * 3600, optional: true,
+    name: 'kanban', interval: 3600, cost: 0, staleAfter: 3 * 3600, optional: true,
     due: async (reg) => !!(await reg.db.prepare(`SELECT 1 ${DUE} AND c.due <> '' LIMIT 1`).first()),
     fetch: async (reg) => ({ payload: null, at: reg.now() }),
   }],

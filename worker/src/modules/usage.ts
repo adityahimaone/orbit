@@ -3,6 +3,7 @@
 import { demoMode, type Env } from '../env.ts'
 import type { Item, Module, Registry, State } from '../registry.ts'
 import { getJSON } from './fetch.ts'
+import { CutOff } from '../upstreams.ts'
 
 const GRAPHQL = 'https://api.cloudflare.com/client/v4/graphql'
 const GITHUB = 'https://api.github.com'
@@ -45,12 +46,13 @@ const dayOf = (at: number) => new Date(at * 1000).toISOString().slice(0, 10)
 async function graphql<T>(reg: Registry, dataset: string, body: string): Promise<T[]> {
   let res: Response
   try {
-    res = await reg.deps.fetch(GRAPHQL, {
+    res = await reg.upstreams.run('cf-graphql', () => reg.deps.fetch(GRAPHQL, {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${reg.env.ORBIT_CF_ANALYTICS_TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: `{ viewer { accounts(filter: {accountTag: ${JSON.stringify(reg.env.ORBIT_CF_ACCOUNT_ID)}}) { ${dataset}${body} } } }` }),
-    })
-  } catch {
+    }))
+  } catch (e) {
+    if (e instanceof CutOff) throw e
     throw new Error('unreachable')
   }
   if (res.status !== 200) throw new Error(`status ${res.status}`)
@@ -154,7 +156,7 @@ function demo(days: Days): Status {
   let n = 0
   for (const d of days.values()) {
     n++
-    Object.assign(d, { 'd1.rowsWritten': 12_000 + ((n * 7919) % 9000) + (n > 24 ? 30_000 : 0), 'd1.rowsRead': 380_000 + ((n * 4231) % 90_000), 'd1.bytes': 2_400_000 + n * 40_000, 'workers.requests': 4_100 + ((n * 977) % 1800), 'workers.errors': n % 9 === 0 ? 3 : 0, 'do.requests': 700 + ((n * 131) % 300), 'r2.classA': 40 + (n % 7), 'r2.classB': 120 + (n % 11), 'r2.bytes': 38_000_000 + n * 1_000_000, 'by:d1.rowsWritten': { orbit: 11_000 + ((n * 7919) % 9000), portfolio: 1000 } })
+    Object.assign(d, { 'by:d1.rowsRead': { orbit: 300_000 + ((n * 4231) % 90_000), portfolio: 80_000 }, 'by:d1.bytes': { orbit: 1_900_000 + n * 38_000, portfolio: 500_000 + n * 2_000 }, 'by:r2.bytes': { 'orbit-backup': 38_000_000 + n * 1_000_000 }, 'by:r2.classA': { 'orbit-backup': 40 + (n % 7) }, 'by:r2.classB': { 'orbit-backup': 120 + (n % 11) }, 'd1.rowsWritten': 12_000 + ((n * 7919) % 9000) + (n > 24 ? 30_000 : 0), 'd1.rowsRead': 380_000 + ((n * 4231) % 90_000), 'd1.bytes': 2_400_000 + n * 40_000, 'workers.requests': 4_100 + ((n * 977) % 1800), 'workers.errors': n % 9 === 0 ? 3 : 0, 'do.requests': 700 + ((n * 131) % 300), 'r2.classA': 40 + (n % 7), 'r2.classB': 120 + (n % 11), 'r2.bytes': 38_000_000 + n * 1_000_000, 'by:d1.rowsWritten': { orbit: 11_000 + ((n * 7919) % 9000), portfolio: 1000 } })
   }
   return { errors: {}, writes: [{ query: 'INSERT INTO probe_minutes VALUES (?,?) ON CONFLICT(at) DO UPDATE SET data = excluded.data', runs: 1440, rowsRead: 0, rowsWritten: 1440, rowsReturned: 0, ms: 180 }], reads: [{ query: 'SELECT * FROM monitors ORDER BY position, name', runs: 1440, rowsRead: 77_760, rowsWritten: 0, rowsReturned: 12_960, ms: 310 }] }
 }
@@ -184,7 +186,7 @@ async function load(reg: Registry): Promise<Status> {
 
 function sources(env: Env) {
   if (!demoMode(env) && !env.ORBIT_CF_ANALYTICS_TOKEN) return []
-  return [{ name: 'usage', interval: 900, staleAfter: 2700, fetch: async (reg: Registry) => ({ payload: await load(reg), at: reg.now() }) }]
+  return [{ name: 'usage', interval: 900, cost: 11, staleAfter: 2700, fetch: async (reg: Registry) => ({ payload: await load(reg), at: reg.now() }) }]
 }
 
 async function rows(reg: Registry, since: string) {

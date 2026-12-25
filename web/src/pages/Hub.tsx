@@ -2,13 +2,13 @@ import { Meter, MeterIndicator, MeterTrack } from '@ui-sdk/react/meter'
 import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { actionName, age, appMark, attentionDetail, attentionTitle, certDays, dateTime, itemPath, moduleName, ms, number, pct, rank, status, type Item, type Mark, type SourceState } from '../format'
+import { actionName, age, appMark, attentionDetail, attentionTitle, certDays, dateTime, itemPath, moduleName, ms, number, pct, rank, status, type Item, type Mark, type SourceState, visible } from '../format'
 import { t, type Key } from '../i18n'
 import { useLive } from '../live'
 import type { Widget } from '../layout'
 import { Surface } from '../parts/Surface'
 import { Widgets, type Body } from '../parts/Widgets'
-import type { Apps, Cloudflare, Devices, Event, GitHub, History, Renewals, Snoozed } from '../types'
+import type { Apps, Cloudflare, Devices, Event, GitHub, History, Renewals, Snoozed, DbView, JevView, MailView } from '../types'
 import { Button } from '../ui/button'
 import { Chevrons } from '../ui/chevrons'
 import { SearchBox } from '../ui/form'
@@ -21,11 +21,11 @@ import * as Table from '../ui/table'
 const Scene = lazy(() => import('../parts/Scene'))
 const Globe = lazy(() => import('../parts/Globe'))
 
-type View = 'all' | 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal'
+type View = 'all' | 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal' | 'jev' | 'mail' | 'databases'
 
 const w = (id: string, wide: 1 | 2 = 1, h: 1 | 2 = 1): Widget => ({ id, w: wide, h, hidden: false })
-const DEFAULTS = [w('apps', 2), w('disk', 2), w('tls'), w('next'), w('bars'), w('github', 2), w('activity', 1, 2), w('memory'), w('deploys', 2)]
-const owner: Record<string, View> = { apps: 'apps', disk: 'devices', bars: 'devices', memory: 'devices', tls: 'cloudflare', deploys: 'cloudflare', github: 'github', next: 'renewal', activity: 'all' }
+const DEFAULTS = [w('apps', 2), w('disk', 2), w('tls'), w('next'), w('bars'), w('github', 2), w('activity', 1, 2), w('memory'), w('deploys', 2), w('databases', 2), w('mail', 2), w('jev')]
+const owner: Record<string, View> = { apps: 'apps', disk: 'devices', bars: 'devices', memory: 'devices', tls: 'cloudflare', deploys: 'cloudflare', github: 'github', next: 'renewal', activity: 'all', jev: 'jev', mail: 'mail', databases: 'databases' }
 
 type Line = { name: string; module: string; mark: Mark; status: string; at: number; value: string; to: string }
 
@@ -57,6 +57,9 @@ export default function Hub({ go, url }: PageProps) {
   const renewals = useLive<Renewals>('/api/m/renewal/list')
   const history = useLive<History>('/api/history')
   const activity = useLive<Event[]>('/api/activity')
+  const jev = useLive<JevView>('/api/m/jev/list').data
+  const mail = useLive<MailView>('/api/m/mail/list').data
+  const databases = useLive<DbView>('/api/m/databases/list').data
 
   const items = attention.data
   if (!items) return attention.error ? <ErrorState message={attention.error} /> : <Skeleton rows={6} />
@@ -163,6 +166,32 @@ export default function Hub({ go, url }: PageProps) {
           <span className="m">{age(e.at, now)}</span>
         </li>
       ), t('widget.noActivity')),
+    },
+    jev: {
+      title: t('widget.jevToday'), source: from(jev?.sources, 'jev', now),
+      body: () => (jev?.configured ? <><p className="big">{number(jev.today.calls)}</p><p className="m">{t('widget.jevCalls', { cap: number(jev.caps.calls) })}</p></> : <Empty>{t('widget.noJev')}</Empty>),
+    },
+    mail: {
+      // Each mailbox syncs on its own; the oldest one says how fresh this is.
+      title: t('widget.mailNeeds'), source: mail?.accounts.length ? t('widget.mailSynced', { age: age(Math.min(...mail.accounts.map((a) => a.synced_at)), now) }) : t('source.notSet', { source: 'mail' }),
+      body: (x) => !mail?.accounts.length ? <Empty>{t('widget.noMail')}</Empty> : list(mail.digest.top, x.h, (m) => (
+        <li key={`${m.account}/${m.thread}`}><Button type="button" className="link" onClick={() => go('/mail')}>{visible(m.subject)}</Button><Status s={m.level === 'urgent' ? 'danger' : 'warn'} label={mail.accounts.find((a) => a.id === m.account)?.name ?? m.account} /></li>
+      ), t('widget.mailQuiet')),
+    },
+    databases: {
+      title: t('widget.dbHealth'), source: from(databases?.sources, 'usage', now),
+      body: (x) => {
+        const all = (databases?.databases ?? []).filter((d) => !d.hidden)
+        const bad = (d: (typeof all)[number]) => d.problems.some((p) => p.severity !== 'info')
+        return !all.length ? <Empty>{t('widget.noDb')}</Empty> : (
+          <div className="split">
+            <div><p className={`big${all.some(bad) ? ' bad' : ''}`}>{number(all.filter((d) => !bad(d)).length)}/{number(all.length)}</p><p className="m">{t('widget.dbOk')}</p></div>
+            {list([...all].sort((a, b) => Number(bad(b)) - Number(bad(a)) || b.apps.length - a.apps.length), x.h, (d) => (
+              <li key={d.id}><Button type="button" className="link" onClick={() => go(`/databases/${encodeURIComponent(d.id)}`)}>{d.name}</Button><span className="m">{d.apps.length ? t('widget.dbUsed', { apps: d.apps.join(', ') }) : ''}</span><Status s={bad(d) ? 'warn' : 'ok'} label="" /></li>
+            ), t('widget.noDb'))}
+          </div>
+        )
+      },
     },
     deploys: {
       title: t('widget.deploys'), source: from(cf.data?.sources, 'cloudflare', now),

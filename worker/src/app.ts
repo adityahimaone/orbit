@@ -4,6 +4,7 @@ import { accessClaims } from './access.ts'
 import { version } from './version.ts'
 import { pushDevices, pushServices, pushVault, sendVault } from './agent.ts'
 import { configured, readConfig, sendTest, snoozeFor, writeConfig } from './alerts.ts'
+import { markRead, mute, readNotices, unreadCount } from './notices.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
 import { serveAgent } from './hub.ts'
@@ -14,6 +15,9 @@ import { cloudflare } from './modules/cloudflare.ts'
 import { usage } from './modules/usage.ts'
 import { devices } from './modules/devices.ts'
 import { github } from './modules/github.ts'
+import { jev } from './modules/jev.ts'
+import { databases } from './modules/databases.ts'
+import { mail } from './modules/mail.ts'
 import { kanban } from './modules/kanban.ts'
 import { renewal } from './modules/renewal.ts'
 import { t3 } from './modules/t3.ts'
@@ -27,13 +31,14 @@ import { sendSkillFiles, sendSkills } from './skills.ts'
 import { clientDocument } from './oauth.ts'
 import { Passkeys } from './passkey.ts'
 import { setPin, verifyPin } from './pin.ts'
+import { known } from './upstreams.ts'
 import { Registry } from './registry.ts'
 import { away, idle, length, Sessions } from './session.ts'
 import { type Change, describe, loosens, moved, owner } from './settings.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 import { hasKey } from './vault.ts'
 
-export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage]
+export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, kanban, usage, jev, mail, databases]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -223,6 +228,23 @@ const routes: Route[] = [
     await c.reg.changed()
     return ok()
   }),
+  read('notices', (c) => readNotices(c.reg)),
+  read('notices/count', (c) => unreadCount(c.reg)),
+  route('POST', 'notices/read', async (c) => {
+    const { id } = await body(c.req)
+    if (id !== undefined && !Number.isInteger(id)) throw new HttpError(400, 'invalid_input')
+    await markRead(c.reg, id as number | undefined)
+    await c.reg.changed()
+    return ok()
+  }),
+  route('POST', 'notices/mute', async (c) => {
+    const { module, code, on } = await body(c.req)
+    if (typeof module !== 'string' || typeof code !== 'string' || typeof on !== 'boolean' || !/^[a-z0-9_]{1,40}$/.test(module) || !/^[a-z0-9_]{1,60}$/.test(code)) throw new HttpError(400, 'invalid_input')
+    await c.audit(on ? 'notices.mute' : 'notices.unmute', `${module}/${code}`)
+    await mute(c.reg, module, code, on)
+    await c.reg.changed()
+    return ok()
+  }),
   read('modules', async (c) => {
     const off = await c.reg.disabled()
     return modules.map((m) => ({ id: m.id, enabled: !off.has(m.id) }))
@@ -303,6 +325,19 @@ const routes: Route[] = [
     return ok()
   }, { limited: true }),
   read('sources', (c) => c.reg.sourceList()),
+  // Every service Orbit has a key for, plus any that failed or was cut off by hand (mail accounts).
+  read('upstreams', async (c) => {
+    const seen = new Map((await c.reg.upstreams.list()).map((u) => [u.id, u]))
+    for (const id of known(c.env)) if (!seen.has(id)) seen.set(id, { id, cut: false, reason: '', since: 0, retry_at: null, by_owner: false, failures: 0 })
+    return [...seen.values()].sort((a, b) => a.id.localeCompare(b.id))
+  }),
+  route('POST', 'upstreams/([a-z0-9:-]{1,60})/(cut|try)', async (c) => {
+    const [id, action] = c.params
+    await c.audit(`upstream.${action}`, id)
+    await (action === 'cut' ? c.reg.upstreams.cut(id) : c.reg.upstreams.reset(id))
+    await c.reg.changed()
+    return ok()
+  }, { limited: true }),
   read('history', (c) => c.reg.history()),
   read('version', (c) => version(c.reg)),
   read('activity', (c) => c.reg.activity(40)),
@@ -314,6 +349,7 @@ const routes: Route[] = [
       { id: 'usage', name: 'Cloudflare analytics', configured: !!e.ORBIT_CF_ANALYTICS_TOKEN, env: 'ORBIT_CF_ANALYTICS_TOKEN, ORBIT_CF_ACCOUNT_ID', scope: 'Account Analytics: Read' },
       { id: 'github', name: 'GitHub', configured: !!e.ORBIT_GITHUB_TOKEN, env: 'ORBIT_GITHUB_TOKEN', scope: 'Metadata, Pull requests, Actions, Dependabot alerts: Read' },
       { id: 'vault', name: 'MCP credentials', configured: hasKey(e), env: 'ORBIT_VAULT_KEY', scope: 'encrypts the tokens of MCP servers' },
+      { id: 'jev', name: 'Jev (TypeSafe)', configured: !!e.ORBIT_JEV_KEY, env: 'ORBIT_JEV_KEY', scope: 'ask Jev questions; it has no other permissions' },
       { id: 'telegram', name: 'Telegram', configured: configured(e), env: 'ORBIT_TELEGRAM_TOKEN, ORBIT_TELEGRAM_CHAT', scope: 'send messages to one chat' },
     ]
   }),
@@ -418,7 +454,7 @@ export function createApp(deps: Deps = realDeps) {
       const match = r.method === req.method && r.path.exec(url.pathname)
       if (!match) continue
       c.params = match.slice(1)
-      if (r.limited) await limit(c, /sources|alerts/.test(r.path.source) ? 'refresh' : 'auth')
+      if (r.limited) await limit(c, /sources|alerts|upstreams/.test(r.path.source) ? 'refresh' : 'auth')
       if (r.session) await requireSession()
       return r.run(c)
     }

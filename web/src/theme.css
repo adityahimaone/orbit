@@ -731,3 +731,27 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .linkchanges{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
 .linkchanges p{margin:0}
 .linkchanges li:first-child{border-top:0}
+
+/* Numbers side by side, each with its name above and a note below. */
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));list-style:none;margin:0;padding:0}
+.stats li{display:flex;flex-direction:column;gap:2px;padding:14px var(--pad);min-width:0}
+.stats strong{font-size:var(--t-2xl);line-height:1.2;font-weight:500;letter-spacing:-.03em;overflow-wrap:anywhere}
+.list.mails li{padding:0;display:block}
+.list.mails li.picked{background:var(--tint)}
+.mailrow{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;height:auto;padding:10px var(--pad);border:0;background:none;text-align:left;font-weight:400;white-space:normal}
+.mailrow .who.unread,.mailrow .who.unread+.subject{font-weight:600}
+.mailrow .when{margin-left:auto}
+.mailrow .subject{overflow-wrap:anywhere}
+.mailrow .chip{margin-left:0}
+.reader{display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
+.mailbody{margin:6px 0 14px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.bellbtn{position:relative}
+.bellbtn .count{position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--dng);color:#fff;font-size:11px;font-weight:600;line-height:16px}
+.bell{display:flex;flex-direction:column;gap:12px}
+.bell h3{margin:6px 0 0;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2)}
+.bell .list li{padding:10px 0}
+.bell .list li.new p:first-child,.bell .list li.new .status{font-weight:600}
+.block{display:block;font-weight:400}
+td .spark{position:static;display:block;width:90px;height:28px}
+.option{display:flex;align-items:center;gap:8px;padding:4px 0}
+.bell .seg>*{padding-inline:8px;font-size:13px}

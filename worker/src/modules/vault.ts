@@ -164,4 +164,4 @@ export async function summary(reg: Registry) {
   }
 }
 
-export const vault: Module = { id: 'vault', sources: () => [source], read, attention, settled: async () => 'ok', writes }
+export const vault: Module = { id: 'vault', category: 'security', sources: () => [source], read, attention, settled: async () => 'ok', writes }

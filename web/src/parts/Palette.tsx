@@ -1,5 +1,5 @@
 import { Command as CommandMenu, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command'
-import { act, theme } from '../actions'
+import { act, send, theme } from '../actions'
 import { api } from '../api'
 import { moduleName } from '../format'
 import { t } from '../i18n'
@@ -8,7 +8,7 @@ import { lock } from '../lock'
 import { pages } from '../nav'
 import { pages as settingsPages, place } from '../settings/menu'
 import { label } from '../settings/words'
-import type { Apps, Devices, KanbanFound, Renewals, Setting, Source } from '../types'
+import type { Apps, DbView, Devices, KanbanFound, MailView, Renewals, Setting, Source } from '../types'
 import { Icon, type IconName } from '../ui/icons'
 import { Modal } from '../ui/kit'
 
@@ -21,6 +21,10 @@ export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: st
 
   const cards = useLive<KanbanFound>('/api/m/kanban/find')
   const settings = useLive<Setting[]>('/api/settings')
+  // A module that is off answers 403, so its commands are simply not there.
+  const mail = useLive<MailView>('/api/m/mail/list').data
+  const databases = useLive<DbView>('/api/m/databases/list').data
+  const jev = useLive<{ configured: boolean }>('/api/m/jev/list').data
 
   const all: Command[] = [
     ...pages.map((n) => ({ id: n.to, name: t('palette.open', { page: t(n.label) }), group: n.section ? t(n.section) : t('palette.pages'), icon: n.icon, run: () => go(n.to) })),
@@ -30,6 +34,13 @@ export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: st
     ...(devices.data?.nodes ?? []).map((n) => ({ id: `node:${n.name}`, name: n.name, group: t('palette.devices'), icon: 'dev' as const, run: () => go(`/devices?n=${encodeURIComponent(n.name)}`) })),
     ...(renewals.data?.items ?? []).map((i) => ({ id: `renewal:${i.id}`, name: i.name, group: moduleName('renewal'), icon: 'ren' as const, run: () => go('/renewal') })),
     ...(cards.data?.cards ?? []).map((c) => ({ id: `card:${c.id}`, name: c.title, group: c.board, icon: 'board' as const, run: () => go(`/kanban?b=${c.board_id}&c=${c.id}`) })),
+    ...(databases?.databases ?? []).map((d) => ({ id: `db:${d.id}`, name: d.name, group: moduleName('databases'), icon: 'db' as const, run: () => go(`/databases/${encodeURIComponent(d.id)}`) })),
+    ...(mail?.accounts ?? []).map((a) => ({ id: `mail:${a.id}`, name: a.kind === 'work' ? `${a.name} (${t('palette.work')})` : a.name, group: moduleName('mail'), icon: 'mail' as const, run: () => go('/mail') })),
+    ...(mail?.accounts.length ? [
+      { id: 'mail-digest', name: t('palette.digest'), group: t('palette.actions'), icon: 'mail' as const, run: () => go('/mail/digest') },
+      { id: 'mail-sync', name: t('palette.syncMail'), group: t('palette.actions'), icon: 'sync' as const, run: () => act(async () => { for (const a of mail.accounts) await api(`/api/m/mail/accounts/${a.id}/sync`, 'POST') }, t('palette.mailSynced')) },
+    ] : []),
+    ...(jev?.configured ? [{ id: 'cut-jev', name: t('palette.cutJev'), group: t('palette.actions'), icon: 'jev' as const, run: () => send('/api/upstreams/typesafe/cut', 'POST', undefined, t('palette.jevCut')) }] : []),
     { id: 'theme', name: t('palette.theme'), group: t('palette.appearance'), icon: 'sun', run: () => theme() },
     { id: 'widgets', name: t('palette.widgets'), group: t('palette.appearance'), icon: 'edit', run: () => go('/?edit=1') },
     {

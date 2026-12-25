@@ -16,6 +16,11 @@ export interface Env {
   /** A token with Account Analytics: Read, for the Usage page. */
   ORBIT_CF_ANALYTICS_TOKEN?: string
   ORBIT_GITHUB_TOKEN?: string
+  /** TypeSafe API key for Jev. */
+  ORBIT_JEV_KEY?: string
+  /** A Turso platform token with scope `read`, and the organization it belongs to. */
+  ORBIT_TURSO_TOKEN?: string
+  ORBIT_TURSO_ORG?: string
   /** 64 hex characters. Encrypts the credentials of MCP connections. */
   ORBIT_VAULT_KEY?: string
   /** '1' once /oauth/client.json can be read without Access. Some services only accept clients they can look up there. */

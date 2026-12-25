@@ -1,0 +1,35 @@
+export default {
+  mail: {
+    lead: 'Mail from your Gmail connections, sorted by rules. Orbit reads only: it never sends, deletes or marks anything in Gmail.',
+    keep: 'Sender and subject are kept encrypted for {{days}} days. Message bodies are never stored.',
+    empty: 'Nothing here.', none: 'No mail account yet.', setup: 'Add an account', more: 'Older mail is not shown. Mark mail done or filter to narrow the list.',
+    box: { label: 'Show', all: 'Open', review: 'Check', done: 'Done' },
+    level: { label: 'Level', urgent: 'Urgent', important: 'Important', normal: 'Normal', low: 'Low' },
+    category: { label: 'Category', all: 'All categories', security: 'Security', money: 'Money', dev: 'Dev', personal: 'Personal', newsletter: 'Newsletter', promotion: 'Promotion', social: 'Social', other: 'Other' },
+    account: { label: 'Account', all: 'All accounts', work: 'Work', personal: 'Personal' },
+    why: { rule: 'Your rule: {{rule}}', builtin: 'Built-in rule: {{name}}', jev: 'Jev, {{pct}}% sure', manual: 'Set by you', none: 'No rule matched' },
+    builtin: { promotions: 'Gmail promotions', social: 'Gmail social', security: 'security words', dev: 'developer service', money: 'money words', newsletter: 'automated sender', personal: 'Gmail personal' },
+    unread: 'Unread', check: 'Check this', from: 'From', to: 'To: {{to}}', select: 'Choose a mail to read it.', reading: 'Fetching from Gmail…', truncated: 'Shortened. Open Gmail for the rest.', link: 'Links are shown as text and not opened for you.',
+    done: 'Done', reopen: 'Move back', doneHint: 'Only in Orbit. Gmail is not changed.',
+    alwaysSender: 'Always do this for this sender', alwaysDomain: 'Always do this for {{domain}}',
+    toRenewal: 'Add to Renewals', toCard: 'Add a card', board: 'Board', cardAdded: 'Card added',
+    keys: 'Keys: j and k move, Enter opens, e done, l level, c category.',
+    state: {
+      stale: 'Old: last synced {{age}}.', never: 'First sync has not run yet.', syncNow: 'Sync now', synced: 'Synced {{age}}', failed: '{{name}}: {{error}}',
+      missing: '{{name}} waits for you to approve {{tools}} under MCP hub, Tools.', approve: 'Open tools',
+    },
+    accounts: {
+      title: 'Mail accounts', add: 'Add account', addNote: 'Pick a Gmail connection from the MCP hub and say what it is. A passkey is asked for.', connection: 'Gmail connection', kind: 'Kind', choose: 'Choose…',
+      noConnection: 'No free Gmail connection. Connect one under MCP hub first.', connect: 'Open MCP hub',
+      workNote: 'Work account: only sender, subject and date are kept, nothing goes to Jev, and agents have no mail tools. Check that your company allows this.',
+      jev: 'Let Jev sort what no rule knows', jevNote: 'Sends sender, subject and snippet to TypeSafe, with codes and links removed. Never the body.', jevOff: 'Jev is not set up.', noJevWork: 'Always off for work mail.',
+      remove: 'Remove', removeTitle: 'Remove {{name}} from Mail?', removeText: 'What Orbit kept about this mail is deleted. Gmail and the connection stay.', vault: 'Set the Worker secret ORBIT_VAULT_KEY first. Mail is only stored encrypted.',
+    },
+    rules: {
+      title: 'Your rules', lead: 'Checked first, top to bottom. The first match wins.', empty: 'No rules yet. Change the level of a mail and Orbit offers one.', add: 'New rule',
+      field: 'Look at', from: 'Sender address', domain: 'Sender domain', subject: 'Subject', op: 'How', is: 'is exactly', contains: 'contains', value: 'Value',
+      try: 'Try it', tried: 'Matches {{count}} of the last {{of}} mails.', hits: 'matched {{count}} times', delete: 'Delete', text: '{{field}} {{op}} “{{value}}” → {{category}}, {{level}}',
+    },
+    digest: { title: 'Last 24 hours', top: 'Urgent and important', nothing: 'Nothing urgent or important.', counts: 'By account and category', review: '{{count}} to check', mails: 'Mail', unread: 'Unread' },
+  },
+}

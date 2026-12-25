@@ -56,7 +56,7 @@ const demo: Data = {
 function sources(env: Env) {
   const fake = demoMode(env)
   if (!fake && !env.ORBIT_GITHUB_TOKEN) return []
-  return [{ name: 'github', interval: 600, staleAfter: 1800, fetch: async (reg: Registry) => ({ payload: fake ? demo : await load(reg), at: reg.now() }) }]
+  return [{ name: 'github', interval: 600, cost: 33, staleAfter: 1800, fetch: async (reg: Registry) => ({ payload: fake ? demo : await load(reg), at: reg.now() }) }]
 }
 
 async function view(reg: Registry) {

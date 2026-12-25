@@ -6,8 +6,11 @@ import { wait } from './approvals.ts'
 import { carefulFor } from './careful.ts'
 import { type Deps, type Env, seconds } from './env.ts'
 import { type Actor, type Event, insertEvent, keepEvents } from './events.ts'
+import { itemPath } from '../../web/src/paths.ts'
+import { type Category, categoryOf, KEEP_NOTICES, noticeStmt } from './notices.ts'
 import { sessionSettings } from './session.ts'
 import { choice, type Setting, Settings, type Value } from './settings.ts'
+import { Upstreams } from './upstreams.ts'
 import { HttpError } from './util.ts'
 
 export type Source = {
@@ -16,7 +19,9 @@ export type Source = {
   staleAfter: number
   /** Hidden until it has reported once. */
   optional?: boolean
-  /** Runs on every cron tick, next to the one most overdue source. */
+  /** The most subrequests one run makes. Decides how many sources fit in one cron tick. */
+  cost?: number
+  /** Runs on every cron tick, next to the most overdue sources. */
   always?: boolean
   /** Pulled by the cron trigger. Sources without it are pushed by the agent. */
   /** Says whether there is work at all, so that an idle source does not take the turn of another. */
@@ -45,6 +50,8 @@ export interface Module {
   reads?: Read[]
   writes?: Write[]
   attention: (reg: Registry) => Promise<Item[]>
+  /** Where its items sit in the bell. `system` when left out. */
+  category?: Category
   /**
    * Modules with this can send alerts. An item can also leave the list because nobody can see it
    * any more, so this says what became of it: fixed, no longer watched, or not known yet.
@@ -58,14 +65,22 @@ export interface Module {
 }
 
 const BUCKET = 600
+/** A Worker on the Free plan may make 50 subrequests. Probes and alerts, which run on every tick, take up to 14. */
+const BUDGET = 34
+/** Parsing answers costs CPU, which the Free plan limits too. */
+const PER_TICK = 4
+const COST = 10
 const KEEP = 7 * 86400
 
 export class Registry {
   readonly settings: Settings
+  /** Which outside services are cut off, see upstreams.ts. */
+  readonly upstreams: Upstreams
   /** One switch for every module that can send alerts. */
   readonly sending: Map<string, Setting<boolean>>
   constructor(readonly env: Env, readonly deps: Deps, readonly modules: Module[]) {
     this.sending = new Map(modules.filter((m) => m.settled).map((m) => [m.id, choice(`notifications.send.${m.id}`, { options: [true, false], default: !!m.alerts, module: m.id })]))
+    this.upstreams = new Upstreams(env.DB, () => seconds(deps))
     this.settings = new Settings(env.DB, [...sessionSettings, ...alertSettings, ...this.sending.values(), wait, carefulFor, keepEvents, keepCalls, ...modules.flatMap((m) => m.settings ?? [])])
   }
 
@@ -225,6 +240,8 @@ export class Registry {
     for (const r of before) {
       if (has.has(r.key)) continue
       stmts.push(this.db.prepare('UPDATE attention SET resolved_at = ? WHERE key = ?').bind(now, r.key), note('attention.resolved', 'resolved', r.severity, r.title, JSON.parse(r.params)))
+      // What the owner just fixed by hand is no news to them.
+      if (actor !== 'user') stmts.push(noticeStmt(this.db, now, { category: categoryOf(this, module.id), module: module.id, level: 'resolved', code: r.title, params: JSON.parse(r.params), key: `resolved:${r.key}`, href: itemPath({ code: r.title, module: module.id }) }))
     }
     if (stmts.length) await this.db.batch(stmts)
     return stmts.length > 0
@@ -302,7 +319,9 @@ export class Registry {
       for (const s of m.sources(this.env)) {
         const { payload: _, ...state } = await this.state(s)
         if (s.optional && !state.tried_at) continue
-        out.push({ ...state, module: m.id, enabled: !off.has(m.id), interval_seconds: s.interval, push: !s.fetch })
+        // Missed by two whole turns: the cron can not keep up, or it is not running.
+        const delayed = !!s.fetch && !off.has(m.id) && !s.due && !!state.tried_at && this.now() - state.tried_at > 3 * Math.max(s.interval, 60)
+        out.push({ ...state, module: m.id, enabled: !off.has(m.id), interval_seconds: s.interval, push: !s.fetch, delayed })
       }
     }
     return out
@@ -317,12 +336,13 @@ export class Registry {
   }
 
   /**
-   * One cron tick. It runs the sources marked `always` and the single most overdue other
-   * one, which keeps each invocation inside the Workers subrequest and CPU limits.
+   * One cron tick. It runs the sources marked `always`, then as many of the other overdue ones
+   * as the subrequest budget allows, the latest first. The latest one always runs, so that an
+   * expensive source can not be starved by cheap ones.
    */
   async tick() {
     const off = await this.disabled()
-    let best: { module: Module; source: Source; late: number } | undefined
+    const late: { module: Module; source: Source; late: number }[] = []
     const { results } = await this.db.prepare('SELECT source, tried_at FROM source_state').all<{ source: string; tried_at: number }>()
     const tried = new Map(results.map((r) => [r.source, r.tried_at]))
     for (const module of this.modules) {
@@ -330,9 +350,19 @@ export class Registry {
       for (const source of module.sources(this.env)) {
         if (!source.fetch || source.always) continue
         // 5 s of slack so a 1-minute source is not skipped by cron jitter.
-        const late = this.now() - (tried.get(source.name) ?? 0) - source.interval + 5
-        if (late >= 0 && (!best || late / source.interval > best.late) && (!source.due || (await source.due(this)))) best = { module, source, late: late / source.interval }
+        const behind = this.now() - (tried.get(source.name) ?? 0) - source.interval + 5
+        if (behind >= 0) late.push({ module, source, late: behind / source.interval })
       }
+    }
+    const picked: typeof late = []
+    let spent = 0
+    for (const next of late.sort((a, b) => b.late - a.late)) {
+      if (picked.length >= PER_TICK) break
+      const cost = next.source.cost ?? COST
+      if (picked.length && spent + cost > BUDGET) continue
+      if (next.source.due && !(await next.source.due(this))) continue
+      picked.push(next)
+      spent += cost
     }
     for (const module of this.modules) {
       const all = off.has(module.id) ? [] : module.sources(this.env)
@@ -350,8 +380,9 @@ export class Registry {
     await this.db.batch([
       this.db.prepare("INSERT INTO meta VALUES ('cron', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(this.now()),
       this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - (await this.setting(keepEvents))),
+      this.db.prepare('DELETE FROM notices WHERE at < ?').bind(this.now() - KEEP_NOTICES),
       ...this.settings.sweep(this.now()),
     ])
-    if (best) await this.poll(best.module, best.source, 'cron')
+    for (const { module, source } of picked) await this.poll(module, source, 'cron')
   }
 }

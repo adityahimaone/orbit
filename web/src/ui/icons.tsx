@@ -27,6 +27,10 @@ const paths = {
   sort: <path d="M8 5v14M5 16l3 3 3-3M16 19V5M13 8l3-3 3 3" />,
   sync: <path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="2.600" />,
+  jev: <><path d="M12 3l9 9-9 9-9-9z" /><path d="M8.5 12l2.500 2.500 4.500-5" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M4 7l8 6 8-6" /></>,
+  db: <><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3" /></>,
+  bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" /></>,
   out: <path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9" />,
 }
 

@@ -1,5 +1,5 @@
 /** Where the page of a module is. Messages of the Worker link there too. */
-export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', usage: '/usage', github: '/github', renewal: '/renewal', vault: '/passwords', tools: '/tools', t3: '/t3code', kanban: '/kanban' }
+export const modulePath: Record<string, string> = { apps: '/apps', devices: '/devices', cloudflare: '/cloudflare', usage: '/usage', jev: '/jev', mail: '/mail', databases: '/databases', github: '/github', renewal: '/renewal', vault: '/passwords', tools: '/tools', t3: '/t3code', kanban: '/kanban' }
 
 /** Where to go for one item: the page of its module, unless the way out is elsewhere. */
 export const itemPath = (i: { code: string; module: string }) => (i.code === 'agents_paused' ? '/settings/security/emergency' : modulePath[i.module] ?? '/')

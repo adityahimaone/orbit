@@ -11,7 +11,7 @@ that have no public address over an outgoing connection, held by a Durable Objec
 ```sh
 (cd web && pnpm install && pnpm build)
 cd worker && pnpm install
-printf 'ORBIT_ORIGIN=http://localhost:8790\nORBIT_DEV=1\nORBIT_DEMO=1\nORBIT_PIN_PEPPER=%s\n' "$(openssl rand -hex 32)" > .dev.vars
+printf 'ORBIT_ORIGIN=http://localhost:8790\nORBIT_DEV=1\nORBIT_DEMO=1\nORBIT_PIN_PEPPER=%s\nORBIT_VAULT_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .dev.vars
 npx wrangler d1 migrations apply orbit --local
 npx wrangler d1 execute orbit --local --file scripts/demo.sql
 npx wrangler dev --port 8790
@@ -132,6 +132,19 @@ other events are kept for 30 days, unless you choose otherwise under Settings, R
 - Cold start is not checked in CI.
 - Disk and memory numbers need Tailmon, which waits for a read-only Tailmon token. Without it those
   widgets say so.
+
+## Jev, Mail, Databases and the bell
+
+- Jev (`worker/src/jev.ts`): the one client for TypeSafe. Daily caps, a log without the judged text, MCP tools.
+- Mail (`worker/src/modules/mail.ts`, `mail-rules.ts`): reads Gmail through the hub. Your rules, then built-in ones,
+  then Jev if switched on for that mailbox. Bodies are fetched when opened and never stored.
+- Databases (`worker/src/modules/databases.ts`): metrics and health only, never rows (docs/adr/0002).
+- Bell (`worker/src/notices.ts`): "open now" is the attention list, "happened" is the `notices` table. A module picks
+  its place with `category`. Never put secrets or mail text into a notice.
+- Cut-off (`worker/src/upstreams.ts`): a service that refuses or keeps failing is left alone for a while. See
+  Settings > Sources.
+
+See [GLOSSARY.md](GLOSSARY.md) for the words.
 
 ## Settings
 

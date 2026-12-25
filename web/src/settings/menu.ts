@@ -6,12 +6,12 @@ import type { SettingsGroup } from '../nav'
 /** `panel` is for what a list of settings can not show. The settings of the page always follow below it. */
 export type Page = { id: string; label: Key; lead: Key; panel?: ComponentType<PageProps> }
 
-type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'send' | 'quiet' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
+type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'send' | 'quiet' | 'bell' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
 const page = (id: PageId, load?: () => Promise<ComponentType<PageProps>>): Page =>
   ({ id, label: `settings.pages.${id}.label`, lead: `settings.pages.${id}.lead`, panel: load && lazy(async () => ({ default: await load() })) })
 
 /** A module with settings of its own: the switch, and its settings below it. The other modules only have a switch. */
-const module = (id: 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal', load: () => Promise<ComponentType<PageProps>>): Page =>
+const module = (id: 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal' | 'jev' | 'mail' | 'databases', load: () => Promise<ComponentType<PageProps>>): Page =>
   ({ id, label: `nav.${id}`, lead: `settings.about.${id}`, panel: lazy(async () => ({ default: await load() })) })
 
 /** The menu inside Settings: a heading for each group, with its pages below it. A setting with the key `security.lock.idle` shows up on security, lock by itself. */
@@ -31,6 +31,7 @@ export const groups: Record<SettingsGroup, Page[]> = {
     page('telegram', () => import('./notifications').then((m) => m.Telegram)),
     page('send'),
     page('quiet'),
+    page('bell'),
   ],
   modules: [
     page('switches', () => import('./modules').then((m) => m.Switches)),
@@ -39,6 +40,9 @@ export const groups: Record<SettingsGroup, Page[]> = {
     module('cloudflare', () => import('./modules').then((m) => m.Cloudflare)),
     module('github', () => import('./modules').then((m) => m.Github)),
     module('renewal', () => import('./modules').then((m) => m.Renewal)),
+    module('mail', () => import('./modules').then((m) => m.Mail)),
+    module('databases', () => import('./modules').then((m) => m.Databases)),
+    module('jev', () => import('./modules').then((m) => m.Jev)),
   ],
   agents: [
     page('approvals'),

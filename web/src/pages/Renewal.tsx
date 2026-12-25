@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { send } from '../actions'
+import type { PageProps } from '../App'
 import { date } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
@@ -39,11 +40,18 @@ function Form({ item, onClose }: { item: Item; onClose: () => void }) {
 
 const relative = (days: number) => (days < 0 ? t('renewal.late', { count: -days }) : days === 0 ? t('renewal.today') : t('renewal.inDays', { count: days }))
 
-export default function Renewal() {
+/** Another page may hand over a name and a date; the owner still saves it. */
+const handed = (url: string): Item | null => {
+  const q = new URLSearchParams(url.split('?')[1])
+  const name = q.get('add')
+  return name ? { ...empty, name: name.slice(0, 100), due: /^\d{4}-\d{2}-\d{2}$/.test(q.get('due') ?? '') ? q.get('due')! : '', cycle: 'once' } : null
+}
+
+export default function Renewal({ url }: PageProps) {
   const q = useLive<Renewals>('/api/m/renewal/list')
   // Password reminders have a date too. Nothing shows when the Passwords module is off.
   const vault = useLive<Vault>('/api/m/vault/list')
-  const [editing, setEditing] = useState<Item | null>(null)
+  const [editing, setEditing] = useState<Item | null>(() => handed(url))
   const [removing, setRemoving] = useState<Item | null>(null)
   return (
     <>
