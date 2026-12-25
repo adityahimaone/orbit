@@ -20,7 +20,9 @@ function headline(monitors: AppMonitor[]) {
   const unknown = on.filter((m) => m.state === 'unknown').length
   if (!on.length) return t('apps.title')
   if (bad) return t('apps.someBad', { count: bad })
-  return unknown ? t('apps.someUnknown', { count: unknown }) : t('apps.allUp', { count: on.length })
+  if (unknown) return t('apps.someUnknown', { count: unknown })
+  const paused = monitors.length - on.length
+  return paused ? t('apps.upPaused', { up: on.length, count: paused }) : t('apps.allUp', { count: on.length })
 }
 
 function Row({ m, open }: { m: AppMonitor; open: () => void }) {

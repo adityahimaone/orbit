@@ -35,7 +35,7 @@ export default {
   },
   apps: {
     title: 'Apps', lead: 'Each app is checked every minute from outside, and compared with what the VPS says.',
-    allUp_one: '{{count}} app is up', allUp_other: 'All {{count}} apps are up', someBad_one: '{{count}} app needs attention', someBad_other: '{{count}} apps need attention', someUnknown_one: '{{count}} app has no result yet', someUnknown_other: '{{count}} apps have no result yet',
+    upPaused_one: '{{up}} up, {{count}} paused', upPaused_other: '{{up}} up, {{count}} paused', allUp_one: '{{count}} app is up', allUp_other: 'All {{count}} apps are up', someBad_one: '{{count}} app needs attention', someBad_other: '{{count}} apps need attention', someUnknown_one: '{{count}} app has no result yet', someUnknown_other: '{{count}} apps have no result yet',
     state: { up: 'Up', degraded: 'Degraded', down: 'Down', unknown: 'Unknown', paused: 'Paused' },
     groups: { vps: 'On the VPS', cloudflare: 'On Cloudflare', other: 'Elsewhere' },
     cause: {

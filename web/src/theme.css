@@ -545,6 +545,11 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .note{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2);margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--s1)}
 .formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3) var(--sp-4)}
 .formgrid .wide{grid-column:1/-1}
+/* Long dialog forms keep their actions in sight while the fields scroll. */
+.modal form>.row.end:last-child{position:sticky;bottom:-20px;z-index:1;margin:var(--sp-3) -20px -20px;padding:var(--sp-3) 20px;background:var(--s1);border-top:1px solid var(--line)}
+.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--sp-4)}
+.checks>.row{flex-wrap:nowrap;min-height:40px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:560px){.checks{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}.app dl{grid-template-columns:repeat(3,minmax(0,1fr));text-align:left}}
 @media(max-width:560px){.formgrid{grid-template-columns:minmax(0,1fr)}.strip i:nth-last-child(n+46){display:none}.understrip .strip{gap:0}.understrip .strip i{min-width:0;border-radius:0}.understrip .strip i:nth-last-child(n+46){display:block}}
 
@@ -738,7 +743,7 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 /* Numbers side by side, each with its name above and a note below. */
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));list-style:none;margin:0;padding:0}
 .stats li{display:flex;flex-direction:column;gap:2px;padding:14px var(--pad);min-width:0}
-.stats strong{font-size:var(--t-2xl);line-height:1.2;font-weight:500;letter-spacing:-.03em;overflow-wrap:anywhere}
+.stats strong{font-size:var(--t-2xl);line-height:1.2;font-weight:500;letter-spacing:-.03em;white-space:nowrap}
 .list.mails li{padding:0;display:block}
 .list.mails li.picked{background:var(--tint)}
 .mailrow{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;height:auto;padding:10px var(--pad);border:0;background:none;text-align:left;font-weight:400;white-space:normal}

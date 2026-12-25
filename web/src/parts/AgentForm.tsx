@@ -79,9 +79,11 @@ export default function AgentForm({ agent: a, data: { connections, tools }, onCl
           <DateField label={t('tools.expires')} value={expires} onChange={setExpires} />
           <div className="field wide" role="group" aria-label={t('agents.servers')}>
             <span>{t('agents.servers')}</span>
-            {connections.map((c) => (
-              <div key={c.id} className="row"><Check label={c.name} checked={servers.has(c.id)} onChange={(on) => { const next = new Set(servers); if (on) next.add(c.id); else next.delete(c.id); setServers(next) }} />{c.name}</div>
-            ))}
+            <div className="checks">
+              {connections.map((c) => (
+                <div key={c.id} className="row"><Check label={c.name} checked={servers.has(c.id)} onChange={(on) => { const next = new Set(servers); if (on) next.add(c.id); else next.delete(c.id); setServers(next) }} />{c.name}</div>
+              ))}
+            </div>
           </div>
           <p className="m wide">{t('agents.serversNote')}</p>
           <div className="wide"><TextArea label={t('agents.only')} placeholder={t('agents.onlyExample')} value={only} onChange={setOnly} rows={3} /></div>
