@@ -7,7 +7,7 @@ import { t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { KanbanBoards, Mail as Item, MailAccount, MailBody, MailCategory, MailLevel, MailRule, MailView } from '../types'
 import { Button } from '../ui/button'
-import { Check } from '../ui/checkbox'
+import { Option } from '../ui/checkbox'
 import { TextField } from '../ui/form'
 import { Card, Confirm, Empty, Load, PageHeader, Segmented, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
@@ -338,8 +338,8 @@ function Accounts({ d, go }: { d: MailView; go: PageProps['go'] }) {
             {d.accounts.map((a) => (
               <li key={a.id}>
                 <div>
-                  <p><strong>{a.name}</strong> <Account account={a} /></p>
-                  <Check label={t('mail.accounts.jev')} checked={a.jev} disabled={a.kind === 'work' || (!d.jev_ready && !a.jev)} onChange={(jev) => send(`/api/m/mail/accounts/${a.id}`, 'PUT', { jev })} />
+                  <p><strong>{a.name}</strong> <span className={`chip ${a.kind === 'work' ? 'warn' : ''}`}>{t(`mail.account.${a.kind}`)}</span></p>
+                  <Option label={t('mail.accounts.jev')} checked={a.jev} disabled={a.kind === 'work' || (!d.jev_ready && !a.jev)} onChange={(jev) => send(`/api/m/mail/accounts/${a.id}`, 'PUT', { jev })} />
                   <p className="m">{a.kind === 'work' ? t('mail.accounts.noJevWork') : d.jev_ready ? t('mail.accounts.jevNote') : t('mail.accounts.jevOff')}</p>
                 </div>
                 <Button type="button" className="btn small" onClick={() => setRemoving(a)}>{t('mail.accounts.remove')}</Button>

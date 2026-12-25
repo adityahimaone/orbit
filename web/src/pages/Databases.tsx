@@ -7,7 +7,7 @@ import { locale, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Db, DbDetail, DbStatements, DbView } from '../types'
 import { Button } from '../ui/button'
-import { Check } from '../ui/checkbox'
+import { Option } from '../ui/checkbox'
 import { SecretField, TextArea, TextField } from '../ui/form'
 import { Card, Confirm, Empty, Load, PageHeader, Segmented, Skeleton, Sources, Spark, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
@@ -107,7 +107,7 @@ function Overview({ d, go }: { d: DbView; go: PageProps['go'] }) {
         <div className="filters">
           <Picker label={t('db.filter')} value={provider} onChange={setProvider} options={[['', t('db.all')], ...providers.map((p) => [p, providerName(p)] as const)]} />
           <Picker label={t('db.sort')} value={sort} onChange={setSort} options={[['name', t('db.sortName')], ['reads', t('db.sortReads')], ['writes', t('db.sortWrites')], ['bytes', t('db.sortSize')]]} />
-          {d.databases.some((x) => x.hidden) && <Check label={t('db.showHidden')} checked={hidden} onChange={setHidden} />}
+          {d.databases.some((x) => x.hidden) && <Option label={t('db.showHidden')} checked={hidden} onChange={setHidden} />}
         </div>
         {!rows.length ? <Empty>{t('db.none')}</Empty> : (
           <Table.Table label={t('nav.databases')}>
@@ -180,7 +180,7 @@ function About({ x, apps, go }: { x: Db; apps: string[]; go: PageProps['go'] }) 
     <Card title={t('db.one.apps')}>
       <div className="pad">
         {!apps.length && <p className="m">{t('db.one.noApps')}</p>}
-        {apps.map((a) => <Check key={a} label={a} checked={x.apps.includes(a)} onChange={(on) => put({ apps: on ? [...x.apps, a] : x.apps.filter((n) => n !== a) })} />)}
+        {apps.map((a) => <Option key={a} label={a} checked={x.apps.includes(a)} onChange={(on) => put({ apps: on ? [...x.apps, a] : x.apps.filter((n) => n !== a) })} />)}
         {x.provider !== 'turso' && (
           <form onSubmit={submit}>
             <TextField label={t('db.one.rename')} value={name} onChange={setName} maxLength={64} />
@@ -214,16 +214,16 @@ function One({ id, apps, go }: { id: string; apps: string[]; go: PageProps['go']
                 <p><Status s={mark} label={label} /></p>
                 <p className="m">{[providerName(x.provider), kindName(x.kind), x.region && t('db.one.region', { region: x.region }), x.group && t('db.one.group', { group: x.group }), x.host, x.tables !== undefined && t('db.one.objects', { tables: x.tables, indexes: x.indexes ?? 0 }), x.ms !== undefined && t('db.one.latency', { n: x.ms })].filter(Boolean).join(' · ')}</p>
                 <p className="m">{t('db.last')}: {x.at ? age(x.at, now) : '—'} · {t('db.one.backup')}</p>
-                {x.problems.map((p) => <p key={p.code} className="warnink">{problemText(p)}</p>)}
+                {x.problems.filter((p) => problemText(p) !== label).map((p) => <p key={p.code} className="warnink">{problemText(p)}</p>)}
               </div>
             </Card>
             {x.provider !== 'custom' && (
               <div className="cols">
-                <Card title={x.kind === 'do' ? t('db.requests') : t('db.reads')} note={limit.rowsRead ? t('db.one.limit', { n: number(limit.rowsRead) }) : undefined}>
+                <Card title={x.kind === 'do' ? t('db.requests') : t('db.one.read')} note={limit.rowsRead ? t('db.one.limit', { n: number(limit.rowsRead) }) : undefined}>
                   <Chart days={days} field="reads" label={x.kind === 'do' ? t('db.requests') : t('db.one.read')} format={number} />
                 </Card>
                 {x.kind !== 'do' && (
-                  <Card title={t('db.writes')} note={limit.rowsWritten ? t('db.one.limit', { n: number(limit.rowsWritten) }) : undefined}>
+                  <Card title={t('db.one.written')} note={limit.rowsWritten ? t('db.one.limit', { n: number(limit.rowsWritten) }) : undefined}>
                     <Chart days={days} field="writes" label={t('db.one.written')} format={number} />
                   </Card>
                 )}

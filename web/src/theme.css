@@ -752,4 +752,6 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .bell .list li{padding:10px 0}
 .bell .list li.new p:first-child,.bell .list li.new .status{font-weight:600}
 .block{display:block;font-weight:400}
-td .spark{width:90px;height:28px}
+td .spark{position:static;display:block;width:90px;height:28px}
+.option{display:flex;align-items:center;gap:8px;padding:4px 0}
+.bell .seg>*{padding-inline:8px;font-size:13px}

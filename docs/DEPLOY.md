@@ -572,6 +572,35 @@ vault.bitwarden.com or vault.bitwarden.eu.
 For the planned browser extension, `GET /api/agent/vault` gives the latest counts to a token of scope `vault-read`.
 See [extension.md](extension.md).
 
+### Jev (optional)
+
+1. Make a key at console.typesafe.ai/keys.
+2. `cd worker && npx wrangler secret put ORBIT_JEV_KEY` and paste it there, nowhere else.
+3. Open `/jev` in Orbit. Daily caps are under Settings > Modules > Jev.
+
+Agents get `jev_decide` and `jev_usage` over MCP; `jev_decide` follows the approval rules of each agent.
+
+### Mail (optional)
+
+Mail uses the Gmail connections of the MCP hub, and needs `ORBIT_VAULT_KEY` (see MCP servers).
+
+1. In the Google Cloud console, set the OAuth app's publishing status to "In production". While it is "Testing",
+   Google ends every sign-in after 7 days.
+2. MCP hub > Apps: connect Gmail once per mailbox.
+3. MCP hub > Tools: approve `search_threads` and `get_thread`. Mail calls no other tool.
+4. Mail > Accounts: add each connection and say if it is Personal or Work.
+
+A work mailbox keeps sender, subject and date only (encrypted), and never reaches Jev. Check that your company allows
+this before adding it (docs/adr/0001-work-mail-metadata-only.md).
+
+### Databases (optional)
+
+- Cloudflare: the numbers come from the Usage token (`ORBIT_CF_ANALYTICS_TOKEN`). To get D1 names, run
+  `npx wrangler d1 list` and paste the output under Databases > Add databases. The token needs no D1 permission.
+- Turso: create a platform token with scope `read` for your organization, then
+  `npx wrangler secret put ORBIT_TURSO_TOKEN` and `npx wrangler secret put ORBIT_TURSO_ORG`.
+- Custom libSQL servers are added on the same page. Orbit runs only the statements shown there.
+
 ## 7. Cut over
 
 Dashboard > your zone > Workers Routes. If an `orbit.example.com/api/*` route with Worker "None"

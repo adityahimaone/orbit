@@ -7,7 +7,7 @@ import { locale, t, tx } from '../i18n'
 import { reload, useLive } from '../live'
 import type { JevAnswer, JevCall, JevView } from '../types'
 import { Button } from '../ui/button'
-import { Check } from '../ui/checkbox'
+import { Option } from '../ui/checkbox'
 import { TextArea, TextField } from '../ui/form'
 import { Card, Empty, Load, PageHeader, Segmented, Skeleton, Sources, Status } from '../ui/kit'
 import { ExtLink } from '../ui/link'
@@ -113,7 +113,7 @@ function Calls({ sure }: { sure: number }) {
       <div className="filters">
         <Picker label={t('jev.log.feature')} value={feature} onChange={(v) => filter(() => setFeature(v))} options={[['', t('jev.log.all')], ['playground', featureName('playground')], ['mcp', featureName('mcp')], ['mail', featureName('mail')]]} />
         <Segmented label={t('jev.log.outcome')} value={outcome} onChange={(v) => filter(() => setOutcome(v))} options={[['', t('jev.log.all')], ['ok', t('jev.log.ok')], ['failed', t('jev.log.failed')]] as const} />
-        <Check label={t('jev.log.unsure')} checked={low} onChange={(v) => filter(() => setLow(v))} />
+        <Option label={t('jev.log.unsure')} checked={low} onChange={(v) => filter(() => setLow(v))} />
       </div>
       <Load q={q}>
         {({ calls, more }) => (

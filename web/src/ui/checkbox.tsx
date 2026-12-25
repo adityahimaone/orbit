@@ -8,3 +8,13 @@ export function Check({ label, checked, some, disabled, onChange }: { label: str
     </Checkbox>
   )
 }
+
+/** A box with its words beside it. Clicking the words ticks it too. */
+export function Option(props: Parameters<typeof Check>[0]) {
+  return (
+    <label className="option">
+      <Check {...props} />
+      <span aria-hidden="true">{props.label}</span>
+    </label>
+  )
+}
