@@ -78,7 +78,13 @@ export type KanbanBoard = { id: string; name: string; emoji: string; archived_at
 export type KanbanBoards = { boards: (KanbanBoard & { cards: number; open: number })[] }
 export type KanbanCard = { id: string; board_id: string; parent_id: string | null; title: string; status: CardStatus; mode: CardMode; harness: string; model: string; priority: number; due: string; labels: string[]; version: number; created_at: number; updated_at: number; needs: string[] }
 export type KanbanView = { board: KanbanBoard; cards: (KanbanCard & { comments: number })[] }
+export type KanbanRunState = 'queued' | 'running' | 'done' | 'failed' | 'stopped'
+export type KanbanRunInfo = { id: string; machine: string; workspace: string; harness: string; model: string; permission: string; state: KanbanRunState; code: string; summary: string; denied: string[]; created_at: number; started_at: number; ended_at: number }
+export type KanbanRunEvent = { seq: number; kind: 'queued' | 'started' | 'text' | 'tool' | 'note' | 'done'; text?: string; tool?: string; code?: string }
+export type KanbanRunLog = { run: KanbanRunInfo; events: KanbanRunEvent[]; online: boolean }
+export type KanbanTargets = { machines: { id: string; name: string; online: boolean; workspaces: { id: string; harness: string[]; permission: string }[] }[] }
 export type KanbanDetail = KanbanCard & {
+  runs: KanbanRunInfo[]
   prompt: string; acceptance: string; comments: { id: number; author: string; body: string; at: number }[]
   events: { id: number; actor: string; kind: string; data: { from?: CardStatus; to?: CardStatus; title?: string; fields?: string[] }; at: number }[]
 }

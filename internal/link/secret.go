@@ -54,6 +54,18 @@ func LoadSecrets(store Secrets, servers []Server) (missing []string, err error) 
 	return missing, nil
 }
 
+// SecretNames are the variables that hold the secrets of shared servers.
+func SecretNames(servers []Server) []string {
+	var out []string
+	for _, s := range servers {
+		out = append(out, s.Secrets...)
+		if s.Bearer != "" {
+			out = append(out, s.Bearer)
+		}
+	}
+	return out
+}
+
 const wrapped = "base64:"
 
 // wrap keeps a value in plain ASCII. The Mac's security command prints any other value in

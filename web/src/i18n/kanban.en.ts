@@ -1,7 +1,7 @@
 // Words of the Kanban page. They load with it, see kanbanWords in index.ts.
 export default {
   kanban: {
-    lead: 'Your own boards. Orbit keeps the cards; it does not run them yet.',
+    lead: 'Your own boards. A card in steps can be worked on by a coding harness on your computer.',
     board: 'Board', newBoard: 'New board', editBoard: 'Board settings', emoji: 'Emoji (optional)', firstBoard: 'No board yet. Create one to start.',
     archived: 'Archived', archive: 'Archive', unarchive: 'Bring back', archivedNote: 'This board is archived. Bring it back in the board settings to add cards.',
     deleteBoard: 'Delete board', deleteBoardTitle: 'Delete {{name}}?', deleteBoardText_one: 'Its {{count}} card goes with it and cannot be brought back. Archive the board to keep it.', deleteBoardText_other: 'Its {{count}} cards go with it and cannot be brought back. Archive the board to keep them.', boardDeleted: 'Board deleted.',
@@ -12,19 +12,29 @@ export default {
     level: { p0: 'None', p1: 'Low', p2: 'Medium', p3: 'High' }, mark: { p1: 'Low priority', p2: 'Medium priority', p3: 'High priority' }, more_one: 'Show {{count}} more', more_other: 'Show {{count}} more',
     newCard: 'New card', editCard: 'Edit card', addTo: 'Add a card to {{column}}', quick: 'Title of the new card', added: 'Card added.', column: 'Column',
     title: 'Title', prompt: 'Task', promptHint: 'What has to happen', acceptance: 'Done when', acceptanceHint: 'How you can tell it is finished',
-    mode: 'How it moves', modes: { tracker: 'Free', managed: 'In steps' }, modeNote: { tracker: 'You can put it in any column.', managed: 'It follows the steps of a harness run, for example To do, In progress, Review, Done. Runs come in a later version, so you move it yourself for now.' },
+    mode: 'How it moves', modes: { tracker: 'Free', managed: 'In steps' }, modeNote: { tracker: 'You can put it in any column.', managed: 'A harness can work on it. It follows the steps of a run: To do, In progress, Review, Done.' },
     due: 'Due date (optional)', dueOn: 'Due {{date}}', labels: 'Labels, separated by commas',
     moved: 'Moved to {{column}}.', heldBack: 'It needs a card that is not done yet, so it is in Blocked.', moveTo: 'Move to',
     needs: 'Needs', needsNone: 'Needs no other card.', addNeed: 'Add a card it needs', remove: 'Remove', subtasks: 'Subtasks', addSubtask: 'New subtask', partOf: 'Part of {{title}}',
     comments: 'Comments', comment: 'Comment', commentHint: 'Write a comment', send: 'Add comment', commented: 'Comment added.', commentCount_one: '{{count}} comment', commentCount_other: '{{count}} comments', subtaskCount: '{{done}} of {{total}} subtasks done', needCount_one: 'Waits for {{count}} card', needCount_other: 'Waits for {{count}} cards',
+    run: {
+      title: 'Runs', start: 'Start run', started: 'Run started.', stop: 'Stop', stopping: 'Asked to stop.', show: 'Show output', hide: 'Hide output', output: 'Output of the run',
+      where: 'Computer and folder', harness: 'Harness', model: 'Model (optional)', note: 'Extra instruction (optional)', noteHint: 'Sent along with the task', resume: 'Go on with the last session', offline: 'offline',
+      none: 'No computer offers to run anything yet. Add "runs" to link.json of Orbit Link on your computer, see docs/DEPLOY.md.', managed: 'To let a harness work on this card, set how it moves to In steps.',
+      away: 'The computer is away. The output arrives when it is back.', waiting: 'Waiting for output…', silent: 'No output was kept.', denied: 'Not allowed during this run:',
+      permission: { default: 'This folder allows nothing that needs a yes: the harness can read, and is refused the rest.', 'accept-edits': 'This folder allows file edits without asking.', plan: 'This folder only allows planning, nothing is changed.', full: 'This folder allows everything without asking, commands included.' },
+      state: { queued: 'Waiting to start', running: 'Running', done: 'Finished', failed: 'Failed', stopped: 'Stopped' },
+      code: { interrupted: 'cut off by a restart', lost: 'did not arrive or was forgotten by the computer', timeout: 'took too long', auth: 'the harness is not signed in', not_installed: 'the harness is not installed', no_result: 'ended without a result', max_turns: 'reached its limit of turns', failed: 'the harness reported an error', bad_request: 'the computer refused the request', output_cut: 'Output cut: it was too long.' },
+    },
     history: 'History', you: 'You', orbit: 'Orbit',
-    event: { created: 'Created in {{to}}', moved: '{{from}} to {{to}}', edited: 'Changed {{fields}}', need_added: 'Now needs {{title}}', need_removed: 'No longer needs {{title}}' },
+    event: { created: 'Created in {{to}}', moved: '{{from}} to {{to}}', edited: 'Changed {{fields}}', need_added: 'Now needs {{title}}', need_removed: 'No longer needs {{title}}', run_done: 'Run finished', run_failed: 'Run failed', run_stopped: 'Run stopped' },
     field: { title: 'title', prompt: 'task', acceptance: 'done when', mode: 'how it moves', priority: 'priority', due: 'due date', labels: 'labels' },
     deleteTitle: 'Delete this card?', deleteText: '{{title}} and its comments cannot be brought back. Its subtasks stay.', deleted: 'Card deleted.',
   },
   errors: {
     studio_unreachable: 'Studio did not answer. It has to be reachable from the internet over https, without a sign-in page in front.', studio_token: 'Studio did not accept this token.', studio_unclear: 'Studio gave an answer that Orbit does not understand.', studio_too_large: 'This board is too large to copy.',
     too_many_boards: 'At most 30 boards can be kept.', too_many_cards: 'A board can have at most 2,000 cards.', board_archived: 'This board is archived.', card_changed: 'This card was changed in the meantime. Look at it again.',
+    card_not_managed: 'Set how this card moves to In steps first.', card_running: 'A run is going on. Stop it first.', card_blocked: 'It needs a card that is not done yet.', not_offered: 'The computer does not offer this folder or harness.', no_session: 'There is no earlier session to go on with here.', no_run: 'No run is going on.', prompt_too_long: 'The task and notes are too long to send.',
     move_not_allowed: 'This card cannot go straight to that column.', card_cycle: 'These cards would wait for each other.',
   },
 }

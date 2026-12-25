@@ -682,4 +682,6 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .cardlog li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;overflow-wrap:anywhere}
 .cardlog span{color:var(--ink3)}
 .kdetail .field{margin:var(--sp-2) 0}
+.runlog{max-height:340px;overflow:auto;margin:var(--sp-2) 0 var(--sp-4);padding:12px;font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--s2);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.runlog .tool{color:var(--ink3)}
 @media(max-width:560px){.kcol{width:78vw}.kfilters .filter{flex:1 1 100%;max-width:none}.kfilters .field{flex:1 1 130px}}

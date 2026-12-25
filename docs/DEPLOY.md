@@ -309,6 +309,44 @@ What to know:
 - An agent of the hub that you give these tools does not go through the T3 Code page. It could ask for threads of **every** project,
   office ones included. Leave them unticked for agents unless that is fine.
 
+#### Runs: a coding harness works on a kanban card
+
+A computer can also let Orbit start Claude Code in folders that you list. This is off until `link.json` has a `runs` part,
+and needs a new `orbit-link` (version 2) and a signed-in `claude` for the same user. Only on your own computers.
+
+```json
+{
+  "servers": [],
+  "runs": {
+    "parallel": 2,
+    "minutes": 60,
+    "workspaces": [
+      { "id": "orbit", "path": "/Users/you/code/orbit", "harness": ["claude"], "permission": "accept-edits" }
+    ]
+  }
+}
+```
+
+| `permission` | What Claude Code may do without asking |
+| --- | --- |
+| `default` | nothing that needs a yes: it reads, and the rest is refused and listed on the card |
+| `accept-edits` | edit files |
+| `plan` | plan only |
+| `full` | everything, commands included. Only for a folder where that is fine |
+
+`orbit-link check` shows the folders and whether `claude` was found. Then `orbit-link install` again (or restart the service).
+On a card that moves **in steps**, open **Runs**, choose the computer and folder and press **Start run** (needs your passkey).
+
+- Orbit sends the folder's id, the harness, the task and a session id. It can not send a command, a path or an option, and
+  can not raise a folder's permission. Only your own comments go along with the task.
+- Claude Code also loads what the folder itself brings (`CLAUDE.md`, settings, hooks, MCP servers). List only folders you trust.
+- Orbit's own variables and the secrets of shared servers are not passed on to the harness.
+- Output is kept on the computer until Orbit confirms it, so a lost connection loses nothing. A restart of `orbit-link` ends
+  its runs; they show as cut off.
+- A folder with `fast-8` in its path or Git remote is refused. Another office clone looks like any folder, so do not list one.
+- On a server under systemd the hardened unit can not write to your folders. Runs are meant for a Mac or a Windows PC, or a
+  server where you run `orbit-link` as your own user.
+
 ### Skills on your own computer (optional)
 
 Agents read your skills through Orbit already. `orbit-link skills` also puts them into the folders of Claude Code

@@ -11,6 +11,7 @@ import { Confirm, Load } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import { SidePanel } from '../ui/sheet'
 import { CardForm } from './KanbanForms'
+import { KanbanRun } from './KanbanRun'
 
 type Cards = KanbanView['cards']
 const at = '/api/m/kanban/cards'
@@ -45,6 +46,8 @@ function Body({ card: c, cards, open, move, readOnly }: { card: Detail; cards: C
       </p>
       {c.prompt && <><h3>{t('kanban.prompt')}</h3><p className="cardtext">{c.prompt}</p></>}
       {c.acceptance && <><h3>{t('kanban.acceptance')}</h3><p className="cardtext">{c.acceptance}</p></>}
+
+      <KanbanRun card={c} readOnly={readOnly} />
 
       <h3>{t('kanban.needs')}</h3>
       {c.needs.length ? (

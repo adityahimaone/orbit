@@ -3,6 +3,7 @@
 import { record } from '../audit.ts'
 import type { Item, Module, Read, Registry, Write } from '../registry.ts'
 import { body, HttpError, json, token } from '../util.ts'
+import { busy, forgetRuns, type Run, runReads, runWrites, shownRun } from '../runs.ts'
 import { studioWrites } from '../studio.ts'
 import { canMove, type CardMode, type CardStatus, MAX_LABELS, modes, startable, statuses } from '../../../web/src/kanban.ts'
 import { parse, today } from './renewal.ts'
@@ -105,6 +106,7 @@ async function position(reg: Registry, c: Row, status: CardStatus, before: strin
 }
 
 const reads: Read[] = [
+  ...runReads,
   { path: new RegExp(`^boards/${BOARD}$`), run: async (reg, [id]) => {
     const b = await board(reg, id)
     const [cards, deps, comments] = await reg.db.batch([
@@ -125,6 +127,7 @@ const reads: Read[] = [
     ])
     return {
       ...shown(c), needs: (needs.results as { needs_id: string }[]).map((d) => d.needs_id), comments: comments.results,
+      runs: (await reg.db.prepare('SELECT * FROM runs WHERE card_id = ? ORDER BY created_at DESC, started_at DESC LIMIT 10').bind(id).all<Run>()).results.map(shownRun),
       events: (events.results as { data: string }[]).map((e) => ({ ...e, data: JSON.parse(e.data) })),
     }
   } },
@@ -193,6 +196,8 @@ export async function moveCard(reg: Registry, actor: Actor, key: string, b: Reco
   const before = b.before === null || b.before === undefined ? null : text(b.before, 20, true)
   const c = await card(reg, key)
   if (!canMove(c.mode, c.status, to)) throw new HttpError(409, 'move_not_allowed')
+  // While a harness works on it, the card stays where the run put it. Stopping comes first.
+  if (to !== c.status && (await busy(reg, key))) throw new HttpError(409, 'card_running')
   if (before === key) return c.status
   const pos = await position(reg, c, to, before)
   // What a card needs is checked inside the write, so it cannot slip past a change made at the same time.
@@ -213,6 +218,7 @@ export async function removeCard(reg: Registry, actor: Actor, key: string) {
   const c = await card(reg, key)
   const waiting = await dependents(reg, key)
   await record(reg.db, reg.now(), actor, 'kanban.card.delete', c.title)
+  await forgetRuns(reg, 'r.card_id = ?', key)
   await reg.db.batch([reg.db.prepare('DELETE FROM cards WHERE id = ?').bind(key), ...recheck(reg, waiting)])
 }
 
@@ -250,6 +256,7 @@ export async function addComment(reg: Registry, actor: Actor, key: string, said:
 const ok = () => json({ ok: true })
 const writes: Write[] = [
   ...studioWrites,
+  ...runWrites,
   { method: 'POST', path: /^boards$/, own: true, run: async (reg, _, req) => json({ id: await createBoard(reg, await body(req)) }) },
   { method: 'PUT', path: new RegExp(`^boards/${BOARD}$`), own: true, run: async (reg, [key], req) => {
     const b = await body(req)
@@ -264,6 +271,7 @@ const writes: Write[] = [
   { method: 'DELETE', path: new RegExp(`^boards/${BOARD}$`), own: true, fresh: true, run: async (reg, [key]) => {
     const b = await board(reg, key)
     await record(reg.db, reg.now(), OWNER, 'kanban.board.delete', b.name)
+    await forgetRuns(reg, 'r.card_id IN (SELECT id FROM cards WHERE board_id = ?)', key)
     await reg.db.prepare('DELETE FROM boards WHERE id = ?').bind(key).run()
     return ok()
   } },
