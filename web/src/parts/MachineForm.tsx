@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { send } from '../actions'
 import { t } from '../i18n'
 import { Button } from '../ui/button'
@@ -8,8 +8,8 @@ import { Modal } from '../ui/kit'
 const COMMANDS = '# server\nsudo -u orbit-link orbit-link key\n\n# Mac, Windows\norbit-link setup'
 
 /** Adds a computer by its public key. The private key never leaves that computer. */
-export default function MachineForm({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState('')
+export default function MachineForm({ onClose, name: given = '', commands = COMMANDS, children }: { onClose: () => void; name?: string; commands?: string; children?: ReactNode }) {
+  const [name, setName] = useState(given)
   const [key, setKey] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -19,9 +19,10 @@ export default function MachineForm({ onClose }: { onClose: () => void }) {
     <Modal title={t('machines.add')} onClose={onClose} className="wideform">
       <form onSubmit={submit}>
         <p>{t('machines.steps')}</p>
-        <pre className="definition">{COMMANDS}</pre>
+        {children}
+        <pre className="definition">{commands}</pre>
         <div className="formgrid">
-          <TextField label={t('common.name')} value={name} onChange={setName} maxLength={60} required autoFocus />
+          <TextField label={t('common.name')} value={name} onChange={setName} maxLength={60} required autoFocus={!given} />
           <TextField label={t('machines.key')} value={key} onChange={(v) => setKey(v.trim())} pattern="[A-Za-z0-9_\-]{43}" maxLength={43} required autoComplete="off" spellCheck={false} />
           <p className="m wide">{t('machines.keyNote')}</p>
         </div>

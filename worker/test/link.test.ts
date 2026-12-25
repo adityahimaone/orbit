@@ -99,6 +99,9 @@ describe('the connection object', () => {
     await say(ws, { type: 'hello', version: '1', servers: [offer({ command: ['secret'] })] })
     expect(await h.db.prepare('SELECT offers, version FROM machines').first()).toEqual({ offers: JSON.stringify([offer()]), version: '1' })
     expect(await h.db.prepare('SELECT checked_at FROM connections').first()).toEqual({ checked_at: 0 })
+    // The host name is how the Harness page knows which tailnet device this is.
+    await say(ws, { type: 'hello', version: '1', servers: [], specs: { host: 'MacBook.local' } })
+    expect(await h.db.prepare('SELECT host FROM machines').first()).toEqual({ host: 'macbook' })
     await say(ws, { type: 'hello', servers: [offer({ name: '../x' })] })
     expect(ws.closed).toBe(1008)
     const next = await join()
