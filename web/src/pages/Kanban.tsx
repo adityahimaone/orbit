@@ -8,6 +8,7 @@ import { reload, useLive } from '../live'
 import { type Card, KanbanColumn } from '../parts/KanbanColumn'
 import { KanbanDetail } from '../parts/KanbanDetail'
 import { BoardForm, CardForm } from '../parts/KanbanForms'
+import { KanbanImport } from '../parts/KanbanImport'
 import type { KanbanBoards, KanbanView } from '../types'
 import { Button } from '../ui/button'
 import { SearchBox } from '../ui/form'
@@ -81,7 +82,7 @@ function Chosen({ id, card, open }: { id: string; card: string | null; open: (id
 /** The owner's boards. The board and the open card are in the address, so both can be linked to. */
 export default function Kanban({ url, go }: PageProps) {
   const q = useLive<KanbanBoards>('/api/m/kanban/list')
-  const [form, setForm] = useState<'new' | 'edit' | 'card' | null>(null)
+  const [form, setForm] = useState<'new' | 'edit' | 'card' | 'import' | null>(null)
   const params = new URLSearchParams(url.split('?')[1])
   const boards = q.data?.boards ?? []
   const named = params.get('b') ?? localStorage.getItem(LAST)
@@ -92,6 +93,7 @@ export default function Kanban({ url, go }: PageProps) {
       <PageHeader title={t('nav.kanban')} lead={t('kanban.lead')}>
         {board && <Picker label={t('kanban.board')} hideLabel value={board.id} options={boards.map((b) => [b.id, `${b.emoji} ${b.name}${b.archived_at ? ` (${t('kanban.archived')})` : ''}`.trim()] as const)} onChange={(b) => show(b)} />}
         {board && <Button type="button" className="icon btn" aria-label={t('kanban.editBoard')} onClick={() => setForm('edit')}><Icon name="set" size={16} /></Button>}
+        <Button type="button" className="btn" onClick={() => setForm('import')}>{t('kanban.import.open')}</Button>
         <Button type="button" className="btn" onClick={() => setForm('new')}>{t('kanban.newBoard')}</Button>
         {board && !board.archived_at && <Button type="button" className="primary" onClick={() => setForm('card')}><Icon name="plus" size={16} />{t('kanban.newCard')}</Button>}
       </PageHeader>
@@ -99,6 +101,7 @@ export default function Kanban({ url, go }: PageProps) {
       {(form === 'new' || (form === 'edit' && board)) && (
         <BoardForm board={form === 'edit' ? board : undefined} onClose={() => setForm(null)} done={(id) => { if (id) show(id); else { localStorage.removeItem(LAST); go('/kanban') } }} />
       )}
+      {form === 'import' && <KanbanImport done={show} onClose={() => setForm(null)} />}
       {form === 'card' && board && <CardForm board={board.id} onClose={() => setForm(null)} />}
     </>
   )

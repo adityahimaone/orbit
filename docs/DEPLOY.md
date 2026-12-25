@@ -309,6 +309,63 @@ What to know:
 - An agent of the hub that you give these tools does not go through the T3 Code page. It could ask for threads of **every** project,
   office ones included. Leave them unticked for agents unless that is fine.
 
+#### Runs: a coding harness works on a kanban card
+
+A computer can also let Orbit start Claude Code (`claude`), Command Code (`cmd`) or DeepSeek Harness (`dsh`) in folders that
+you list. This is off until `link.json` has a `runs` part, and needs a new `orbit-link` (version 2) with the harness signed
+in for the same user. Only on your own computers.
+
+```json
+{
+  "servers": [],
+  "runs": {
+    "parallel": 2,
+    "minutes": 60,
+    "workspaces": [
+      { "id": "orbit", "path": "/Users/you/code/orbit", "harness": ["claude", "dsh"], "permission": "accept-edits" }
+    ]
+  }
+}
+```
+
+| `permission` | `claude` | `cmd` | `dsh` |
+| --- | --- | --- | --- |
+| `default` | refuses what needs a yes | refuses what needs a yes | read-only |
+| `plan` | plan only | plan only | read-only |
+| `accept-edits` | edits files | edits files | writes in the folder |
+| `full` | everything, commands included | everything (`--yolo`) | `danger-full-access` |
+
+`orbit-link check` shows the folders and whether each harness was found. Then `orbit-link install` again (or restart the
+service). On a card that moves **in steps**, open **Runs**, choose the computer and folder and press **Start run** (needs
+your passkey). With the same folder id on several computers, **Any computer** takes the one with the least to do.
+
+What happens to your code:
+
+- In a git folder each card gets its own worktree on branch `sy/<card id>`, next to the key of `orbit-link`. Your checkout
+  is not touched. A new worktree has only what git tracks: `node_modules`, `.env` and the like are not there.
+- The card shows the output and the diff. **Keep and finish** commits on that branch with your git identity and removes the
+  worktree. Nothing is merged or pushed. **Send back** keeps the worktree for the next run, **Throw away** deletes the branch.
+- Deleting a card leaves its worktree and branch on the computer.
+- A folder without git is changed directly, and runs there wait for each other.
+- When a harness needs a decision it ends with a question, and the card waits in **Waiting for input** for your answer.
+- Files added to a card (5 files, 1 MB together) are put in `.orbit-attachments/` for the time of a run and never committed.
+
+Safety:
+
+- Orbit sends the folder's id, the harness, the task, the card's files and a session id. It can not send a command, a path or
+  an option, and can not raise a folder's permission. Only your own comments go along with the task.
+- A harness also loads what the folder itself brings (`CLAUDE.md`, settings, hooks, MCP servers, mods). List only folders
+  you trust. `cmd` is started with `--trust` for that reason.
+- Orbit's own variables and the secrets of shared servers are not passed on to the harness.
+- Output is kept on the computer until Orbit confirms it, so a lost connection loses nothing. A restart of `orbit-link` ends
+  its runs; they show as cut off.
+- A folder with `fast-8` in its path or Git remote is refused. Another office clone looks like any folder, so do not list one.
+- Agents of the MCP hub can start a run only with your approval for every call, and can not keep or answer one.
+
+Where it works: made for a Mac or a Windows PC. The hardened systemd unit of a server can not write to your folders, so on
+the VPS run `orbit-link` as your own user instead if you want runs there. On Windows, Command Code is looked for as `cmdc`,
+never as `cmd`, which is the system's shell.
+
 ### Skills on your own computer (optional)
 
 Agents read your skills through Orbit already. `orbit-link skills` also puts them into the folders of Claude Code

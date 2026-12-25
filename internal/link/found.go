@@ -239,7 +239,8 @@ func codex(text string, all map[string]agentEntry) error {
 // Import adds the servers that can run here to the file, with the values of their secrets in
 // the store. What is already in the file stays as it is. It returns what it did, by name.
 func Import(p Places, store Secrets, found []Found) (map[string]string, error) {
-	have, err := Load(p.Config)
+	file, err := Read(p.Config)
+	have := file.Servers
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -282,7 +283,7 @@ func Import(p Places, store Secrets, found []Found) (map[string]string, error) {
 		have = append(have, *f.Server)
 		did[f.Name] = "added"
 	}
-	return did, writeFile(p.Config, map[string]any{"servers": have})
+	return did, writeFile(p.Config, File{Servers: have, Runs: file.Runs})
 }
 
 // writeFile replaces the file in one step, readable by its owner only.

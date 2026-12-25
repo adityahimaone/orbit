@@ -284,6 +284,17 @@ func serve(p link.Places) error {
 		return err
 	}
 	c := link.Client{URL: os.Getenv(link.OrbitURL), AccessClientID: os.Getenv(link.AccessID), AccessSecret: os.Getenv(link.AccessSecret), Key: key, Pool: link.NewPool(list, nil)}
+	file, err := link.Read(p.Config)
+	if err != nil {
+		return err
+	}
+	if file.Runs != nil {
+		// The output of runs that Orbit has not confirmed is kept next to the key.
+		if c.Runs, err = link.NewRunner(*file.Runs, filepath.Join(filepath.Dir(p.Key), "runs"), link.SecretNames(list)); err != nil {
+			return err
+		}
+		defer c.Runs.Close()
+	}
 	u, err := url.Parse(c.URL)
 	if err != nil || u.Hostname() == "" {
 		return fmt.Errorf("ORBIT_URL is not a URL")
@@ -307,6 +318,22 @@ func check(p link.Places) error {
 	list, err := servers(p)
 	if err != nil {
 		return err
+	}
+	file, err := link.Read(p.Config)
+	if err != nil {
+		return err
+	}
+	if file.Runs != nil {
+		for _, w := range file.Runs.Workspaces {
+			fmt.Printf("runs %s: %s, permission %s\n", w.ID, w.Path, w.Permission)
+			for _, h := range w.Harness {
+				if bin := link.HarnessPath(h); bin != "" {
+					fmt.Printf("  %-10s  %s\n", h, bin)
+				} else {
+					fmt.Printf("  %-10s  not found\n", h)
+				}
+			}
+		}
 	}
 	failed := false
 	for _, s := range list {

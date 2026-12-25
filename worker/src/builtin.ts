@@ -1,16 +1,19 @@
-// Orbit as an MCP server for its own agents. It only reads, and it answers through the same
-// client, rules, approvals and history as every other server. Every answer says how old the
-// data is, so that an agent does not present old numbers as current.
+// Orbit as an MCP server for its own agents. Apart from the kanban it only reads, and it answers
+// through the same client, rules, approvals and history as every other server. Every answer says
+// how old the data is, so that an agent does not present old numbers as current.
 import { title } from './alerts.ts'
 import { MODERN } from './mcp.ts'
 import type { apps } from './modules/apps.ts'
 import type { Registry, State } from './registry.ts'
+import { kanbanTools } from './kanban-tools.ts'
 import { listSkills, readSkill } from './skills.ts'
+import { HttpError } from './util.ts'
 
 export const SELF = 'orbit://self'
 
-type Run = (reg: Registry, a: Record<string, unknown>) => Promise<unknown>
-type Tool = { module?: string; description: string; input?: Record<string, object>; required?: string[]; run: Run }
+/** `who` is the id of the agent that called. */
+type Run = (reg: Registry, a: Record<string, unknown>, who: string) => Promise<unknown>
+export type Tool = { module?: string; description: string; input?: Record<string, object>; required?: string[]; writes?: boolean; destroys?: boolean; run: Run }
 
 const iso = (at: number | null | undefined) => (at ? new Date(at * 1000).toISOString() : null)
 const sources = (all: Omit<State, 'payload'>[]) => all.map((s) => ({ source: s.source, state: s.state, last_success: iso(s.ok_at), ...(s.error ? { error: s.error } : {}) }))
@@ -25,6 +28,7 @@ type AppsView = Awaited<ReturnType<typeof apps.read>> & {
 type NodeRow = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; last_seen?: string; key_expiry?: string }
 
 const tools: Record<string, Tool> = {
+  ...kanbanTools,
   overview: { description: 'What needs attention in the owner\'s systems now, and how fresh each data source is. Start here.', run: async (reg) => ({
     attention: (await reg.open()).map((i) => ({ module: i.module, severity: i.severity, title: title('en', i.code, JSON.stringify(i.params)), ...(i.detail ? { detail: i.detail } : {}) })),
     sources: (await reg.sourceList()).filter((s) => s.enabled).map((s) => ({ module: s.module, ...sources([s])[0] })),
@@ -66,21 +70,27 @@ const tools: Record<string, Tool> = {
   } },
 }
 
-const listed = Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: { type: 'object', properties: t.input ?? {}, ...(t.required ? { required: t.required } : {}) }, annotations: { readOnlyHint: true, openWorldHint: false } }))
+const listed = Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: { type: 'object', properties: t.input ?? {}, ...(t.required ? { required: t.required } : {}) }, annotations: { readOnlyHint: !t.writes, ...(t.writes ? { destructiveHint: !!t.destroys } : {}), openWorldHint: false } }))
 
-async function run(reg: Registry, name: string, a: Record<string, unknown>) {
+async function run(reg: Registry, name: string, a: Record<string, unknown>, who: string) {
   const say = (v: unknown, isError = false) => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }], ...(isError ? { isError } : {}) })
   const t = Object.hasOwn(tools, name) ? tools[name] : undefined
   if (!t) return say('No such tool.', true)
   if (t.module && !(await reg.enabled(t.module))) return say(`The owner switched off the module "${t.module}".`, true)
-  const v = await t.run(reg, a)
+  let v: unknown
+  try {
+    v = await t.run(reg, a, who)
+  } catch (e) {
+    if (e instanceof HttpError) return say(`Not done: ${e.message}.`, true)
+    throw e
+  }
   if (v === null) return say('Nothing has that name.', true)
   return say(typeof v === 'string' ? v : { now: iso(reg.now()), ...(v as object) })
 }
 
 /** Stands in for `fetch` in the MCP client, for the address above. */
-export const selfFetch = (reg: Registry) => (async (_: unknown, init?: RequestInit) => {
+export const selfFetch = (reg: Registry, who = '') => (async (_: unknown, init?: RequestInit) => {
   const rpc = JSON.parse(String(init?.body ?? '{}')) as { id?: unknown; method?: string; params?: { name?: string; arguments?: Record<string, unknown> } }
-  const result = rpc.method === 'tools/list' ? { tools: listed } : await run(reg, String(rpc.params?.name), rpc.params?.arguments ?? {})
+  const result = rpc.method === 'tools/list' ? { tools: listed } : await run(reg, String(rpc.params?.name), rpc.params?.arguments ?? {}, who)
   return Response.json({ jsonrpc: '2.0', id: rpc.id, result }, { headers: { 'MCP-Protocol-Version': MODERN } })
 }) as typeof fetch

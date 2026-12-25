@@ -10,12 +10,14 @@ import { TextArea, TextField } from '../ui/form'
 import { Confirm, Load } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import { SidePanel } from '../ui/sheet'
+import { KanbanFiles } from './KanbanFiles'
 import { CardForm } from './KanbanForms'
+import { KanbanRun } from './KanbanRun'
 
 type Cards = KanbanView['cards']
 const at = '/api/m/kanban/cards'
 const column = (s?: string) => tx(`kanban.status.${s}`, s ?? '')
-const who = (actor: string) => (actor === 'owner' ? t('kanban.you') : actor === 'orbit' ? t('kanban.orbit') : actor)
+const who = (actor: string) => (actor === 'owner' ? t('kanban.you') : actor === 'orbit' ? t('kanban.orbit') : actor === 'import' ? t('kanban.imported') : actor.replace(/^(agent|studio):/, ''))
 
 const happened = ({ kind, data }: Detail['events'][number]) =>
   tx(`kanban.event.${kind}`, kind, { title: data.title, from: column(data.from), to: column(data.to), fields: data.fields?.map((f) => tx(`kanban.field.${f}`, f)).join(', ') })
@@ -45,6 +47,10 @@ function Body({ card: c, cards, open, move, readOnly }: { card: Detail; cards: C
       </p>
       {c.prompt && <><h3>{t('kanban.prompt')}</h3><p className="cardtext">{c.prompt}</p></>}
       {c.acceptance && <><h3>{t('kanban.acceptance')}</h3><p className="cardtext">{c.acceptance}</p></>}
+
+      <KanbanFiles card={c} readOnly={readOnly} />
+
+      <KanbanRun card={c} readOnly={readOnly} />
 
       <h3>{t('kanban.needs')}</h3>
       {c.needs.length ? (

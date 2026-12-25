@@ -1,0 +1,212 @@
+//go:build unix
+
+package link
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const uuid = "11111111-2222-4333-8444-555555555555"
+
+// fake puts a "claude" on PATH that records how it was started. The lines it prints are the
+// ones that Claude Code 2.1.358 printed, cut down to what is read.
+func fakeClaude(t *testing.T, body string) (dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	script := "#!/bin/sh\necho \"$@\" > \"" + dir + "/args\"\nenv > \"" + dir + "/env\"\ncat > \"" + dir + "/stdin\"\n" + body + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	return dir
+}
+
+const answers = `cat <<'END'
+{"type":"system","subtype":"init","session_id":"s"}
+{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hal"}}}
+{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"lo"}}}
+{"type":"stream_event","parent_tool_use_id":"x","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"helper"}}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}
+{"type":"something_new"}
+{"type":"result","subtype":"success","is_error":false,"result":"Done.","session_id":"11111111-2222-4333-8444-555555555555","permission_denials":[{"tool_name":"Write","tool_input":{"file_path":"/x"}}]}
+END`
+
+func runner(t *testing.T, runs Runs) (*Runner, string) {
+	t.Helper()
+	ws := t.TempDir()
+	if runs.Workspaces == nil {
+		runs.Workspaces = []Workspace{{ID: "app", Path: ws, Harness: []string{"claude"}}}
+	}
+	if err := runs.check(); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "runs")
+	r, err := NewRunner(runs, dir, []string{"NOTES_TOKEN"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.Close)
+	return r, dir
+}
+
+// until collects the events of a run up to its end.
+func until(t *testing.T, r *Runner, id string) []Event {
+	t.Helper()
+	sent, all := map[string]int{}, []Event{}
+	for start := time.Now(); time.Since(start) < 20*time.Second; time.Sleep(10 * time.Millisecond) {
+		for _, b := range r.pending(sent) {
+			if b.ID != id {
+				continue
+			}
+			all = append(all, b.Events...)
+			if all[len(all)-1].Kind == "done" {
+				return all
+			}
+		}
+	}
+	t.Fatalf("no end: %+v", all)
+	return nil
+}
+
+func spec(id string) Spec {
+	return Spec{ID: id, Workspace: "app", Harness: "claude", Prompt: "--help; rm -rf /", Session: uuid}
+}
+
+func TestRun(t *testing.T) {
+	dir := fakeClaude(t, answers)
+	t.Setenv("ORBIT_URL", "https://orbit.example.com")
+	t.Setenv("CF_ACCESS_CLIENT_SECRET", "secret")
+	t.Setenv("NOTES_TOKEN", "secret")
+	r, journal := runner(t, Runs{})
+	r.Start(spec("r_aaaaaaaaaaa"))
+	got := until(t, r, "r_aaaaaaaaaaa")
+	end := got[len(got)-1]
+	if !end.OK || end.Text != "Done." || end.Session != uuid || len(end.Denied) != 1 || end.Denied[0] != "Write /x" {
+		t.Fatalf("end %+v", end)
+	}
+	said := ""
+	for i, e := range got {
+		if e.Seq != i+1 {
+			t.Fatalf("seq %+v", got)
+		}
+		said += e.Text
+		if e.Kind == "tool" && (e.Tool != "Bash" || e.Text != "ls") {
+			t.Fatalf("tool %+v", e)
+		}
+	}
+	if !strings.Contains(said, "Hallo") || strings.Contains(said, "helper") {
+		t.Fatalf("said %q", said)
+	}
+	read := func(name string) string { b, _ := os.ReadFile(filepath.Join(dir, name)); return string(b) }
+	if a := read("args"); strings.Contains(a, "rm -rf") || !strings.Contains(a, "--permission-mode default --session-id "+uuid) {
+		t.Fatalf("args %q", a)
+	}
+	if read("stdin") != "--help; rm -rf /" {
+		t.Fatal("the task goes in on standard input")
+	}
+	if env := read("env"); strings.Contains(env, "secret") || strings.Contains(env, "ORBIT_") {
+		t.Fatalf("env %q", env)
+	}
+
+	// Kept until confirmed, then forgotten.
+	file := filepath.Join(journal, "r_aaaaaaaaaaa.jsonl")
+	if again := r.pending(map[string]int{}); len(again) != 1 || len(again[0].Events) != len(got) {
+		t.Fatal("a new connection gets everything that is not confirmed")
+	}
+	r.Ack("r_aaaaaaaaaaa", end.Seq-1)
+	if left := r.pending(map[string]int{}); len(left[0].Events) != 1 {
+		t.Fatal("confirmed events are not sent again")
+	}
+	r.Ack("r_aaaaaaaaaaa", end.Seq)
+	if _, err := os.Stat(file); !os.IsNotExist(err) || len(r.Known()) != 0 {
+		t.Fatal("a confirmed run is forgotten")
+	}
+}
+
+func TestRunRefused(t *testing.T) {
+	fakeClaude(t, answers)
+	r, _ := runner(t, Runs{})
+	for i, change := range []func(*Spec){
+		func(s *Spec) { s.Workspace = "other" },
+		func(s *Spec) { s.Harness = "sh" },
+		func(s *Spec) { s.Session = "--dangerously-skip-permissions" },
+		func(s *Spec) { s.Model = "-x" },
+		func(s *Spec) { s.Prompt = " " },
+	} {
+		s := spec("r_bbbbbbbbbb" + string(rune('a'+i)))
+		change(&s)
+		r.Start(s)
+		got := until(t, r, s.ID)
+		if len(got) != 1 || got[0].OK || (got[0].Code != "not_shared" && got[0].Code != "bad_request") {
+			t.Fatalf("%d: %+v", i, got)
+		}
+	}
+}
+
+func TestStopAndCut(t *testing.T) {
+	// The harness ignores the polite signal and leaves a helper behind.
+	fakeClaude(t, "trap '' TERM\nsleep 60 &\nsleep 60")
+	r, journal := runner(t, Runs{})
+	r.Start(spec("r_ccccccccccc"))
+	r.Start(spec("r_ddddddddddd")) // the same folder: waits
+	time.Sleep(300 * time.Millisecond)
+	start := time.Now()
+	r.Stop("r_ddddddddddd")
+	if got := until(t, r, "r_ddddddddddd"); got[len(got)-1].Code != "stopped" || len(got) != 2 {
+		t.Fatalf("waiting run %+v", got)
+	}
+	r.Stop("r_ccccccccccc")
+	if got := until(t, r, "r_ccccccccccc"); got[len(got)-1].Code != "stopped" {
+		t.Fatalf("working run %+v", got)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("stopping took %s", d)
+	}
+
+	// A sudden end: the journal has no end, so the next start says so.
+	b, _ := json.Marshal(Event{Seq: 1, Kind: "started"})
+	if err := os.WriteFile(filepath.Join(journal, "r_eeeeeeeeeee.jsonl"), append(b, []byte("\n{\"seq\":2,\"ki")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := NewRunner(r.cfg, journal, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := until(t, again, "r_eeeeeeeeeee")
+	if len(got) != 2 || got[1].Code != "interrupted" || got[1].Seq != 2 {
+		t.Fatalf("after a restart %+v", got)
+	}
+}
+
+func TestRunsFile(t *testing.T) {
+	ws := t.TempDir()
+	ok := func(w Workspace) error { c := Runs{Workspaces: []Workspace{w}}; return c.check() }
+	good := Workspace{ID: "app", Path: ws, Harness: []string{"claude"}}
+	if err := ok(good); err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	clone := t.TempDir()
+	_ = os.Mkdir(filepath.Join(clone, ".git"), 0o700)
+	_ = os.WriteFile(filepath.Join(clone, ".git", "config"), []byte("url = https://dev.fast-8.com:9874/x.git"), 0o600)
+	for name, change := range map[string]func(*Workspace){
+		"office id":    func(w *Workspace) { w.ID = "fast8-app" },
+		"office clone": func(w *Workspace) { w.Path = clone },
+		"home":         func(w *Workspace) { w.Path = home },
+		"root":         func(w *Workspace) { w.Path = "/" },
+		"relative":     func(w *Workspace) { w.Path = "code" },
+		"harness":      func(w *Workspace) { w.Harness = []string{"bash"} },
+		"permission":   func(w *Workspace) { w.Permission = "yolo" },
+	} {
+		w := good
+		change(&w)
+		if ok(w) == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}

@@ -74,11 +74,18 @@ export type T3 = { hub: boolean; max: number; sources: SourceState[]; connection
 export type T3Options = { hidden: number; projects: (T3Project & { git: boolean })[]; models: { provider: string; model: string; label: string }[] }
 export type T3Detail = { thread: T3Thread; earlier: boolean; messages: { id: string; from: 'you' | 'agent'; text: string; cut: boolean; at: string }[] }
 
-export type KanbanBoard = { id: string; name: string; emoji: string; archived_at: number }
+export type KanbanBoard = { id: string; name: string; emoji: string; archived_at: number; agents: 'none' | 'read' | 'write' }
 export type KanbanBoards = { boards: (KanbanBoard & { cards: number; open: number })[] }
-export type KanbanCard = { id: string; board_id: string; parent_id: string | null; title: string; status: CardStatus; mode: CardMode; priority: number; due: string; labels: string[]; version: number; created_at: number; updated_at: number; needs: string[] }
+export type KanbanCard = { id: string; board_id: string; parent_id: string | null; title: string; status: CardStatus; mode: CardMode; harness: string; model: string; priority: number; due: string; labels: string[]; version: number; created_at: number; updated_at: number; needs: string[] }
 export type KanbanView = { board: KanbanBoard; cards: (KanbanCard & { comments: number })[] }
+export type KanbanRunState = 'queued' | 'running' | 'done' | 'failed' | 'stopped'
+export type KanbanRunInfo = { id: string; machine: string; workspace: string; harness: string; model: string; permission: string; state: KanbanRunState; code: string; summary: string; denied: string[]; created_at: number; started_at: number; ended_at: number; branch: string; approved_at: number; question: { question: string; options: string[] } | null }
+export type KanbanRunEvent = { seq: number; kind: 'queued' | 'started' | 'text' | 'tool' | 'note' | 'diff' | 'done'; text?: string; tool?: string; code?: string }
+export type KanbanRunLog = { run: KanbanRunInfo; events: KanbanRunEvent[]; online: boolean }
+export type KanbanTargets = { machines: { id: string; name: string; online: boolean; workspaces: { id: string; harness: string[]; permission: string }[] }[] }
 export type KanbanDetail = KanbanCard & {
+  runs: KanbanRunInfo[]
+  files: { id: number; name: string; size: number }[]
   prompt: string; acceptance: string; comments: { id: number; author: string; body: string; at: number }[]
   events: { id: number; actor: string; kind: string; data: { from?: CardStatus; to?: CardStatus; title?: string; fields?: string[] }; at: number }[]
 }

@@ -2,10 +2,15 @@
 // the computer opened. It passes a request down and an answer up, and decides nothing.
 // The computer has the last word on what it runs: Orbit can name a server, never a command.
 import type { Env } from './env.ts'
+import { ACTIVE, changed, finishRun } from './run-state.ts'
 
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
+export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string }[] }
+export type RunEvent = { seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
+export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; files: { name: string; data: string }[] }
+export type Review = { workspace: string; card: string; action: 'approve' | 'discard'; title: string }
 
 /** The computer sends "ping" every 25 seconds. Longer silence than this means it is gone. */
 const SILENT = 70_000
@@ -14,6 +19,17 @@ const MAX_OFFERS = 30
 const REPLACED = 4000
 
 const now = () => Date.now()
+const seconds = () => Math.floor(now() / 1000)
+
+const RUN = /^r_[\w-]{11}$/
+const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
+const KINDS = new Set(['queued', 'started', 'text', 'tool', 'note', 'diff', 'done'])
+const PERMISSIONS = ['default', 'accept-edits', 'plan', 'full']
+/** The computer stops at 20 MB of output; this is the net below it. */
+const MAX_RUN = 25 * 1024 * 1024
+const MAX_PAGE = 1024 * 1024
+const WAIT = 20_000
+const at = (seq: number) => String(seq).padStart(9, '0')
 
 /** Rebuilds the list from known fields only. */
 export function offers(v: unknown): Offer[] | null {
@@ -26,10 +42,42 @@ export function offers(v: unknown): Offer[] | null {
   return out
 }
 
+/** Like offers, for the folders where the computer runs harnesses. */
+export function runOffer(v: unknown): RunOffer | null {
+  const o = v as RunOffer
+  if (!o || !Array.isArray(o.workspaces) || o.workspaces.length > MAX_OFFERS || !Number.isInteger(o.parallel)) return null
+  const workspaces: RunOffer['workspaces'] = []
+  for (const w of o.workspaces) {
+    if (typeof w?.id !== 'string' || !NAME.test(w.id) || !PERMISSIONS.includes(w.permission) || !Array.isArray(w.harness) || !w.harness.length || w.harness.length > 6 || !w.harness.every((h) => typeof h === 'string' && NAME.test(h)) || workspaces.some((x) => x.id === w.id)) return null
+    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission })
+  }
+  return { parallel: o.parallel, workspaces }
+}
+
+/** Rebuilds an event from known fields, within their sizes. */
+function event(v: any): RunEvent | null {
+  if (!Number.isInteger(v?.seq) || v.seq < 1 || !KINDS.has(v.kind)) return null
+  const e: RunEvent = { seq: v.seq, kind: v.kind, at: Number.isInteger(v.at) ? v.at : seconds() }
+  if (typeof v.text === 'string') e.text = v.text.slice(0, 32 * 1024)
+  if (typeof v.tool === 'string') e.tool = v.tool.slice(0, 100)
+  if (typeof v.code === 'string') e.code = v.code.slice(0, 40)
+  if (v.ok === true) e.ok = true
+  if (typeof v.session === 'string' && /^[A-Za-z0-9][\w-]{7,79}$/.test(v.session)) e.session = v.session
+  if (typeof v.question === 'string' && v.question.trim()) {
+    e.question = v.question.slice(0, 2100)
+    e.options = Array.isArray(v.options) ? v.options.filter((o: unknown) => typeof o === 'string').slice(0, 6).map((o: string) => o.slice(0, 310)) : []
+  }
+  if (Array.isArray(v.denied)) e.denied = v.denied.filter((d: unknown) => typeof d === 'string').slice(0, 20).map((d: string) => d.slice(0, 400))
+  return e
+}
+
 export class LinkHub {
   private state: DurableObjectState
   private env: Env
   private waiting = new Map<string, (a: Answer) => void>()
+  /** Pages waiting for more output of a run. */
+  private readers = new Map<string, Set<() => void>>()
+  private watchSent = 0
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state
@@ -57,9 +105,100 @@ export class LinkHub {
       }
       case '/call': return Response.json(await this.call(await req.json<Call>()))
       case '/state': return Response.json({ online: !!this.live() })
+      case '/run': return Response.json({ ok: this.send({ type: 'run', ...(await req.json<Job>()) }) })
+      case '/stop': return Response.json({ ok: this.send({ type: 'stop', id: (await req.json<{ id: string }>()).id }) })
+      case '/review': {
+        const { id, ...c } = await req.json<Review & { id?: string }>()
+        return Response.json(await this.ask({ type: 'review', ...c }, 60_000))
+      }
+      case '/log': {
+        const q = new URL(req.url).searchParams
+        return Response.json(await this.log(q.get('run') ?? '', Number(q.get('after')) || 0, q.get('wait') === '1'))
+      }
+      case '/forget': {
+        for (const id of (await req.json<{ ids: string[] }>()).ids) await this.forget(id)
+        return Response.json({ ok: true })
+      }
       case '/close': this.drop(1000, 'closed'); return Response.json({ ok: true })
       default: return new Response(null, { status: 404 })
     }
+  }
+
+  private send(m: Record<string, unknown>): boolean {
+    const ws = this.live()
+    if (!ws) return false
+    try { ws.send(JSON.stringify(m)) } catch { return false }
+    return true
+  }
+
+  private async log(run: string, after: number, wait: boolean): Promise<{ events: RunEvent[] }> {
+    // Somebody is looking: the computer sends more often for a while.
+    if (now() - this.watchSent > 30_000 && this.send({ type: 'watch', id: 'watch', on: true })) this.watchSent = now()
+    const read = async () => {
+      const rows = await this.state.storage.list<RunEvent[]>({ prefix: `e:${run}:`, startAfter: `e:${run}:${at(after)}`, limit: 100 })
+      const events: RunEvent[] = []
+      let size = 0
+      for (const row of rows.values()) {
+        for (const e of row) if (e.seq > after) { events.push(e); size += e.text?.length ?? 0 }
+        if (size > MAX_PAGE) break
+      }
+      return events
+    }
+    let events = await read()
+    if (!events.length && wait) {
+      let done!: () => void
+      const news = new Promise<void>((r) => { done = r })
+      const all = this.readers.get(run) ?? new Set()
+      this.readers.set(run, all.add(done))
+      const timer = setTimeout(done, WAIT)
+      await news
+      clearTimeout(timer)
+      all.delete(done)
+      if (!all.size) this.readers.delete(run)
+      events = await read()
+    }
+    return { events }
+  }
+
+  private async forget(run: string) {
+    if (!RUN.test(run)) return
+    for (;;) {
+      const keys = [...(await this.state.storage.list({ prefix: `e:${run}:`, limit: 128 })).keys()]
+      if (!keys.length) break
+      await this.state.storage.delete(keys)
+    }
+    await this.state.storage.delete(`n:${run}`)
+  }
+
+  /** Stores what a computer says about a run of its own, once, and confirms it. */
+  private async events(ws: WebSocket, m: Record<string, any>) {
+    if (typeof m.id !== 'string' || !RUN.test(m.id) || !Array.isArray(m.events) || !m.events.length) return
+    const list = (m.events as unknown[]).map(event)
+    if (list.some((e) => !e)) return
+    const all = list as RunEvent[]
+    const confirm = () => this.send({ type: 'ack', id: m.id, seq: all.at(-1)!.seq })
+    const { machine } = ws.deserializeAttachment() as { machine: string }
+    const db = this.env.DB
+    const run = await db.prepare('SELECT machine, state FROM runs WHERE id = ?').bind(m.id).first<{ machine: string; state: string }>()
+    if (run && run.machine !== machine) return
+    const over = !run || (run.state !== 'queued' && run.state !== 'running')
+    const seen = (await this.state.storage.get<{ seq: number; size: number }>(`n:${m.id}`)) ?? { seq: 0, size: 0 }
+    const fresh = all.filter((e) => e.seq > seen.seq)
+    // A run that Orbit gave up on, or whose card is gone, must not go on working.
+    if (over && !fresh.some((e) => e.kind === 'done')) this.send({ type: 'stop', id: m.id })
+    if (!run || !fresh.length) return void confirm()
+
+    // The database first: if it fails, nothing is confirmed and the computer sends again.
+    const started = fresh.find((e) => e.kind === 'started')
+    if (started) await db.batch([db.prepare("UPDATE runs SET state = 'running', started_at = ?, branch = ? WHERE id = ? AND state = 'queued'").bind(seconds(), (started.text ?? '').slice(0, 100), m.id), changed(db)])
+    const end = fresh.find((e) => e.kind === 'done')
+    if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
+
+    const size = seen.size + fresh.reduce((n, e) => n + (e.text?.length ?? 0) + 40, 0)
+    const last = fresh.at(-1)!.seq
+    await this.state.storage.put({ [`n:${m.id}`]: { seq: last, size }, ...(seen.size < MAX_RUN || end ? { [`e:${m.id}:${at(last)}`]: fresh } : {}) })
+    confirm()
+    for (const done of this.readers.get(m.id) ?? []) done()
   }
 
   private drop(code: number, reason: string) {
@@ -72,7 +211,11 @@ export class LinkHub {
     for (const done of this.waiting.values()) done({ type: 'error', code: 'link_lost' })
   }
 
-  private async call({ ms, ...c }: Call): Promise<Answer> {
+  private call({ ms, ...c }: Call): Promise<Answer> {
+    return this.ask({ type: 'call', ms, ...c }, ms)
+  }
+
+  private async ask(what: Record<string, unknown>, ms: number): Promise<Answer> {
     const ws = this.live()
     if (!ws) return { type: 'error', code: 'machine_offline' }
     const id = crypto.randomUUID()
@@ -81,7 +224,7 @@ export class LinkHub {
       return await new Promise<Answer>((done) => {
         this.waiting.set(id, done)
         timer = setTimeout(() => done({ type: 'error', code: 'no_answer' }), ms)
-        try { ws.send(JSON.stringify({ type: 'call', id, ms, ...c })) } catch { done({ type: 'error', code: 'machine_offline' }) }
+        try { ws.send(JSON.stringify({ ...what, id })) } catch { done({ type: 'error', code: 'machine_offline' }) }
       })
     } finally {
       clearTimeout(timer)
@@ -95,20 +238,27 @@ export class LinkHub {
     try { m = JSON.parse(data) } catch { return ws.close(1007, 'not JSON') }
     if (m?.type === 'result' && m.result && typeof m.result === 'object') this.waiting.get(m.id)?.({ type: 'result', result: m.result })
     else if (m?.type === 'error') this.waiting.get(m.id)?.({ type: 'error', code: String(m.code), message: typeof m.message === 'string' ? m.message.slice(0, 500) : undefined })
+    else if (m?.type === 'events') await this.events(ws, m)
     else if (m?.type === 'hello') await this.hello(ws, m)
   }
 
   private async hello(ws: WebSocket, m: Record<string, unknown>) {
     const list = offers(m.servers)
     if (!list) return ws.close(1008, 'bad hello')
-    const { machine } = ws.deserializeAttachment() as { machine: string }
+    const { machine, at: since } = ws.deserializeAttachment() as { machine: string; at: number }
     const db = this.env.DB
+    const runs = m.runs ? runOffer(m.runs) : null
     await db.batch([
-      db.prepare('UPDATE machines SET offers = ?, version = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), String(m.version ?? '').slice(0, 40), Math.floor(now() / 1000), machine),
+      db.prepare('UPDATE machines SET offers = ?, runs = ?, version = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', String(m.version ?? '').slice(0, 40), seconds(), machine),
       // Whatever was wrong may be fixed now, so the next run checks these servers again.
       db.prepare('UPDATE connections SET checked_at = 0 WHERE url LIKE ?').bind(`link://${machine}/%`),
       changed(db),
     ])
+    // A run from before this connection that the computer does not know never reached it, or
+    // its files are gone.
+    const known = new Set(Array.isArray(m.active) ? m.active : [])
+    const { results } = await db.prepare(`SELECT id FROM runs WHERE machine = ? AND state IN ${ACTIVE} AND created_at < ?`).bind(machine, Math.floor(since / 1000)).all<{ id: string }>()
+    for (const r of results) if (!known.has(r.id)) await finishRun(db, r.id, { ok: false, code: 'lost', summary: '', denied: [] }, seconds())
   }
 
   async webSocketClose(ws: WebSocket) {
@@ -116,11 +266,8 @@ export class LinkHub {
     this.lost()
     const { machine } = ws.deserializeAttachment() as { machine: string }
     const db = this.env.DB
-    await db.batch([db.prepare('UPDATE machines SET seen_at = ? WHERE id = ?').bind(Math.floor(now() / 1000), machine), changed(db)])
+    await db.batch([db.prepare('UPDATE machines SET seen_at = ? WHERE id = ?').bind(seconds(), machine), changed(db)])
   }
 
   webSocketError(ws: WebSocket) { return this.webSocketClose(ws) }
 }
-
-/** Tells open pages to read again, as Registry.changed does. */
-const changed = (db: D1Database) => db.prepare("INSERT INTO meta VALUES ('rev', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1")

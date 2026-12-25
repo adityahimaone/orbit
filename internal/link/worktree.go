@@ -1,0 +1,204 @@
+package link
+
+// A card gets its own worktree on a branch of its own, so that a harness never works in the
+// checkout that the owner is using, and what it changed can be read before it is kept.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var cardRe = regexp.MustCompile(`^c_[A-Za-z0-9_-]{11}$`)
+
+const maxDiff = 512 * 1024
+
+// tree is what is remembered about the worktree of a card. It is kept outside the worktree: a
+// harness can write every file inside, the one that says where git's data is included, and
+// git would run programs that such data names.
+type tree struct {
+	Repo   string `json:"repo"`
+	Dir    string `json:"dir"`
+	GitDir string `json:"git_dir"`
+	Prefix string `json:"prefix"` // the workspace inside the repository
+	Base   string `json:"base"`
+	Branch string `json:"branch"`
+}
+
+// work is where the harness runs.
+func (t tree) work() string { return filepath.Join(t.Dir, filepath.FromSlash(t.Prefix)) }
+
+type git struct{ strip []string }
+
+func (g git) run(ctx context.Context, dir string, args ...string) (string, error) {
+	bin, err := exec.LookPath("git")
+	if err != nil {
+		for _, p := range []string{"/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git", filepath.Join(os.Getenv("PROGRAMFILES"), "Git", "cmd", "git.exe")} {
+			if _, e := os.Stat(p); e == nil {
+				bin, err = p, nil
+				break
+			}
+		}
+	}
+	if err != nil {
+		return "", errors.New("git is not installed")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	// No hooks and no watcher: nothing of the repository is run by these calls.
+	cmd := exec.CommandContext(ctx, bin, append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "diff.ignoreSubmodules=all"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = harnessEnv(bin, g.strip)
+	group(cmd)
+	out, complaints := &limited{max: maxDiff}, &tail{}
+	cmd.Stdout, cmd.Stderr = out, complaints
+	if err := cmd.Run(); err != nil {
+		return "", errors.New(strings.TrimSpace(string(complaints.b)) + " " + err.Error())
+	}
+	return string(out.b), nil
+}
+
+// limited keeps the beginning of what is written to it.
+type limited struct {
+	b   []byte
+	max int
+}
+
+func (l *limited) Write(p []byte) (int, error) {
+	if room := l.max + 1 - len(l.b); room > 0 {
+		l.b = append(l.b, p[:min(room, len(p))]...)
+	}
+	return len(p), nil
+}
+
+// in runs git on the worktree of a card, without reading where its data is from inside it.
+func (g git) in(ctx context.Context, t tree, args ...string) (string, error) {
+	return g.run(ctx, t.Dir, append([]string{"--git-dir=" + t.GitDir, "--work-tree=" + t.Dir}, args...)...)
+}
+
+type trees struct {
+	dir string
+	git git
+}
+
+func (s trees) file(workspace, card string) string {
+	return filepath.Join(s.dir, workspace, card+".json")
+}
+
+func (s trees) load(workspace, card string) (tree, bool) {
+	var t tree
+	b, err := os.ReadFile(s.file(workspace, card))
+	if err != nil || json.Unmarshal(b, &t) != nil {
+		return t, false
+	}
+	st, err := os.Stat(t.Dir)
+	return t, err == nil && st.IsDir()
+}
+
+// open gives the worktree of a card, and makes it the first time. isRepo is false for a folder
+// without git or without a first commit: the harness then works in the folder itself.
+func (s trees) open(ctx context.Context, w Workspace, card string) (t tree, isRepo bool, err error) {
+	if t, ok := s.load(w.ID, card); ok {
+		return t, true, t.mend()
+	}
+	found, err := s.git.run(ctx, w.Path, "rev-parse", "--show-toplevel", "--show-prefix")
+	if err != nil {
+		return t, false, nil
+	}
+	head, err := s.git.run(ctx, w.Path, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return t, false, nil
+	}
+	lines := strings.Split(found, "\n")
+	t = tree{Repo: lines[0], Base: strings.TrimSpace(head), Branch: "sy/" + card, Dir: filepath.Join(s.dir, w.ID, card)}
+	if len(lines) > 1 {
+		t.Prefix = strings.TrimSpace(lines[1])
+	}
+	if err := os.MkdirAll(filepath.Dir(t.Dir), 0o700); err != nil {
+		return t, true, err
+	}
+	_, _ = s.git.run(ctx, t.Repo, "worktree", "prune")
+	_ = os.RemoveAll(t.Dir)
+	// A branch of this card that is left from before is gone on with.
+	args := []string{"worktree", "add", "-b", t.Branch, t.Dir, t.Base}
+	if _, err := s.git.run(ctx, t.Repo, "rev-parse", "--verify", "refs/heads/"+t.Branch); err == nil {
+		args = []string{"worktree", "add", t.Dir, t.Branch}
+	}
+	if _, err := s.git.run(ctx, t.Repo, args...); err != nil {
+		return t, true, err
+	}
+	gitDir, err := s.git.run(ctx, t.Dir, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return t, true, err
+	}
+	t.GitDir = strings.TrimSpace(gitDir)
+	b, err := json.Marshal(t)
+	if err != nil {
+		return t, true, err
+	}
+	return t, true, os.WriteFile(s.file(w.ID, card), b, 0o600)
+}
+
+// mend puts back the file that points from the worktree to git's data, in case the harness
+// changed it. Git refuses to remove a worktree without it, and the harness's own git needs it.
+func (t tree) mend() error {
+	file := filepath.Join(t.Dir, ".git")
+	if err := os.RemoveAll(file); err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte("gitdir: "+t.GitDir+"\n"), 0o600)
+}
+
+// stage adds everything, so that new files show in the diff. Attachments stay out.
+func (s trees) stage(ctx context.Context, t tree) error {
+	_, err := s.git.in(ctx, t, "add", "-A", "--", ".", ":(exclude,glob)**/"+attachDir+"/**")
+	return err
+}
+
+func (s trees) diff(ctx context.Context, t tree) (string, error) {
+	if err := s.stage(ctx, t); err != nil {
+		return "", err
+	}
+	out, err := s.git.in(ctx, t, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", t.Base)
+	if len(out) > maxDiff {
+		out = strings.ToValidUTF8(out[:maxDiff], "") + "\n… the diff goes on, read it on the computer\n"
+	}
+	return out, err
+}
+
+// keep commits what the harness changed to the branch of the card and removes the worktree.
+func (s trees) keep(ctx context.Context, workspace, card, title string) (branch, commit string, err error) {
+	t, ok := s.load(workspace, card)
+	if !ok {
+		return "", "", nil
+	}
+	if err := s.stage(ctx, t); err != nil {
+		return "", "", err
+	}
+	if _, err := s.git.in(ctx, t, "diff", "--cached", "--quiet", "--ignore-submodules=all"); err != nil {
+		if _, err := s.git.in(ctx, t, "commit", "--no-verify", "-m", "orbit: "+title); err != nil {
+			return "", "", err
+		}
+	}
+	head, err := s.git.in(ctx, t, "rev-parse", "HEAD")
+	if err != nil {
+		return "", "", err
+	}
+	return t.Branch, strings.TrimSpace(head), s.remove(ctx, workspace, card, t)
+}
+
+func (s trees) remove(ctx context.Context, workspace, card string, t tree) error {
+	if err := t.mend(); err != nil {
+		return err
+	}
+	if _, err := s.git.run(ctx, t.Repo, "worktree", "remove", "--force", t.Dir); err != nil {
+		return err
+	}
+	return os.Remove(s.file(workspace, card))
+}

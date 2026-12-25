@@ -49,39 +49,55 @@ var (
 	exactPy   = regexp.MustCompile(`^[^@=]+(@|==)\d+(\.\d+)+[\w.+-]*$`)
 )
 
-// Load reads and checks the file. One bad entry stops everything, so that a typo is noticed.
+// File is link.json.
+type File struct {
+	Servers []Server `json:"servers"`
+	// Runs lets Orbit start coding harnesses in the folders listed here. Without it, it can not.
+	Runs *Runs `json:"runs,omitempty"`
+}
+
+// Load reads and checks the servers of the file.
 func Load(file string) ([]Server, error) {
+	c, err := Read(file)
+	return c.Servers, err
+}
+
+// Read reads and checks the file. One bad entry stops everything, so that a typo is noticed.
+func Read(file string) (File, error) {
+	var c File
 	f, err := os.Open(file)
 	if err != nil {
-		return nil, err
+		return c, err
 	}
 	defer f.Close()
 	// Windows has no such bits. There the folder of the user keeps others out.
 	if st, err := f.Stat(); !windows && err == nil && st.Mode().Perm()&0o022 != 0 {
-		return nil, fmt.Errorf("%s can be changed by other users: chmod go-w it", file)
-	}
-	var c struct {
-		Servers []Server `json:"servers"`
+		return c, fmt.Errorf("%s can be changed by other users: chmod go-w it", file)
 	}
 	d := json.NewDecoder(f)
 	d.DisallowUnknownFields()
 	if err := d.Decode(&c); err != nil {
-		return nil, fmt.Errorf("%s: %w", file, err)
+		return File{}, fmt.Errorf("%s: %w", file, err)
 	}
 	if len(c.Servers) > maxServers {
-		return nil, fmt.Errorf("at most %d servers", maxServers)
+		return File{}, fmt.Errorf("at most %d servers", maxServers)
 	}
 	seen := map[string]bool{}
 	for _, s := range c.Servers {
 		if err := s.check(); err != nil {
-			return nil, fmt.Errorf("server %q: %w", s.Name, err)
+			return File{}, fmt.Errorf("server %q: %w", s.Name, err)
 		}
 		if seen[s.Name] {
-			return nil, fmt.Errorf("server %q is listed twice", s.Name)
+			return File{}, fmt.Errorf("server %q is listed twice", s.Name)
 		}
 		seen[s.Name] = true
 	}
-	return c.Servers, nil
+	if c.Runs != nil {
+		if err := c.Runs.check(); err != nil {
+			return File{}, fmt.Errorf("runs: %w", err)
+		}
+	}
+	return c, nil
 }
 
 func (s Server) check() error {

@@ -16,7 +16,7 @@ import (
 )
 
 // Version is sent to Orbit.
-const Version = "1"
+const Version = "2"
 
 const (
 	pingEvery = 25 * time.Second
@@ -31,6 +31,7 @@ type Client struct {
 	AccessClientID, AccessSecret string
 	Key                          ed25519.PrivateKey
 	Pool                         *Pool
+	Runs                         *Runner // nil: this computer runs nothing for Orbit
 }
 
 type call struct {
@@ -41,6 +42,13 @@ type call struct {
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params"`
 	MS     int             `json:"ms"`
+	// For runs.
+	Spec
+	Seq int  `json:"seq"`
+	On  bool `json:"on"`
+	// For the review of a card.
+	Action string `json:"action"`
+	Title  string `json:"title"`
 }
 
 type offer struct {
@@ -104,8 +112,16 @@ func (c *Client) once(ctx context.Context) error {
 	for _, s := range c.Pool.servers {
 		offers = append(offers, offer{s.Name, s.Kind(), s.Hash()})
 	}
-	if err := conn.Write(ctx, websocket.MessageText, raw(map[string]any{"type": "hello", "version": Version, "servers": offers})); err != nil {
+	hello := map[string]any{"type": "hello", "version": Version, "servers": offers}
+	if c.Runs != nil {
+		hello["runs"] = c.Runs.Offer()
+		hello["active"] = c.Runs.Known()
+	}
+	if err := conn.Write(ctx, websocket.MessageText, raw(hello)); err != nil {
 		return err
+	}
+	if c.Runs != nil {
+		go c.Runs.deliver(ctx, func(b []byte) error { return conn.Write(ctx, websocket.MessageText, b) })
 	}
 	slog.Info("connected to Orbit", "servers", len(offers))
 
@@ -128,10 +144,37 @@ func (c *Client) once(ctx context.Context) error {
 			continue
 		}
 		var m call
-		if json.Unmarshal(b, &m) != nil || m.Type != "call" || m.ID == "" {
+		if json.Unmarshal(b, &m) != nil || m.ID == "" {
 			continue
 		}
-		go c.answer(ctx, conn, m)
+		switch {
+		case m.Type == "call":
+			go c.answer(ctx, conn, m)
+		case c.Runs == nil:
+		case m.Type == "review":
+			go func() {
+				work, cancel := context.WithTimeout(ctx, time.Minute)
+				defer cancel()
+				res, err := c.Runs.Review(work, m.Workspace, m.Card, m.Action, m.Title)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
+		case m.Type == "run":
+			spec := m.Spec
+			spec.ID = m.ID
+			c.Runs.Start(spec)
+		case m.Type == "stop":
+			c.Runs.Stop(m.ID)
+		case m.Type == "ack":
+			c.Runs.Ack(m.ID, m.Seq)
+		case m.Type == "watch":
+			c.Runs.Watch(m.On)
+		}
 	}
 }
 

@@ -17,3 +17,6 @@ func stop(c *exec.Cmd) {
 		_ = c.Process.Kill()
 	}
 }
+
+// terminate ends the command with its helpers: Windows has no gentler way for a hidden process.
+func terminate(c *exec.Cmd) { stop(c) }

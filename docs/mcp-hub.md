@@ -347,7 +347,7 @@ not continue halfway.
 | **3. Add anything** | **Built.** Detection, API keys, SSE | A pasted address, command or JSON block is recognised |
 | **4. Order** | (a) accounts and toolkits. (b) pattern rules and suggestions. (c) health and alerts | Muse and Claude see different tools; an expired login sends one Telegram message |
 | **5. More agents** | **Built.** claude.ai waits for a fix outside Orbit. (a) `/connect`. (b) direct mode and approval links. (c) `orbit call` | claude.ai on your phone reads a Studio board |
-| **6. Orbit's own tools and skills** | **Built.** (a) nine read-only tools in `worker/src/builtin.ts`. (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
+| **6. Orbit's own tools and skills** | **Built.** (a) nine read-only tools in `worker/src/builtin.ts`, and since the kanban, tools that change boards and cards (`worker/src/kanban-tools.ts`). (b) skill library, page and GitHub import | "Which app is down and why?" is answered from Orbit; one skill edit reaches two agents |
 | **7. APIs and catalogue** | **Built.** Also with a browser sign-in, using your own OAuth client. (a) OpenAPI. (b) GraphQL. (c) registry search and presets | An API without MCP becomes three chosen tools |
 | **8. Code mode** | After your yes to Workers Paid | One program uses three tools, and an "ask" tool still waits |
 | **9. Views, schedules, caution mode** (built) | Each separately | A saved view shows its last result with its age, and runs on its schedule |
