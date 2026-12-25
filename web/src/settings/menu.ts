@@ -6,7 +6,7 @@ import type { SettingsGroup } from '../nav'
 /** `panel` is for what a list of settings can not show. The settings of the page always follow below it. */
 export type Page = { id: string; label: Key; lead: Key; panel?: ComponentType<PageProps> }
 
-type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'telegram' | 'send' | 'quiet' | 'switches' | 'tokens' | 'sources' | 'integrations'
+type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'send' | 'quiet' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
 const page = (id: PageId, load?: () => Promise<ComponentType<PageProps>>): Page =>
   ({ id, label: `settings.pages.${id}.label`, lead: `settings.pages.${id}.lead`, panel: load && lazy(async () => ({ default: await load() })) })
 
@@ -25,6 +25,7 @@ export const groups: Record<SettingsGroup, Page[]> = {
     page('pin', () => import('./security').then((m) => m.Pin)),
     page('passkeys', () => import('./security').then((m) => m.Passkeys)),
     page('sessions', () => import('./security').then((m) => m.Sessions)),
+    page('emergency', () => import('./emergency').then((m) => m.Emergency)),
   ],
   notifications: [
     page('telegram', () => import('./notifications').then((m) => m.Telegram)),
@@ -39,10 +40,15 @@ export const groups: Record<SettingsGroup, Page[]> = {
     module('github', () => import('./modules').then((m) => m.Github)),
     module('renewal', () => import('./modules').then((m) => m.Renewal)),
   ],
-  agents: [page('tokens', () => import('./agents').then((m) => m.Tokens))],
+  agents: [
+    page('approvals'),
+    page('careful'),
+    page('tokens', () => import('./agents').then((m) => m.Tokens)),
+  ],
   data: [
     page('sources', () => import('./data').then((m) => m.Sources)),
     page('integrations', () => import('./data').then((m) => m.Integrations)),
+    page('retention'),
   ],
 }
 

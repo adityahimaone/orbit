@@ -8,15 +8,29 @@ export default {
     pin: { label: 'PIN', lead: 'Reopens a locked session. It cannot sign you in.' },
     passkeys: { label: 'Passkeys', lead: 'Register at least two so you cannot lock yourself out.' },
     sessions: { label: 'Sessions', lead: 'Every browser that is signed in.' },
+    emergency: { label: 'Emergency', lead: 'For when something looks wrong: a lost laptop, or an agent that does what it should not.' },
     telegram: { label: 'Telegram', lead: 'One message when something breaks and one when it is resolved. You choose under What to send what it covers.' },
     send: { label: 'What to send', lead: 'Which problems Telegram tells you about, and when. Needs alerts to be on.' },
     quiet: { label: 'Quiet hours', lead: 'Urgent problems still arrive, without a sound. Everything else waits until the end.' },
     switches: { label: 'Module switches', lead: 'Switched off: not polled, not readable, and gone from the attention list.' },
+    approvals: { label: 'Approvals', lead: 'For calls that wait for your yes. Which tools ask is set in MCP hub, under Tools.' },
+    careful: { label: 'Careful mode', lead: 'A page, a mail or an issue can hide instructions. After reading text from others, a careful agent asks before it changes anything.' },
     tokens: { label: 'Agent tokens', lead: 'Used by the VPS agent to send device and service data. New tokens are only made with the admin CLI.' },
     sources: { label: 'Sources', lead: 'Where the data comes from, when it last arrived, and why it failed.' },
     integrations: { label: 'Integrations', lead: 'Tokens are stored as Worker secrets and never sent to the browser.' },
+    retention: { label: 'Retention', lead: 'How long history is kept. The audit log is never shortened.' },
   },
   items: {
+    agents: {
+      approvals: { wait: { label: 'A request waits for', note: 'Counts for the next request. After your yes, the agent has 15 minutes to use it.' } },
+      careful: { length: { label: 'Careful mode lasts', note: 'Counts from the last time the agent read such text. You choose for each agent in MCP hub whether it is careful.' } },
+    },
+    data: {
+      retention: {
+        events: { label: 'Event log', note: 'Syncs, attention, Telegram and DNS changes on the Log page.', loosen: 'Entries older than this are deleted within a minute and cannot be brought back. Orbit asks for your passkey first, unless you signed in with it a moment ago.' },
+        calls: { label: 'Calls of agents', note: 'Which agent ran which tool, and the result. Never the input or the answer.', loosen: 'Calls older than this are deleted within minutes and cannot be brought back. Orbit asks for your passkey first, unless you signed in with it a moment ago.' },
+      },
+    },
     notifications: {
       send: {
         level: { label: 'How serious', note: 'Urgent means down, failed, expired or overdue. Everything adds the warnings.' },
@@ -64,6 +78,17 @@ export default {
   reset: 'Return to {{value}}', changed: 'Changed by you.', ignored: 'The saved value is no longer a choice, so the default applies.', forget: 'Clear it',
   loosenTitle: '{{name}}: {{to}}?', loosenText: 'This is less strict than {{from}}. Orbit asks for your passkey first, unless you signed in with it a moment ago.', loosen: 'Change it',
   when: 'What this means', stop: 'You stop at 14:00', stopNote: 'Orbit locks.', leave: 'You leave the tab at 14:00', leaveNote: 'Orbit locks.', leaveOff: 'Same as no input. Leaving the tab changes nothing.', signed: 'You signed in at 09:00', signedNote: 'The session ends. You need your passkey.', nextDay: '{{time}}, next day', byPin: 'Your PIN reopens it.', byKey: 'Your passkey reopens it.',
+  emergency: {
+    agents: 'Agents', running: 'Agents may work', runningNote: 'Each one within its own rules.', paused: 'All agents are paused', since: 'Since {{date}}. They keep their setup and tokens.', resume: 'Let agents go on', resumed: 'Agents may work again.',
+    lock: 'Lock everything', lockNote: 'One press does all of this at once.', done: 'Everything is locked.',
+    does: {
+      sessions: { label: 'Signs out every browser', note: 'This one too. You come back with a passkey; the PIN is not enough.' },
+      agents: { label: 'Pauses every agent', note: 'Their calls are refused, and requests that wait for you are turned down.' },
+      runs: { label: 'Stops runs and closes terminals', note: 'A computer that is offline stops its run when it connects again.' },
+      not: { label: 'Keeps going', note: 'Monitoring and alerts. T3 Code threads that already run: stop those on the T3 Code page or on the computer.' },
+    },
+    title: 'Lock everything now?', text: 'Every browser is signed out, this one too, and all agents stop until you let them go on.',
+  },
   passkeys: 'Registered passkeys', passkeyAdded: 'Passkey added.',
   created: 'Created {{date}}', used: 'used {{date}}', unused: 'never used to sign in', rename: 'Rename', renameTitle: 'Rename passkey',
   lastPasskey: 'The last passkey cannot be deleted', removeKeyTitle: 'Delete passkey {{name}}?', removeKeyText: 'That device can no longer sign in, and every other session ends.', removeKey: 'Delete passkey', keyRemoved: 'Passkey deleted.',

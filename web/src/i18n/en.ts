@@ -140,7 +140,7 @@ export default {
     dangerous: 'You marked this tool as dangerous. Approving asks for your passkey.', changed: 'The server changed this tool after the question, so it cannot run.', unreadable: 'The input cannot be read because the vault key changed. You can only refuse.',
   },
   agents: {
-    caution: 'After reading text from others', cautions: { on: 'Changes ask first', off: 'No difference' }, cautionNote: 'Lasts 30 minutes. A web page, a mail or an issue can hide instructions for an agent. For each app you choose who can write in it.',
+    caution: 'After reading text from others', cautions: { on: 'Changes ask first', off: 'No difference' }, cautionNote: 'For how long is under Settings, Careful mode. A web page, a mail or an issue can hide instructions for an agent. For each app you choose who can write in it.',
     title: 'Agents', note: 'Each agent has its own token and sees only the servers you pick.', add: 'Add an agent', empty: 'No agent connected yet.', setup: 'Agents cannot reach Orbit yet. Create the Cloudflare Access application for /mcp and set ORBIT_ACCESS_MCP_AUD; the steps are in docs/DEPLOY.md.',
     allowed: 'Allowed', neverUsed: 'Not used yet', expired: 'Expired', notReady: 'Waits for setup', noServers: 'No servers', calls_one: '{{count}} call in 24 hours', calls_other: '{{count}} calls in 24 hours', used: 'last seen {{age}}',
     servers: 'Servers it may use', serversNote: 'The rule of each tool applies to every agent. A server you leave out does not exist for this agent.', access: 'Access',
@@ -149,7 +149,7 @@ export default {
     only: 'Only these tools, optional', onlyExample: 'linear/list_*', badPattern: '{{pattern}} is not a pattern. Write server/tool, with * for any text.', reach_one: 'This agent can find {{count}} tool.', reach_other: 'This agent can find {{count}} tools.', limited: 'only {{list}}',
     shape: 'It sees', shapes: { search: 'Search and call', direct: 'The tools themselves' }, directNote: 'For agents that handle tool search badly. It works up to 40 tools; above that the agent gets search and call again.',
     browser: 'Browser sign-in', browserTitle: 'Let {{name}} sign in through the browser?', browserText: 'The agent opens Cloudflare Access and you sign in as yourself, so it stores no token. Its token stops working. Managed OAuth must be on for /mcp first; the steps are in docs/DEPLOY.md.', browserMade: 'Add this address to the agent. It opens the browser once, and only you can sign in.', address: 'Address',
-    history: 'Recent calls', historyNote: 'Kept for 30 days, without the input or the answer.', noCalls: 'No calls yet.', tool: 'Tool', outcome: 'Result', agent: 'Agent', when: 'When', took: 'Took',
+    history: 'Recent calls', historyNote: 'Without the input or the answer. How long they are kept is under Settings, Retention.', noCalls: 'No calls yet.', tool: 'Tool', outcome: 'Result', agent: 'Agent', when: 'When', took: 'Took',
     outcomes: { ok: 'Done', tool_error: 'Tool reported an error', refused: 'Refused', needs_approval: 'Asked you', input_required: 'Wants an answer from a person' },
   },
   skills: {
@@ -237,6 +237,7 @@ export default {
     kanban_board_delete: 'Kanban board deleted', kanban_card_delete: 'Kanban card deleted',
     t3_start: 'T3 Code thread started', t3_message: 'T3 Code thread messaged', t3_stop: 'T3 Code thread stopped', t3_projects: 'T3 Code projects chosen',
     tools_view_saved: 'View saved', tools_view_removed: 'View deleted', tools_outside: 'Who writes in an app changed', tools_agent_browser: 'Agent uses browser sign-in', tools_skill_saved: 'Skill saved', tools_skill_removed: 'Skill deleted', tools_pattern: 'Rule for many tools saved', tools_pattern_removed: 'Rule for many tools removed', tools_rule: 'Tool rule changed', tools_machine_added: 'Computer added', tools_machine_removed: 'Computer removed', tools_call: 'Tool run by an agent', tools_approval_asked: 'Agent asked for approval', tools_approved: 'Tool call approved', tools_approval_denied: 'Tool call refused', tools_agent_added: 'Agent added', tools_agent_changed: 'Agent changed', tools_agent_token: 'New token for an agent', tools_agent_removed: 'Agent removed',
+    emergency_lock: 'Everything locked', emergency_resume: 'Agents may work again',
     alerts_change: 'Alert settings changed', setting_change: 'Setting changed', alerts_test: 'Test message requested', alert_sent: 'Telegram message sent', alert_failed: 'Telegram message failed',
     agent_scopes: 'Agent token scopes changed', login: 'Signed in with passkey', login_denied: 'Sign-in rejected', logout: 'Signed out', lock: 'Screen locked', unlock: 'Unlocked with PIN', unlock_denied: 'Wrong PIN', pin_set: 'PIN changed', pin_locked_out: 'Wrong PIN 5 times, session ended',
     bootstrap_code: 'Enrolment code created', passkey_register: 'Passkey registered', passkey_register_denied: 'Passkey registration rejected', passkey_rename: 'Passkey renamed', passkey_delete: 'Passkey deleted', session_revoke: 'Session revoked',
@@ -244,6 +245,7 @@ export default {
     sync_ok: 'Sync succeeded', sync_failed: 'Sync failed', attention_opened: 'Alert opened', attention_resolved: 'Alert resolved', attention_snoozed: 'Alert snoozed', attention_woken: 'Alert woken', dns_added: 'Hostname added', dns_removed: 'Hostname removed',
   },
   attention: {
+    agents_paused: 'All agents are paused',
     usage_high: '{{name}} is at {{pct}}% of the free limit',
     kanban_today: '{{name}} is due today', kanban_overdue_one: '{{name}} is {{count}} day overdue', kanban_overdue_other: '{{name}} is {{count}} days overdue',
     t3_waiting: '{{name}} in {{project}} waits for you', t3_failed: '{{name}} in {{project}} failed',
@@ -273,7 +275,7 @@ export default {
     tool_changed: 'This tool changed in the meantime. Look at it again.', tool_forbidden: 'This kind of tool stays blocked.', connection_off: 'This server is switched off.',
     telegram_not_configured: 'Telegram is not configured yet.', telegram_failed: 'Telegram did not accept the message. The reason is shown on this page.',
     missing_scope: 'This agent token may not send that data.', too_many_monitors: 'At most 12 apps can be checked at once. Pause one first.', name_taken: 'That name is already used.', approval_gone: 'This request was already answered or has expired.', too_many_agents: 'At most 20 agents can be connected.', generic: 'Request failed ({{status}})', network: 'Cannot reach Orbit. Check your connection.',
-    unauthorized: 'Sign in again.', unknown_setting: 'This setting no longer exists. Reload the page.', bad_setting: 'This value is not one of the choices.', locked: 'The session is locked.', reauth: 'Confirm with your passkey first.', module_off: 'This module is switched off.', unknown_source: 'Unknown source.', unknown_module: 'Unknown module.', confirm_name: 'The name does not match.', machine_offline: 'The computer is offline.',
+    unauthorized: 'Sign in again.', agents_paused: 'All agents are paused. Let them go on under Settings, Emergency.', unknown_setting: 'This setting no longer exists. Reload the page.', bad_setting: 'This value is not one of the choices.', locked: 'The session is locked.', reauth: 'Confirm with your passkey first.', module_off: 'This module is switched off.', unknown_source: 'Unknown source.', unknown_module: 'Unknown module.', confirm_name: 'The name does not match.', machine_offline: 'The computer is offline.',
     pushed_source: 'This source is sent by the agent on the VPS.', bad_snapshot: 'The snapshot was rejected.', rate_limited: 'Too many attempts. Wait a moment.', bad_code: 'That code is not valid.',
     register_failed: 'Registration failed.', login_failed: 'Sign-in failed.', pin_length: 'The PIN needs at least 6 characters.', not_locked: 'There is no locked session.', pin_locked_out: 'Too many wrong PINs. Sign in with your passkey again.',
     wrong_pin: 'Wrong PIN.', not_found: 'Not found.', label_length: 'A name needs 1 to 64 characters.', last_passkey: 'The last passkey cannot be deleted.', bad_request: 'The request was not valid.', read_only: 'This data is read only.',

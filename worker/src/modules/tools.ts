@@ -367,6 +367,7 @@ async function attention(reg: Registry) {
   ])
   const review = new Map((changed.results as { connection: string; n: number }[]).map((r) => [r.connection, r.n]))
   const out: Item[] = (asked.results as { agent: string; name: string; n: number }[]).map((a) => ({ key: `tools:approval:${a.agent}`, module: 'tools', severity: 'warn', code: 'mcp_approval', params: { name: a.name, count: a.n } }))
+  if (await reg.paused()) out.push({ key: 'tools:paused:all', module: 'tools', severity: 'warn', code: 'agents_paused', params: {} })
   for (const v of broken.results as { id: string; name: string; error: string }[]) out.push({ key: `tools:view:${v.id}`, module: 'tools', severity: 'warn', code: 'mcp_view', params: { name: v.name }, detail: v.error })
   for (const c of cs.results as Connection[]) {
     const item = (kind: string, severity: Item['severity'], code: string, params: Item['params'] = {}, detail?: string) => out.push({ key: `tools:${kind}:${c.id}`, module: 'tools', severity, code, params: { name: c.name, ...params }, detail })
@@ -382,6 +383,7 @@ async function attention(reg: Registry) {
 /** For alerts. A server or view that was removed or switched off was not fixed. */
 async function settled(reg: Registry, key: string): Promise<Settled> {
   const [, kind, id] = /^tools:([a-z_]+):(.+)$/.exec(key) ?? []
+  if (kind === 'paused') return 'ok'
   const on = await reg.db.prepare(kind === 'view' ? 'SELECT 1 FROM views v JOIN connections c ON c.id = v.connection WHERE v.id = ? AND v.every > 0 AND c.enabled = 1' : 'SELECT 1 FROM connections WHERE id = ? AND enabled = 1').bind(id).first()
   return on ? 'ok' : 'gone'
 }

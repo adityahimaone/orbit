@@ -7,7 +7,7 @@
 :root{
   --frame:#121318;--bg:#0B0C10;--s0:#0B0C10;--s1:#121318;--s2:#1D1E26;--ink:#fff;--ink2:#A6A9B2;--ink3:#898C97;--line:#1F2027;--line2:#30323D;
   --act:#2C4CFD;--act2:#5B78FF;--actink:#9DB1FF;--onact:#fff;--tint:#0E1540;--glow:rgba(44,76,253,.55);
-  --ok:#4CC38A;--wrn:#F0A04B;--dng:#E5674B;--dngink:#EE8C74;--dngtint:#2A110B;--land:#49527E;
+  --ok:#4CC38A;--wrn:#F0A04B;--dng:#E5674B;--ondng:#17100E;--dngink:#EE8C74;--dngtint:#2A110B;--land:#49527E;
   --shadow:0 24px 60px -12px rgba(0,0,0,.8),0 0 0 1px var(--line2);--edge:0 1px 2px rgba(0,0,0,.3),0 0 0 1px var(--line);
   --metal:linear-gradient(160deg in oklab,#fff 0%,#b7b9c1 26%,#f7f7f9 48%,#9a9ca5 72%,#e3e4e8 100%);
   --pad:20px;--row:46px;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:28px;
@@ -19,7 +19,7 @@
 :root[data-th=siang]{
   --frame:#E8EAF1;--bg:#F8F9FC;--s0:#fff;--s1:#EEF0F6;--s2:#E1E4EE;--ink:#0B0C10;--ink2:#4C505E;--ink3:#626675;--line:#DADDE8;--line2:#C3C8D8;
   --act2:#4A68FF;--actink:#1F39CC;--tint:#DFE5FF;--glow:rgba(44,76,253,.35);
-  --ok:#14804E;--wrn:#9A5B00;--dng:#C2401F;--dngink:#A83517;--dngtint:#FBE3DC;--land:#A9AFC2;
+  --ok:#14804E;--wrn:#9A5B00;--dng:#C2401F;--ondng:#FFF;--dngink:#A83517;--dngtint:#FBE3DC;--land:#A9AFC2;
   --shadow:0 24px 60px -16px rgba(20,26,60,.35),0 0 0 1px var(--line2);--edge:0 1px 2px rgba(20,26,60,.06),0 0 0 1px var(--line);color-scheme:light}
 :root[data-density=padat]{--pad:14px;--row:36px;--sp-4:12px;--sp-5:16px;--sp-6:20px}
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
@@ -55,7 +55,7 @@ input::placeholder,textarea::placeholder{color:var(--ink3)}
 .primary,.white{border:1.5px solid transparent;border-radius:7px;font-weight:500;letter-spacing:-.01em}
 .primary{color:#fff;background:linear-gradient(#4F6BFF,#1F33C9) padding-box,var(--metal) border-box;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.2),0 10px 21px -10px var(--glow)}
 .white{color:#0B2A8F;background:linear-gradient(#fff,#f1f2f5) padding-box,var(--metal) border-box;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.2),0 10px 21px -10px rgba(4,12,48,.6)}
-.danger{background:var(--dng);color:#17100E;font-weight:600}
+.danger{background:var(--dng);color:var(--ondng);font-weight:600}
 .btn.danger{background:var(--dngtint);color:var(--dngink);border-color:color-mix(in srgb,var(--dng) 40%,transparent)}
 .dashed{border:1px dashed var(--line2);color:var(--ink2)}
 .icon{width:36px;min-height:36px;padding:0;flex:none;color:var(--ink2)}
@@ -67,7 +67,7 @@ input::placeholder,textarea::placeholder{color:var(--ink3)}
   .btn:hover:not(:disabled),.dashed:hover{background:var(--s2);border-color:var(--ink3)}
   .icon:hover{background:var(--s2);color:var(--ink)}
   .primary:hover:not(:disabled),.white:hover:not(:disabled){filter:brightness(1.08)}
-  .btn.danger:hover:not(:disabled){background:var(--dng);color:#17100E}
+  .btn.danger:hover:not(:disabled){background:var(--dng);color:var(--ondng)}
 }
 /* Three arrows made of dots. They step forward on hover. */
 .dots3{display:inline-flex;gap:3px;margin-left:14px}

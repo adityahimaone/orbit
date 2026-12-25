@@ -104,6 +104,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   const workspace = string(b.workspace, 40), harness = string(b.harness, 40)
   const model = string(b.model ?? '', 60), note = string(b.note ?? '', 8000)
   if (model && (!MODEL.test(model) || harness === 'dsh')) throw new HttpError(400, 'invalid_input')
+  if (await reg.paused()) throw new HttpError(409, 'agents_paused')
   if (!(await reg.enabled('tools'))) throw new HttpError(403, 'module_off')
   if (machine === 'auto') machine = await freest(reg, workspace, harness)
   const m = await reg.db.prepare("SELECT runs FROM machines WHERE id = ? AND enabled = 1 AND runs <> ''").bind(machine).first<{ runs: string }>()

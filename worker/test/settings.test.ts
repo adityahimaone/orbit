@@ -16,6 +16,7 @@ const KEYS = [
   ...['apps', 'devices', 'cloudflare', 'github', 'renewal', 'vault', 'tools', 't3', 'kanban', 'usage'].map((m) => `notifications.send.${m}`),
   'notifications.quiet.on', 'notifications.quiet.from', 'notifications.quiet.to',
   'modules.apps.slow', 'modules.devices.disk', 'modules.cloudflare.cert', 'modules.github.ignore', 'modules.renewal.monthly', 'modules.renewal.yearly',
+  'agents.approvals.wait', 'agents.careful.length', 'data.retention.events', 'data.retention.calls',
 ]
 const RETIRED: string[] = []
 
@@ -44,7 +45,7 @@ describe('the definitions', () => {
       if (d.max === undefined) expect(d.options).toContain(d.default)
       else expect(d.default).toEqual([])
       expect(new Set(d.options).size).toBe(d.options.length)
-      if (d.key.startsWith('security.')) expect(d.safer, d.key).toBeDefined()
+      if (/^(security|agents|data)\./.test(d.key)) expect(d.safer, d.key).toBeDefined()
     }
     for (const m of modules) for (const d of m.settings ?? []) expect(d.key.startsWith(`modules.${m.id}.`)).toBe(true)
   })
