@@ -36,6 +36,28 @@ Colour never carries meaning alone: pair it with a word, a shape or an icon.
 
 Contrast is WCAG AA in both themes: 4.5:1 for text, 3:1 for large text, icons, focus rings and control edges.
 
+## Charts
+
+The data decides the chart ([ADR 4](adr/0004-data-decides-the-chart.md)), the feature's group decides the colour
+([ADR 5](adr/0005-one-colour-per-feature-group.md)), and a widget offers only sizes it can fill
+([ADR 6](adr/0006-widgets-offer-only-sizes-they-fill.md)).
+
+| Question | Chart |
+| --- | --- |
+| How did it change? | Trend area or columns |
+| Which is largest, fullest or due first? | Ranked bars |
+| How is the total divided? | Segmented bar; treemap when there are many parts with names |
+| When does it happen? | Heatmap |
+| How close is one value to its limit? | Dial |
+| Which way did agent runs go? | Flow, large sizes only |
+
+- Colours come from `--g`, `--g1` to `--g4` of the nearest `[data-group]`. Green, amber and red are for status only.
+- Use the parts in `web/src/ui/plot.tsx`. They measure their space: names shorten in the middle, rows that do not fit
+  become "+n more", dates thin out.
+- One axis has one unit and one order of magnitude. Otherwise draw two charts.
+- Never merge items with the same short name, never make up a score, and show an unknown value as "—". One reading is
+  not a trend: say so instead of drawing a dot.
+
 ## Badges and counts
 
 A navigation badge counts open items the owner can act on, with the real number. Use a dot with a tooltip when

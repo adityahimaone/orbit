@@ -43,5 +43,12 @@ export default {
       events: 'Events', noEvents: 'No outage or cut-off recorded.', rename: 'Name', apps: 'Used by', noApps: 'Add apps under Apps first.', saveName: 'Save', hide: 'Hide', unhide: 'Show again', remove: 'Remove', removeTitle: 'Remove {{name}}?', removeText: 'The stored token and history go. The database itself is not touched.',
       region: 'Region {{region}}', group: 'Group {{group}}', latency: 'Answered in {{n}} ms', objects: '{{tables}} tables, {{indexes}} indexes',
     },
+    viz: {
+      sizes: 'Database sizes',
+      sizesLabel: 'Storage size across {{count}} databases',
+      tablesLabel: 'Table count across {{count}} databases',
+      trafficLabel: 'Reads and writes over time for {{name}}',
+      storageLabel: 'Storage growth and projection for {{name}}',
+    },
   },
 }

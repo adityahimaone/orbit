@@ -30,6 +30,6 @@ export default {
       field: 'Look at', from: 'Sender address', domain: 'Sender domain', subject: 'Subject', op: 'How', is: 'is exactly', contains: 'contains', value: 'Value',
       try: 'Try it', tried: 'Matches {{count}} of the last {{of}} mails.', hits: 'matched {{count}} times', delete: 'Delete', text: '{{field}} {{op}} “{{value}}” → {{category}}, {{level}}',
     },
-    digest: { title: 'Last 24 hours', top: 'Urgent and important', nothing: 'Nothing urgent or important.', counts: 'By account and category', review: '{{count}} to check', mails: 'Mail', unread: 'Unread' },
+    digest: { byCategory: 'By category', mapAria: 'Number of mails by category', title: 'Last 24 hours', top: 'Urgent and important', nothing: 'Nothing urgent or important.', counts: 'By account and category', review: '{{count}} to check', mails: 'Mail', unread: 'Unread', vizTitle: 'Mail breakdown', byCategoryLevel: 'By urgency', barAria: 'Mail volume by category and urgency level' },
   },
 }

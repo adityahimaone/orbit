@@ -141,4 +141,5 @@ export default {
   telegramSetup: 'Store the bot token and chat id as Worker secrets. The steps are in docs/DEPLOY.md.', lastAlert: 'Last message {{age}}', noAlertYet: 'No message sent yet.', alertError: 'The last message failed: {{error}}', sendTest: 'Send a test', testSent: 'Test sent. Check Telegram.',
   alertsOn: 'Send alerts', alertsOnNote: 'Snoozed items, paused apps and maintenance stay silent.',
   theme: 'Theme', system: 'System', light: 'Light', dark: 'Dark', density: 'Density', comfortable: 'Comfortable', compact: 'Compact', language: 'Language',
+  greetingName: 'Display name', greetingNameNote: 'Shown in the Hub greeting banner across your browsers.', greetingNamePlaceholder: 'Your name',
 }

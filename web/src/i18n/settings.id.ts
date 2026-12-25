@@ -142,4 +142,5 @@ export default {
   telegramSetup: 'Simpan token bot dan chat id sebagai secret Worker. Langkahnya ada di docs/DEPLOY.md.', lastAlert: 'Pesan terakhir {{age}}', noAlertYet: 'Belum ada pesan terkirim.', alertError: 'Pesan terakhir gagal: {{error}}', sendTest: 'Kirim tes', testSent: 'Tes terkirim. Cek Telegram.',
   alertsOn: 'Kirim notifikasi', alertsOnNote: 'Item yang ditunda, aplikasi yang dijeda, dan maintenance tidak dikirim.',
   theme: 'Tema', system: 'Sistem', light: 'Siang', dark: 'Malam', density: 'Kerapatan', comfortable: 'Lega', compact: 'Padat', language: 'Bahasa',
+  greetingName: 'Nama panggilan', greetingNameNote: 'Tampil di sapaan banner Hub di semua browsermu.', greetingNamePlaceholder: 'Namamu',
 } satisfies typeof en

@@ -317,9 +317,20 @@ const routes: Route[] = [
   // The language choice follows the account to other browsers.
   read('prefs', async (c) => Object.fromEntries((await c.reg.db.prepare('SELECT key, value FROM prefs').all<{ key: string; value: string }>()).results.map((r) => [r.key, r.value]))),
   route('PUT', 'prefs', async (c) => {
-    const { lang } = await body(c.req)
-    if (lang !== 'en' && lang !== 'id') throw new HttpError(400, 'bad_request')
-    await c.reg.db.prepare("INSERT INTO prefs VALUES ('lang', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(lang).run()
+    const data = await body(c.req)
+    const hasLang = 'lang' in data
+    const hasName = 'name' in data
+    if (!hasLang && !hasName) throw new HttpError(400, 'bad_request')
+    if (hasLang) {
+      if (data.lang !== 'en' && data.lang !== 'id') throw new HttpError(400, 'bad_request')
+      await c.reg.db.prepare("INSERT INTO prefs VALUES ('lang', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(data.lang).run()
+    }
+    if (hasName) {
+      if (typeof data.name !== 'string') throw new HttpError(400, 'bad_request')
+      const trimmed = data.name.trim().slice(0, 60)
+      if (trimmed) await c.reg.db.prepare("INSERT INTO prefs VALUES ('name', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(trimmed).run()
+      else await c.reg.db.prepare("DELETE FROM prefs WHERE key = 'name'").run()
+    }
     return ok()
   }),
   // Only the owner's session reaches these. Agents have no tool for settings.

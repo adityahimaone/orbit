@@ -14,6 +14,7 @@ import { NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 import { SidePanel } from '../ui/sheet'
 import * as Table from '../ui/table'
+import { Legend, type RowPart, Rows, Treemap } from '../ui/plot'
 
 const LEVELS: MailLevel[] = ['urgent', 'important', 'normal', 'low']
 const CATEGORIES: MailCategory[] = ['security', 'money', 'dev', 'personal', 'newsletter', 'promotion', 'social', 'other']
@@ -227,9 +228,37 @@ function Inbox({ d, go }: { d: MailView; go: PageProps['go'] }) {
 function Digest({ d, go }: { d: MailView; go: PageProps['go'] }) {
   const accounts = new Map(d.accounts.map((a) => [a.id, a]))
   const { counts, top } = d.digest
+  // Totals by level do not read as "good", so normal mail has the colour of the group and not green.
+  const levels = (of: typeof counts): RowPart[] => ([['urgent', 'var(--dng)', 'danger'], ['important', 'var(--wrn)', 'warn'], ['normal', 'var(--g1)', undefined], ['low', 'var(--ch-muted)', undefined]] as const)
+    .map(([id, color, mark]) => ({ id, name: levelName(id), value: of.filter((c) => c.level === id).reduce((n, c) => n + c.n, 0), color, mark }))
+  const categories = CATEGORIES
+    .map((id) => {
+      const own = counts.filter((c) => c.category === id)
+      return { id, name: categoryName(id), own, value: own.reduce((n, c) => n + c.n, 0), note: d.accounts.map((a) => [a.name, own.filter((c) => c.account === a.id).reduce((n, c) => n + c.n, 0)] as const).filter(([, n]) => n).map(([name, n]) => `${name}: ${number(n)}`).join(' · ') }
+    })
+    .filter((c) => c.value > 0)
+    .sort((a, b) => b.value - a.value)
+
   return (
     <>
       <States d={d} go={go} />
+      {categories.length > 0 && (
+        <Card title={t('mail.digest.vizTitle')} note={t('mail.digest.title')}>
+          <div className="pageviz">
+            <div className="pageviz-grid">
+              <div className="pageviz-pane">
+                <p className="m">{t('mail.digest.byCategory')}</p>
+                <Treemap items={categories} label={t('mail.digest.mapAria')} height={240} />
+              </div>
+              <div className="pageviz-pane">
+                <p className="m">{t('mail.digest.byCategoryLevel')}</p>
+                <Rows rows={categories.map((c) => ({ id: c.id, name: c.name, text: number(c.value), parts: levels(c.own) }))} label={t('mail.digest.barAria')} mode="flow" />
+                <Legend parts={levels(counts)} />
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
       <Card title={t('mail.digest.top')} note={t('mail.digest.title')}>
         {!top.length && <Empty>{t('mail.digest.nothing')}</Empty>}
         <ul className="list">

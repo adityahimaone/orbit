@@ -1,12 +1,40 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { PageProps } from '../App'
-import { age } from '../format'
+import { age, number } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
+import { endStep, flow, runName, runParts, runState } from '../parts/summaries'
 import type { KanbanListedRun, KanbanOverview } from '../types'
 import { reason } from '../api'
 import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader } from '../ui/kit'
+import { Flow, Segments, useSize } from '../ui/plot'
+
+/** How the runs ended. Where there is room, also the way there: board, computer, harness, result. */
+function RunsFlow({ runs }: { runs: KanbanListedRun[] }) {
+  const [box, { w }] = useSize<HTMLDivElement>()
+  const count = (...of: string[]) => runs.filter((r) => of.includes(runState(r.state))).length
+  const parts = [
+    ...runParts({ failed: count('failed'), active: count('running'), done: count('done'), stopped: count('stopped') }),
+  ]
+  parts.splice(1, 0, { id: 'waiting', name: t(runName.waiting), value: count('waiting'), color: 'var(--wrn)', mark: 'warn' })
+  // Four steps need this much width for names of a useful length.
+  const wide = w >= 640
+  const data = useMemo(() => flow(runs.map((r) => {
+    const to = runState(r.state)
+    const steps = [{ id: r.machine || r.machine_name, name: r.machine_name || r.machine }, { id: r.harness, name: r.harness }, endStep(to)]
+    return wide ? [{ id: r.board_id || r.board, name: r.board }, ...steps] : steps
+  }), 6), [runs, wide])
+  const label = t('kanban.all.flowAria', { count: runs.length })
+  return (
+    <Card title={t('kanban.all.flow')} note={t('kanban.all.flowNote', { count: runs.length })}>
+      <div className="pageviz">
+        <Segments parts={parts} label={label} />
+        <div ref={box}>{w >= 420 && <Flow data={data} height={260} label={label} />}</div>
+      </div>
+    </Card>
+  )
+}
 
 function Group({ title, runs, now, go }: { title: string; runs: KanbanListedRun[]; now: number; go: PageProps['go'] }) {
   if (!runs.length) return null
@@ -40,9 +68,12 @@ export default function Runs({ go }: PageProps) {
     <>
       <PageHeader title={t('nav.runs')} lead={t('kanban.all.lead')} />
       <Load q={q}>
-        {({ waiting, active, recent }) => (waiting.length + active.length + recent.length
-          ? <><Group title={t('kanban.all.waiting')} runs={waiting} now={now} go={go} /><Group title={t('kanban.all.active')} runs={active} now={now} go={go} /><Group title={t('kanban.all.recent')} runs={recent} now={now} go={go} /></>
-          : <Card><Empty>{t('kanban.all.none')}</Empty></Card>)}
+        {({ waiting, active, recent }) => {
+          const all = [...waiting, ...active, ...recent]
+          return all.length
+            ? <><RunsFlow runs={all} /><Group title={t('kanban.all.waiting')} runs={waiting} now={now} go={go} /><Group title={t('kanban.all.active')} runs={active} now={now} go={go} /><Group title={t('kanban.all.recent')} runs={recent} now={now} go={go} /></>
+            : <Card><Empty>{t('kanban.all.none')}</Empty></Card>
+        }}
       </Load>
     </>
   )

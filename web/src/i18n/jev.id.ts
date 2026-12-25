@@ -17,5 +17,10 @@ export default {
       yes: 'Ya', probability: 'Peluang ya', confidence: 'Keyakinan {{pct}}%', score: 'Nilai {{score}} dari {{max}}', unsure: 'Di bawah batas {{pct}}% milikmu: cek sendiri.', used: '{{tokens}} token masuk',
       badOptions: 'Tulis minimal dua baris.',
     },
+    viz: {
+      historyAria: 'Panggilan Jev harian, jawaban ragu, dan panggilan gagal selama 30 hari terakhir',
+      tokensAria: 'Porsi token masuk per fitur selama 30 hari terakhir',
+      probAria: 'Peluang pilihan untuk {{name}}',
+    },
   },
 } satisfies typeof en

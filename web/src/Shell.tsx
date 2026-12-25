@@ -4,6 +4,7 @@ import type { Auth } from './App'
 import type { Item } from './format'
 import type { Version } from './types'
 import { bellWords, pageWords, settingsWords, t } from './i18n'
+import { groupOfPath } from './groups'
 import { useLive } from './live'
 import { lock } from './lock'
 import { Badge } from './Logo'
@@ -88,7 +89,7 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
           <Button type="button" className="icon" aria-label={t('nav.theme')} onClick={(e) => theme(undefined, e.currentTarget)}><Icon name="sun" /></Button>
           <Button type="button" className="icon wide-only" aria-label={out} onClick={onLock}><Icon name="lock" /></Button>
         </header>
-        <main id="content" ref={main} tabIndex={-1}>
+        <main id="content" ref={main} tabIndex={-1} data-group={groupOfPath(url)}>
           {!online && <p role="status" className="banner">{t('app.offline')}</p>}
           {version?.stale && <p role="alert" className="banner">{t('app.stale', { commit: version.commit, latest: version.latest })}</p>}
           {children}

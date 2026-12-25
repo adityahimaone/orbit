@@ -1,7 +1,7 @@
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { dateTime, gigabytes, pct, status, called, type Node } from '../format'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 import { useLive } from '../live'
 import Connection from '../parts/Connection'
 import Measured from '../parts/Measured'
@@ -11,9 +11,11 @@ import Terminals from '../parts/Terminals'
 import { daysUntilFull } from '../forecast'
 import type { Devices as Data, History } from '../types'
 import { Button } from '../ui/button'
-import { Card, Empty, Load, PageHeader, Sources, Spark, Status } from '../ui/kit'
+import { Card, Empty, Load, PageHeader, Sources, Status } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import * as Table from '../ui/table'
+import { Legend, type Row, Rows, Sparkline } from '../ui/plot'
+import { MultiSeriesChart, type MultiSeriesItem } from '../ui/viz'
 
 // City names are proper nouns and read the same in both languages.
 const CITIES: [string, number, number][] = [
@@ -52,31 +54,86 @@ export default function Devices({ go, url }: PageProps) {
           const order = { off: 0, danger: 1, unknown: 2, ok: 3 }
           const listed = stale ? nodes : [...nodes].sort((a, b) => order[status(a, disk_limit)] - order[status(b, disk_limit)])
           const node = nodes.find((n) => n.name === wanted) ?? listed[0]
-          const chart = (key: string, metric: string, limit?: number) => (
-            <div className="metric">
-              <p>{metric}</p>
-              <Spark className="chart" points={history.data?.[`${key}:${node.name}`]} max={100} limit={limit} label={t('devices.history', { metric, name: node.name })} />
-              {(history.data?.[`${key}:${node.name}`]?.length ?? 0) < 2 && <p className="m">{t(history.data?.[`${key}:${node.name}`] ? 'devices.firstHistory' : 'devices.noHistory')}</p>}
-            </div>
-          )
+
+          const bars = (metric: 'disk_pct' | 'mem_pct', limit: number) => nodes
+            .filter((n) => n[metric] !== null)
+            .sort((a, b) => b[metric]! - a[metric]!)
+            .map((n): Row => ({ id: n.name, name: n.name, value: n[metric]!, text: pct(n[metric]), mark: n[metric]! >= limit ? 'danger' : n[metric]! >= limit - 15 ? 'warn' : undefined, open: () => go(`/devices?n=${encodeURIComponent(n.name)}`) }))
+          const usage = ([['disk_pct', 'widget.barsLabel', disk_limit], ['mem_pct', 'widget.memoryLabel', 90]] as const)
+            .map(([metric, title, limit]) => ({ metric, title, rows: bars(metric, limit) }))
+            .filter((u) => u.rows.length)
+
+          const diskPts = node ? history.data?.[`disk:${node.name}`] ?? [] : []
+          const memPts = node ? history.data?.[`mem:${node.name}`] ?? [] : []
+          const cpuPts = node ? history.data?.[`cpu:${node.name}`] ?? [] : []
+          const bucketMap = new Map<number, { date: Date; disk?: number; mem?: number; cpu?: number }>()
+          const mergeSeries = (pts: [number, number][], field: 'disk' | 'mem' | 'cpu') => {
+            for (const [at, val] of pts) {
+              const key = Math.round(at / 60) * 60
+              const row = bucketMap.get(key) ?? { date: new Date(key * 1000) }
+              row[field] = val
+              bucketMap.set(key, row)
+            }
+          }
+          mergeSeries(diskPts, 'disk')
+          mergeSeries(memPts, 'mem')
+          mergeSeries(cpuPts, 'cpu')
+          const detailData = [...bucketMap.entries()].sort((a, b) => a[0] - b[0]).map(([, row]) => row)
+          const detailSeries: MultiSeriesItem[] = [
+            ...(diskPts.length ? [{ key: 'disk', name: t('devices.disk'), kind: 'area' as const, color: 'var(--g1)' }] : []),
+            ...(memPts.length ? [{ key: 'mem', name: t('devices.memory'), kind: 'line' as const, color: 'var(--g2)' }] : []),
+            ...(cpuPts.length ? [{ key: 'cpu', name: t('net.processor'), kind: 'line' as const, color: 'var(--ch-muted)' }] : []),
+          ]
+          const hasAnyHistory = diskPts.length > 0 || memPts.length > 0 || cpuPts.length > 0
+          const formatTick = (d: Record<string, unknown>) =>
+            d.date instanceof Date ? d.date.toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
+
           return (
             <>
               <Sources sources={sources} now={now} />
+              {usage.length > 0 && (
+                <Card title={t('net.viz.devicesOverview')}>
+                  <div className="pageviz">
+                    <div className="pageviz-grid">
+                      {usage.map((u) => (
+                        <div className="pageviz-pane" key={u.metric}>
+                          <p className="m">{t(u.title)}</p>
+                          <Rows rows={u.rows} max={100} label={t(u.title)} mode="flow" limit={8} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </Card>
+              )}
               <div className="master">
                 <Card title={t('devices.all')}>
                   {!nodes.length && <Empty>{t('devices.empty')}</Empty>}
                   <Table.Table label={t('devices.all')}>
-                    <Table.Head columns={[t('devices.colName'), t('devices.colStatus'), { text: t('devices.colDisk'), num: true }, { text: t('devices.colMemory'), num: true }, { text: t('devices.colLoad'), num: true }]} />
+                    <Table.Head columns={[t('devices.colName'), t('devices.colStatus'), { text: t('devices.colDisk'), num: true }, { text: t('devices.colMemory'), num: true }, { text: t('devices.colLoad'), num: true }, t('net.viz.trend')]} />
                     <Table.Body>
-                      {listed.map((n) => (
-                        <Table.Row key={n.name} selected={n === node}>
-                          <Table.RowHead><Button type="button" className="link" onClick={() => go(`/devices?n=${encodeURIComponent(n.name)}`)}>{n.name}</Button><span className="m"> {n.os}</span></Table.RowHead>
-                          <Table.Cell><Status s={stale ? 'unknown' : status(n, disk_limit)} /></Table.Cell>
-                          <Table.Cell className="num">{pct(n.disk_pct)}</Table.Cell>
-                          <Table.Cell className="num">{pct(n.mem_pct)}</Table.Cell>
-                          <Table.Cell className="num">{n.load_avg ?? '—'}</Table.Cell>
-                        </Table.Row>
-                      ))}
+                      {listed.map((n) => {
+                        const rowPts = (history.data?.[`disk:${n.name}`] ?? history.data?.[`mem:${n.name}`] ?? [])
+                        const rowStatus = stale ? 'unknown' : status(n, disk_limit)
+                        const sparkColor = rowStatus === 'danger' ? 'var(--dng)' : rowStatus === 'off' ? 'var(--ch-muted)' : 'var(--g1)'
+                        return (
+                          <Table.Row key={n.name} selected={n === node}>
+                            <Table.RowHead><Button type="button" className="link" onClick={() => go(`/devices?n=${encodeURIComponent(n.name)}`)}>{n.name}</Button><span className="m"> {n.os}</span></Table.RowHead>
+                            <Table.Cell><Status s={rowStatus} /></Table.Cell>
+                            <Table.Cell className="num">{pct(n.disk_pct)}</Table.Cell>
+                            <Table.Cell className="num">{pct(n.mem_pct)}</Table.Cell>
+                            <Table.Cell className="num">{n.load_avg ?? '—'}</Table.Cell>
+                            <Table.Cell>
+                              {rowPts.length >= 2 ? (
+                                <div className="rowspark">
+                                  <Sparkline values={rowPts.map(([, v]) => v)} color={sparkColor} label={t('devices.history', { metric: t('devices.disk'), name: n.name })} />
+                                </div>
+                              ) : (
+                                <span className="m">—</span>
+                              )}
+                            </Table.Cell>
+                          </Table.Row>
+                        )
+                      })}
                     </Table.Body>
                   </Table.Table>
                 </Card>
@@ -100,10 +157,25 @@ export default function Devices({ go, url }: PageProps) {
                       </dl>
                     )}
                     <div className="pad"><Place key={node.name} node={node} /></div>
-                    {chart('disk', t('devices.disk'), disk_limit)}
-                    {daysUntilFull(history.data?.[`disk:${node.name}`]) !== null && <p className="m pad">{t('net.full', { days: daysUntilFull(history.data?.[`disk:${node.name}`])! })}</p>}
-                    {chart('mem', t('devices.memory'))}
-                    {history.data?.[`cpu:${node.name}`] && chart('cpu', t('net.processor'))}
+                    <div className="metric">
+                      {detailData.length >= 2 && detailSeries.length > 0 ? (
+                        <>
+                        <MultiSeriesChart
+                          data={detailData}
+                          series={detailSeries}
+                          threshold={{ y1: disk_limit, y2: 100 }}
+                          formatValue={(v) => `${Math.round(v)}%`}
+                          formatX={formatTick}
+                          height={210}
+                          label={t('net.viz.deviceMetrics', { name: node.name })}
+                        />
+                          <Legend parts={detailSeries.map((s) => ({ id: s.key, name: s.name, value: 0, color: s.color! }))} values={false} />
+                        </>
+                      ) : (
+                        <p className="m">{t(hasAnyHistory ? 'devices.firstHistory' : 'devices.noHistory')}</p>
+                      )}
+                      {daysUntilFull(diskPts) !== null && <p className="m">{t('net.full', { days: daysUntilFull(diskPts)! })}</p>}
+                    </div>
                   </Card>
                 )}
               </div>

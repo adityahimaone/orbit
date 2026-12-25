@@ -1,12 +1,13 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { age, dateTime } from '../format'
+import { age, dateTime, number } from '../format'
 import { t, skillsWords } from '../i18n'
 import { useLive } from '../live'
 import { connectionStatus, installed, signedOut } from '../mcp'
 import { locate } from '../nav'
 import Approvals from '../parts/Approvals'
+import { toolRows, verdictParts } from '../parts/summaries'
 import { VaultLink } from '../parts/VaultLink'
 import type { Connection, NewApp, Tools as Data } from '../types'
 import { Brand } from '../ui/brand'
@@ -14,6 +15,7 @@ import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
 import { Card, Empty, Load, PageHeader, Skeleton, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
+import { Segments, Treemap } from '../ui/plot'
 
 const Accounts = lazy(() => import('../parts/Accounts'))
 const Agents = lazy(() => import('../parts/Agents'))
@@ -96,9 +98,31 @@ function Detail({ data, wanted, open, go }: { data: Data; wanted: string; open: 
   )
 }
 
+/** What the hub does with the tools, and which accounts bring them. */
+function ToolsOverview({ data }: { data: Data }) {
+  const tools = data.tools.filter((x) => x.state !== 'gone')
+  if (!tools.length) return null
+  const accounts = toolRows(data).map((r) => ({
+    id: r.id, name: r.name, value: r.parts!.reduce((n, p) => n + p.value, 0),
+    note: r.parts!.filter((p) => p.value).map((p) => `${p.name}: ${number(p.value)}`).join(' · '),
+  }))
+  return (
+    <Card title={t('skills.viz.toolsTitle')} note={t('skills.viz.toolsNote', { count: tools.length })}>
+      <div className="pageviz">
+        <Segments parts={verdictParts(tools)} label={t('skills.viz.toolsAria', { count: tools.length })} />
+        {accounts.length > 1 && <Treemap items={accounts} label={t('skills.viz.toolsByAccount')} height={200} />}
+      </div>
+    </Card>
+  )
+}
+
 export default function Tools({ go, url }: PageProps) {
   const q = useLive<Data>('/api/m/tools/list')
   const [open, setOpen] = useState<Open | null>(null)
+  const [, setReady] = useState(0)
+  useEffect(() => {
+    void skillsWords().then(() => setReady((n) => n + 1))
+  }, [])
   const query = new URLSearchParams(url.split('?')[1])
   const app = query.get('app')
   const { child } = locate(url)
@@ -130,7 +154,7 @@ export default function Tools({ go, url }: PageProps) {
                 : tab === 'apps' ? <Shelf data={data} go={go} />
                 : tab === 'agents' ? <Agents data={data} />
                 : tab === 'accounts' ? <Accounts data={data} onSignIn={(signIn) => setOpen({ signIn })} onEdit={(edit) => setOpen({ edit })} />
-                : tab === 'tools' ? <><Rules data={data} /><ToolTable tools={data.tools} /></>
+                : tab === 'tools' ? <><ToolsOverview data={data} /><Rules data={data} /><ToolTable tools={data.tools} /></>
                 : tab === 'views' ? <Views data={data} onTools={() => go('/tools/tools')} />
                 : tab === 'skills' ? <Skills data={data} />
                 : tab === 'activity' ? <Calls data={data} />
