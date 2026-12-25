@@ -52,7 +52,7 @@ func (g git) run(ctx context.Context, dir string, args ...string) (string, error
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	// No hooks and no watcher: nothing of the repository is run by these calls.
-	cmd := exec.CommandContext(ctx, bin, append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"}, args...)...)
+	cmd := exec.CommandContext(ctx, bin, append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "diff.ignoreSubmodules=all"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = harnessEnv(bin, g.strip)
 	group(cmd)
