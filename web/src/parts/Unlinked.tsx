@@ -21,7 +21,7 @@ export default function Unlinked({ machines }: { machines: { name: string; host?
   const q = useLive<Devices>('/api/m/devices/list')
   const [adding, setAdding] = useState<{ name: string; commands: string } | null>(null)
   const linked = new Set(machines.flatMap((m) => [m.name.toLowerCase(), m.host ?? '']))
-  const rest = q.data?.nodes.filter((n) => !linked.has(n.name.toLowerCase()) && !NEVER.test(n.os) && !OFFICE.test(n.name)) ?? []
+  const rest = q.data?.nodes.filter((n) => !linked.has(n.name.toLowerCase()) && !linked.has(n.host?.toLowerCase() || n.name.toLowerCase()) && !NEVER.test(n.os) && !OFFICE.test(n.name)) ?? []
   return (
     <Card title={t('kanban.machines.without')} note={t('kanban.machines.withoutNote')} actions={<Button type="button" className="btn small" onClick={() => setAdding({ name: '', commands: DESKTOP })}>{t('kanban.machines.other')}</Button>}>
       {rest.length > 0 && (

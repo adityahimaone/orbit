@@ -7,10 +7,10 @@ beforeEach(async () => { h = await harness(); await h.signIn() })
 afterEach(async () => { await h.close() })
 
 const TOKEN = 'm'.repeat(43)
-const push = async () => {
+const push = async (list?: Record<string, unknown>[]) => {
   await h.db.prepare("INSERT OR IGNORE INTO agent_tokens (id, label, token_hash, created_at) VALUES ('m', 'vps', ?, 0)").bind(sha(TOKEN)).run()
   const node = (name: string) => ({ name, os: 'linux', online: true })
-  return h.call('POST', '/api/agent/devices', { tailscale: { collected_at: new Date(h.clock.now).toISOString(), nodes: [node('MacBook'), node('tokyo'), node('vps-sg')] } },
+  return h.call('POST', '/api/agent/devices', { tailscale: { collected_at: new Date(h.clock.now).toISOString(), nodes: list ?? [node('MacBook'), node('tokyo'), node('vps-sg')] } },
     { 'Cf-Access-Jwt-Assertion': h.agentJWT, Authorization: `Bearer ${TOKEN}`, Origin: '', Cookie: '' })
 }
 const save = (machine: string, list: unknown[]) => saveMetrics({ db: h.db, now: Math.floor(h.clock.now / 1000) }, machine, readings(list)!)
@@ -39,5 +39,13 @@ describe('metrics from orbit-link', () => {
     await push()
     expect((await nodes())[1]).toMatchObject({ disk_pct: null })
     await h.db.prepare("UPDATE machines SET enabled = 0").run()
+  })
+
+  it('matches a computer whose own name differs from its tailnet name', async () => {
+    await h.db.prepare("INSERT INTO machines (id, name, public_key, created_at) VALUES ('pc', 'desk', 'c', 1)").run()
+    await h.db.prepare("INSERT INTO places VALUES ('adityahimaone', 1, 2)").run()
+    await save('pc', [{ host: 'adityahimaone', disk_pct: 55 }])
+    await push([{ name: 'gaming-pc', host: 'AdityaHimaOne', os: 'windows', online: true }])
+    expect((await nodes())[0]).toMatchObject({ name: 'gaming-pc', disk_pct: 55, lat: 1, lon: 2 })
   })
 })

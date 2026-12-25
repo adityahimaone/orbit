@@ -22,7 +22,7 @@ function nodes(v: unknown): Node[] {
     const name = text(n?.name)
     if (!name) throw bad
     return {
-      name, os: text(n.os) ?? '', online: typeof n.online === 'boolean' ? n.online : null,
+      name, host: text(n.host), os: text(n.os) ?? '', online: typeof n.online === 'boolean' ? n.online : null,
       last_seen: text(n.last_seen, 40), key_expiry: text(n.key_expiry, 40),
       load_avg: text(n.load_avg, 40) ?? null, mem_pct: pct(n.mem_pct), disk_pct: pct(n.disk_pct),
       lat: null, lon: null, self: n.self === true,

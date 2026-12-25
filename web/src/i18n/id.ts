@@ -82,7 +82,7 @@ export default {
     title: 'Perangkat', lead: 'Node tailnet, baca saja.', all: 'Semua node', empty: 'Belum ada perangkat. Cek sumber data di atas.',
     colName: 'Nama', colStatus: 'Status', colDisk: 'Disk', colMemory: 'Memori', colLoad: 'Load', agentHost: 'server yang menjalankan agent Orbit',
     lastSeen: 'Terakhir terlihat', onlineNow: 'online sekarang', keyExpiry: 'Kunci Tailscale habis', load: 'Load', disk: 'Disk', memory: 'Memori',
-    history: 'Riwayat {{metric}} {{name}}', noHistory: 'Belum ada riwayat. Disk dan memori diambil Orbit Link.',
+    history: 'Riwayat {{metric}} {{name}}', noHistory: 'Belum ada riwayat. Disk dan memori diambil Orbit Link.', firstHistory: 'Sedang diukur. Grafiknya muncul setelah sekitar 20 menit.',
     place: 'Lokasi di peta', placeCustom: 'Lokasi khusus', placeHidden: 'Tidak ditampilkan', placeSaved: 'Lokasi disimpan.',
   },
   cloudflare: {

@@ -21,7 +21,8 @@ type Disk struct {
 
 // Node is one device. Unknown values stay nil: the UI shows "—", never 0.
 type Node struct {
-	Name      string   `json:"name"`
+	Name      string   `json:"name"`           // the name in the tailnet
+	Host      string   `json:"host,omitempty"` // the computer's own name, when it is another
 	OS        string   `json:"os"`
 	Online    *bool    `json:"online"`
 	LastSeen  string   `json:"last_seen,omitempty"`
@@ -45,8 +46,17 @@ type Spec struct {
 }
 
 type peer struct {
-	HostName, OS, LastSeen, KeyExpiry string
-	Online, ExitNodeOption            bool
+	HostName, DNSName, OS, LastSeen, KeyExpiry string
+	Online, ExitNodeOption                     bool
+}
+
+// tailnetName is the name the tailnet shows, the first label of the DNS name. A computer's own
+// name can hold spaces and quotes, or be the same on two of them.
+func tailnetName(dnsName, hostName string) string {
+	if label, _, _ := strings.Cut(dnsName, "."); label != "" {
+		return label
+	}
+	return hostName
 }
 
 func parseStatus(b []byte) ([]Node, error) {
@@ -63,7 +73,11 @@ func parseStatus(b []byte) ([]Node, error) {
 	out := []Node{}
 	add := func(p *peer, self bool) {
 		on := p.Online || self
-		out = append(out, Node{Name: p.HostName, OS: p.OS, Online: &on, LastSeen: p.LastSeen, KeyExpiry: p.KeyExpiry, Self: self, Exit: p.ExitNodeOption})
+		name, host := tailnetName(p.DNSName, p.HostName), ""
+		if !strings.EqualFold(name, p.HostName) {
+			host = p.HostName
+		}
+		out = append(out, Node{Name: name, Host: host, OS: p.OS, Online: &on, LastSeen: p.LastSeen, KeyExpiry: p.KeyExpiry, Self: self, Exit: p.ExitNodeOption})
 	}
 	add(s.Self, true)
 	for _, p := range s.Peer {

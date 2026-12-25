@@ -81,7 +81,7 @@ export default {
     title: 'Devices', lead: 'Tailnet nodes, read only.', all: 'All nodes', empty: 'No devices yet. Check the data source above.',
     colName: 'Name', colStatus: 'Status', colDisk: 'Disk', colMemory: 'Memory', colLoad: 'Load', agentHost: 'host running the Orbit agent',
     lastSeen: 'Last seen', onlineNow: 'online now', keyExpiry: 'Tailscale key expires', load: 'Load', disk: 'Disk', memory: 'Memory',
-    history: '{{metric}} history of {{name}}', noHistory: 'No history yet. Disk and memory come from Orbit Link.',
+    history: '{{metric}} history of {{name}}', noHistory: 'No history yet. Disk and memory come from Orbit Link.', firstHistory: 'Measuring. The line appears after about 20 minutes.',
     place: 'Map location', placeCustom: 'Custom location', placeHidden: 'Not shown', placeSaved: 'Location saved.',
   },
   cloudflare: {

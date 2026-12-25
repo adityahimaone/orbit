@@ -1,7 +1,7 @@
 import { locale, t, tx } from './i18n'
 
 export type SourceState = { source: string; state: 'live' | 'stale' | 'never'; ok_at: number; tried_at: number; error?: string }
-export type Node = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; lat: number | null; lon: number | null; self: boolean
+export type Node = { name: string; host?: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; lat: number | null; lon: number | null; self: boolean
   spec?: { cpu?: string; cores?: number; mem_total?: number; disk_total?: number; os?: string; gpu?: string }
   relay?: string
   exit?: boolean
@@ -88,3 +88,6 @@ export function duration(seconds: number): string {
 
 /** Why an app is in its state, plus the technical detail when there is one. */
 export const causeText = (cause: string, detail = '') => `${tx(`apps.cause.${cause}`, cause)}${detail ? ` (${detail})` : ''}`
+
+/** Whether link.json or a target means this device, by its tailnet name or its own. */
+export const called = (node: { name: string; host?: string }, device: string) => [node.name, node.host].some((n) => n?.toLowerCase() === device.toLowerCase())
