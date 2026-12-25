@@ -1,0 +1,33 @@
+// Words of the Context page. They load with it, see contextWords in index.ts.
+export default {
+  context: {
+    lead: 'Who you are, how agents should work with you, and what they have learned. The files live in your Obsidian vault.',
+    hubOff: 'The MCP hub is switched off, and your notes are reached through it. Switch it on in Settings, Modules.',
+    setupTitle: 'Connect your vault', setupLead: 'Orbit reads one folder of your vault through a notes server in the MCP hub. The full steps are in docs/context.md.',
+    setup1: 'On the computer with braind, give Orbit a token that may read and write only the context folder.', setup2: 'Add it to link.json as its own server, then connect it in the MCP hub, under Computers.', setup3: 'Put USER.md and PERSONA.md in the folder, then choose the server below.',
+    starterUser: 'Starter USER.md', starterPersona: 'Starter PERSONA.md', openHub: 'Open Computers',
+    server: 'Notes server', none: 'Choose a server', folder: 'Folder in the vault', save: 'Save', saved: 'Source saved.', disconnect: 'Disconnect', disconnectText: 'Orbit forgets its copy. The files in your vault stay.', disconnected: 'Disconnected.',
+    noServers: 'No server with notes tools is connected yet.', source: 'Source', change: 'Change',
+    readers: 'Agents with the Orbit connection', noReaders: 'No agent has the Orbit connection yet. Add it under MCP hub, Agents, and allow context_get, memory_search and memory_propose.',
+    blockedNote: 'Agents can never write through this server themselves.',
+    writeUnsupported: 'Writing is off: this notes server cannot yet refuse to replace a file that changed. Approved lines wait here. Copy them into Obsidian, or write them after braind is updated.',
+    writeBlocked: 'Writing is off: write_memory is not shared or is blocked in the MCP hub. Approved lines wait here.',
+    queue: 'Waiting for you', queueNote_one: '{{count}} suggestion', queueNote_other: '{{count}} suggestions', queueEmpty: 'Nothing to decide. Agents suggest memories here.',
+    from: 'From {{agent}}, {{age}}', reason: 'Why: {{reason}}', replaces: 'Replaces: {{text}}', caution: 'This agent had just read text written by others.',
+    approve: 'Approve', approveEdit: 'Edit', reject: 'Reject', discard: 'Discard', write: 'Write to vault', copy: 'Copy line',
+    editTitle: 'Edit before approving', editText: 'Memory', editHint: 'One line', copied: 'Copied.', copyFailed: 'Could not copy.',
+    approved: 'Approved, not written yet', written: 'Written', rejected: 'Rejected', done: 'Answered.', wrote: 'Written to the vault.',
+    memories: 'Memory', memoriesNote_one: '{{count}} line', memoriesNote_other: '{{count}} lines', search: 'Search memory', searchHint: 'Word or project',
+    more: 'Show more', noMemories: 'No memory yet.', noMatch: 'Nothing matches.', pinned: 'Pinned',
+    files: 'Files', found: 'Found', missing: 'Not found', secret: 'Not copied: it looks like it holds a key or token', too_large: 'Not copied: larger than 64 KB', open: 'Read',
+    neverRead: 'Not read from the vault yet. Check that the computer is online, then refresh.', syncNow: 'Sync now', synced: 'Synced.', stale: 'Old copy. Agents are told so.',
+    noneFound: 'None of the files was found. Check that they exist and that the token may read the folder.',
+    kind: { profile: 'Profile', preference: 'Preference', decision: 'Decision', fact: 'Fact', project: 'Project' },
+  },
+  errors: {
+    context_hub_off: 'The MCP hub is switched off.', context_not_shared: 'The notes server does not offer get_note, or it is blocked in the MCP hub.', context_sign_in: 'The notes server did not accept its token.',
+    context_unclear: 'The notes server gave an answer that Orbit does not understand.', context_refused: 'The notes server refused to write. Check the write folders of its token.', context_changed: 'The file changed while writing. Try again.',
+    context_gone: 'The memory it replaces is no longer there. Reject this one.', context_secret: 'This looks like it holds a key or token.', context_office: 'Office work stays out of Orbit.', context_text: 'Write one line of 3 to 500 characters.',
+    context_folder: 'This folder cannot be used. Keys, Finance, Work and Personal stay out.', context_write_off: 'Writing to the vault is off.', context_answered: 'This suggestion was already answered.', context_not_set_up: 'No vault is connected.',
+  },
+}
