@@ -6,6 +6,7 @@ import { daysUntilFull } from '../forecast'
 import { locale, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Db, DbDetail, DbStatements, DbView } from '../types'
+import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Option } from '../ui/checkbox'
 import { TextField } from '../ui/form'
@@ -79,7 +80,7 @@ function Branch({ name, list, children, closed }: { name: string; list: Db[]; ch
     <li className="branch">
       <Button type="button" className="twig" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="right" size={14} />
-        <strong>{name}</strong>
+        <strong><Brand name={name} mark />{name}</strong>
         <span className="m">{t('db.group', { count: list.length, size: fileSize(list.reduce((n, x) => n + (x.bytes ?? 0), 0)) })}</span>
       </Button>
       {open && <ul>{children}</ul>}

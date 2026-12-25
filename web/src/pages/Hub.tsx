@@ -193,6 +193,7 @@ export default function Hub({ go, url }: PageProps) {
       title: t('nav.github'),
       source: sourceFresh(gh.data?.sources, 'github', now),
       icon: 'git',
+      brand: 'github',
       body: () => <GitHubWidget repos={repos} prs={prs} />,
     },
     activity: {
@@ -205,6 +206,7 @@ export default function Hub({ go, url }: PageProps) {
       title: t('widget.deploys'),
       source: sourceFresh(cf.data?.sources, 'cloudflare', now),
       icon: 'cloud',
+      brand: 'cloudflare',
       body: () => <DeploysWidget workers={cf.data?.account?.workers ?? []} now={now} />,
     },
     databases: {
@@ -241,6 +243,7 @@ export default function Hub({ go, url }: PageProps) {
       title: t('widget.t3'),
       source: t('nav.t3'),
       icon: 'code',
+      brand: 't3code',
       body: (setSource) => <T3Widget setSource={setSource} />,
     },
     tools: {
@@ -259,12 +262,14 @@ export default function Hub({ go, url }: PageProps) {
       title: t('widget.usage'),
       source: t('nav.usage'),
       icon: 'chart',
+      brand: 'cloudflare',
       body: (setSource) => <UsageWidget setSource={setSource} />,
     },
     vault: {
       title: t('widget.vault'),
       source: t('nav.vault'),
       icon: 'key',
+      brand: 'bitwarden',
       body: (setSource) => <VaultWidget setSource={setSource} />,
     },
     map: {

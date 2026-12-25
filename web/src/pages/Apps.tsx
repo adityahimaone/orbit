@@ -5,6 +5,7 @@ import { age, appMark, bytes, causeText, dateTime, duration, ms, percent, rank }
 import { locale, netWords, t } from '../i18n'
 import { useLive } from '../live'
 import type { AppMonitor, Apps as Data } from '../types'
+import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
 import { Card, Empty, Load, PageHeader, Skeleton, Sources, Status } from '../ui/kit'
@@ -32,7 +33,7 @@ function Row({ m, open }: { m: AppMonitor; open: () => void }) {
     <li className="app">
       <div>
         <Status s={appMark[m.state]} label={t(`apps.state.${m.state}`)} />
-        <Button type="button" className="link" onClick={open}>{m.name}</Button>
+        <Button type="button" className="link" onClick={open}><Brand name={m.name} mark />{m.name}</Button>
         {m.cause && <p className="m">{causeText(m.cause, m.detail)}</p>}
       </div>
       <Strip slots={m.days} label={t('apps.stripDays', { uptime: percent(m.uptime.pct), coverage: percent(m.uptime.coverage) })} />

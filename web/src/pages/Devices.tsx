@@ -10,6 +10,7 @@ import NoTerminal from '../parts/NoTerminal'
 import Terminals from '../parts/Terminals'
 import { daysUntilFull } from '../forecast'
 import type { Devices as Data, History } from '../types'
+import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader, Sources, Status } from '../ui/kit'
 import { Picker } from '../ui/picker'
@@ -117,7 +118,7 @@ export default function Devices({ go, url }: PageProps) {
                         const sparkColor = rowStatus === 'danger' ? 'var(--dng)' : rowStatus === 'off' ? 'var(--ch-muted)' : 'var(--g1)'
                         return (
                           <Table.Row key={n.name} selected={n === node}>
-                            <Table.RowHead><Button type="button" className="link" onClick={() => go(`/devices?n=${encodeURIComponent(n.name)}`)}>{n.name}</Button><span className="m"> {n.os}</span></Table.RowHead>
+                            <Table.RowHead><Button type="button" className="link" onClick={() => go(`/devices?n=${encodeURIComponent(n.name)}`)}>{n.name}</Button><span className="m"> <Brand name={n.os} mark />{n.os}</span></Table.RowHead>
                             <Table.Cell><Status s={rowStatus} /></Table.Cell>
                             <Table.Cell className="num">{pct(n.disk_pct)}</Table.Cell>
                             <Table.Cell className="num">{pct(n.mem_pct)}</Table.Cell>
@@ -138,7 +139,7 @@ export default function Devices({ go, url }: PageProps) {
                   </Table.Table>
                 </Card>
                 {node && (
-                  <Card title={node.name} note={node.self ? t('devices.agentHost') : node.os} actions={<Status s={stale ? 'unknown' : status(node, disk_limit)} />} className="detail">
+                  <Card title={node.name} note={<><Brand name={node.os} mark />{node.self ? t('devices.agentHost') : node.os}</>} actions={<Status s={stale ? 'unknown' : status(node, disk_limit)} />} className="detail">
                     <dl>
                       <dt>{t('devices.lastSeen')}</dt><dd>{node.online ? t('devices.onlineNow') : node.last_seen && !node.last_seen.startsWith('0001') ? dateTime(node.last_seen) : '—'}</dd>
                       <dt>{t('devices.keyExpiry')}</dt><dd>{node.key_expiry ? dateTime(node.key_expiry) : '—'}</dd>

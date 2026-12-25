@@ -5,6 +5,7 @@ import type { PageProps } from '../App'
 import { linkWords, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { KanbanComputers } from '../types'
+import { Brand } from '../ui/brand'
 import { Card, Empty, Load, PageHeader, Skeleton, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
 import { type Row, Rows, Segments } from '../ui/plot'
@@ -103,7 +104,7 @@ export default function Harness({ go, url }: PageProps) {
                   {m.workspaces.map((w) => (
                     <li key={w.id}>
                       <div>
-                        <p>{`${w.id} · ${w.harness.join(', ')}`}</p>
+                        <p>{`${w.id} · `}{w.harness.map((h) => <span key={h} className="harnessname"><Brand name={h} mark />{h}</span>)}</p>
                         <p className="m">{tx(`kanban.run.permission.${w.permission}`, w.permission)}</p>
                       </div>
                     </li>
@@ -118,7 +119,7 @@ export default function Harness({ go, url }: PageProps) {
                   {m.stats.map((s) => (
                     <li key={s.harness}>
                       <div>
-                        <p>{s.harness}</p>
+                        <p><Brand name={s.harness} mark />{s.harness}</p>
                         <p className="m">{t('kanban.machines.counts', s)}</p>
                         {s.last_failure && <p className="m">{t('kanban.machines.failure', { why: tx(`kanban.run.code.${s.last_failure.code}`, reason(s.last_failure.code, s.last_failure.code)), age: ago(s.last_failure.at) })}</p>}
                       </div>

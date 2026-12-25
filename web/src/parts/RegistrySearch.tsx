@@ -29,7 +29,7 @@ export default function RegistrySearch({ query, full, onAdd }: { query: string; 
             <ul className="list">
               {d.servers.map((s) => (
                 <li key={s.url}>
-                  <div className="appline"><Brand app="" name={s.name} /><div><strong>{s.name}</strong><p className="m">{s.about}</p><p className="m"><code>{s.id}</code> · <code>{new URL(s.url).hostname}</code></p></div></div>
+                  <div className="appline"><Brand name={s.name} plain /><div><strong>{s.name}</strong><p className="m">{s.about}</p><p className="m"><code>{s.id}</code> · <code>{new URL(s.url).hostname}</code></p></div></div>
                   <Button type="button" className="btn small" disabled={full || !!checking} aria-label={t('mcp.addTitle', { name: s.name })} onClick={() => add(s)}>{checking === s.url ? t('mcp.checking') : t('mcp.add')}</Button>
                 </li>
               ))}

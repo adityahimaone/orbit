@@ -11,6 +11,7 @@ import Generator from '../parts/Generator'
 import { Rotations } from '../parts/Rotations'
 import { vaultTotals } from '../parts/summaries'
 import type { Vault as Data } from '../types'
+import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { TextField } from '../ui/form'
@@ -144,7 +145,7 @@ export default function Vault(_: PageProps) {
   useEffect(() => { void netWords().then(() => setWords((n) => n + 1)) }, [])
   return (
     <>
-      <PageHeader title={t('nav.vault')} lead={t('vault.lead')} />
+      <PageHeader title={<><Brand app="bitwarden" />{t('nav.vault')}</>} lead={t('vault.lead')} />
       <Load q={q}>
         {(data) => {
           const { checks, sources, leaks } = data

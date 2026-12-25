@@ -4,6 +4,7 @@ import { groupOf } from '../groups'
 import { t } from '../i18n'
 import { move, restore, setSize, sizesOf, type SizePreset, type Widget } from '../layout'
 import { Button } from '../ui/button'
+import { Brand } from '../ui/brand'
 import { Icon, type IconName } from '../ui/icons'
 import { Look } from '../ui/plot'
 
@@ -14,6 +15,8 @@ export type Body = {
   title: string
   source: string
   icon?: IconName
+  /** The service this widget reads from, when it is one with a logo. It replaces the icon. */
+  brand?: string
   tone?: 'danger' | 'warn' | 'ok'
   badge?: ReactNode
   body: (setSource: (s: string) => void) => ReactNode
@@ -63,7 +66,7 @@ function WidgetCard({
   onHide: () => void
 }) {
   const [liveSource, setLiveSource] = useState('')
-  const { source, icon, tone, badge, body } = item
+  const { source, icon, brand, tone, badge, body } = item
   const title = w.title?.trim() || item.title
 
   return (
@@ -76,7 +79,7 @@ function WidgetCard({
       aria-label={title}
     >
       <header className="whead">
-        {icon && <span className="wicon" aria-hidden="true"><Icon name={icon} size={15} /></span>}
+        {(brand || icon) && <span className="wicon" aria-hidden="true">{brand ? <Brand app={brand} mark /> : <Icon name={icon!} size={15} />}</span>}
         <div>
           <h3>{title}</h3>
           <p className="m">{liveSource || source}</p>

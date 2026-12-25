@@ -3,6 +3,7 @@ import { share, sourceError } from '../format'
 import { locale, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { Usage as Data, UsageQuery } from '../types'
+import { Brand } from '../ui/brand'
 import { Card, Empty, Load, PageHeader, Segmented, Sources } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import * as Table from '../ui/table'
@@ -140,7 +141,7 @@ export default function Usage() {
   const [now] = useState(Date.now)
   return (
     <>
-      <PageHeader title={t('nav.usage')} lead={t('usage.lead')} />
+      <PageHeader title={<><Brand app="cloudflare" />{t('nav.usage')}</>} lead={t('usage.lead')} />
       <Load q={q} rows={6}>
         {(d) => {
           if (!d.configured) return <Card><Empty>{t('usage.setup')}</Empty></Card>

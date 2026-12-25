@@ -1,4 +1,5 @@
 // Who may use the hub. A token is shown once and stored as a hash.
+import { clientIds } from '../../web/src/agentClients.ts'
 import { PATTERN } from '../../web/src/pattern.ts'
 import { record } from './audit.ts'
 import type { Read, Registry, Write } from './registry.ts'
@@ -11,7 +12,7 @@ const ID = '([a-z0-9][a-z0-9-]{0,39})'
 
 export async function listAgents(reg: Registry) {
   const [agents, calls] = await reg.db.batch<any>([
-    reg.db.prepare('SELECT id, name, connections, only_tools, direct, cautious, signer, enabled, expires_at, used_at, created_at FROM agents ORDER BY name'),
+    reg.db.prepare('SELECT id, name, client, connections, only_tools, direct, cautious, signer, enabled, expires_at, used_at, created_at FROM agents ORDER BY name'),
     reg.db.prepare('SELECT agent, COUNT(*) AS n FROM tool_calls WHERE at > ? GROUP BY agent').bind(reg.now() - 86400),
   ])
   const n = new Map((calls.results as { agent: string; n: number }[]).map((r) => [r.agent, r.n]))
@@ -27,14 +28,15 @@ async function input(reg: Registry, req: Request) {
   const only = b.only_tools ?? []
   const direct = b.direct ?? false
   const cautious = b.cautious ?? false
-  if (!name || name.length > 40 || typeof b.enabled !== 'boolean' || !Array.isArray(wanted) || wanted.some((c) => typeof c !== 'string')
+  const client = b.client ?? ''
+  if (!name || name.length > 40 || (client !== '' && !(clientIds as readonly unknown[]).includes(client)) || typeof b.enabled !== 'boolean' || !Array.isArray(wanted) || wanted.some((c) => typeof c !== 'string')
     || typeof direct !== 'boolean' || typeof cautious !== 'boolean' || !Array.isArray(only) || only.length > 50 || only.some((p) => typeof p !== 'string')
     || !(b.expires_at === null || (Number.isInteger(b.expires_at) && (b.expires_at as number) > 0))) throw new HttpError(400, 'invalid_input')
   if (only.some((p) => !PATTERN.test(p))) throw new HttpError(400, 'invalid_pattern')
   const { results } = await reg.db.prepare('SELECT id FROM connections').all<{ id: string }>()
   const known = new Set(results.map((r) => r.id))
   if (wanted.some((c) => !known.has(c))) throw new HttpError(400, 'invalid_input')
-  return { name, connections: [...new Set(wanted as string[])].sort(), only: [...new Set(only as string[])], direct, cautious, enabled: b.enabled, expires_at: b.expires_at as number | null }
+  return { name, client: client as string, connections: [...new Set(wanted as string[])].sort(), only: [...new Set(only as string[])], direct, cautious, enabled: b.enabled, expires_at: b.expires_at as number | null }
 }
 
 const reach = (i: { connections: string[]; only: string[] }) => `${i.connections.join(', ')}${i.only.length ? ` (only ${i.only.join(', ')})` : ''}`.slice(0, 2000)
@@ -51,15 +53,15 @@ export const agentWrites: Write[] = [
     if (n!.n >= MAX_AGENTS) throw new HttpError(409, 'too_many_agents')
     const secret = token()
     await note(reg, 'tools.agent_added', `${id}: ${reach(i)}`)
-    const r = await reg.db.prepare('INSERT INTO agents (id, name, token_hash, connections, only_tools, direct, cautious, enabled, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-      .bind(id, i.name, sha256(secret), JSON.stringify(i.connections), JSON.stringify(i.only), i.direct ? 1 : 0, i.cautious ? 1 : 0, i.enabled ? 1 : 0, i.expires_at, reg.now()).run()
+    const r = await reg.db.prepare('INSERT INTO agents (id, name, client, token_hash, connections, only_tools, direct, cautious, enabled, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(id, i.name, i.client, sha256(secret), JSON.stringify(i.connections), JSON.stringify(i.only), i.direct ? 1 : 0, i.cautious ? 1 : 0, i.enabled ? 1 : 0, i.expires_at, reg.now()).run()
     if (r.meta.changes !== 1) throw new HttpError(409, 'name_taken')
     return json({ ok: true, id, token: secret })
   } },
   { method: 'PUT', path: new RegExp(`^agents/${ID}$`), own: true, run: async (reg, [id], req) => {
     const i = await input(reg, req)
     await note(reg, 'tools.agent_changed', `${id}: ${i.enabled ? 'on' : 'off'}${i.cautious ? ', careful' : ''}: ${reach(i)}`)
-    one(await reg.db.prepare('UPDATE agents SET name = ?, connections = ?, only_tools = ?, direct = ?, cautious = ?, enabled = ?, expires_at = ? WHERE id = ?').bind(i.name, JSON.stringify(i.connections), JSON.stringify(i.only), i.direct ? 1 : 0, i.cautious ? 1 : 0, i.enabled ? 1 : 0, i.expires_at, id).run())
+    one(await reg.db.prepare('UPDATE agents SET name = ?, client = ?, connections = ?, only_tools = ?, direct = ?, cautious = ?, enabled = ?, expires_at = ? WHERE id = ?').bind(i.name, i.client, JSON.stringify(i.connections), JSON.stringify(i.only), i.direct ? 1 : 0, i.cautious ? 1 : 0, i.enabled ? 1 : 0, i.expires_at, id).run())
     return json({ ok: true })
   } },
   { method: 'POST', path: new RegExp(`^agents/${ID}/token$`), own: true, fresh: true, run: async (reg, [id]) => {
