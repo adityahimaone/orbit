@@ -18,6 +18,7 @@ import { renewal } from './modules/renewal.ts'
 import { t3 } from './modules/t3.ts'
 import { tools } from './modules/tools.ts'
 import { vault } from './modules/vault.ts'
+import { closeTerminals } from './terminal.ts'
 import { sendSkills } from './skills.ts'
 import { clientDocument } from './oauth.ts'
 import { Passkeys } from './passkey.ts'
@@ -199,6 +200,8 @@ const routes: Route[] = [
     const id = c.params[0]
     await c.audit(enabled ? 'module.enable' : 'module.disable', id)
     if (!c.reg.module(id)) throw new HttpError(404, 'unknown_module')
+    // The kill switch also ends what is already open.
+    if (id === 'devices' && !enabled) await closeTerminals(c.reg)
     await c.reg.setEnabled(id, enabled)
     await c.reg.changed()
     return ok()
@@ -346,6 +349,19 @@ export function createApp(deps: Deps = realDeps) {
       const state = await c.sessions.state(token)
       if (state === 'locked') throw new HttpError(423, 'locked')
       if (state !== 'ok') throw new HttpError(401, 'unauthorized')
+    }
+
+    // A terminal is a WebSocket, so it has no method that the checks above would see.
+    const terminal = /^\/api\/terminal\/([a-z0-9-]+)$/.exec(url.pathname)
+    if (terminal) {
+      await requireSession()
+      // Browsers send an Origin with every WebSocket, and another site must not open one.
+      if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket' || req.headers.get('Origin') !== origin) throw new HttpError(403, 'bad_origin')
+      if (!(await c.reg.enabled('devices'))) throw new HttpError(403, 'module_off')
+      const on = await env.DB.prepare('SELECT 1 FROM machines WHERE id = ? AND enabled = 1').bind(terminal[1]).first()
+      const link = on ? env.LINK?.get(env.LINK.idFromName(terminal[1])) : undefined
+      if (!link) throw new HttpError(404, 'not_found')
+      return link.fetch(`https://link/term${url.search}`, { headers: { Upgrade: 'websocket' } })
     }
 
     const m = /^\/api\/m\/([^/]+)\/(.*)$/.exec(url.pathname)

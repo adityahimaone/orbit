@@ -32,6 +32,8 @@ type Client struct {
 	Key                          ed25519.PrivateKey
 	Pool                         *Pool
 	Runs                         *Runner // nil: this computer runs nothing for Orbit
+	Power                        *Plugs  // nil: this computer turns nothing on or off
+	Shells                       *Shells // nil: no terminals
 }
 
 type call struct {
@@ -49,6 +51,12 @@ type call struct {
 	// For the review of a card.
 	Action string `json:"action"`
 	Title  string `json:"title"`
+	// For power.
+	Target string `json:"target"`
+	// For terminals.
+	Data string `json:"data"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
 }
 
 type offer struct {
@@ -113,6 +121,15 @@ func (c *Client) once(ctx context.Context) error {
 		offers = append(offers, offer{s.Name, s.Kind(), s.Hash()})
 	}
 	hello := map[string]any{"type": "hello", "version": Version, "servers": offers, "specs": Specs()}
+	if c.Power != nil {
+		hello["power"] = c.Power.Offer()
+	}
+	if c.Shells != nil {
+		hello["terminals"] = c.Shells.Offer()
+	}
+	// Terminals end with the connection they were opened on.
+	connected, gone := context.WithCancel(ctx)
+	defer gone()
 	if c.Runs != nil {
 		hello["runs"] = c.Runs.Offer()
 		hello["active"] = c.Runs.Known()
@@ -150,6 +167,21 @@ func (c *Client) once(ctx context.Context) error {
 		switch {
 		case m.Type == "call":
 			go c.answer(ctx, conn, m)
+		case m.Type == "power" && c.Power != nil:
+			go func() {
+				work, cancel := context.WithTimeout(ctx, time.Minute)
+				defer cancel()
+				res, err := c.Power.Do(work, m.Target, m.Action)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
+		case strings.HasPrefix(m.Type, "term-"):
+			c.terminal(connected, conn, m)
 		case c.Runs == nil:
 		case m.Type == "review":
 			go func() {
@@ -175,6 +207,29 @@ func (c *Client) once(ctx context.Context) error {
 		case m.Type == "watch":
 			c.Runs.Watch(m.On)
 		}
+	}
+}
+
+// terminal handles one message of a terminal. Keystrokes are handled in the order they came.
+func (c *Client) terminal(ctx context.Context, conn *websocket.Conn, m call) {
+	if c.Shells == nil {
+		return
+	}
+	switch m.Type {
+	case "term-open":
+		c.Shells.Open(ctx, m.ID, m.Target, m.Cols, m.Rows, func(data string, closed bool) {
+			kind := "term"
+			if closed {
+				kind = "term-closed"
+			}
+			_ = conn.Write(ctx, websocket.MessageText, raw(map[string]any{"type": kind, "id": m.ID, "data": data}))
+		})
+	case "term-in":
+		c.Shells.Input(m.ID, m.Data)
+	case "term-size":
+		c.Shells.Resize(m.ID, m.Cols, m.Rows)
+	case "term-close":
+		c.Shells.Close(m.ID)
 	}
 }
 

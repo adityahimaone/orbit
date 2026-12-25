@@ -3,7 +3,8 @@ import { locale, t, tx } from './i18n'
 export type SourceState = { source: string; state: 'live' | 'stale' | 'never'; ok_at: number; tried_at: number; error?: string }
 export type Node = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; lat: number | null; lon: number | null; self: boolean
   spec?: { cpu?: string; cores?: number; mem_total?: number; disk_total?: number; os?: string; gpu?: string }
-  relay?: string; last_seen?: string; key_expiry?: string }
+  relay?: string
+  exit?: boolean; last_seen?: string; key_expiry?: string }
 export type Params = Record<string, string | number>
 export type Item = { key: string; module: string; severity: 'danger' | 'warn'; code: string; params: Params; detail: string }
 

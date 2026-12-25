@@ -149,6 +149,9 @@ Then Settings > Telegram > Send a test. Anything that is broken at that moment i
 What to send decides which modules send. Messages contain app and device names, and titles of cards, threads and reminders
 if you switch those modules on, so use a private chat.
 
+Devices send alerts too: a device in `ORBIT_IMPORTANT_NODES` that drops or comes back, a disk at 90%, a Tailscale
+key that expires soon, and a silent agent.
+
 Orbit can not report its own outage. The agent package therefore installs `orbit-watch.timer`, which uses the VPS's own
 `vps-notify.sh` when Orbit has not accepted data for 15 minutes. Check it with `systemctl list-timers orbit-watch.timer`.
 
@@ -390,6 +393,49 @@ Safety:
 Where it works: made for a Mac or a Windows PC. The hardened systemd unit of a server can not write to your folders, so on
 the VPS run `orbit-link` as your own user instead if you want runs there. On Windows, Command Code is looked for as `cmdc`,
 never as `cmd`, which is the system's shell.
+
+### Power: turn a PC on and off (optional)
+
+Add a `power` part to `link.json` on the VPS. Each command is a program with its arguments, with its full path, run
+without a shell. The Tuya key stays where your script reads it, such as `~/bin/tuya.conf`. Orbit never sees a command
+or a key; it sends the name of the target and of the action.
+
+```json
+"power": [{
+  "id": "pc",
+  "device": "windows",
+  "on": ["/home/you/switchyard/scripts/power/pc-on"],
+  "shutdown": ["/home/you/switchyard/scripts/power/win-off"],
+  "cut": ["/home/you/switchyard/scripts/power/plug-force", "off"],
+  "live": ["/home/you/switchyard/scripts/power/plug", "live"],
+  "energy": ["/home/you/switchyard/scripts/power/plug", "energy", "7"],
+  "tariff": 1444.70
+}]
+```
+
+`device` is the name in Tailscale. The scripts use your SSH keys, so run `orbit-link` on the VPS as your own user, as
+for runs. `orbit-link check` lists the targets; restart `orbit-link` after a change. The buttons appear on Devices and
+ask for your passkey; cutting the outlet also asks you to type the name. Switching the Devices module or the computer
+off removes them. `tariff` is rupiah per kWh and only multiplies what the plug reports.
+
+### Terminal: a shell on a server from Orbit (optional)
+
+**This is the most powerful thing Orbit can do. Leave it off unless you want it.** A `terminals` part in `link.json`
+lets you type in Orbit and have the VPS run `ssh` to a host you named:
+
+```json
+"terminals": [{ "id": "tokyo", "device": "tokyo", "ssh": "orbit@tokyo" }]
+```
+
+- `ssh` is a host from `~/.ssh/config` or `user@host`. Orbit never sends a host or a command, only the id and your
+  keys. Make a user for this on each server instead of using root, and connect once by hand so that its host key is
+  known: unknown keys are refused, and so are password prompts.
+- Run `orbit-link` on the VPS as your own user (or a user with that key). Not on Windows.
+- Each session asks for your passkey. At most two at once, closed after 15 minutes without typing, and by **Close all
+  sessions**, the Devices switch or the computer's switch. Orbit logs who, where and how long, never what was typed.
+- No agent can use it: it is not an MCP tool and agent tokens can not open it.
+- The text passes through your Cloudflare account. It is not stored there.
+- Do not list an office machine.
 
 ### Skills on your own computer (optional)
 
