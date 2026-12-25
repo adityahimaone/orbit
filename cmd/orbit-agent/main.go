@@ -56,8 +56,24 @@ func main() {
 	if *demo {
 		sources = agent.Demo()
 	}
+	var pinger *agent.Pinger
+	// Sends the devices with the pings since last time. It says whether somebody watches.
+	devices := func(ctx context.Context) (time.Time, bool, error) {
+		body := map[string]any{}
+		for name, part := range agent.Snapshot(ctx, sources) {
+			body[name] = part
+		}
+		if pinger != nil {
+			if net := pinger.Take(); net != nil {
+				body["net"] = net
+			}
+		}
+		return agent.PushWatched(ctx, cfg, "devices", body)
+	}
+	watched := false
 	push := func(ctx context.Context) error {
-		cronAt, err := agent.Push(ctx, cfg, "devices", agent.Snapshot(ctx, sources))
+		cronAt, watch, err := devices(ctx)
+		watched = watch
 		// Two requests, so a token without the services scope still delivers the devices.
 		var more error
 		if *demo {
@@ -74,8 +90,14 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if !*once && !*demo && env("ORBIT_PING", "1") != "0" {
+		pinger = agent.NewPinger(env("ORBIT_TAILSCALE_BIN", "tailscale"))
+		go pinger.Run(ctx)
+	}
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
+	quick := time.NewTicker(10 * time.Second)
+	defer quick.Stop()
 	for {
 		err := push(ctx)
 		if err != nil && ctx.Err() == nil {
@@ -87,10 +109,21 @@ func main() {
 			}
 			return
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
+	wait:
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				break wait
+			case <-quick.C:
+				// Somebody is looking: the charts move every ten seconds until they leave.
+				if watched {
+					if _, watch, err := devices(ctx); err == nil {
+						watched = watch
+					}
+				}
+			}
 		}
 	}
 }

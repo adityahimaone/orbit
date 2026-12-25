@@ -126,6 +126,15 @@ The first numbers arrive within 15 minutes; Cloudflare keeps 31 days and Orbit k
 refuses is named on the page, the rest still shows. For GitHub Actions minutes, add the **Plan: Read** account
 permission to the fine-grained token in `ORBIT_GITHUB_TOKEN`. Alerts go out at 70% and 90% of a limit.
 
+### Connection chart and hardware
+
+A new `orbit-agent` pings every device with `tailscale ping` every 5 seconds and sends the results with its minute
+push. Install it the same way as before; no new setting. `ORBIT_PING=0` in `/etc/orbit/agent.env` turns it off. The
+chart says how the VPS reaches a device. While a chart of the last hour is open, the agent sends every 10 seconds.
+
+Hardware of Linux and macOS comes from Tailmon. Windows has no probe there, so a PC shows its hardware when it runs a
+new `orbit-link` whose host name is the same as its Tailscale name.
+
 ### Telegram alerts
 
 You can use the bot that already sends the VPS watchdog's messages, or make a new one with @BotFather and send it

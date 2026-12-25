@@ -38,7 +38,7 @@ describe('D1 writes', () => {
       h.advance(60)
       await h.app.scheduled(h.env)
       const at = new Date(h.clock.now).toISOString()
-      expect((await h.call('POST', '/api/agent/devices', { tailscale: { collected_at: at, nodes: nodes(minute) } }, headers)).status).toBe(200)
+      expect((await h.call('POST', '/api/agent/devices', { tailscale: { collected_at: at, nodes: nodes(minute) }, net: { at: Math.floor(h.clock.now / 1000), nodes: Object.fromEntries(nodes(minute).map((n) => [n.name, { ms: Array(12).fill(20 + minute), via: 'direct' }])) } }, headers)).status).toBe(200)
       expect((await h.call('POST', '/api/agent/services', { services: { collected_at: at, units: [], timers: [] } }, headers)).status).toBe(200)
     }
     const perDay = Math.round((count.written / minutes) * 1440)

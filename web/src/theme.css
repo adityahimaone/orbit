@@ -299,6 +299,13 @@ path.area{fill:var(--act);opacity:.16}
 .line{fill:none;stroke:var(--act2);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .limit{fill:none;stroke:var(--dng);stroke-width:1.5;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
 .chart{display:block;width:100%;height:90px}
+.ekg{display:block;width:100%;height:120px;touch-action:pan-y}
+.ekg path{fill:none;vector-effect:non-scaling-stroke}
+.ekg .line{stroke:var(--act);stroke-width:1.5}
+.ekg .p95{stroke:var(--ink2);stroke-width:1;opacity:.45}
+.ekg .lost{stroke:var(--dng);stroke-width:2}
+.ekg .cursor{stroke:var(--line);stroke-width:1}
+.ekgread{font-family:var(--mono);font-size:12px}
 
 .anchor{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,8fr);gap:16px;align-items:start}
 .attentionwrap{min-width:0;border-radius:16px;scroll-margin-top:72px}
@@ -702,4 +709,4 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .budget i{display:block;height:100%;min-width:2px;background:var(--act)}
 .budget.warn i{background:var(--wrn)}
 .budget.danger i{background:var(--dng)}
-.sql{display:block;max-width:46ch;font:12px/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-weight:400}
+.sql{display:block;max-width:46ch;font:12px/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-weight:400;min-width:15rem}
