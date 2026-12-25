@@ -12,6 +12,7 @@ import { registryReads, registryWrites } from '../mcpregistry.ts'
 import { callTool, type Definition, discover, type Found, McpError, PLACE } from '../mcp.ts'
 import { accessToken, type ApiSignIn, callbackUrl, checkSignIn, listClients, oauthWrites, refused, revoke } from '../oauth.ts'
 import { importReads, importWrites } from '../skill-imports.ts'
+import { versionReads, versionWrites } from '../skill-versions.ts'
 import { skillReads, skillWrites } from '../skills.ts'
 import type { Item, Module, Read, Registry, Settled, Source, Write } from '../registry.ts'
 import { type Rule, ruleQuery, ruleWrites, strictest } from '../rules.ts'
@@ -206,7 +207,7 @@ const reads: Read[] = [
   ...approvalReads,
   ...registryReads,
   ...skillReads,
-  ...importReads,
+  ...importReads, ...versionReads,
   ...viewReads,
   { path: new RegExp(`^connections/${ID}/tools/([^/]+)$`), run: async (reg, [id, name]) => {
     const t = await reg.db.prepare('SELECT * FROM tools WHERE connection = ? AND name = ?').bind(id, decode(name)).first<ToolRow>()
@@ -248,7 +249,7 @@ const writes: Write[] = [
   ...registryWrites,
   ...ruleWrites,
   ...skillWrites,
-  ...importWrites,
+  ...importWrites, ...versionWrites,
   ...viewWrites(reader),
   ...machineWrites(async (reg, id) => sync(reg, await one(reg, id)), MAX_CONNECTIONS),
   ...oauthWrites(async (reg, id) => sync(reg, await one(reg, id))),

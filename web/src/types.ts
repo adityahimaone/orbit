@@ -49,7 +49,7 @@ export type CatalogueApp = { id: string; name: string; url: string; access: 'oau
 /** An app to add. One that was pasted brings its key and where that goes. */
 export type NewApp = CatalogueApp & { token?: string; place?: string }
 export type SkillInfo = { name: string; description: string; enabled: boolean; source: string; updated_at: number; files: number }
-export type SkillImport = { name: string; description: string; source: string; sender: string; files: number; known: boolean; at: number }
+export type SkillImport = { name: string; description: string; source: string; sender: string; files: number; known: boolean; at: number; hash: string; scripts: number; runs: boolean }
 export type OAuthClient = { issuer: string; client_id: string; source: 'auto' | 'manual'; created_at: number }
 export type Tools = { catalogue: CatalogueApp[]; clients: OAuthClient[]; callback: string; document_ready: boolean; machines: Machine[]; vault: boolean; agents_ready: boolean; agents: HubAgent[]; max_connections: number; connections: Connection[]; tools: Tool[]; rules: ToolRule[]; sources: SourceState[] }
 export type AlertConfig = { configured: boolean; enabled: boolean; sent_at: number; error: string }

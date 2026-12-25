@@ -4,12 +4,15 @@
 export type Skill = { name: string; description: string; body: string }
 export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 export const MAX_SKILL = 60_000
+export const MAX_ABOUT = 4000
 
 /** Another file in the folder of a skill, such as a reference or a script. */
 export type SkillFile = { path: string; text: string }
-export const MAX_FILES = 60
-export const MAX_FILE = 100_000
-export const MAX_FOLDER = 400_000
+// D1 holds at most 2 MB in a row, and all files of a skill are copied in one query.
+// Both are in bytes. The same limits are in internal/link/skills.go.
+export const MAX_FILES = 2000
+export const MAX_FILE = 1_500_000
+export const MAX_FOLDER = 16_000_000
 
 /**
  * A path inside the folder that is safe on every computer: no way out, no hidden file, no name
@@ -20,6 +23,9 @@ export const filePath = (p: string) => p.length <= 200 && p.split('/').length <=
 
 /** Claude Code runs these while it loads a skill. */
 export const RUNS = /!`|```!|~~~!/
+
+/** Files that a program can run, or whose kind is not known. Only the usual texts are left out. */
+export const canRun = (path: string) => !/(\.(md|mdx|txt|csv|tsv|json|ya?ml|toml|css|html|xml)|(^|\/)(licen[cs]e|notice|readme|changelog|codeowners)[^/.]*)$/i.test(path)
 
 const plain = (v: string) => v.trim().replace(/^"([\s\S]*)"$|^'([\s\S]*)'$/, (_, d, s) => d?.replace(/\\(["\\])/g, '$1') ?? s.replace(/''/g, "'"))
 

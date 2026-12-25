@@ -74,6 +74,7 @@ export const appMark: Record<'up' | 'degraded' | 'down' | 'unknown' | 'paused', 
 export const ms = (v: number | null) => (v === null ? '—' : `${number(Math.round(v))} ms`)
 /** Rounds down, so 99.99% with one failure never reads as 100%. */
 export const percent = (v: number | null) => (v === null ? '—' : `${number(Math.floor(v * 100) / 100)}%`)
+export const fileSize = (v: number) => (v < 1000 ? `${number(v)} B` : v < 1e6 ? `${number(Math.round(v / 1000))} KB` : `${number(Math.round(v / 1e5) / 10)} MB`)
 export const gigabytes = (v: number) => `${number(Math.round(v / 1024 ** 3))} GB`
 export const bytes = (v: number | null) => (v === null ? '—' : `${number(Math.round(v / 1024 / 1024))} MB`)
 

@@ -35,7 +35,11 @@ orbit-link skills send list the skills on this computer that did not come from O
 orbit-link skills send NAME...  show which files of these would be sent
     --from OWNER/REPO  all that npx skills got from this repository
     --npx              all that npx skills got from GitHub
+    --force            also large ones, such as a skill that is a whole repository
     --write            send them; they wait in Orbit until you have read them
+orbit-link skills update [NAME...]  compare the skills that Orbit has with this computer
+    --write            run npx skills update -g, then send what changed for your review
+    --no-npx           only send, do not run npx
 orbit-link vault       count reused, weak and old passwords in Bitwarden and send the numbers
     --list             also show here which logins they are
     --leaks            also ask Have I Been Pwned, with 5 characters of a hash per password

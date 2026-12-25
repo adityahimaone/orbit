@@ -478,9 +478,26 @@ orbit-link skills send --from OWNER/REPO --write        # send them
 ```
 
 You can also name skills, or use `--npx` for everything that `npx skills` got from GitHub. Each skill waits on MCP hub > Skills until
-you have read its files and approved it. Nothing reaches an agent before that. Of the header only name and description are kept.
-A skill with what looks like a key, or with an office name in it, is not sent at all. Files that are hidden, not text or over
-100 KB stay on the computer, and the review page names them. Do not send skills of your employer.
+you approve it. Nothing reaches an agent before that. The list marks skills that have scripts or a command that runs on load. You can
+pick several and approve them together, but a skill without scripts can still tell an agent to do something harmful.
+
+Of the header only name and description are kept. A skill with what looks like a key, or with an office name in it, is not sent at all.
+Files that are hidden or not text stay on the computer, and the review page names them. Do not send skills of your employer.
+
+Files over 100 KB, and skills with more than 60 files or 400 KB of text, need `--force`. The limits of Orbit are 2,000 files, 1.5 MB
+for one file and 16 MB for a skill. Such a skill is often a whole repository, and the page then opens the files only when you click.
+
+**New versions.** This compares the skills that Orbit has with the ones on this computer:
+
+```sh
+orbit-link skills update             # compare only
+orbit-link skills update --write     # run `npx skills update -g`, then send what changed
+```
+
+Only files that Orbit does not have yet are sent. The review shows what was added and removed. `--no-npx` leaves out the first part,
+which changes the skills on this computer before you review them here. A version that you refused is not sent again. Your own edits in
+Orbit stay until the skill changes on the computer, and the review then shows both. Orbit keeps the last five versions of a skill:
+open the skill, choose a version, and go back.
 
 ### Bitwarden (optional)
 

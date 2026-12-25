@@ -21,11 +21,87 @@ type LocalSkill struct{ Name, Dir, Source string }
 
 // Parcel is a whole skill on its way to Orbit, where it waits until the owner has read it.
 type Parcel struct {
-	Name    string      `json:"name"`
-	Text    string      `json:"text"`
-	Source  string      `json:"source"`
-	Files   []SkillFile `json:"files"`
-	LeftOut []string    `json:"left_out"`
+	Name, Text, Source string
+	Files              []SkillFile
+	LeftOut            []string
+}
+
+// Most skills are smaller than this. A larger one is often a whole repository, which nobody
+// reads to the end, so the owner has to say that it should go.
+const (
+	usualFiles  = 60
+	usualFile   = 100_000
+	usualFolder = 400_000
+)
+
+// ErrLarge says that a skill needs the owner's word before it is sent.
+var ErrLarge = errors.New("add --force to send it anyway")
+
+// Mark is the checksum of the whole skill. Orbit makes the same one in worker/src/skill-imports.ts.
+func (p Parcel) Mark() string {
+	all := append([]SkillFile{{Path: skillFile, Hash: sum([]byte(p.Text))}}, p.Files...)
+	slices.SortFunc(all, func(a, b SkillFile) int { return strings.Compare(a.Path, b.Path) })
+	var out strings.Builder
+	for _, f := range all {
+		out.WriteString(f.Hash + "  " + f.Path + "\n")
+	}
+	return sum([]byte(out.String()))
+}
+
+// Post sends one document to Orbit and reads the answer.
+type Post func(kind string, v, into any) error
+
+// Send offers the skill with the checksums of its files, then sends only the texts that Orbit
+// does not have yet. It returns "waiting", or "same" when the library holds exactly this.
+func (p Parcel) Send(post Post) (string, error) {
+	type file struct {
+		Path string `json:"path"`
+		Hash string `json:"hash"`
+	}
+	files, texts := []file{}, map[string]string{}
+	for _, f := range p.Files {
+		files = append(files, file{f.Path, f.Hash})
+		texts[f.Hash] = f.Text
+	}
+	offer := map[string]any{"name": p.Name, "text": p.Text, "source": p.Source, "files": files, "left_out": append([]string{}, p.LeftOut...)}
+	for range 2 {
+		var got struct {
+			State string   `json:"state"`
+			Need  []string `json:"need"`
+		}
+		if err := post("skills", offer, &got); err != nil {
+			return "", err
+		}
+		if got.State != "send" {
+			return got.State, nil
+		}
+		var part []string
+		size := 0
+		flush := func() error {
+			if len(part) == 0 {
+				return nil
+			}
+			err := post("skill-texts", map[string]any{"texts": part}, &struct{}{})
+			part, size = nil, 0
+			return err
+		}
+		for _, h := range got.Need {
+			t, ok := texts[h]
+			if !ok {
+				return "", errors.New("Orbit asked for a file that is not part of the skill")
+			}
+			if size+len(t) > 1_000_000 || len(part) == 500 {
+				if err := flush(); err != nil {
+					return "", err
+				}
+			}
+			part, size = append(part, t), size+len(t)
+		}
+		if err := flush(); err != nil {
+			return "", err
+		}
+	}
+	return "", errors.New("Orbit did not keep the files")
 }
 
 var (
@@ -91,8 +167,8 @@ func LocalSkills(home string) ([]LocalSkill, error) {
 }
 
 // Pack reads a skill. A file that can not be reviewed as text stays here and is named. A key or
-// a word from the office stops the whole skill.
-func (s LocalSkill) Pack() (Parcel, error) {
+// a word from the office stops the whole skill. Without force it takes only the usual size.
+func (s LocalSkill) Pack(force bool) (Parcel, error) {
 	p := Parcel{Name: s.Name, Source: s.Source, Files: []SkillFile{}, LeftOut: []string{}}
 	if office.MatchString(s.Dir) || office.MatchString(s.Source) {
 		return p, errors.New("it belongs to the office")
@@ -126,7 +202,7 @@ func (s LocalSkill) Pack() (Parcel, error) {
 		if err != nil {
 			return err
 		}
-		if info.Size() > skillMaxFile {
+		if info.Size() > skillMaxFile || (info.Size() > usualFile && !force) {
 			if main {
 				return errors.New("its SKILL.md is too long")
 			}
@@ -151,12 +227,12 @@ func (s LocalSkill) Pack() (Parcel, error) {
 			return fmt.Errorf("%s names the office", path)
 		}
 		if size += len(b); size > skillMaxFolder {
-			return errors.New("it is too large")
+			return fmt.Errorf("it is too large, the limit is %d MB of text", skillMaxFolder/1_000_000)
 		}
 		if main {
 			p.Text = string(b)
 		} else {
-			p.Files = append(p.Files, SkillFile{Path: path, Text: string(b)})
+			p.Files = append(p.Files, SkillFile{Path: path, Hash: sum(b), Text: string(b)})
 		}
 		return nil
 	})
@@ -164,7 +240,10 @@ func (s LocalSkill) Pack() (Parcel, error) {
 		err = errors.New("its SKILL.md is empty")
 	}
 	if err == nil && len(p.Files) > skillMaxFiles {
-		err = errors.New("it has too many files")
+		err = fmt.Errorf("it has %d files, the limit is %d", len(p.Files), skillMaxFiles)
+	}
+	if err == nil && !force && (len(p.Files) > usualFiles || size > usualFolder) {
+		err = fmt.Errorf("it is large, with %d files and %.1f MB of text: %w", len(p.Files)+1, float64(size)/1e6, ErrLarge)
 	}
 	if len(p.LeftOut) > 200 {
 		p.LeftOut = append(p.LeftOut[:199], "...")

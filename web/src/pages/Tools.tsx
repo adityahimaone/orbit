@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { age, dateTime } from '../format'
-import { t } from '../i18n'
+import { t, skillsWords } from '../i18n'
 import { useLive } from '../live'
 import { connectionStatus, installed, signedOut } from '../mcp'
 import { locate } from '../nav'
@@ -26,7 +26,7 @@ const Machines = lazy(() => import('../parts/Machines'))
 const Paste = lazy(() => import('../parts/Paste'))
 const Rules = lazy(() => import('../parts/Rules'))
 const SignIn = lazy(() => import('../parts/SignIn'))
-const Skills = lazy(() => import('../parts/Skills'))
+const Skills = lazy(async () => (await Promise.all([import('../parts/Skills'), skillsWords()]))[0])
 const ToolTable = lazy(() => import('../parts/ToolTable'))
 const Views = lazy(() => import('../parts/Views'))
 

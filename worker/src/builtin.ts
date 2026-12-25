@@ -68,7 +68,7 @@ const tools: Record<string, Tool> = {
     const s = await readSkill(reg, a.name)
     return s ? s.body : null
   } },
-  read_skill_file: { description: 'Another file of a skill, such as a reference or a script. `read_skill` lists them.', input: { name: { type: 'string', description: 'The name of the skill.' }, path: { type: 'string', description: 'The path that `read_skill` listed.' } }, required: ['name', 'path'], run: (reg, a) => readSkillFile(reg, a.name, a.path) },
+  read_skill_file: { description: 'Another file of a skill, such as a reference or a script. `read_skill` lists them. A path that ends with a slash lists that folder.', input: { name: { type: 'string', description: 'The name of the skill.' }, path: { type: 'string', description: 'The path that `read_skill` listed.' }, from: { type: 'integer', description: 'Where to go on in a long file.' } }, required: ['name', 'path'], run: (reg, a) => readSkillFile(reg, a.name, a.path, a.from) },
 }
 
 const listed = Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: { type: 'object', properties: t.input ?? {}, ...(t.required ? { required: t.required } : {}) }, annotations: { readOnlyHint: !t.writes, ...(t.writes ? { destructiveHint: !!t.destroys } : {}), openWorldHint: false } }))

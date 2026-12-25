@@ -46,9 +46,9 @@ const (
 	skillFile = "SKILL.md"
 	maxSkill  = 256 * 1024
 	// The same limits as in Orbit, in web/src/skill.ts.
-	skillMaxFiles  = 60
-	skillMaxFile   = 100_000
-	skillMaxFolder = 400_000
+	skillMaxFiles  = 2000
+	skillMaxFile   = 1_500_000
+	skillMaxFolder = 16_000_000
 )
 
 var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
