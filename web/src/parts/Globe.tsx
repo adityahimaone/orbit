@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { pct, status, type Node } from '../format'
 import { t } from '../i18n'
 import land from '../land.json'
 import { Dot, Segmented } from '../ui/kit'
 import { Button } from '../ui/button'
+import { Look } from '../ui/plot'
 import { Scroll } from '../ui/scroll'
 
 const vec = (lat: number, lon: number) => {
@@ -16,15 +17,22 @@ for (let i = 0; i < land.length; i += 2) dots.push(vec(land[i + 1], land[i]))
 type Metric = 'disk' | 'mem' | 'status'
 const HOME = [95, 14]
 
-const value = (n: Node, m: Metric) => (m === 'status' ? (n.online === null ? '—' : n.online ? t('globe.online') : t('globe.down')) : pct(m === 'disk' ? n.disk_pct : n.mem_pct))
+/** Empty when there is nothing to show: a device without a reading gets its name only, not a dash. */
+const value = (n: Node, m: Metric) => {
+  if (m === 'status') return n.online === null ? '' : n.online ? t('globe.online') : t('globe.down')
+  const v = m === 'disk' ? n.disk_pct : n.mem_pct
+  return v === null ? '' : pct(v)
+}
 
 export default function Globe({ nodes, stale, limit }: { nodes: Node[]; stale: boolean; limit: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [metric, setMetric] = useState<Metric>('disk')
   const [picked, setPicked] = useState('')
+  const { off = [] } = useContext(Look)
+  const values = !stale && !off.includes('value')
   const view = useRef({ target: HOME.slice(), now: HOME.slice(), dirty: true })
-  const data = useRef({ nodes, stale, limit, metric, picked })
-  data.current = { nodes, stale, limit, metric, picked }
+  const data = useRef({ nodes, stale, limit, metric, picked, values })
+  data.current = { nodes, stale, limit, metric, picked, values }
   view.current.dirty = true
 
   useEffect(() => {
@@ -34,7 +42,7 @@ export default function Globe({ nodes, stale, limit }: { nodes: Node[]; stale: b
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw)
       const v = view.current
-      const { nodes, stale, limit, metric, picked } = data.current
+      const { nodes, stale, limit, metric, picked, values } = data.current
       const moving = !still.matches && !stale
       const turning = Math.abs(v.target[0] - v.now[0]) + Math.abs(v.target[1] - v.now[1]) > 0.1
       if (document.hidden || (!moving && !turning && !v.dirty)) return
@@ -124,7 +132,7 @@ export default function Globe({ nodes, stale, limit }: { nodes: Node[]; stale: b
         }
         if (n.name === picked) { g.strokeStyle = color('ink'); g.beginPath(); g.arc(x, y, r + 7, 0, 7); g.stroke() }
 
-        const text = `${n.name}  ${stale ? '—' : value(n, metric)}`
+        const text = [n.name, values && value(n, metric)].filter(Boolean).join('  ')
         g.font = "600 12px 'Inter Tight', sans-serif"
         const bw = g.measureText(text).width + 18, bh = 24
         const bx = Math.max(4, Math.min(w - bw - 4, x + 12))
@@ -166,23 +174,20 @@ export default function Globe({ nodes, stale, limit }: { nodes: Node[]; stale: b
   }
 
   return (
-    <section className="card globe" aria-label={t('globe.label')}>
-      <header className="cardhead">
-        <div><h2>{t('globe.title')}</h2><p className="m">{stale ? t('globe.frozen') : t('globe.live')}</p></div>
-        <Segmented label={t('globe.metric')} value={metric} onChange={setMetric} options={[['disk', t('globe.disk')], ['mem', t('globe.memory')], ['status', t('globe.status')]]} />
-      </header>
-      <div className="well">
+    <div className="mapbody">
+      <Segmented label={t('globe.metric')} value={metric} onChange={setMetric} options={[['disk', t('globe.disk')], ['mem', t('globe.memory')], ['status', t('globe.status')]]} />
       <canvas ref={ref} onPointerDown={spin} role="img" aria-label={t('globe.canvas')} />
       {!!nodes.length && !nodes.some((n) => n.lat !== null) && <p className="m empty">{t('globe.noPlace')}</p>}
-      <Scroll label={t('globe.label')} axis="horizontal"><div className="chips">
-        {nodes.map((n) => (
-          <Button key={n.name} type="button" aria-pressed={picked === n.name} onClick={() => pick(n)}>
-            <span className="status"><Dot s={stale ? 'unknown' : status(n, limit)} />{n.name}</span>
-            <strong>{stale ? '—' : value(n, metric)}</strong>
-          </Button>
-        ))}
-      </div></Scroll>
-      </div>
-    </section>
+      {!off.includes('devices') && (
+        <Scroll label={t('globe.label')} axis="horizontal"><div className="chips">
+          {nodes.map((n) => (
+            <Button key={n.name} type="button" aria-pressed={picked === n.name} onClick={() => pick(n)}>
+              <span className="status"><Dot s={stale ? 'unknown' : status(n, limit)} />{n.name}</span>
+              {values && value(n, metric) && <strong>{value(n, metric)}</strong>}
+            </Button>
+          ))}
+        </div></Scroll>
+      )}
+    </div>
   )
 }

@@ -4,7 +4,7 @@ import type { PageProps } from '../App'
 import { age, appMark, attentionTitle, certDays, moduleName, ms, number, pct, rank, status, type Item, type Mark, type SourceState } from '../format'
 import { quoteKey, timeSlot } from '../greeting'
 import { t } from '../i18n'
-import type { Widget, WidgetCols } from '../layout'
+import type { Widget, WidgetCols, WidgetRows } from '../layout'
 import { useLive } from '../live'
 import {
   ActivityWidget, AppsWidget, DatabasesWidget, DeploysWidget, DeviceBarsWidget, DiskWidget, GitHubWidget, HarnessWidget, JevWidget, KanbanWidget, LogsWidget, MailWidget, NextWidget, RunsWidget,
@@ -47,11 +47,12 @@ type View =
 
 // A fresh Hub fills four columns without a hole. The other widgets are in "Edit widgets", and a hidden widget never
 // asks the server for its data.
-const w = (id: string, wide: WidgetCols, hidden = false): Widget => ({ id, w: wide, h: 1, hidden })
+const w = (id: string, wide: WidgetCols, hidden = false, high: WidgetRows = 1): Widget => ({ id, w: wide, h: high, hidden })
 const DEFAULTS: Widget[] = [
   w('issues', 4), w('apps', 2), w('disk', 2), w('runs', 2), w('github', 2), w('tls', 1), w('next', 1), w('bars', 1), w('activity', 1),
   w('memory', 1, true), w('deploys', 2, true), w('databases', 2, true), w('mail', 2, true), w('jev', 1, true), w('kanban', 2, true), w('t3', 1, true),
   w('tools', 2, true), w('harness', 2, true), w('usage', 2, true), w('vault', 2, true), w('logs', 2, true),
+  w('map', 4, false, 3),
 ]
 
 const owner: Record<string, View> = {
@@ -76,6 +77,7 @@ const owner: Record<string, View> = {
   usage: 'usage',
   vault: 'vault',
   logs: 'logs',
+  map: 'all',
 }
 
 type Line = { name: string; module: string; mark: Mark; status: string; at: number; value: string; to: string }
@@ -265,6 +267,12 @@ export default function Hub({ go, url }: PageProps) {
       icon: 'key',
       body: (setSource) => <VaultWidget setSource={setSource} />,
     },
+    map: {
+      title: t('globe.title'),
+      source: stale ? t('globe.frozen') : sourceFresh(devices.data?.sources, 'tailscale', now),
+      icon: 'dev',
+      body: () => <Suspense fallback={<Skeleton />}><Globe nodes={nodes} stale={stale} limit={limit} /></Suspense>,
+    },
     logs: {
       title: t('widget.logs'),
       source: t('source.records'),
@@ -355,10 +363,6 @@ export default function Hub({ go, url }: PageProps) {
         edit={edit}
         items={Object.fromEntries(Object.entries(widgets).filter(([id]) => view === 'all' || owner[id] === view || owner[id] === 'all'))}
       />
-
-      <Suspense fallback={<section className="card globe"><div className="well"><Skeleton /></div></section>}>
-        <Globe nodes={nodes} stale={stale} limit={limit} />
-      </Suspense>
 
       <Card
         title={t('hub.sources')} className="all"

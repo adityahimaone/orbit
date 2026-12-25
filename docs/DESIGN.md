@@ -52,6 +52,7 @@ The data decides the chart ([ADR 4](adr/0004-data-decides-the-chart.md)), the fe
 | Which way did agent runs go? | Flow, large sizes only |
 
 - Colours come from `--g`, `--g1` to `--g4` of the nearest `[data-group]`. Green, amber and red are for status only.
+- A dial carries its number inside the ring. What does not fit goes under it, never over the arc.
 - Use the parts in `web/src/ui/plot.tsx`. They measure their space: names shorten in the middle, rows that do not fit
   become "+n more", dates thin out.
 - One axis has one unit and one order of magnitude. Otherwise draw two charts.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buckets, capacity, labelStep, shorten, squarify, treemap, type FlowLink, flowLayout, heights } from './plot'
+import { buckets, capacity, labelStep, shorten, squarify, treemap, type FlowLink, flowLayout, heights, dialFit } from './plot'
 
 const parts = (...v: number[]) => v.map((value, i) => ({ id: `${i}`, name: `n${i}`, value }))
 
@@ -67,4 +67,10 @@ it('blocks of a flow never overlap and ribbons stay inside their blocks', () => 
     expect(r.y0 + r.h0).toBeLessThanOrEqual(a.y + a.h + 0.01)
     expect(r.y1 + r.h1).toBeLessThanOrEqual(b.y + b.h + 0.01)
   }
+})
+
+it('the number of a dial stays inside the ring', () => {
+  expect(dialFit(200, '2,118', '118 over 2,000 min')).toEqual({ size: 32, value: true, sub: true })
+  expect(dialFit(120, '2,118', '118 over 2,000 min')).toMatchObject({ value: true, sub: false })
+  expect(dialFit(60, '2,118')).toMatchObject({ value: false })
 })
