@@ -16,7 +16,8 @@ func TestShownExamplesParse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := block.FindSubmatch(raw)
+		// Git on Windows checks files out with CRLF.
+		m := block.FindSubmatch([]byte(strings.ReplaceAll(string(raw), "\r\n", "\n")))
 		if m == nil {
 			t.Fatalf("%s: no runs example", src)
 		}
