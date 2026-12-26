@@ -68,7 +68,7 @@ export default function LinkEditor({ computer }: { computer: Computer }) {
     if (code === 'config_expired' || code === 'config_changed') {
       setProblem(t(code === 'config_changed' ? 'link.changedThere' : 'link.again'))
       setAsking(true)
-    } else if (e instanceof Error && e.name === 'NotAllowedError') toast(t('gate.cancelled'))
+    } else if (e instanceof Error && e.name === 'NotAllowedError') toast.info(t('gate.cancelled'))
     else setProblem((e as Error).message)
   }
 
@@ -92,7 +92,7 @@ export default function LinkEditor({ computer }: { computer: Computer }) {
       const proof = await sign(file, review.nonce, review.text)
       const res = await api<{ state: string; hash?: string }>(`${base}/save`, 'POST', { visit: file.visit, nonce: review.nonce, base: file.hash, text: review.text, proof })
       const saved = res.state === 'saved'
-      toast(t(saved ? 'link.saved' : 'link.sent'))
+      toast.success(t(saved ? 'link.saved' : 'link.sent'))
       setDraft(saved ? review.text : file.text)
       setFile(saved ? { ...file, text: review.text, hash: res.hash!, missing: review.missing, waiting: false } : { ...file, waiting: true })
       setReview(null)
@@ -104,7 +104,7 @@ export default function LinkEditor({ computer }: { computer: Computer }) {
   const load = async (name: string) => {
     try {
       setDraft((await api<{ text: string }>(`${base}/old`, 'POST', { visit: file!.visit, name })).text)
-      toast(t('link.loaded'))
+      toast.success(t('link.loaded'))
     } catch (e) { failed(e) }
   }
 

@@ -35,7 +35,7 @@ export default function ApiForm({ connection: c, vault, onClose }: { connection?
         setAll(operations)
         if (sign_in) setAt(sign_in)
         setPicked(new Set(operations.map((o) => o.name)))
-      }, (e) => toast(e.message))
+      }, (e) => toast.error(e.message))
     }
     return () => { current = false }
   }, [id])

@@ -19,6 +19,7 @@ export default {
     newDevice: 'New device', addDevice: 'Register this device', back: 'Back', leadNew: 'Enter your PIN to add a passkey on this device. Five wrong tries remove the PIN.', noPin: 'No PIN is set. On a device that is signed in, create one under Settings, Security, then reload this page.', already: 'This device already has a passkey for Orbit. Go back and continue with it.',
   },
   time: { never: 'never', now: 'just now' },
+  toast: { label: 'Notifications' },
   status: { ok: 'Healthy', warn: 'Warning', danger: 'Critical', off: 'Down', unknown: 'Unknown' },
   source: {
     unset: 'No source configured. See Settings, Sources.', refused: 'the service refused Orbit’s key or token', status: 'the service answered with status {{status}}', unreachable: 'the service did not answer', cutOff: 'calls are paused after repeated failures, see Settings, Sources', unknown: 'Orbit could not read the answer, details are in the Log', retryOne: 'Retry {{source}}', failed: 'failed {{age}}: {{error}}', stale: 'STALE', notSet: '{{source}}, not configured',

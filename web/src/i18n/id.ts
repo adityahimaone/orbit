@@ -20,6 +20,7 @@ export default {
     newDevice: 'Perangkat baru', addDevice: 'Daftarkan perangkat ini', back: 'Kembali', leadNew: 'Masukkan PIN untuk mendaftarkan passkey di perangkat ini. Salah lima kali, PIN dihapus.', noPin: 'PIN belum dibuat. Di perangkat yang sudah masuk, buat di Pengaturan, Keamanan, lalu muat ulang halaman ini.', already: 'Perangkat ini sudah punya passkey Orbit. Kembali lalu lanjut dengan passkey itu.',
   },
   time: { never: 'belum pernah', now: 'baru saja' },
+  toast: { label: 'Notifikasi' },
   status: { ok: 'Sehat', warn: 'Awas', danger: 'Bahaya', off: 'Mati', unknown: 'Tidak diketahui' },
   source: {
     unset: 'Sumber belum diatur. Lihat Pengaturan, Sumber.', refused: 'layanan menolak kunci atau token Orbit', status: 'layanan menjawab dengan status {{status}}', unreachable: 'layanan tidak menjawab', cutOff: 'panggilan dijeda setelah gagal berulang, lihat Pengaturan, Sumber', unknown: 'Orbit tidak bisa membaca jawabannya, rinciannya ada di Log', retryOne: 'Coba lagi {{source}}', failed: 'gagal {{age}}: {{error}}', stale: 'STALE', notSet: '{{source}}, belum diatur',

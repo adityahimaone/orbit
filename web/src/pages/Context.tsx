@@ -17,7 +17,7 @@ import { toast } from '../ui/toaster'
 const PAGE = 30
 const answer = (id: string, what: 'approve' | 'reject' | 'write', body?: unknown) =>
   send(`/api/m/context/proposals/${id}/${what}`, 'POST', body, t(what === 'write' ? 'context.wrote' : 'context.done'))
-const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast(t('context.copied')), () => toast(t('context.copyFailed')))
+const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success(t('context.copied')), () => toast.error(t('context.copyFailed')))
 
 function SourceForm({ data, onDone }: { data: ContextData; onDone?: () => void }) {
   const [connection, setConnection] = useState(data.connection)
