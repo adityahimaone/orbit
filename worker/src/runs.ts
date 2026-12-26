@@ -19,7 +19,7 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/
 /** The one form of a question that the computer reads, so that nothing is guessed. */
 const ASK = 'If you need a decision from the owner before you can go on, do not guess. End your answer with a block in exactly this form, and stop:\n```question\n{"question": "...", "options": ["...", "..."]}\n```'
 
-export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number }
+export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number }
 
 const link = (reg: Registry, machine: string) => reg.env.LINK?.get(reg.env.LINK.idFromName(machine))
 
@@ -30,7 +30,7 @@ const tell = async (reg: Registry, machine: string, path: string, what: unknown)
   try { return !!(await (await link(reg, machine)!.fetch(`https://link/${path}`, { method: 'POST', body: JSON.stringify(what) })).json<{ ok: boolean }>()).ok } catch { return false }
 }
 
-export const shownRun = ({ denied, question, session: _, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
+export const shownRun = ({ denied, question, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
 
 /** The computers that offer to run something, and what. */
 export async function targets(reg: Registry) {
@@ -91,7 +91,8 @@ const string = (v: unknown, max: number) => {
   return v.trim()
 }
 
-/** `answering`: the run goes on with what the harness asked about. */
+/** `answering`: the run goes on with what the harness asked about.
+ *  `b.wait`: a computer that is away gets the run when it connects. */
 export async function startRun(reg: Registry, actor: string, key: string, b: Record<string, unknown>, answering = false) {
   const c = await card(reg, key)
   if ((await board(reg, c.board_id)).archived_at) throw new HttpError(409, 'board_archived')
@@ -110,7 +111,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   const m = await reg.db.prepare("SELECT runs FROM machines WHERE id = ? AND enabled = 1 AND runs <> ''").bind(machine).first<{ runs: string }>()
   const w = m && (JSON.parse(m.runs) as RunOffer).workspaces.find((x) => x.id === workspace)
   if (!w || !w.harness.includes(harness)) throw new HttpError(409, 'not_offered')
-  if (!(await online(reg, machine))) throw new HttpError(409, 'machine_offline')
+  if (b.wait !== true && !(await online(reg, machine))) throw new HttpError(409, 'machine_offline')
 
   // Going on with a session only works where that session is.
   const last = b.resume === true ? await reg.db.prepare("SELECT session, created_at FROM runs WHERE card_id = ? AND machine = ? AND workspace = ? AND harness = ? AND started_at > 0 AND session <> '' ORDER BY created_at DESC, started_at DESC LIMIT 1")
@@ -130,7 +131,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   // One card has one run at a time: an index refuses the second of two that start together.
   try {
     await reg.db.batch([
-      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, permission, session, state, actor, created_at) VALUES (?,?,?,?,?,?,?,?,'queued',?,?)").bind(id, key, machine, workspace, harness, model, w.permission, session, actor, now),
+      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, permission, session, state, actor, created_at, prompt, resume) VALUES (?,?,?,?,?,?,?,?,'queued',?,?,?,?)").bind(id, key, machine, workspace, harness, model, w.permission, session, actor, now, prompt, last ? 1 : 0),
       reg.db.prepare("UPDATE cards SET status = 'in_progress', version = version + 1, updated_at = ? WHERE id = ?").bind(now, key),
       reg.db.prepare("INSERT INTO card_events (card_id, actor, kind, data, at) VALUES (?, ?, 'moved', json_object('from', ?, 'to', 'in_progress'), ?)").bind(key, actor, c.status, now),
     ])
@@ -138,7 +139,14 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     if (await busy(reg, key)) throw new HttpError(409, 'card_running')
     throw e
   }
-  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, files }))) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
+  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, files }))) {
+    if (b.wait !== true) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
+    else {
+      await reg.db.prepare('UPDATE runs SET waiting = 1 WHERE id = ?').bind(id).run()
+      // It may have connected in this very moment.
+      await tell(reg, machine, 'flush', { machine })
+    }
+  }
   return id
 }
 
@@ -205,11 +213,12 @@ export async function addFile(reg: Registry, key: string, b: Record<string, unkn
 }
 
 export async function stopRun(reg: Registry, actor: string, key: string) {
-  const r = await reg.db.prepare(`SELECT id, machine FROM runs WHERE card_id = ? AND state IN ${ACTIVE}`).bind(key).first<{ id: string; machine: string }>()
+  const r = await reg.db.prepare(`SELECT id, machine, waiting FROM runs WHERE card_id = ? AND state IN ${ACTIVE}`).bind(key).first<{ id: string; machine: string; waiting: number }>()
   if (!r) throw new HttpError(409, 'no_run')
   await record(reg.db, reg.now(), actor, 'kanban.run.stop', r.id)
   // A computer that is away can not be told now. It is told when it speaks of this run again.
-  if (!(await tell(reg, r.machine, 'stop', { id: r.id }))) await finishRun(reg.db, r.id, { ok: false, code: 'stopped', summary: '', denied: [] }, reg.now())
+  // A run that was never sent is nowhere to be stopped.
+  if (r.waiting || !(await tell(reg, r.machine, 'stop', { id: r.id }))) await finishRun(reg.db, r.id, { ok: false, code: 'stopped', summary: '', denied: [] }, reg.now())
 }
 
 export async function runLog(reg: Registry, id: string, after: number, wait: boolean) {

@@ -474,6 +474,10 @@ until you review and sign. An office clone with no telling name or remote can no
 `orbit-link check` shows the folders and whether each harness was found. On a card that moves **in steps**, open **Runs**, choose the computer and folder and press **Start run** (needs
 your passkey). With the same folder id on several computers, **Any computer** takes the one with the least to do.
 
+A card can keep its computer, folder, harness and model. Moving such a card to **To do** (from Backlog, Review or Failed), saving a new one there, or sending its work back
+starts the run, with your passkey. A computer that is away gets the run when it connects, within a day. A run that failed (the harness reported an error, gave no result, was cut off
+or never arrived) is tried twice more with the same words, then the card goes to Failed. Stops, time-outs and sign-in problems are not retried, and neither are runs that an agent started.
+
 What happens to your code:
 
 - In a git folder each card gets its own worktree on branch `sy/<card id>`, next to the key of `orbit-link`. Your checkout

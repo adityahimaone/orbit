@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { act, toast } from '../actions'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import type { PageProps } from '../App'
 import { number } from '../format'
 import { t } from '../i18n'
+import { startsOnMove, targetOf } from '../delegate'
+import { startCard } from '../delegateRun'
 import { canMove, type CardStatus, place, statuses } from '../kanban'
 import { reload, useLive } from '../live'
 import { type Card, KanbanColumn } from '../parts/KanbanColumn'
@@ -54,10 +56,24 @@ function Board({ view, card, open }: { view: KanbanView; card: string | null; op
   const move = async (id: string, to: CardStatus, before: string | null = null) => {
     const c = view.cards.find((x) => x.id === id)
     if (!c || pending) return
-    setPending({ id, to, before })
+    // Handing a card over starts it, which asks for the passkey.
+    const starts = startsOnMove(c, to)
+    setPending({ id, to: starts ? 'in_progress' : to, before })
     let status = to
-    const ok = await act(async () => { status = (await api<{ status: CardStatus }>(`/api/m/kanban/cards/${id}/move`, 'POST', { status: to, before, version: c.version })).status }, t('kanban.moved', { column: t(`kanban.status.${to}`) }))
-    if (!ok) { setPending(null); void reload() } else if (status !== to) toast(t('kanban.heldBack'))
+    const shift = async () => { status = (await api<{ status: CardStatus }>(`/api/m/kanban/cards/${id}/move`, 'POST', { status: to, before, version: c.version })).status }
+    let started = starts
+    const ok = await act(async () => {
+      if (!starts) return shift()
+      try {
+        await startCard(id, targetOf(c), c.status === 'review')
+      } catch (e) {
+        // A card that waits for another is only moved. It is held in Blocked.
+        if (!(e instanceof ApiError && e.code === 'card_blocked')) throw e
+        started = false
+        await shift()
+      }
+    }, starts ? t('kanban.run.started') : t('kanban.moved', { column: t(`kanban.status.${to}`) }))
+    if (!ok) { setPending(null); void reload() } else if (!started && status !== to) toast(t('kanban.heldBack'))
   }
 
   const q = text.trim().toLowerCase()
