@@ -278,7 +278,7 @@ export function Columns({ columns, label, height }: { columns: Column[]; label: 
   let before = ''
   const step = labelStep(columns.length, w, Math.max(...columns.map((c) => c.label.length)) * 7.5 + 10)
   return (
-    <TipArea className="plot columns" box={ref} role="group" aria-label={label} style={height ? { height, flex: 'none' } : undefined}>
+    <TipArea className={columns.length > 45 ? 'plot columns dense' : 'plot columns'} box={ref} role="group" aria-label={label} style={height ? { height, flex: 'none' } : undefined}>
       <ol>
         {columns.map((c, i) => {
           // Two columns in the same minute do not need the same label twice.

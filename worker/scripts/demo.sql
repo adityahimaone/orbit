@@ -28,3 +28,16 @@ INSERT OR REPLACE INTO source_state (source, payload, ok_at, tried_at, error, lo
   SELECT json_object('days', json_group_array(json_object('day', date('now', '-' || (29 - i) || ' days'), 'requests', 40 + (i * 37) % 160, 'tokens', 200000 + (i * 7919 % 23) * 90000, 'cost', 0.4 + (i * 13 % 11) * 0.35)),
     'models', json('[{"model":"claude-sonnet","provider":"Claude Code","requests":1420,"input":18400000,"output":910000,"cost":41.2},{"model":"gpt-codex","provider":"OpenAI Codex","requests":760,"input":9100000,"output":420000,"cost":17.8},{"model":"deepseek-chat","provider":"DeepSeek","requests":1210,"input":4200000,"output":610000,"cost":2.1}]')) FROM n
 ), unixepoch(), unixepoch(), '', unixepoch());
+-- Assistant usage as Orbit Link on a Mac would report it. The token hash matches no token.
+INSERT OR IGNORE INTO agent_tokens (id, label, token_hash, created_at, scopes) VALUES ('demo-mac', 'Demo Mac', 'demo', unixepoch(), 'ai');
+INSERT OR REPLACE INTO ai_hosts (token_id, at, payload) VALUES ('demo-mac', unixepoch(), (
+  WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 89),
+  t(tool, model, k) AS (VALUES ('antigravity', 'gemini-pro', 5.0), ('claude', 'claude-sonnet', 2.0), ('codex', 'gpt-codex', 1.2), ('commandcode', 'deepseek-v3', 0.5), ('dsh', 'deepseek-chat', 0.0))
+  SELECT json_object('rows', json_group_array(json_object('day', date('now', '-' || i || ' days'), 'tool', tool, 'model', model,
+      'input', 60000 + (i * 37 % 11) * 9000, 'cache_read', 700000 + (i * 7919 % 23) * 40000, 'cache_write', 20000, 'output', 8000 + i % 7 * 900,
+      'cost', round(k * (i * 13 % 9) * 0.6, 4), 'unpriced', CASE WHEN k = 0 THEN 90000 ELSE 0 END, 'savings', round(k * (i * 13 % 9) * 2.4, 4),
+      'cost_input', round(k * (i * 13 % 9) * 0.18, 4), 'cost_cache_read', round(k * (i * 13 % 9) * 0.24, 4), 'cost_cache_write', round(k * (i * 13 % 9) * 0.06, 4), 'cost_output', round(k * (i * 13 % 9) * 0.12, 4))),
+    'tools', json('[{"tool":"antigravity","sessions":242},{"tool":"claude","sessions":7},{"tool":"codex","sessions":31},{"tool":"commandcode","sessions":12},{"tool":"dsh","sessions":4}]'),
+    'balances', json('[{"name":"DeepSeek","currency":"USD","total":8.42}]'),
+    'problems', json('[{"tool":"grok","code":"access_needed"}]')) FROM n, t WHERE (i + length(tool)) % 3 > 0
+));

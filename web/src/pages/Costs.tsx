@@ -8,6 +8,7 @@ import { Button } from '../ui/button'
 import { Card, Empty, Load, PageHeader, Sources } from '../ui/kit'
 import { Columns } from '../ui/plot'
 import * as Table from '../ui/table'
+import { Assistants } from './Assistants'
 
 const compact = (v: number) => new Intl.NumberFormat(locale(), { notation: v >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(v)
 const money = (currency: string, v: number) => new Intl.NumberFormat(locale(), { style: 'currency', currency, maximumFractionDigits: currency === 'IDR' || currency === 'JPY' ? 0 : 2 }).format(v)
@@ -104,6 +105,7 @@ export default function Costs({ go }: PageProps) {
               <Amounts label={t('costs.next', { month: new Date(`${data.month}-01T00:00:00Z`).toLocaleDateString(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }) })} totals={data.next} />
               <Amounts label={t('costs.average')} note={t('costs.averageNote')} totals={data.average} />
             </div>
+            <Assistants computers={data.computers} now={data.now} />
             <Usage data={data} />
             <Subscriptions data={data} go={go} />
           </>

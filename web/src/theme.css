@@ -574,6 +574,9 @@ ul.plotlegend{list-style:none;margin:0;padding:0;font-size:var(--t-xs);font-vari
 .colbox{flex:1;min-height:0;display:flex;align-items:flex-end;padding:0 max(1px,12%);border-bottom:1px solid var(--line2)}
 .col{width:100%;max-width:28px;margin:0 auto;display:flex;flex-direction:column-reverse;gap:1px;border-radius:3px 3px 0 0;overflow:hidden}
 .col i{flex:1 1 0;min-height:2px}
+.columns.dense .colbox{padding:0 .5px}
+.columns.dense .col{gap:0}
+.columns.dense .col i{min-height:0}
 .collabel{position:absolute;left:0;bottom:0;white-space:nowrap;font-size:var(--t-xs);line-height:16px;color:var(--ink3)}
 .heat{flex:1 1 0;min-height:0;max-height:150px;display:flex;flex-direction:column;gap:3px}
 .heatrow{flex:1 1 0;min-height:10px;display:flex;gap:3px;align-items:stretch}
