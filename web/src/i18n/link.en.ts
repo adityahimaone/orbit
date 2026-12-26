@@ -9,6 +9,7 @@ export default {
     view: 'View', forms: 'Forms', json: 'JSON', text: 'Text of link.json', textHint: 'JSON',
     mode: { direct: 'Applies right after your passkey', confirm: 'More access also needs a yes on the computer' },
     runs: 'Folders for harnesses', runsNote: 'Where Claude Code, Command Code or DeepSeek Harness may work on cards.', runsEmpty: 'No folder. Orbit can not start a harness here.',
+    find: { title: 'Find folders', note: 'Git folders on this computer, so that you do not have to type each path. Nothing changes until you save.', root: 'Search in', go: 'Search', busy: 'Searching…', none: 'No Git folder there that is not listed yet.', hidden: '{{count}} left out as office code.', more: 'The search stopped early. Search a smaller folder to see the rest.', full: 'The file takes 30 folders. Untick some, or remove some below.', add: 'Add {{count}} to the list', addNone: 'Add to the list', added: 'Added below. Check the harnesses, then review and save.' },
     servers: 'MCP servers', serversNote: 'Programs and addresses on this computer that your agents may use through Orbit.', serversEmpty: 'No server is shared.',
     terminals: 'Terminals', terminalsNote: 'Hosts you can open a shell on from Devices. Whoever gets in there can do what that user can.', terminalsEmpty: 'No terminal.',
     power: 'Power', powerNote: 'Commands that turn a computer on or off. Each needs its full path.', powerEmpty: 'Nothing to turn on or off.',
@@ -26,6 +27,6 @@ export default {
     kindOf: { added: 'New', removed: 'Removed', changed: 'Changed' }, part: { servers: 'MCP server', runs: 'Folder', power: 'Power', terminals: 'Terminal', probes: 'Measured server', metrics: 'Readings of this computer', file: 'The file, which could not be read before' },
   },
   errors: {
-    config_off: 'This computer does not let Orbit change link.json.', config_expired: 'This took too long. Try again.', config_changed: 'link.json changed on the computer in the meantime.', config_readonly: 'Orbit Link can not write link.json there.', config_proof: 'That passkey was refused. Use one this computer knows, or run the orbit-link manage command there again.',
+    config_off: 'This computer does not let Orbit change link.json.', config_expired: 'This took too long. Try again.', config_changed: 'link.json changed on the computer in the meantime.', config_readonly: 'Orbit Link can not write link.json there.', config_root: 'Name a folder inside the home folder of that computer.', config_proof: 'That passkey was refused. Use one this computer knows, or run the orbit-link manage command there again.',
   },
 }

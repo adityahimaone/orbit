@@ -491,6 +491,14 @@ func (r *Runner) append(u *run, e Event) {
 	if err := r.write(u.spec.ID, e); err != nil {
 		slog.Warn("could not keep the output of a run", "error", err)
 	}
+	// Words and tool calls can wait to be sent together. A change of state can not.
+	if e.Kind != "text" && e.Kind != "tool" {
+		r.wake()
+	}
+}
+
+// wake has deliver send what there is without waiting.
+func (r *Runner) wake() {
 	select {
 	case r.news <- struct{}{}:
 	default:
@@ -566,10 +574,7 @@ func (r *Runner) Watch(on bool) {
 	r.watched = time.Time{}
 	if on {
 		r.watched = time.Now().Add(watchFor)
-		select {
-		case r.news <- struct{}{}:
-		default:
-		}
+		r.wake()
 	}
 }
 
@@ -621,19 +626,12 @@ func (r *Runner) deliver(ctx context.Context, send func([]byte) error) {
 			wait = flushFast
 		}
 		r.mu.Unlock()
-		// Gather for a while, and sleep longer when nothing happens at all.
+		// Gather for a while, unless something happens that can not wait.
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
-		}
-		if wait == flushSlow {
-			select {
-			case <-ctx.Done():
-				return
-			case <-r.news:
-			default:
-			}
+		case <-r.news:
 		}
 	}
 }

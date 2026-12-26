@@ -1432,3 +1432,12 @@ td .spark{position:static;display:block;width:90px;height:28px}
 }
 @media(max-width:800px){.caltools,.caltools .seg{width:100%}.caltools .seg>[data-slot=segmented-control-item]{flex:1;justify-content:center}.calnav{flex:1}.calnav .small{flex:1}.calmonth li{min-height:64px;align-items:stretch}.daynumber{align-self:stretch;min-height:56px}.calweek[data-days="1"] .calchip{min-height:40px}}
 @media(pointer:coarse){.calsetup a.btn{display:inline-flex;align-items:center;min-height:40px}.caltools .btn{min-width:40px;min-height:40px}.caltools .seg>[data-slot=segmented-control-item]{min-height:40px}}
+
+/* Folders found on a computer: a long path wraps beside its box. */
+.findbar{display:flex;flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-3)}
+.findbar>:first-child{flex:1 1 240px;min-width:0}
+.findlist{list-style:none;margin:var(--sp-3) 0;padding:var(--sp-1);max-height:320px;overflow-y:auto}
+.findlist .option{min-height:40px;font-family:var(--mono);font-size:var(--t-sm);overflow-wrap:anywhere}
+.findlist .option>span{min-width:0}
+.findlist .option>.check{flex:none}
+.findbar+[role=status]>p{margin:var(--sp-2) 0 0}

@@ -134,6 +134,12 @@ func (e *Editor) Do(action string, m Edit) (map[string]any, error) {
 		return nil, errEditVisit
 	}
 	switch action {
+	case "find":
+		f, err := findRepos(m.Name)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"paths": f.Paths, "hidden": f.Hidden, "more": f.More}, nil
 	case "old":
 		if !oldRe.MatchString(m.Name) {
 			return nil, errFailed
@@ -164,7 +170,7 @@ func (e *Editor) open(o Owner, text []byte, now time.Time) (map[string]any, erro
 	for _, k := range o.Keys {
 		ids = append(ids, k.ID)
 	}
-	res := map[string]any{"visit": visit, "text": string(text), "hash": hashOf(text), "direct": o.Direct, "writable": writable(e.places.Config), "keys": ids, "old": Older(e.places.Config), "waiting": false}
+	res := map[string]any{"visit": visit, "text": string(text), "hash": hashOf(text), "direct": o.Direct, "writable": writable(e.places.Config), "keys": ids, "old": Older(e.places.Config), "waiting": false, "find": true}
 	if c, err := Parse(text); err == nil {
 		res["missing"] = missing(c)
 	}

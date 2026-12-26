@@ -15,12 +15,34 @@ export type LinkFile = {
   probes?: LinkProbe[]
 }
 
-export type LinkOpened = { visit: string; text: string; hash: string; direct: boolean; writable: boolean; keys: string[]; old: string[]; waiting: boolean; missing?: string[]; public_key: string }
+export type LinkOpened = { visit: string; text: string; hash: string; direct: boolean; writable: boolean; keys: string[]; old: string[]; waiting: boolean; missing?: string[]; public_key: string; find?: boolean }
 export type LinkChange = { part: string; name?: string; kind: 'added' | 'removed' | 'changed'; fields?: string[]; opens?: boolean }
 export type LinkPlan = { problem: string } | { problem?: undefined; nonce: string; changes: LinkChange[]; missing: string[]; waits: boolean }
 
 /** Its SHA-256 is the challenge: this computer, this one time, the version it replaces and the new one. */
 export const challengeText = (publicKey: string, nonce: string, base: string, hash: string) => `orbit-link-config-1\n${publicKey}\n${nonce}\n${base}\n${hash}`
+
+/** Folders a computer found, see internal/link/find.go. */
+export type LinkFound = { paths: string[]; hidden: number; more: boolean }
+
+/** The most folders link.json takes, as internal/link/runs.go has it. */
+export const MAX_FOLDERS = 30
+
+/** A name for a folder that is new to the file: its own name, with a number if that is taken. */
+export function folderId(path: string, taken: string[]): string {
+  const last = path.split(/[\\/]/).filter(Boolean).pop() ?? ''
+  const base = last.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36).replace(/-+$/, '') || 'folder'
+  let id = base
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`
+  return id
+}
+
+/** The file with these folders added. Claude Code may edit in them, and nothing more until the owner says so. */
+export function addFolders(f: LinkFile, paths: string[]): LinkFile {
+  const workspaces = [...(f.runs?.workspaces ?? [])]
+  for (const path of paths) workspaces.push({ id: folderId(path, workspaces.map((w) => w.id)), path, harness: ['claude'], permission: 'accept-edits' })
+  return { ...f, runs: { ...f.runs, workspaces } }
+}
 
 export const write = (file: LinkFile) => JSON.stringify(file, null, 2) + '\n'
 

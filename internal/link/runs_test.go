@@ -3,6 +3,7 @@
 package link
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -207,6 +208,41 @@ func TestRunsFile(t *testing.T) {
 		change(&w)
 		if ok(w) == nil {
 			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// A start and an end must not wait for the slow round in which words are gathered.
+func TestStateChangesAreSentAtOnce(t *testing.T) {
+	fakeClaude(t, "sleep 1\n"+answers)
+	r, _ := runner(t, Runs{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	got := make(chan string, 100)
+	go r.deliver(ctx, func(b []byte) error {
+		var m batch
+		if err := json.Unmarshal(b, &m); err != nil {
+			return err
+		}
+		for _, e := range m.Events {
+			got <- e.Kind
+		}
+		return nil
+	})
+	time.Sleep(100 * time.Millisecond) // deliver is now waiting
+	r.Start(Spec{ID: "r_aaaaaaaaaaa", Workspace: "app", Harness: "claude", Prompt: "x", Session: uuid})
+	for _, want := range []string{"started", "done"} {
+		limit := time.After(1700 * time.Millisecond)
+		if want == "started" {
+			limit = time.After(500 * time.Millisecond)
+		}
+		for seen := false; !seen; {
+			select {
+			case kind := <-got:
+				seen = kind == want
+			case <-limit:
+				t.Fatalf("%q was not sent in time", want)
+			}
 		}
 	}
 }

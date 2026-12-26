@@ -466,6 +466,11 @@ Command Code in a run can change files or run commands only with `full`: without
 also under `accept-edits` (read in the code of `command-code` 1.100.3, not tried signed in). Use `claude` or `dsh` for a
 folder that should allow edits and nothing more.
 
+Instead of typing paths, open **Harness > Edit link.json** (after `orbit-link manage` on that computer) and use **Find
+folders**: the computer lists the Git checkouts under a folder inside your home folder, three levels deep, and leaves out
+office code by name and Git remote. Tick the ones to offer. Each starts with `claude` and `accept-edits`, and nothing changes
+until you review and sign. An office clone with no telling name or remote can not be detected, so read the list.
+
 `orbit-link check` shows the folders and whether each harness was found. On a card that moves **in steps**, open **Runs**, choose the computer and folder and press **Start run** (needs
 your passkey). With the same folder id on several computers, **Any computer** takes the one with the least to do.
 
