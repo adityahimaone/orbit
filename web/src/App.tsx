@@ -2,7 +2,7 @@ import { type ComponentType, Fragment, lazy, Suspense, useCallback, useEffect, u
 import { api } from './api'
 import { Boundary } from './Boundary'
 import { guard } from './guard'
-import { contextWords, dbWords, securityWords, jevWords, kanbanWords, lang, mailWords, netWords, pageWords, pushWords, setLang, settingsWords, t, t3Words, todayWords, usageWords, useLang } from './i18n'
+import { contextWords, costsWords, dbWords, securityWords, jevWords, kanbanWords, lang, mailWords, netWords, pageWords, pushWords, setLang, settingsWords, t, t3Words, todayWords, usageWords, useLang } from './i18n'
 import { forget } from './live'
 import { Mark } from './Logo'
 import { canonical } from './nav'
@@ -26,6 +26,7 @@ const pages = {
   '/context': page(() => import('./pages/Context'), contextWords),
   '/passwords': page(() => import('./pages/Vault')),
   '/renewal': page(() => import('./pages/Renewal')),
+  '/costs': page(() => import('./pages/Costs'), costsWords),
   '/tools': page(() => import('./pages/Tools')),
   '/tools/callback': page(() => import('./pages/SignInDone')),
   '/t3code': page(() => import('./pages/T3'), t3Words),

@@ -1,4 +1,4 @@
-// Command orbit-agent pushes the devices and services snapshots to Orbit. It only makes outgoing
+// Command orbit-agent pushes the devices, services and AI usage snapshots to Orbit. It only makes outgoing
 // requests.
 //
 //	orbit-agent          push every minute
@@ -56,6 +56,16 @@ func main() {
 	if *demo {
 		sources = agent.Demo()
 	}
+	// 9Router's stored totals, when it runs on this machine.
+	var router *agent.NineRouter
+	if url := env("ORBIT_9ROUTER_URL", ""); url != "" && !*demo {
+		router = &agent.NineRouter{URL: url, Token: env("ORBIT_9ROUTER_TOKEN", "")}
+		if err := router.Validate(); err != nil {
+			slog.Error(err.Error())
+			os.Exit(1)
+		}
+	}
+	var routerNext time.Time
 	var pinger *agent.Pinger
 	// Sends the devices with the pings since last time. It says whether somebody watches.
 	devices := func(ctx context.Context) (time.Time, bool, error) {
@@ -81,7 +91,14 @@ func main() {
 		} else if len(units)+len(timers) > 0 {
 			_, more = agent.Push(ctx, cfg, "services", map[string]any{"services": agent.Services(ctx, units, timers)})
 		}
-		if err = errors.Join(err, more); err != nil {
+		// Every five minutes: the totals are per day, and each push costs writes.
+		var usage error
+		if router != nil && !time.Now().Before(routerNext) {
+			if _, usage = agent.Push(ctx, cfg, "ai", map[string]any{"ai": router.Report(ctx)}); usage == nil {
+				routerNext = time.Now().Add(5 * time.Minute)
+			}
+		}
+		if err = errors.Join(err, more, usage); err != nil {
 			return err
 		}
 		// systemd sets this from RuntimeDirectory=.

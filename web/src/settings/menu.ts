@@ -13,7 +13,7 @@ const page = (id: PageId, load?: () => Promise<ComponentType<PageProps>>): Page 
   ({ id, label: `settings.pages.${id}.label`, lead: `settings.pages.${id}.lead`, panel: load && lazy(async () => ({ default: await load() })) })
 
 /** A module with settings of its own: the switch, and its settings below it. The other modules only have a switch. */
-const module = (id: 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal' | 'security' | 'jev' | 'mail' | 'databases' | 'context' | 'today', load: () => Promise<ComponentType<PageProps>>): Page =>
+const module = (id: 'apps' | 'devices' | 'cloudflare' | 'github' | 'renewal' | 'security' | 'jev' | 'mail' | 'databases' | 'context' | 'today' | 'costs', load: () => Promise<ComponentType<PageProps>>): Page =>
   ({ id, label: `nav.${id}`, lead: `settings.about.${id}`, panel: lazy(async () => ({ default: await load() })) })
 
 /** The menu inside Settings: a heading for each group, with its pages below it. A setting with the key `security.lock.idle` shows up on security, lock by itself. */
@@ -42,6 +42,7 @@ export const groups: Record<SettingsGroup, Page[]> = {
     module('cloudflare', () => import('./modules').then((m) => m.Cloudflare)),
     module('github', () => import('./modules').then((m) => m.Github)),
     module('renewal', () => import('./modules').then((m) => m.Renewal)),
+    module('costs', () => import('./modules').then((m) => m.Costs)),
     module('mail', () => import('./modules').then((m) => m.Mail)),
     module('databases', () => import('./modules').then((m) => m.Databases)),
     module('security', () => import('./modules').then((m) => m.Security)),

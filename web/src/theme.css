@@ -283,6 +283,8 @@ button.hero-pill:active{transform:scale(.97)}
 dl{display:grid;grid-template-columns:minmax(110px,auto) minmax(0,1fr);gap:10px 16px;align-items:center}
 dt{color:var(--ink3)}
 dd{margin:0;overflow-wrap:anywhere}
+.figures{display:flex;flex-wrap:wrap;gap:var(--sp-3) var(--sp-6);margin:var(--sp-3) 0 var(--sp-2)}
+.figures dd{margin:0}
 .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .master{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:16px;align-items:start}
 .metric{border-top:1px solid var(--line);padding:12px var(--pad)}
