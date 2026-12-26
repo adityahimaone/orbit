@@ -22,6 +22,7 @@ const PAGE = 50
 const JEV_PER_RUN = 8
 const LIST = 80
 const MAX_BODY = 20_000
+const MAX_HTML = 200_000
 /** The bound origin of stored mail, see vault.ts. The thread is bound through the id. */
 const PLACE = 'mail://store'
 const ID = '([a-z0-9][a-z0-9-]{0,39})'
@@ -72,7 +73,7 @@ async function call(reg: Registry, connection: string, name: string, args: Recor
   }
 }
 
-type Message = { sender?: string; subject?: string; snippet?: string; date?: string; labelIds?: string[]; plaintextBody?: string; toRecipients?: string[] }
+type Message = { sender?: string; subject?: string; snippet?: string; date?: string; labelIds?: string[]; plaintextBody?: string; htmlBody?: string; toRecipients?: string[]; viewUrl?: string }
 type Thread = { id?: string; messages?: Message[] }
 
 const str = (v: unknown, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '')
@@ -261,10 +262,17 @@ async function open(reg: Registry, account: string, thread: string) {
   await mailbox(reg, account)
   const row = await reg.db.prepare('SELECT 1 FROM mails WHERE account = ? AND thread = ?').bind(account, thread).first()
   if (!row) throw new HttpError(404, 'not_found')
-  const out = demoMode(reg.env) ? demoThread(reg.now(), thread) : await call(reg, account, 'get_thread', { threadId: thread, messageFormat: 'PLAIN_TEXT' })
+  const out = demoMode(reg.env) ? demoThread(reg.now(), thread) : await call(reg, account, 'get_thread', { threadId: thread, messageFormat: 'FULL_CONTENT' })
   return {
     messages: ((out.messages ?? []) as Message[]).slice(-30).map((m) => ({
-      from: str(m.sender), to: (m.toRecipients ?? []).slice(0, 10).map((x) => str(x)), date: str(m.date, 40), subject: str(m.subject), body: str(m.plaintextBody, MAX_BODY), cut: (m.plaintextBody?.length ?? 0) > MAX_BODY,
+      from: str(m.sender),
+      to: (m.toRecipients ?? []).slice(0, 10).map((x) => str(x)),
+      date: str(m.date, 40),
+      subject: str(m.subject),
+      body: str(m.plaintextBody, MAX_BODY),
+      ...(typeof m.htmlBody === 'string' && m.htmlBody.trim() ? { html: str(m.htmlBody, MAX_HTML) } : {}),
+      ...(typeof m.viewUrl === 'string' && /^https:\/\/mail\.google\.com\//.test(m.viewUrl) ? { url: str(m.viewUrl, 300) } : {}),
+      cut: (m.plaintextBody?.length ?? 0) > MAX_BODY || (m.htmlBody?.length ?? 0) > MAX_HTML,
     })),
   }
 }
@@ -408,8 +416,24 @@ const SAMPLES: [string, string, string, string[]][] = [
 ]
 const sampleAt = (now: number, i: number) => new Date((now - (now % 3600) - i * 5400) * 1000).toISOString()
 const demoThreads = (now: number, account: string) => ({ threads: SAMPLES.map(([sender, subject, snippet, labelIds], i): Thread => ({ id: `demo-${account}-${i}`.slice(0, 64), messages: [{ sender, subject, snippet, labelIds, date: sampleAt(now, i) }] })) })
+const demoHtml = (i: number, subject: string, snippet: string) => {
+  if (i === 0) return `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#111318"><div style="padding:20px 24px;border:1px solid #e2e5ee;border-radius:12px"><div style="display:inline-block;padding:3px 10px;border-radius:99px;background:#fde8e4;color:#a83517;font-size:12px;font-weight:600;margin-bottom:12px">Security Alert</div><h2 style="margin:0 0 8px;font-size:20px;line-height:1.3">${subject}</h2><p style="margin:0 0 16px;color:#4c505e;line-height:1.6">${snippet}</p><table style="width:100%;border-collapse:collapse;font-size:13px;margin:16px 0"><tr><td style="padding:8px 0;color:#626675;border-top:1px solid #eceef4">Device</td><td style="padding:8px 0;text-align:right;font-weight:600;border-top:1px solid #eceef4">MacBook Pro · macOS</td></tr><tr><td style="padding:8px 0;color:#626675;border-top:1px solid #eceef4">Location</td><td style="padding:8px 0;text-align:right;font-weight:600;border-top:1px solid #eceef4">Jakarta, Indonesia</td></tr></table><a href="https://example.com/security" style="display:inline-block;padding:10px 18px;background:#2c4cfd;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px">Check activity</a></div></div>`
+  if (i === 1) return `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#111318"><h2 style="margin:0 0 8px;font-size:18px">${subject}</h2><p style="margin:0 0 14px;color:#4c505e">${snippet}</p><div style="background:#f6f7fb;border:1px solid #e2e5ee;border-radius:10px;padding:14px 16px;font-family:ui-monospace,monospace;font-size:12px;line-height:1.6"><div><strong>Workflow:</strong> deploy.yml</div><div><strong>Branch:</strong> main</div><div><strong>Status:</strong> <span style="color:#c2401f;font-weight:700">Failed in 2m 14s</span></div></div><p style="margin:16px 0 0"><a href="https://example.com/actions" style="color:#2c4cfd;font-weight:600">View workflow run &rarr;</a></p></div>`
+  if (i === 2) return `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#111318"><h2 style="margin:0 0 6px;font-size:18px">${subject}</h2><p style="margin:0 0 16px;color:#4c505e">${snippet}</p><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="border-bottom:2px solid #e2e5ee;text-align:left"><th style="padding:8px 0">Item</th><th style="padding:8px 0;text-align:right">Amount</th></tr></thead><tbody><tr style="border-bottom:1px solid #eceef4"><td style="padding:10px 0">Biznet Home 250 Mbps (Dec 2026)</td><td style="padding:10px 0;text-align:right">Rp 375.000</td></tr><tr><td style="padding:12px 0;font-weight:700">Total due 28 Dec 2026</td><td style="padding:12px 0;text-align:right;font-weight:700;color:#2c4cfd">Rp 375.000</td></tr></tbody></table></div>`
+  return `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#111318;line-height:1.6"><p>${snippet}</p><p style="color:#626675;font-size:13px">This is sample formatted email content. Real messages are fetched live from Gmail and are never stored.</p></div>`
+}
 const demoThread = (now: number, thread: string) => {
   const i = Number(thread.split('-').at(-1)) || 0
   const [sender, subject, snippet] = SAMPLES[i] ?? SAMPLES[0]
-  return { messages: [{ sender, subject, toRecipients: ['you@example.com'], date: sampleAt(now, i), plaintextBody: `${snippet}\n\nThis is sample text. Real bodies are fetched from Gmail when you open a mail and are never stored.\nhttps://example.com/settings` }] }
+  return {
+    messages: [{
+      sender,
+      subject,
+      toRecipients: ['you@example.com'],
+      date: sampleAt(now, i),
+      plaintextBody: `${snippet}\n\nThis is sample text. Real bodies are fetched from Gmail when you open a mail and are never stored.\nhttps://example.com/settings`,
+      htmlBody: demoHtml(i, subject, snippet),
+      viewUrl: `https://mail.google.com/mail/u/0/#inbox/${thread}`,
+    }],
+  }
 }

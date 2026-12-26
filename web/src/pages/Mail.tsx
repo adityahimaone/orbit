@@ -3,19 +3,22 @@ import { send, toast } from '../actions'
 import { api } from '../api'
 import type { PageProps } from '../App'
 import { age, dateTime, number, visible, type Mark } from '../format'
-import { t, tx } from '../i18n'
+import { locale, t, tx } from '../i18n'
 import { useLive } from '../live'
 import type { KanbanBoards, Mail as Item, MailAccount, MailBody, MailCategory, MailLevel, MailRule, MailView } from '../types'
 import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Option } from '../ui/checkbox'
 import { SearchBox, TextField } from '../ui/form'
-import { Card, Confirm, Empty, Load, PageHeader, Segmented, Status } from '../ui/kit'
-import { NavLink } from '../ui/link'
+import { Icon } from '../ui/icons'
+import { Card, Confirm, Dot, Empty, Load, PageHeader, Segmented, Status } from '../ui/kit'
+import { ExtLink, NavLink } from '../ui/link'
+import { MailFrame } from '../ui/mail-frame'
 import { Picker } from '../ui/picker'
+import { Legend, type RowPart, Rows, Treemap } from '../ui/plot'
 import { SidePanel } from '../ui/sheet'
 import * as Table from '../ui/table'
-import { Legend, type RowPart, Rows, Treemap } from '../ui/plot'
+import { Tip } from '../ui/tooltip'
 
 const LEVELS: MailLevel[] = ['urgent', 'important', 'normal', 'low']
 const CATEGORIES: MailCategory[] = ['security', 'money', 'dev', 'personal', 'newsletter', 'promotion', 'social', 'other']
@@ -24,9 +27,31 @@ const levelName = (l: string) => tx(`mail.level.${l}`, l)
 const categoryName = (c: string) => tx(`mail.category.${c}`, c)
 const levelOptions = () => LEVELS.map((l) => [l, levelName(l)] as const)
 const categoryOptions = () => CATEGORIES.map((c) => [c, categoryName(c)] as const)
-const sender = (from: string) => visible(from.replace(/\s*<[^>]*>\s*$/, '') || from)
+const sender = (from: string) => visible(from.replace(/\s*<[^>]*>\s*$/, '').replace(/^["']|["']$/g, '') || from)
 const address = (from: string) => (/<([^<>]+)>/.exec(from)?.[1] ?? from).trim().toLowerCase()
 const key = (m: Item) => `${m.account}/${m.thread}`
+const initials = (from: string) => {
+  const clean = sender(from).trim()
+  const parts = clean.split(/[\s.@_-]+/).filter(Boolean)
+  if (!parts.length) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}
+const avatarTone = (from: string) => {
+  let h = 0
+  const s = address(from)
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return h % 6
+}
+const shortTime = (at: number, now: number) => {
+  const d = new Date(at * 1000)
+  const n = new Date(now)
+  if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) {
+    return d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  }
+  if (d.getFullYear() === n.getFullYear()) return d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+}
 const why = (m: Item) => {
   const [kind, name] = m.reason.split(':')
   if (kind === 'rule') return t('mail.why.rule', { rule: m.rule ?? '' })
@@ -42,25 +67,52 @@ function Account({ account }: { account?: MailAccount }) {
   return <span className={`chip ${account.kind === 'work' ? 'warn' : ''}`}>{account.kind === 'work' ? `${t('mail.account.work')} · ${account.name}` : account.name}</span>
 }
 
-/** Says why the list may be old or empty, per mailbox. */
+function Avatar({ from }: { from: string }) {
+  return <span className="mail-avatar" data-tone={avatarTone(from)} aria-hidden="true">{initials(from)}</span>
+}
+
+/** Compact mailbox sync strip, with a single alert banner only when an account needs attention. */
 function States({ d, go }: { d: MailView; go: PageProps['go'] }) {
   const [now] = useState(Date.now)
+  const issues = d.accounts.filter((a) => a.missing.length > 0 || !!a.error)
   return (
-    <ul className="sources">
-      {d.accounts.map((a) => (
-        <li key={a.id}>
-          <Status s={a.missing.length || a.error ? 'warn' : a.stale ? 'unknown' : 'ok'} label={a.name} />{' '}
-          <span className="m">
-            {a.missing.length ? <>{t('mail.state.missing', { name: a.name, tools: a.missing.join(', ') })} <NavLink to="/tools/tools" go={go}>{t('mail.state.approve')}</NavLink></>
-              : !a.synced_at ? t('mail.state.never')
-                : a.stale ? t('mail.state.stale', { age: age(a.synced_at, now) })
-                  : t('mail.state.synced', { age: age(a.synced_at, now) })}
-            {a.error && !a.missing.length && ` ${tx(`errors.${a.error}`, a.error)}`}
-          </span>
-          <Button type="button" className="btn small" onClick={() => send(`/api/m/mail/accounts/${a.id}/sync`, 'POST')}>{t('mail.state.syncNow')}</Button>
-        </li>
-      ))}
-    </ul>
+    <div className="mail-states">
+      <ul className="mail-acct-strip">
+        {d.accounts.map((a) => {
+          const state: Mark = a.missing.length || a.error ? 'warn' : a.stale ? 'unknown' : 'ok'
+          const synced = !a.synced_at ? t('mail.state.never') : a.stale ? t('mail.state.stale', { age: age(a.synced_at, now) }) : t('mail.state.synced', { age: age(a.synced_at, now) })
+          return (
+            <li key={a.id} className={`mail-acct-pill${state === 'warn' ? ' is-warn' : ''}`}>
+              <Dot s={state} />
+              <span className="mail-acct-name">{a.name}</span>
+              <span className="mail-acct-age">{synced}</span>
+              <Tip text={t('mail.state.syncNow')}>
+                <Button type="button" className="icon mail-sync-btn" aria-label={`${t('mail.state.syncNow')} · ${a.name}`} onClick={() => send(`/api/m/mail/accounts/${a.id}/sync`, 'POST')}>
+                  <Icon name="sync" size={14} />
+                </Button>
+              </Tip>
+            </li>
+          )
+        })}
+      </ul>
+      {issues.length > 0 && (
+        <div className="mail-alerts" role="status">
+          {issues.map((a) => (
+            <div key={a.id} className="banner mail-alert-row">
+              <span className="mail-alert-text">
+                <strong>{a.name}:</strong>{' '}
+                {a.missing.length ? (
+                  <>{t('mail.state.missing', { name: a.name, tools: a.missing.join(', ') })} <NavLink to="/tools/tools" go={go}>{t('mail.state.approve')}</NavLink></>
+                ) : (
+                  tx(`errors.${a.error}`, a.error)
+                )}
+              </span>
+              <Button type="button" className="btn small" onClick={() => send(`/api/m/mail/accounts/${a.id}/sync`, 'POST')}>{t('mail.state.syncNow')}</Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -71,14 +123,104 @@ function CardAdder({ mail }: { mail: Item }) {
   if (!open.length) return null
   const chosen = board || open[0].id
   return (
-    <div className="row">
+    <div className="row mail-card-adder">
       <Picker label={t('mail.board')} hideLabel value={chosen} options={open.map((b) => [b.id, b.name] as const)} onChange={setBoard} />
-      <Button type="button" className="btn small" onClick={() => send(`/api/m/kanban/boards/${chosen}/cards`, 'POST', { title: mail.subject.slice(0, 200) }, t('mail.cardAdded'))}>{t('mail.toCard')}</Button>
+      <Button type="button" className="btn small" onClick={() => send(`/api/m/kanban/boards/${chosen}/cards`, 'POST', { title: mail.subject.slice(0, 200) }, t('mail.cardAdded'))}>
+        <Icon name="board" size={14} />{t('mail.toCard')}
+      </Button>
     </div>
   )
 }
 
-function Reader({ mail, account, go, offer, setOffer }: { mail: Item; account?: MailAccount; go: PageProps['go']; offer: boolean; setOffer: (v: boolean) => void }) {
+function Recipients({ to }: { to: string[] }) {
+  const [expanded, setExpanded] = useState(false)
+  if (!to.length) return null
+  const shown = expanded ? to : to.slice(0, 2)
+  const extra = to.length - shown.length
+  return (
+    <div className="mail-to">
+      <span className="m">{t('mail.to', { to: visible(shown.join(', ')) })}</span>
+      {extra > 0 && (
+        <Button type="button" className="link mail-to-btn" onClick={() => setExpanded(true)}>
+          {t('mail.toMore', { count: extra })}
+        </Button>
+      )}
+      {expanded && to.length > 2 && (
+        <Button type="button" className="link mail-to-btn" onClick={() => setExpanded(false)}>
+          {t('mail.hideRecipients')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function PlainBody({ text }: { text: string }) {
+  const blocks: { quoted: boolean; lines: string[] }[] = []
+  for (const line of visible(text).split('\n')) {
+    const quoted = line.trimStart().startsWith('>')
+    const last = blocks.at(-1)
+    if (last && last.quoted === quoted) last.lines.push(line)
+    else blocks.push({ quoted, lines: [line] })
+  }
+  return (
+    <div className="mailplain">
+      {blocks.map((b, i) => (
+        <pre key={i} className={b.quoted ? 'mailbody quoted' : 'mailbody'}>{b.lines.join('\n')}</pre>
+      ))}
+    </div>
+  )
+}
+
+function ThreadMessage({ m, defaultOpen, viewMode }: { m: MailBody['messages'][number]; defaultOpen: boolean; viewMode: 'html' | 'text' }) {
+  const [expanded, setExpanded] = useState(defaultOpen)
+  const showHtml = viewMode === 'html' && !!m.html
+  if (!expanded) {
+    return (
+      <article className="mail-msg is-collapsed">
+        <Button type="button" className="mail-msg-toggle" aria-expanded={false} onClick={() => setExpanded(true)}>
+          <Avatar from={m.from} />
+          <span className="mail-msg-who">{sender(m.from)}</span>
+          <span className="mail-msg-snippet m">{visible(m.body).replace(/\s+/g, ' ').slice(0, 120)}</span>
+          {m.date && <span className="mail-msg-date m">{dateTime(m.date)}</span>}
+        </Button>
+      </article>
+    )
+  }
+  return (
+    <article className="mail-msg">
+      <header className="mail-msg-head">
+        <Avatar from={m.from} />
+        <div className="mail-msg-meta">
+          <div className="mail-msg-top">
+            <strong>{sender(m.from)}</strong>
+            <span className="mail-msg-addr">{address(m.from)}</span>
+            {m.date && <span className="mail-msg-date m">{dateTime(m.date)}</span>}
+            {!defaultOpen && (
+              <Button type="button" className="link mail-to-btn" onClick={() => setExpanded(false)}>
+                {t('mail.view.collapseMessage')}
+              </Button>
+            )}
+          </div>
+          <Recipients to={m.to} />
+        </div>
+      </header>
+      <div className="mail-msg-content">
+        {showHtml ? (
+          <MailFrame
+            html={m.html!}
+            label={t('mail.view.frame')}
+            blockedLabel={(count) => t('mail.view.imagesBlocked', { count })}
+          />
+        ) : (
+          <PlainBody text={m.body} />
+        )}
+        {m.cut && <p className="m mail-cut">{t('mail.truncated')}</p>}
+      </div>
+    </article>
+  )
+}
+
+function Reader({ mail, account, go, offer, setOffer, viewMode, setViewMode }: { mail: Item; account?: MailAccount; go: PageProps['go']; offer: boolean; setOffer: (v: boolean) => void; viewMode: 'html' | 'text'; setViewMode: (v: 'html' | 'text') => void }) {
   const q = useLive<MailBody>(`/api/m/mail/thread/${key(mail)}`)
   const path = `/api/m/mail/thread/${key(mail)}`
   const domain = address(mail.from).split('@')[1]
@@ -86,46 +228,84 @@ function Reader({ mail, account, go, offer, setOffer }: { mail: Item; account?: 
   const rule = async (field: 'from' | 'domain', value: string) => {
     if (await send('/api/m/mail/rules', 'POST', { field, op: 'is', value, category: mail.category, level: mail.level })) setOffer(false)
   }
+  const hasHtml = !!q.data?.messages.some((m) => !!m.html)
+  const gmailUrl = q.data?.messages.at(-1)?.url
+
   return (
-    <div className="pad reader">
-      <p><strong>{visible(mail.subject)}</strong></p>
-      <p className="m">{visible(mail.from)} · {dateTime(mail.at)}<Account account={account} /></p>
-      <p className="m">{why(mail)}{mail.facts.length > 0 && ` · ${mail.facts.join(' · ')}`}</p>
-      <div className="row" data-pick="level">
-        <Picker label={t('mail.level.label')} value={mail.level} options={levelOptions()} onChange={(level) => set({ level })} />
-        <span data-pick="category"><Picker label={t('mail.category.label')} value={mail.category} options={categoryOptions()} onChange={(category) => set({ category })} /></span>
+    <div className="reader">
+      <div className="reader-bar">
+        <div className="reader-bar-left">
+          <Tip text={t('mail.doneHint')}>
+            <Button type="button" className={mail.done ? 'btn small' : 'primary small'} onClick={() => send(path, 'PUT', { done: !mail.done })}>
+              <Icon name={mail.done ? 'undo' : 'check'} size={14} />
+              {t(mail.done ? 'mail.reopen' : 'mail.done')}
+            </Button>
+          </Tip>
+          <span data-pick="level"><Picker hideLabel label={t('mail.level.label')} value={mail.level} options={levelOptions()} onChange={(level) => set({ level })} /></span>
+          <span data-pick="category"><Picker hideLabel label={t('mail.category.label')} value={mail.category} options={categoryOptions()} onChange={(category) => set({ category })} /></span>
+        </div>
+        <div className="reader-bar-right">
+          {hasHtml && (
+            <Segmented
+              label={t('mail.view.label')}
+              value={viewMode}
+              onChange={setViewMode}
+              options={[['html', t('mail.view.html')], ['text', t('mail.view.text')]] as const}
+            />
+          )}
+          {gmailUrl && (
+            <ExtLink href={gmailUrl} className="aslink btn small">
+              <Icon name="external" size={14} />
+              {t('mail.view.openGmail')}
+            </ExtLink>
+          )}
+        </div>
       </div>
+
       {offer && domain && (
-        <div className="row">
+        <div className="reader-offer">
           <Button type="button" className="btn small" onClick={() => rule('from', address(mail.from))}>{t('mail.alwaysSender')}</Button>
           <Button type="button" className="btn small" onClick={() => rule('domain', domain)}>{t('mail.alwaysDomain', { domain })}</Button>
         </div>
       )}
-      <div className="row">
-        <Button type="button" className="btn small" onClick={() => send(path, 'PUT', { done: !mail.done })}>{t(mail.done ? 'mail.reopen' : 'mail.done')}</Button>
-        <span className="m">{t('mail.doneHint')}</span>
-      </div>
-      {/* Suggestions only. Work mail has none: its words must not be copied into other pages. */}
-      {account?.kind === 'personal' && (
-        <div className="row">
-          {mail.due && <NavLink className="btn small" go={go} to={`/renewal?${new URLSearchParams({ add: mail.subject.slice(0, 100), due: mail.due })}`}>{t('mail.toRenewal')}</NavLink>}
-          <CardAdder mail={mail} />
+
+      <div className="reader-scroll">
+        <header className="reader-head">
+          <h2 className="reader-subject">{visible(mail.subject)}</h2>
+          <div className="reader-submeta">
+            <Status s={MARK[mail.level]} label={levelName(mail.level)} />
+            <span className="chip">{categoryName(mail.category)}</span>
+            {mail.review && <span className="chip warn">{t('mail.check')}</span>}
+            <Account account={account} />
+            <span className="m">{why(mail)}</span>
+            {mail.facts.map((f, i) => <span key={i} className="chip mail-fact">{f}</span>)}
+          </div>
+          {/* Suggestions only. Work mail has none: its words must not be copied into other pages. */}
+          {account?.kind === 'personal' && (
+            <div className="reader-actions">
+              {mail.due && (
+                <NavLink className="aslink btn small" go={go} to={`/renewal?${new URLSearchParams({ add: mail.subject.slice(0, 100), due: mail.due })}`}>
+                  <Icon name="ren" size={14} />{t('mail.toRenewal')}
+                </NavLink>
+              )}
+              <CardAdder mail={mail} />
+            </div>
+          )}
+        </header>
+
+        <div className="reader-thread">
+          <Load q={q} rows={5}>
+            {({ messages }) => (
+              <>
+                {messages.map((m, i) => (
+                  <ThreadMessage key={i} m={m} defaultOpen={i === messages.length - 1} viewMode={viewMode} />
+                ))}
+                <p className="m reader-foot">{t('mail.link')}</p>
+              </>
+            )}
+          </Load>
         </div>
-      )}
-      <Load q={q}>
-        {({ messages }) => (
-          <>
-            {messages.map((m, i) => (
-              <article key={i}>
-                <p className="m">{visible(m.from)} · {m.date ? dateTime(m.date) : ''}{m.to.length > 0 && ` · ${t('mail.to', { to: visible(m.to.join(', ')) })}`}</p>
-                <pre className="mailbody">{visible(m.body)}</pre>
-                {m.cut && <p className="m">{t('mail.truncated')}</p>}
-              </article>
-            ))}
-            <p className="m">{t('mail.link')}</p>
-          </>
-        )}
-      </Load>
+      </div>
     </div>
   )
 }
@@ -137,16 +317,24 @@ function Inbox({ d, go }: { d: MailView; go: PageProps['go'] }) {
   const [selected, setSelected] = useState('')
   const [reading, setReading] = useState('')
   const [offer, setOffer] = useState(false)
+  const [viewMode, setViewMode] = useState<'html' | 'text'>('html')
+  const [now] = useState(Date.now)
   const query = new URLSearchParams({ box, ...(account && { account }), ...(category && { category }) })
   const q = useLive<{ mails: Item[]; more: boolean }>(`/api/m/mail/threads?${query}`)
   const [find, setFind] = useState('')
-  // Looks through what is loaded: subject and sender.
-  const matching = (list: Item[]) => list.filter((m) => `${m.subject} ${m.from}`.toLowerCase().includes(find.trim().toLowerCase()))
+  // Looks through what is loaded: subject, sender and snippet.
+  const matching = (list: Item[]) => {
+    const needle = find.trim().toLowerCase()
+    if (!needle) return list
+    return list.filter((m) => `${m.subject} ${m.from} ${m.snippet ?? ''}`.toLowerCase().includes(needle))
+  }
   const mails = matching(q.data?.mails ?? [])
   const current = mails.find((m) => key(m) === selected) ?? mails[0]
   const read = mails.find((m) => key(m) === reading)
   const accounts = new Map(d.accounts.map((a) => [a.id, a]))
   const open = (m: Item) => { setSelected(key(m)); setReading(key(m)); setOffer(false) }
+  const hasFilters = !!(find.trim() || account || category || box !== 'all')
+  const clearFilters = () => { setFind(''); setAccount(''); setCategory(''); setBox('all') }
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -155,8 +343,10 @@ function Inbox({ d, go }: { d: MailView; go: PageProps['go'] }) {
       const i = mails.indexOf(current)
       const move = (to: number) => {
         const next = mails[Math.min(mails.length - 1, Math.max(0, to))]
-        setSelected(key(next))
-        if (reading && !narrow()) { setReading(key(next)); setOffer(false) }
+        const k = key(next)
+        setSelected(k)
+        if (reading && !narrow()) { setReading(k); setOffer(false) }
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-mail-key="${CSS.escape(k)}"]`)?.scrollIntoView({ block: 'nearest' }))
       }
       const pick = (what: 'level' | 'category') => {
         if (!read) open(current)
@@ -169,6 +359,7 @@ function Inbox({ d, go }: { d: MailView; go: PageProps['go'] }) {
       else if (e.key === 'e') void send(`/api/m/mail/thread/${key(current)}`, 'PUT', { done: !current.done })
       else if (e.key === 'l') pick('level')
       else if (e.key === 'c') pick('category')
+      else if (e.key === 'v' && read) setViewMode((v) => (v === 'html' ? 'text' : 'html'))
       else return
       e.preventDefault()
     }
@@ -177,52 +368,94 @@ function Inbox({ d, go }: { d: MailView; go: PageProps['go'] }) {
   })
 
   if (!d.accounts.length) return <Card><Empty>{t('mail.none')} <NavLink to="/mail/accounts" go={go}>{t('mail.setup')}</NavLink></Empty></Card>
-  const reader = read && <Reader key={reading} mail={read} account={accounts.get(read.account)} go={go} offer={offer} setOffer={setOffer} />
+  const reader = read && <Reader key={reading} mail={read} account={accounts.get(read.account)} go={go} offer={offer} setOffer={setOffer} viewMode={viewMode} setViewMode={setViewMode} />
   return (
-    <>
+    <div className="inbox-page">
       <States d={d} go={go} />
-      <div className="mailbar">
-        <Segmented label={t('mail.box.label')} value={box} onChange={setBox} options={[['all', t('mail.box.all')] as const, ...levelOptions(), ['review', t('mail.box.review')] as const, ['done', t('mail.box.done')] as const]} />
-        <SearchBox label={t('mail.search')} placeholder={t('mail.search')} value={find} onChange={setFind} />
-        <Picker hideLabel label={t('mail.account.label')} value={account} onChange={setAccount} options={[['', t('mail.account.all')], ...d.accounts.map((a) => [a.id, a.kind === 'work' ? `${a.name} (${t('mail.account.work')})` : a.name] as const)]} />
-        <Picker hideLabel label={t('mail.category.label')} value={category} onChange={setCategory} options={[['', t('mail.category.all')], ...categoryOptions()]} />
+      <div className="mail-controls">
+        <div className="mailbar">
+          <SearchBox label={t('mail.search')} placeholder={t('mail.search')} value={find} onChange={setFind} />
+          {d.accounts.length > 1 && (
+            <Picker hideLabel label={t('mail.account.label')} value={account} onChange={setAccount} options={[['', t('mail.account.all')], ...d.accounts.map((a) => [a.id, a.kind === 'work' ? `${a.name} (${t('mail.account.work')})` : a.name] as const)]} />
+          )}
+          <Picker hideLabel label={t('mail.category.label')} value={category} onChange={setCategory} options={[['', t('mail.category.all')], ...categoryOptions()]} />
+          {hasFilters && <Button type="button" className="btn small" onClick={clearFilters}>{t('mail.clearFilters')}</Button>}
+        </div>
+        <div className="mail-tabs">
+          <Segmented label={t('mail.box.label')} value={box} onChange={setBox} options={[['all', t('mail.box.all')] as const, ...levelOptions(), ['review', t('mail.box.review')] as const, ['done', t('mail.box.done')] as const]} />
+          {q.data && <span className="m mail-count">{t('mail.count', { count: mails.length })}</span>}
+        </div>
       </div>
-      <div className="master">
-        <Card title={t('nav.mail')} quiet>
-          <Load q={q}>
-            {({ mails: loaded, more }) => (
-              <>
-                {!matching(loaded).length && <Empty>{t(find ? 'mail.noMatch' : 'mail.empty')}</Empty>}
-                <ul className="list mails">
-                  {matching(loaded).map((m) => (
-                    <li key={key(m)} className={m === current ? 'picked' : undefined}>
-                      <Button type="button" className="mailrow" aria-current={m === current || undefined} onClick={() => open(m)}>
-                        <span className="row">
-                          <Status s={MARK[m.level]} label={levelName(m.level)} />
-                          <span className={m.unread ? 'who unread' : 'who'}>{sender(m.from)}</span>
-                          {m.unread && <span className="sr">{t('mail.unread')}</span>}
-                          <span className="m when">{dateTime(m.at)}</span>
-                        </span>
-                        <span className="subject">{visible(m.subject)}</span>
-                        <span className="row m">
-                          {categoryName(m.category)} · {why(m)}
-                          {m.review && <span className="chip warn">{t('mail.check')}</span>}
-                          <Account account={accounts.get(m.account)} />
-                        </span>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-                {more && <p className="m pad">{t('mail.more')}</p>}
-              </>
-            )}
-          </Load>
-        </Card>
-        {!narrow() && <div><Card title={read ? visible(read.subject).slice(0, 80) : t('mail.select')} quiet>{reader || <Empty>{t('mail.select')}</Empty>}</Card></div>}
-      </div>
+
+      <Card title={t('nav.mail')} quiet className="mail-shell">
+        <div className="mail-split">
+          <div className="mail-list-pane">
+            <Load q={q} rows={7}>
+              {({ mails: loaded, more }) => {
+                const shown = matching(loaded)
+                return (
+                  <>
+                    {!shown.length && (
+                      <div className="mail-empty-list">
+                        <Empty>{t(find || account || category ? 'mail.noMatch' : 'mail.empty')}</Empty>
+                        {hasFilters && <Button type="button" className="btn small" onClick={clearFilters}>{t('mail.clearFilters')}</Button>}
+                      </div>
+                    )}
+                    <ul className="list mails">
+                      {shown.map((m) => {
+                        const acc = accounts.get(m.account)
+                        const isPicked = m === current
+                        const isReading = m === read
+                        return (
+                          <li key={key(m)} data-mail-key={key(m)} data-level={m.level} className={`${isPicked ? 'picked' : ''}${isReading ? ' reading' : ''}${m.unread ? ' is-unread' : ''}`.trim()}>
+                            <Button type="button" className="mailrow" aria-current={isReading || isPicked || undefined} onClick={() => open(m)}>
+                              <span className="mailrow-lead">
+                                <span className={m.unread ? 'mail-unread-dot' : 'mail-unread-dot off'} aria-hidden="true" />
+                                <Avatar from={m.from} />
+                              </span>
+                              <span className="mailrow-body">
+                                <span className="mailrow-top">
+                                  <span className={m.unread ? 'who unread' : 'who'}>{sender(m.from)}</span>
+                                  {m.unread && <span className="sr">{t('mail.unread')}</span>}
+                                  <span className="mail-time">{shortTime(m.at, now)}</span>
+                                </span>
+                                <span className={m.unread ? 'subject unread' : 'subject'}>{visible(m.subject)}</span>
+                                {m.snippet && <span className="snippet">{visible(m.snippet)}</span>}
+                                <span className="mailrow-meta">
+                                  {(m.level === 'urgent' || m.level === 'important') && <Status s={MARK[m.level]} label={levelName(m.level)} />}
+                                  <span className="mail-cat">{categoryName(m.category)}</span>
+                                  {m.review && <span className="chip warn">{t('mail.check')}</span>}
+                                  {acc?.kind === 'work' && <Account account={acc} />}
+                                  {acc?.kind !== 'work' && d.accounts.length > 1 && acc && <span className="mail-acct-tag">{acc.name}</span>}
+                                </span>
+                              </span>
+                            </Button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    {more && <p className="m pad">{t('mail.more')}</p>}
+                  </>
+                )
+              }}
+            </Load>
+          </div>
+          {!narrow() && (
+            <div className="mail-reader-pane">
+              {reader || (
+                <div className="mail-reader-empty">
+                  <span className="mail-reader-icon"><Icon name="mail" size={24} /></span>
+                  <p className="mail-reader-empty-title">{t('mail.select')}</p>
+                  <p className="m">{t('mail.keys')}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
       {narrow() && reader && <SidePanel title={sender(read!.from)} onClose={() => setReading('')}>{reader}</SidePanel>}
-      <p className="m">{t('mail.keys')} {t('mail.keep', { days: d.keep_days })}</p>
-    </>
+      <p className="m mail-footnote">{t('mail.keys')} {t('mail.keep', { days: d.keep_days })}</p>
+    </div>
   )
 }
 

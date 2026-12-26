@@ -60,7 +60,7 @@ async function start(mails: Msg[]) {
     if (host === 'api.typesafe.ai') return Response.json({ model: 'jev-1.16.0', usage: { input_tokens: 50, output_tokens: 0 }, answers: { category: { choice: 'personal', confidence: 0.95, probabilities: {} }, level: { choice: 'urgent', confidence: 0.9, probabilities: {} } } })
     const message = (m: Msg) => ({ id: m.id, sender: m.sender, subject: m.subject, snippet: m.snippet, labelIds: m.labelIds ?? ['UNREAD'], date: new Date(h.clock.now - 3600_000).toISOString() })
     const data = body.params.name === 'get_thread'
-      ? { id: body.params.arguments.threadId, messages: [{ ...message(mails[0]), plaintextBody: 'THE-WHOLE-BODY' }] }
+      ? { id: body.params.arguments.threadId, messages: [{ ...message(mails[0]), plaintextBody: 'THE-WHOLE-BODY', htmlBody: '<p>THE-HTML-BODY</p>', viewUrl: 'https://mail.google.com/mail/u/0/#inbox/thread-bill' }] }
       : { threads: mails.map((m) => ({ id: m.id, messages: [message(m)] })) }
     return Response.json({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } }, { headers: { 'MCP-Protocol-Version': MODERN } })
   }
@@ -90,8 +90,11 @@ describe('mail', () => {
     expect(rows.find((r) => r.thread === 'thread-odd')).toMatchObject({ level: 'normal', review: true, reason: 'none' })
     const opened = await h.call('GET', '/api/m/mail/thread/home/thread-bill')
     expect(opened.data.messages[0].body).toBe('THE-WHOLE-BODY')
+    expect(opened.data.messages[0].html).toBe('<p>THE-HTML-BODY</p>')
+    expect(opened.data.messages[0].url).toBe('https://mail.google.com/mail/u/0/#inbox/thread-bill')
+    expect(seen.find((s) => s.tool === 'get_thread')?.text).toContain('FULL_CONTENT')
     const stored = await everything()
-    for (const secret of ['SECRET-SNIPPET', 'SECRET-SUBJECT', 'THE-WHOLE-BODY', 'billing@biznet']) expect(stored).not.toContain(secret)
+    for (const secret of ['SECRET-SNIPPET', 'SECRET-SUBJECT', 'THE-WHOLE-BODY', 'THE-HTML-BODY', 'billing@biznet']) expect(stored).not.toContain(secret)
     expect(seen.some((s) => s.host === 'api.typesafe.ai')).toBe(false)
     const items = (await h.call('GET', '/api/attention')).data
     expect(items).toContainEqual(expect.objectContaining({ code: 'mail_urgent', params: { name: 'Gmail home', count: 1 } }))
