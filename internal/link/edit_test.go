@@ -371,3 +371,27 @@ func TestImportKeepsTheOtherParts(t *testing.T) {
 		t.Fatal(content(t, file))
 	}
 }
+
+// Folder names are only told to who has the file open, and only while Orbit is allowed.
+func TestFindingFoldersNeedsAnOpenFile(t *testing.T) {
+	e, _, p := newEditor(t, true)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	if _, err := e.Do("find", Edit{Visit: "x", Name: "~"}); code(err) != "config_expired" {
+		t.Fatal(err)
+	}
+	o, err := e.Do("open", Edit{})
+	if err != nil || o["find"] != true {
+		t.Fatal(o, err)
+	}
+	m := Edit{Visit: o["visit"].(string), Name: "~"}
+	if res, err := e.Do("find", m); err != nil || res["hidden"] != 0 {
+		t.Fatal(res, err)
+	}
+	if err := os.Remove(p.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Do("find", m); code(err) != "config_off" {
+		t.Fatal(err)
+	}
+}

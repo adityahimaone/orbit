@@ -12,7 +12,7 @@ import { body, HttpError, json, sha256 } from './util.ts'
 const ID = '([a-z0-9][a-z0-9-]{0,39})'
 const MAX = 256 * 1024
 const HASH = /^[0-9a-f]{64}$/
-const CODES = ['machine_offline', 'link_lost', 'no_answer', 'too_large', 'config_off', 'config_expired', 'config_changed', 'config_readonly', 'config_proof']
+const CODES = ['machine_offline', 'link_lost', 'no_answer', 'too_large', 'config_off', 'config_expired', 'config_changed', 'config_readonly', 'config_proof', 'config_root']
 
 type Machine = { id: string; public_key: string; manage: string }
 
@@ -52,11 +52,17 @@ export const configWrites: Write[] = [
     await record(reg.db, reg.now(), 'owner', 'link.config_opened', id)
     return json({ ...(await ask(reg, id, { action: 'open' })), public_key: m.public_key })
   } },
-  // These two need the visit that the computer gave out above.
+  // These three need the visit that the computer gave out above.
   { method: 'POST', path: new RegExp(`^machines/${ID}/config/old$`), own: true, run: async (reg, [id], req) => {
     await machine(reg, id)
     const b = await body(req)
     return json(await ask(reg, id, { action: 'old', visit: text(b.visit), name: text(b.name) }))
+  } },
+  // Folder names of the computer go to the page and nowhere else.
+  { method: 'POST', path: new RegExp(`^machines/${ID}/config/find$`), own: true, run: async (reg, [id], req) => {
+    await machine(reg, id)
+    const b = await body(req)
+    return json(await ask(reg, id, { action: 'find', visit: text(b.visit), name: text(b.root) }))
   } },
   { method: 'POST', path: new RegExp(`^machines/${ID}/config/plan$`), own: true, run: async (reg, [id], req) => {
     await machine(reg, id)

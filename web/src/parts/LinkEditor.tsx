@@ -10,6 +10,7 @@ import type { KanbanComputers } from '../types'
 import { Button } from '../ui/button'
 import { TextArea } from '../ui/form'
 import { Card, Modal, Segmented, Status } from '../ui/kit'
+import FindFolders from './FindFolders'
 import { LinkForms } from './LinkForms'
 import LinkSetup from './LinkSetup'
 
@@ -133,6 +134,7 @@ export default function LinkEditor({ computer }: { computer: Computer }) {
           {!file.keys.length && <p className="note" role="alert">{t('link.keyless')}</p>}
           {file.waiting && <p className="note">{t('link.waiting')}</p>}
           {!!file.missing?.length && <p className="note">{t('link.missing', { names: file.missing.join(', ') })}</p>}
+          {shown === 'forms' && file.find && <FindFolders file={parsed!} base={base} visit={file.visit} onAdd={(f) => setDraft(write(f))} onFail={failed} />}
           {shown === 'forms' ? <LinkForms file={parsed!} onChange={(f: LinkFile) => setDraft(write(f))} /> : (
             <Card title={t('link.json')} note={forms ? undefined : t('link.noForms')}>
               <div className="pad"><TextArea label={t('link.text')} placeholder={t('link.textHint')} value={draft} onChange={setDraft} rows={24} /></div>

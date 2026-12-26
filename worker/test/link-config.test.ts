@@ -60,6 +60,17 @@ describe('link.json from Orbit', () => {
     expect(asked).toEqual([])
   })
 
+  it('asks the computer for folders only while the file is open there', async () => {
+    reply = () => ({ type: 'result', result: { paths: ['/Users/a/code/x'], hidden: 1, more: false } })
+    expect((await h.call('POST', `${P}/find`, { visit: 'v1', root: '~/code' })).data).toEqual({ paths: ['/Users/a/code/x'], hidden: 1, more: false })
+    expect(asked).toEqual([{ to: 'mac/config', action: 'find', visit: 'v1', name: '~/code' }])
+    reply = () => ({ type: 'error', code: 'config_root' })
+    expect((await h.call('POST', `${P}/find`, { visit: 'v1', root: '/etc' })).data.error).toBe('config_root')
+    await h.db.prepare("UPDATE machines SET manage = ''").run()
+    expect((await h.call('POST', `${P}/find`, { visit: 'v1', root: '~/code' })).data.error).toBe('config_off')
+    expect(asked).toHaveLength(2)
+  })
+
   it('passes on a signature over exactly this text', async () => {
     const b = save()
     expect((await h.call('POST', `${P}/save`, b)).data).toEqual({ state: 'saved' })

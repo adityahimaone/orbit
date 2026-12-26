@@ -10,6 +10,7 @@ export default {
     view: 'Tampilan', forms: 'Formulir', json: 'JSON', text: 'Teks link.json', textHint: 'JSON',
     mode: { direct: 'Berlaku langsung setelah passkey', confirm: 'Akses baru juga perlu persetujuan di komputernya' },
     runs: 'Folder untuk harness', runsNote: 'Tempat Claude Code, Command Code, atau DeepSeek Harness boleh mengerjakan kartu.', runsEmpty: 'Belum ada folder. Orbit tidak bisa menjalankan harness di sini.',
+    find: { title: 'Cari folder', note: 'Folder Git di komputer ini, supaya tidak perlu mengetik tiap path. Tidak ada yang berubah sampai kamu menyimpan.', root: 'Cari di', go: 'Cari', busy: 'Mencari…', none: 'Tidak ada folder Git di sana yang belum terdaftar.', hidden: '{{count}} dilewati karena kode kantor.', more: 'Pencarian berhenti lebih awal. Cari di folder yang lebih kecil untuk melihat sisanya.', full: 'File ini menampung 30 folder. Hapus centang beberapa, atau buang sebagian di bawah.', add: 'Tambahkan {{count}} ke daftar', addNone: 'Tambahkan ke daftar', added: 'Sudah ditambahkan di bawah. Cek harness-nya, lalu tinjau dan simpan.' },
     servers: 'Server MCP', serversNote: 'Program dan alamat di komputer ini yang boleh dipakai agent lewat Orbit.', serversEmpty: 'Tidak ada server yang dibagikan.',
     terminals: 'Terminal', terminalsNote: 'Host yang shell-nya bisa kamu buka dari Devices. Siapa pun yang masuk bisa melakukan semua yang user itu bisa.', terminalsEmpty: 'Belum ada terminal.',
     power: 'Daya', powerNote: 'Perintah untuk menyalakan atau mematikan komputer. Masing-masing perlu path lengkap.', powerEmpty: 'Tidak ada yang bisa dinyalakan atau dimatikan.',
@@ -27,6 +28,6 @@ export default {
     kindOf: { added: 'Baru', removed: 'Dihapus', changed: 'Berubah' }, part: { servers: 'Server MCP', runs: 'Folder', power: 'Daya', terminals: 'Terminal', probes: 'Server yang diukur', metrics: 'Pengukuran komputer ini', file: 'File yang tadinya tidak bisa dibaca' },
   },
   errors: {
-    config_off: 'Komputer ini tidak mengizinkan Orbit mengubah link.json.', config_expired: 'Terlalu lama. Coba lagi.', config_changed: 'link.json berubah di komputernya sementara ini.', config_readonly: 'Orbit Link tidak bisa menulis link.json di sana.', config_proof: 'Passkey itu ditolak. Pakai yang dikenal komputer ini, atau jalankan lagi perintah orbit-link manage di sana.',
+    config_off: 'Komputer ini tidak mengizinkan Orbit mengubah link.json.', config_expired: 'Terlalu lama. Coba lagi.', config_changed: 'link.json berubah di komputernya sementara ini.', config_readonly: 'Orbit Link tidak bisa menulis link.json di sana.', config_root: 'Sebutkan folder di dalam folder home komputer itu.', config_proof: 'Passkey itu ditolak. Pakai yang dikenal komputer ini, atau jalankan lagi perintah orbit-link manage di sana.',
   },
 } satisfies typeof en
