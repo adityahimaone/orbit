@@ -6,7 +6,7 @@ import { toast } from './ui/toaster'
 export { toast }
 
 /** Runs a write, asks for the passkey again if the server wants a fresh login, then reloads. */
-export async function act(run: () => Promise<unknown>, done?: string): Promise<boolean> {
+export async function act(run: () => Promise<unknown>, done?: string | (() => string)): Promise<boolean> {
   try {
     try {
       await run()
@@ -16,7 +16,7 @@ export async function act(run: () => Promise<unknown>, done?: string): Promise<b
       await login()
       await run()
     }
-    toast(done ?? t('common.saved'))
+    toast((typeof done === 'function' ? done() : done) ?? t('common.saved'))
     reload()
     return true
   } catch (e) {

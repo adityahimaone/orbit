@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { act, send } from '../actions'
 import { api } from '../api'
 import { startsOnMove, targetOf } from '../delegate'
-import { startCard } from '../delegateRun'
+import { said, startCard } from '../delegateRun'
 import { t } from '../i18n'
 import { type CardMode, type CardStatus, labelsOf, modes, startable } from '../kanban'
 import type { KanbanBoards, KanbanDetail } from '../types'
@@ -74,7 +74,8 @@ export function CardForm({ board, card, onClose }: { board: string; card?: Kanba
       ? await send(`${at}/cards/${card.id}`, 'PATCH', { ...rest, version })
       : await act(async () => { id = (await api<{ id: string }>(`${at}/boards/${board}/cards`, 'POST', { ...rest, status })).id }, t('kanban.added'))
     // Apart from the save, so that a passkey that is asked for again does not add the card twice.
-    if (ok && starts) await act(() => startCard(id, targetOf(form), false), t('kanban.run.started'))
+    let after = { waiting: false }
+    if (ok && starts) await act(async () => { after = await startCard(id, targetOf(form), false) }, () => said(after))
     if (ok) onClose()
   }
   return (

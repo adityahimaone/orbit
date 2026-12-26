@@ -40,7 +40,7 @@ export default {
     event: { created: 'Created in {{to}}', moved: '{{from}} to {{to}}', edited: 'Changed {{fields}}', need_added: 'Now needs {{title}}', need_removed: 'No longer needs {{title}}', run_done: 'Run finished', run_failed: 'Run failed', run_stopped: 'Run stopped', run_retry: 'Trying the run again' },
     field: { title: 'title', prompt: 'task', acceptance: 'done when', mode: 'how it moves', priority: 'priority', due: 'due date', labels: 'labels', machine: 'computer', workspace: 'folder', harness: 'harness', model: 'model' },
     deleteTitle: 'Delete this card?', deleteText: '{{title}} and its comments cannot be brought back. Its subtasks stay.', deleted: 'Card deleted.',
-    viz: { flow: 'Cards by stage', flowNote: '{{count}} cards in view', flowAria: '{{count}} cards by stage', },
+    viz: { flow: 'Cards by stage', flowNote_one: '{{count}} card in view', flowNote_other: '{{count}} cards in view', flowAria: '{{count}} cards by stage', },
   },
   errors: {
     studio_unreachable: 'Studio did not answer. It has to be reachable from the internet over https, without a sign-in page in front.', studio_token: 'Studio did not accept this token.', studio_unclear: 'Studio gave an answer that Orbit does not understand.', studio_too_large: 'This board is too large to copy.',

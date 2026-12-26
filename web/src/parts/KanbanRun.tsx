@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { act, send } from '../actions'
 import { api, ApiError, reason } from '../api'
 import { places, targeted, targetOf } from '../delegate'
-import { startCard } from '../delegateRun'
+import { said, startCard } from '../delegateRun'
 import { age } from '../format'
 import { t, tx } from '../i18n'
 import { reload, useLive } from '../live'
@@ -126,7 +126,8 @@ function Review({ card }: { card: KanbanDetail }) {
     setBusy(true)
     if (await send(`${base}/cards/${card.id}/reject`, 'POST', { comment: words }, t('kanban.run.rejected'))) {
       setWords('')
-      if (again) await act(() => startCard(card.id, again, true), t('kanban.run.started'))
+      let after = { waiting: false }
+      if (again) await act(async () => { after = await startCard(card.id, again, true) }, () => said(after))
     }
     setBusy(false)
   }

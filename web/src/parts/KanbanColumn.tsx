@@ -16,6 +16,7 @@ function Face({ card: c, all, open }: { card: Card; all: Map<string, Card>; open
   const children = [...all.values()].filter((x) => x.parent_id === c.id)
   const waits = c.needs.filter((id) => all.get(id)?.status !== 'done').length
   const notes = [
+    c.waiting && t('kanban.run.waitingFor'),
     waits && t('kanban.needCount', { count: waits }),
     children.length && t('kanban.subtaskCount', { done: children.filter((x) => x.status === 'done').length, total: children.length }),
     c.comments && t('kanban.commentCount', { count: c.comments }),
