@@ -28,6 +28,8 @@ export default {
     plan: {
       title: 'Plan', fits: '{{need}} of work, {{free}} free', evening: 'The working day is over.', over: 'Does not fit today', overNote: 'Move these, or make room.',
       empty: 'No free time left today.', meeting: 'Meeting', part: 'part', allDay: 'All day',
+      mode: 'Plan view', agenda: 'Agenda', timeline: 'Timeline', now: 'Now',
+      moreBlocks: 'Show all {{count}} blocks', fewerBlocks: 'Show fewer',
     },
     cal: {
       focus: 'Focus', calendar: 'Calendar', view: 'Calendar view', day: 'Day', week: 'Week', month: 'Month', card: 'Card due', renewal: 'Renews',
@@ -52,8 +54,9 @@ export default {
       status: { live: 'Live', stale: 'Stale', error: 'Error' },
     },
     problem: { mail: 'Mail has not synced lately, so urgent mail may be missing.', github: 'GitHub has not synced lately, so pull requests may be missing.' },
-    since: { title: 'Since you last looked', note: 'Changes since {{time}}', none: 'Nothing changed.', opened: 'Started', resolved: 'Resolved', recovered: 'Recovered after {{count}} min' },
-    done: { title: 'Done today', carry: '{{count}} carry over to tomorrow.' },
+    since: { title: 'Since you last looked', short: 'Changes', note: 'Changes since {{time}}', none: 'Nothing changed.', opened: 'Started', resolved: 'Resolved', recovered: 'Recovered after {{count}} min' },
+    done: { title: 'Done today', short: 'Done', carry: '{{count}} carry over to tomorrow.', none: 'Nothing finished yet today.' },
+    activity: { title: 'Activity', tab: 'Activity view' },
     rules: {
       title: 'What Orbit learned', note: 'Nothing changes until you say yes.', active: 'Your rules',
       lower: 'You have put off {{what}} on {{count}} days. Rank it lower from now on?', raise: 'You have put {{what}} first on {{count}} days. Rank it higher from now on?',
