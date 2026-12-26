@@ -37,6 +37,9 @@ const paths = {
   db: <><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3" /></>,
   bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" /></>,
   out: <path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  undo: <path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
+  external: <path d="M14 5h5v5M10 14L19 5M19 13v6H5V5h6" />,
 }
 
 export type IconName = keyof typeof paths
