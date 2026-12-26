@@ -41,7 +41,7 @@ export default {
     event: { created: 'Dibuat di {{to}}', moved: '{{from}} ke {{to}}', edited: 'Mengubah {{fields}}', need_added: 'Sekarang butuh {{title}}', need_removed: 'Tidak lagi butuh {{title}}', run_done: 'Run selesai', run_failed: 'Run gagal', run_stopped: 'Run dihentikan', run_retry: 'Run dicoba lagi' },
     field: { title: 'judul', prompt: 'tugas', acceptance: 'syarat selesai', mode: 'cara pindah', priority: 'prioritas', due: 'tenggat', labels: 'label', machine: 'komputer', workspace: 'folder', harness: 'harness', model: 'model' },
     deleteTitle: 'Hapus kartu ini?', deleteText: '{{title}} dan komentarnya tidak bisa dikembalikan. Subtask-nya tetap ada.', deleted: 'Kartu dihapus.',
-    viz: { flow: 'Kartu menurut tahap', flowNote: '{{count}} kartu ditampilkan', flowAria: '{{count}} kartu menurut tahap', },
+    viz: { flow: 'Kartu menurut tahap', flowNote_one: '{{count}} kartu ditampilkan', flowNote_other: '{{count}} kartu ditampilkan', flowAria: '{{count}} kartu menurut tahap', },
   },
   errors: {
     studio_unreachable: 'Studio tidak menjawab. Alamatnya harus bisa diakses dari internet lewat https, tanpa halaman login di depannya.', studio_token: 'Studio menolak token ini.', studio_unclear: 'Jawaban Studio tidak dimengerti Orbit.', studio_too_large: 'Board ini terlalu besar untuk disalin.',

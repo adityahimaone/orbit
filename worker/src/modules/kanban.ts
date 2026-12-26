@@ -116,14 +116,16 @@ const reads: Read[] = [
   ...runReads,
   { path: new RegExp(`^boards/${BOARD}$`), run: async (reg, [id]) => {
     const b = await board(reg, id)
-    const [cards, deps, comments] = await reg.db.batch([
+    const [cards, deps, comments, held] = await reg.db.batch([
       reg.db.prepare(`SELECT ${COLUMNS} FROM cards WHERE board_id = ? ORDER BY pos, id`).bind(id),
       reg.db.prepare('SELECT d.card_id, d.needs_id FROM card_deps d JOIN cards c ON c.id = d.card_id WHERE c.board_id = ?').bind(id),
       reg.db.prepare('SELECT m.card_id AS id, COUNT(*) AS n FROM card_comments m JOIN cards c ON c.id = m.card_id WHERE c.board_id = ? GROUP BY m.card_id').bind(id),
+      reg.db.prepare("SELECT r.card_id AS id FROM runs r JOIN cards c ON c.id = r.card_id WHERE c.board_id = ? AND r.state = 'queued' AND r.waiting = 1").bind(id),
     ])
+    const waiting = new Set((held.results as { id: string }[]).map((r) => r.id))
     const needs = Map.groupBy(deps.results as { card_id: string; needs_id: string }[], (d) => d.card_id)
     const talk = new Map((comments.results as { id: string; n: number }[]).map((r) => [r.id, r.n]))
-    return { board: b, cards: (cards.results as Row[]).map((c) => ({ ...shown(c), needs: (needs.get(c.id) ?? []).map((d) => d.needs_id), comments: talk.get(c.id) ?? 0 })) }
+    return { board: b, cards: (cards.results as Row[]).map((c) => ({ ...shown(c), needs: (needs.get(c.id) ?? []).map((d) => d.needs_id), comments: talk.get(c.id) ?? 0, waiting: waiting.has(c.id) })) }
   } },
   { path: new RegExp(`^cards/${CARD}$`), run: async (reg, [id]) => {
     const c = await card(reg, id)

@@ -5,9 +5,9 @@ import type { PageProps } from '../App'
 import { number } from '../format'
 import { t } from '../i18n'
 import { startsOnMove, targetOf } from '../delegate'
-import { startCard } from '../delegateRun'
+import { said, startCard } from '../delegateRun'
 import { canMove, type CardStatus, place, statuses } from '../kanban'
-import { reload, useLive } from '../live'
+import { reload, useLive, useQuick } from '../live'
 import { type Card, KanbanColumn } from '../parts/KanbanColumn'
 import { KanbanDetail } from '../parts/KanbanDetail'
 import { BoardForm, CardForm } from '../parts/KanbanForms'
@@ -37,6 +37,8 @@ function Board({ view, card, open }: { view: KanbanView; card: string | null; op
   const all = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const labels = useMemo(() => [...new Set(view.cards.flatMap((c) => c.labels))].sort(), [view])
   const readOnly = !!view.board.archived_at
+  // While a harness works on a card here, look more often, so its end shows right away.
+  useQuick(view.cards.some((c) => c.mode === 'managed' && c.status === 'in_progress' && !c.waiting))
   // A faded edge says that there are more columns that way.
   const edges = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -62,17 +64,18 @@ function Board({ view, card, open }: { view: KanbanView; card: string | null; op
     let status = to
     const shift = async () => { status = (await api<{ status: CardStatus }>(`/api/m/kanban/cards/${id}/move`, 'POST', { status: to, before, version: c.version })).status }
     let started = starts
+    let after = { waiting: false }
     const ok = await act(async () => {
       if (!starts) return shift()
       try {
-        await startCard(id, targetOf(c), c.status === 'review')
+        after = await startCard(id, targetOf(c), c.status === 'review')
       } catch (e) {
         // A card that waits for another is only moved. It is held in Blocked.
         if (!(e instanceof ApiError && e.code === 'card_blocked')) throw e
         started = false
         await shift()
       }
-    }, starts ? t('kanban.run.started') : t('kanban.moved', { column: t(`kanban.status.${to}`) }))
+    }, () => (started ? said(after) : t('kanban.moved', { column: t(`kanban.status.${to}`) })))
     if (!ok) { setPending(null); void reload() } else if (!started && status !== to) toast(t('kanban.heldBack'))
   }
 

@@ -33,7 +33,10 @@ export async function flush(db: D1Database, machine: string, send: Send, now: nu
     if (no) { await finishRun(db, r.id, { ok: false, code: no, summary: '', denied: [] }, now); continue }
     // Claimed first: a stop or a second connection in the meantime sends nothing twice.
     const mine = await db.prepare("UPDATE runs SET waiting = 0 WHERE id = ? AND waiting = 1 AND state = 'queued'").bind(r.id).run()
-    if (mine.meta.changes && !send(await job(db, r))) await db.prepare('UPDATE runs SET waiting = 1 WHERE id = ?').bind(r.id).run()
+    if (!mine.meta.changes) continue
+    if (!send(await job(db, r))) await db.prepare('UPDATE runs SET waiting = 1 WHERE id = ?').bind(r.id).run()
+    // Open pages stop saying that it waits.
+    else await changed(db).run()
   }
 }
 

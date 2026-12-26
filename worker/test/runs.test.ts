@@ -208,6 +208,8 @@ describe('runs', () => {
     const other = (await start(stopped, { wait: true })).data.id as string
     expect((await read(c)).runs[0]).toMatchObject({ state: 'queued', waiting: 1 })
     expect((await read(c)).status).toBe('in_progress')
+    const listed = async () => (await h.call('GET', `${K}/boards/${board}`)).data.cards.find((x: { id: string }) => x.id === c)
+    expect((await listed()).waiting).toBe(true)
     // Nothing was sent, so there is nothing to tell anybody.
     expect((await h.call('POST', `${K}/cards/${stopped}/stop`)).status).toBe(200)
     expect((await read(stopped)).runs[0]).toMatchObject({ id: other, state: 'stopped' })
@@ -216,6 +218,7 @@ describe('runs', () => {
     await h.login(key)
     expect(sent('run').map((m) => m.id)).toEqual([id])
     expect((await read(c)).runs[0]).toMatchObject({ state: 'queued', waiting: 0 })
+    expect((await listed()).waiting).toBe(false)
   })
 
   it('does not start what waited more than a day, or while agents are paused', async () => {

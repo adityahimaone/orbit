@@ -245,7 +245,10 @@ export const runReads: Read[] = [
 
 export const runWrites: Write[] = [
   // Code runs on a computer of the owner, so this needs a new passkey login. Stopping does not.
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => json({ id: await startRun(reg, OWNER, key, await body(req, 64 * 1024)) }) },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => {
+    const id = await startRun(reg, OWNER, key, await body(req, 64 * 1024))
+    return json({ id, waiting: !!(await reg.db.prepare("SELECT 1 FROM runs WHERE id = ? AND waiting = 1 AND state = 'queued'").bind(id).first()) })
+  } },
   // Each of these runs or keeps code on a computer, so they need the passkey too.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/answer$`), own: true, fresh: true, run: async (reg, [key], req) => json({ id: await answerRun(reg, OWNER, key, await body(req, 16 * 1024)) }) },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, fresh: true, run: async (reg, [key]) => { await review(reg, key, 'approve'); return json({ ok: true }) } },

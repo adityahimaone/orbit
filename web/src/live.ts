@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { api } from './api'
 import { policy } from './guard'
 
@@ -66,6 +66,15 @@ function disconnect() {
   document.removeEventListener('visibilitychange', check)
   poll = 0
   rev = null
+}
+
+/** Looks for changes every 3 seconds instead of 15 while `on`. */
+export function useQuick(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    const id = window.setInterval(check, 3000)
+    return () => clearInterval(id)
+  }, [on])
 }
 
 export function useLive<T>(path: string): Live<T> {
