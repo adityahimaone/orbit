@@ -1,7 +1,7 @@
 // Asks who is at the screen before one action: a passkey, or the PIN. The answer goes with
 // that one request and opens nothing else.
 import { useState, type FormEvent } from 'react'
-import { toast } from '../actions'
+import { failed } from '../actions'
 import { proveWithPasskey, type Proof } from '../api'
 import { t } from '../i18n'
 import { useLive } from '../live'
@@ -14,7 +14,7 @@ export default function StepUp({ title, text, onProof, onClose }: { title: strin
   const auth = useLive<Auth>('/api/auth/state').data
   const [pin, setPin] = useState('')
   const passkey = async () => {
-    try { onProof(await proveWithPasskey()) } catch (e) { toast(e instanceof Error && e.name === 'NotAllowedError' ? t('gate.cancelled') : (e as Error).message) }
+    try { onProof(await proveWithPasskey()) } catch (e) { failed(e) }
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()

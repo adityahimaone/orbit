@@ -26,7 +26,7 @@ export default function Generator() {
   const [value, setValue] = useState('')
 
   useEffect(() => {
-    if (mode === 'phrase' && !list) import('../words/eff.txt?raw').then((m) => setList(m.default.trim().split('\n')), () => toast(t('errors.network')))
+    if (mode === 'phrase' && !list) import('../words/eff.txt?raw').then((m) => setList(m.default.trim().split('\n')), () => toast.error(t('errors.network')))
   }, [mode, list])
 
   const make = useCallback(() => {
@@ -37,7 +37,7 @@ export default function Generator() {
 
   const bits = mode === 'password' ? passwordBits(length, sets, plain) : phraseBits(7776, { words: count, separator, capital, digit })
   const level = strength(bits)
-  const copy = () => copyAndClear(value, () => toast(t('gen.cleared'))).then(() => toast(t('gen.copied', { seconds: CLEAR_AFTER })), () => toast(t('agents.copyFailed')))
+  const copy = () => copyAndClear(value, () => toast.info(t('gen.cleared'))).then(() => toast.success(t('gen.copied', { seconds: CLEAR_AFTER })), () => toast.error(t('agents.copyFailed')))
   const option = (label: string, checked: boolean, onChange: (on: boolean) => void, disabled?: boolean) => (
     <span className="option" key={label}><Check label={label} checked={checked} onChange={onChange} disabled={disabled} /><span aria-hidden="true">{label}</span></span>
   )

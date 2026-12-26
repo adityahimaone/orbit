@@ -60,7 +60,7 @@ export function check(path: string, source: string): string[] {
     if (n.type === 'JSXAttribute' && TEXT_PROPS.has(n.name.name) && literals(n.value).some(words)) report(n, `hardcoded ${n.name.name} "${literals(n.value).join(' ')}"`)
     if (n.type === 'CallExpression') {
       const callee = n.callee
-      const name = callee.type === 'Identifier' ? callee.name : callee.type === 'MemberExpression' && ['window', 'globalThis'].includes(callee.object.name) ? callee.property.name : ''
+      const name = callee.type === 'Identifier' ? callee.name : callee.type !== 'MemberExpression' ? '' : callee.object.name === 'toast' ? 'toast' : ['window', 'globalThis'].includes(callee.object.name) ? callee.property.name : ''
       if (['alert', 'confirm', 'prompt'].includes(name)) report(n, `native ${name}()`)
       // Messages shown by toasts and writes must be translated too.
       if (['toast', 'send', 'act'].includes(name) && n.arguments.some((a: Node, i: number) => (name === 'toast' ? i === 0 : name === 'act' ? i === 1 : i === 3) && literals(a).some(words))) report(n, `hardcoded ${name}() message`)

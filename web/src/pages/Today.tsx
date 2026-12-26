@@ -1,5 +1,6 @@
 import { lazy, type PointerEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { send } from '../actions'
+import { act, send } from '../actions'
+import { api } from '../api'
 import type { PageProps } from '../App'
 import { attentionTitle, date, duration, share } from '../format'
 import { t, tx } from '../i18n'
@@ -32,7 +33,13 @@ const kindIcon: Record<Kind, IconName> = {
   attention: 'pulse',
 }
 
-const mark = (item: Item, action: Action | 'undo') => send(`${URL}/marks`, 'POST', { key: item.key, action }, t(`today.said.${action}`))
+// Done, Tomorrow and Later take the item off the list, so their toast offers the way back.
+const mark = (item: Item, action: Action) => {
+  const post = (a: Action | 'undo') => () => api(`${URL}/marks`, 'POST', { key: item.key, action: a })
+  const title = t(`today.said.${action}`)
+  const back = action === 'done' || action === 'tomorrow' || action === 'later'
+  return act(post(action), back ? { title, action: { label: t('today.do.undo'), onAction: () => act(post('undo'), t('today.said.undo')) } } : title)
+}
 
 type Run = { item: Item; go: PageProps['go']; card: (i: Item) => void }
 

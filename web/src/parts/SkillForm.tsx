@@ -43,7 +43,7 @@ export default function SkillForm({ name, onClose }: { name: string; onClose: ()
     e.preventDefault()
     if (s && (await send(`${base}/${s.name}`, 'PUT', { description: s.description, body: s.body, source: s.source, enabled: s.enabled, create: !name }))) onClose()
   }
-  const copy = () => s && navigator.clipboard.writeText(writeSkill(s)).then(() => toast(t('agents.copied')), () => toast(t('agents.copyFailed')))
+  const copy = () => s && navigator.clipboard.writeText(writeSkill(s)).then(() => toast.success(t('agents.copied')), () => toast.error(t('agents.copyFailed')))
   return (
     <Modal title={name || t('skills.add')} onClose={onClose} className="wideform">
       {error ? <ErrorState message={error} /> : !s ? <Skeleton rows={5} /> : (

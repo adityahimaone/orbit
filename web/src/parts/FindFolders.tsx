@@ -55,7 +55,7 @@ export default function FindFolders({ file, base, visit, onAdd, onFail }: { file
             </ul>
             {over && <p className="note" role="alert">{t('link.find.full')}</p>}
             <div className="row end">
-              <Button type="button" className="btn" disabled={!chosen.length || over} onClick={() => { onAdd(addFolders(file, chosen)); setTicked([]); toast(t('link.find.added')) }}>{chosen.length ? t('link.find.add', { count: chosen.length }) : t('link.find.addNone')}</Button>
+              <Button type="button" className="btn" disabled={!chosen.length || over} onClick={() => { onAdd(addFolders(file, chosen)); setTicked([]); toast.success(t('link.find.added')) }}>{chosen.length ? t('link.find.add', { count: chosen.length }) : t('link.find.addNone')}</Button>
             </div>
           </>
         )}

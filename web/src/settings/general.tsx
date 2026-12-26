@@ -36,7 +36,7 @@ export function Language() {
       setName(next)
       setSaved(next)
       reload()
-      toast(t('common.saved'))
+      toast.success(t('common.saved'))
     } finally {
       setSaving(false)
     }

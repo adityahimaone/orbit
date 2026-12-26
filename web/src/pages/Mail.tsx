@@ -538,7 +538,7 @@ function Rules({ d }: { d: MailView }) {
     e.preventDefault()
     if (await send('/api/m/mail/rules', 'POST', f)) { setF((x) => ({ ...x, value: '' })); setTried(null) }
   }
-  const test = () => api<NonNullable<typeof tried>>(`/api/m/mail/try?${new URLSearchParams({ field: f.field, op: f.op, value: f.value })}`).then(setTried, (e: Error) => toast(e.message))
+  const test = () => api<NonNullable<typeof tried>>(`/api/m/mail/try?${new URLSearchParams({ field: f.field, op: f.op, value: f.value })}`).then(setTried, (e: Error) => toast.error(e.message))
   return (
     <div className="cols">
       <Card title={t('mail.rules.title')} note={t('mail.rules.lead')}>

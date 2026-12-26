@@ -1,26 +1,36 @@
 import { api, ApiError, login } from './api'
 import { t } from './i18n'
 import { reload } from './live'
-import { toast } from './ui/toaster'
+import { toast, type ToastExtra } from './ui/toaster'
 
 export { toast }
 
+type Said = string | (ToastExtra & { title: string })
+
+/** A cancelled passkey prompt is the owner's choice, not a failure. */
+export function failed(e: unknown) {
+  if (e instanceof Error && e.name === 'NotAllowedError') toast.info(t('gate.cancelled'))
+  else toast.error((e as Error).message)
+}
+
 /** Runs a write, asks for the passkey again if the server wants a fresh login, then reloads. */
-export async function act(run: () => Promise<unknown>, done?: string | (() => string)): Promise<boolean> {
+export async function act(run: () => Promise<unknown>, done?: Said | (() => string)): Promise<boolean> {
   try {
     try {
       await run()
     } catch (e) {
       if (!(e instanceof ApiError && e.code === 'reauth')) throw e
-      toast(e.message)
+      toast.warning(e.message)
       await login()
       await run()
     }
-    toast((typeof done === 'function' ? done() : done) ?? t('common.saved'))
+    const said = typeof done === 'function' ? done() : done ?? t('common.saved')
+    if (typeof said === 'string') toast.success(said)
+    else toast.success(said.title, said)
     reload()
     return true
   } catch (e) {
-    toast(e instanceof Error && e.name === 'NotAllowedError' ? t('gate.cancelled') : (e as Error).message)
+    failed(e)
     return false
   }
 }

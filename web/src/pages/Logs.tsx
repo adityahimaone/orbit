@@ -97,7 +97,7 @@ export default function Logs({ go, url }: PageProps) {
       Object.assign(document.createElement('a'), { href, download: `orbit-log.${format}` }).click()
       URL.revokeObjectURL(href)
     } catch (e) {
-      toast((e as Error).message)
+      toast.error((e as Error).message)
     }
   }
 

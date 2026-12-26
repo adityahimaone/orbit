@@ -76,7 +76,7 @@ function Board({ view, card, open }: { view: KanbanView; card: string | null; op
         await shift()
       }
     }, () => (started ? said(after) : t('kanban.moved', { column: t(`kanban.status.${to}`) })))
-    if (!ok) { setPending(null); void reload() } else if (!started && status !== to) toast(t('kanban.heldBack'))
+    if (!ok) { setPending(null); void reload() } else if (!started && status !== to) toast.warning(t('kanban.heldBack'))
   }
 
   const q = text.trim().toLowerCase()

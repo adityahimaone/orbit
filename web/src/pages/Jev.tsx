@@ -215,14 +215,14 @@ function Playground({ sure }: { sure: number }) {
   const list = lines.split('\n').map((l) => l.trim()).filter(Boolean)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (type !== 'noul' && list.length < 2) { toast(t('jev.play.badOptions')); return }
+    if (type !== 'noul' && list.length < 2) { toast.warning(t('jev.play.badOptions')); return }
     setBusy(true)
     try {
       const question = { type, instructions, ...(type === 'choice' ? { criteria: options(lines) } : type === 'score' ? { criteria: list } : {}) }
       setOut(await api('/api/m/jev/decide', 'POST', { state, questions: { answer: question } }))
     } catch (err) {
       setOut(null)
-      toast((err as Error).message)
+      toast.error((err as Error).message)
     }
     setBusy(false)
     reload()

@@ -103,6 +103,13 @@ with a way to read the rest; it never scrolls or cuts off sideways.
 120 to 200 ms with `--out`, transform and opacity only, exits faster than entrances. No animation on actions made
 from the keyboard many times a day. `prefers-reduced-motion` removes movement.
 
+## Toasts
+
+`toast.success`, `.info`, `.warning` and `.error` in `web/src/ui/toaster.tsx`. A toast confirms or reports; a state the
+owner must act on belongs on the page. Errors stay until closed; success and info leave after 4 s, warnings after 6 s,
+and a toast with an action after at least 8 s. Saying the same thing again restarts the toast and adds no copy.
+Offer `action` (Undo) only where the way back really exists.
+
 ## Words
 
 English is the default and Indonesian is in Settings. Every string goes in both `web/src/i18n/*.en.ts` and

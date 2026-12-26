@@ -19,13 +19,13 @@ export function KanbanFiles({ card, readOnly }: { card: KanbanDetail; readOnly: 
   const [busy, setBusy] = useState(false)
   const at = `/api/m/kanban/cards/${card.id}/files`
   const add = async (file: File) => {
-    if (file.size > MAX) return toast(reason('too_many_files'))
+    if (file.size > MAX) return toast.warning(reason('too_many_files'))
     setBusy(true)
     await send(at, 'POST', { name: file.name.replace(/[^A-Za-z0-9 ._-]+/g, '_').replace(/^[^A-Za-z0-9]+/, '').slice(0, 100) || 'file', data: await base64(file) }, t('kanban.files.added'))
     setBusy(false)
   }
   const save = async (id: number) => {
-    const f = await api<{ name: string; data: string }>(`${at}/${id}`).catch((e: Error) => void toast(e.message))
+    const f = await api<{ name: string; data: string }>(`${at}/${id}`).catch((e: Error) => void toast.error(e.message))
     if (!f) return
     const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))]))
     Object.assign(document.createElement('a'), { href: url, download: f.name }).click()

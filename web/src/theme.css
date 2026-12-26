@@ -674,8 +674,36 @@ ul.plotlegend{list-style:none;margin:0;padding:0;font-size:var(--t-xs);font-vari
 [data-slot=command-item][data-highlighted]{background:var(--act);color:#fff}
 [data-slot=command-item][data-highlighted] .m{color:#DDE4FF}
 
-[data-slot=toast-region]{position:fixed;z-index:40;left:auto;right:24px;top:auto;bottom:24px;width:min(380px,calc(100% - 32px));display:flex;flex-direction:column-reverse;gap:8px;margin:0;padding:0;border:0;background:none;overflow:visible;list-style:none}
-[data-slot=toast]{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--s2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 16px;box-shadow:var(--shadow);font-weight:500}
+/* Toasts: a stack with the newest in front. Hover or focus spreads it. */
+[data-slot=toast-region]{position:fixed;z-index:40;inset:auto 24px 24px auto;width:min(380px,calc(100% - 32px));height:auto;margin:0;padding:0;border:0;background:none;overflow:visible;translate:none}
+[data-slot=toast-list]{position:relative;margin:0;padding:0;list-style:none}
+[data-slot=toast]{--tone:var(--act2);--in:100%;--dir:-1;position:absolute;right:0;left:0;bottom:0;display:flex;align-items:flex-start;gap:var(--sp-3);height:var(--toast-front-height);padding:var(--sp-3);overflow:clip;overflow-clip-margin:0;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-md);box-shadow:var(--shadow);user-select:none;
+  transform:translate(var(--toast-swipe-x,0px),calc(var(--toast-index,0) * var(--dir) * 10px + var(--toast-swipe-y,0px))) scale(calc(1 - var(--toast-index,0) * .05));transform-origin:50% 0;
+  transition:transform .4s var(--out),opacity .3s,height .25s var(--out)}
+[data-slot=toast]::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,color-mix(in srgb,var(--tone) 12%,transparent),transparent 55%)}
+[data-slot=toast][data-type=success]{--tone:var(--ok)}
+[data-slot=toast][data-type=warning]{--tone:var(--wrn)}
+[data-slot=toast][data-type=error]{--tone:var(--dng);border-color:color-mix(in srgb,var(--dng) 45%,var(--line2))}
+[data-slot=toast]>*{position:relative;transition:opacity .2s}
+[data-slot=toast]:not([data-front],[data-expanded])>*{opacity:0}
+[data-slot=toast][data-expanded]{height:var(--toast-height);overflow:visible;transform:translate(var(--toast-swipe-x,0px),calc(var(--dir) * (var(--toast-offset,0px) + var(--toast-index,0) * var(--sp-2)) + var(--toast-swipe-y,0px)))}
+/* Fills the gap between spread toasts, so the pointer crossing it does not fold the stack. */
+[data-slot=toast][data-expanded]::after{content:'';position:absolute;left:0;right:0;bottom:100%;height:calc(var(--sp-2) + 1px)}
+[data-slot=toast][data-swiping]{transition:none}
+[data-slot=toast][data-starting-style]{opacity:0;transform:translateY(var(--in))}
+[data-slot=toast][data-ending-style]{opacity:0;transform:translateY(var(--in));transition:transform .2s var(--out),opacity .2s}
+[data-slot=toast][data-ending-style][data-swipe-direction=right]{transform:translate(110%,0)}
+.toasticon{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:var(--r-sm);background:color-mix(in srgb,var(--tone) 18%,transparent);color:var(--tone)}
+.toasttext{flex:1;min-width:0;align-self:center;overflow-wrap:anywhere}
+[data-slot=toast-title]{font-weight:600;line-height:1.4}
+[data-slot=toast-description]{margin-top:2px;font-size:var(--t-sm);color:var(--ink2)}
+[data-slot=toast] [data-slot=toast-action]{flex:none;align-self:center}
+.toastclose{flex:none;display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--ink2);cursor:pointer;transition:transform 160ms var(--out),background-color 160ms var(--out),color 160ms var(--out)}
+.toastclose:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.toastclose:hover{background:var(--s2);color:var(--ink)}}
+[data-slot=toast] [data-slot=toast-progress]{position:absolute;left:var(--r-md);right:var(--r-md);bottom:0;height:2px;border-radius:var(--r-full);background:var(--tone);transform-origin:left;animation:toastrun var(--toast-duration) linear forwards}
+[data-slot=toast] [data-slot=toast-progress][data-paused]{animation-play-state:paused}
+@keyframes toastrun{to{transform:scaleX(0)}}
 .skeleton{display:flex;flex-direction:column;gap:10px;padding:12px var(--pad)}
 .skeleton i{height:18px;border-radius:5px;background:linear-gradient(90deg,var(--s1) 30%,var(--s2) 45%,var(--tint) 50%,var(--s2) 55%,var(--s1) 70%) 0/260% 100%;animation:sheen 1.5s linear infinite}
 .skeleton i:last-child{width:60%}
@@ -716,12 +744,12 @@ ul.plotlegend{list-style:none;margin:0;padding:0;font-size:var(--t-xs);font-vari
   .wgrid{grid-template-columns:minmax(0,1fr)}
   th,td{padding:0 8px}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}[data-slot=toast] [data-slot=toast-progress]{display:none}}
 .wbody:has(>.mini),.wbody:has(>.split){justify-content:flex-start;padding-top:8px}
 .all .cardhead .row{flex-wrap:nowrap}
 .all .cardhead .row button{white-space:nowrap}
 .all .filter{flex:0 1 260px}
-@media(max-width:800px){[data-slot=toast-region]{top:12px;right:16px;left:16px;width:auto;bottom:auto;flex-direction:column}}
+@media(max-width:800px){[data-slot=toast-region]{inset:max(12px,env(safe-area-inset-top)) 16px auto 16px;width:auto}[data-slot=toast]{--in:-100%;--dir:1;bottom:auto;top:0;transform-origin:50% 100%}[data-slot=toast][data-expanded]::after{bottom:auto;top:100%}}
 @media(max-width:560px){.all .cardhead .row{flex-wrap:wrap}}
 .kpi button:has(>.spark){padding-bottom:46px}
 
@@ -1190,7 +1218,7 @@ td .spark{position:static;display:block;width:90px;height:28px}
 @media (max-width:720px){.facts{grid-template-columns:minmax(0,1fr)}}
 .bellbtn .count.dotonly{top:6px;right:6px;min-width:8px;width:8px;height:8px;padding:0}
 /* Fingers need room: 40 px at least where the pointer is coarse. */
-@media(pointer:coarse){button,.aslink,.small,.link{min-height:40px}.icon,.wsizebtn,.hero-shuffle{width:40px;height:40px;min-height:40px}.wsizenow{min-height:40px}}
+@media(pointer:coarse){button,.aslink,.small,.link{min-height:40px}.icon,.wsizebtn,.hero-shuffle,.toastclose{width:40px;height:40px;min-height:40px}.wsizenow{min-height:40px}}
 
 /* Connections: assistant tiles, app lists and brand marks */
 .brandmark{display:inline-flex;vertical-align:-3px;margin-right:6px;color:var(--ink)}
