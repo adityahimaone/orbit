@@ -40,6 +40,10 @@
   --cal-0:#2C4CFD;--cal-1:#088B9E;--cal-2:#6D28D9;--cal-3:#C22574;--cal-4:#B4690E;--cal-5:#14804E;
   --shadow:0 24px 60px -16px rgba(20,26,60,.35),0 0 0 1px var(--line2);--edge:0 1px 2px rgba(20,26,60,.06),0 0 0 1px var(--line);color-scheme:light}
 /* Each feature group has one colour, and its parts are shades of it. Green, amber and red are for status only. */
+/* One colour per coding assistant, after its logo. Black and white logos get shades of grey. */
+:root,[data-group]{--agent-claude:#D97757;--agent-dsh:#4D6BFE;--agent-antigravity:#00B95C;--agent-codex:#A59BFF;--agent-muse:#19A7FF;--agent-githubCopilot:#8C48FF;
+  --agent-commandcode:var(--ink);--agent-grok:color-mix(in oklab,var(--ink) 72%,var(--card));--agent-cursor:color-mix(in oklab,var(--ink) 56%,var(--card));--agent-opencode:var(--ch-muted);--agent-pi:color-mix(in oklab,var(--ink) 34%,var(--card));--agent-other:var(--ch-muted)}
+.agent .brandmark svg{fill:var(--agent)}
 :root,[data-group]{--g:var(--g-infra);
   --g1:var(--g);--g2:color-mix(in oklab,var(--g) 58%,var(--ink));--g3:color-mix(in oklab,var(--g) 58%,var(--card));--g4:color-mix(in oklab,var(--g) 34%,var(--card));
   --chart-1:var(--g1);--chart-2:var(--g2);--chart-3:var(--g3);--chart-4:var(--g4);--chart-5:var(--ch-muted);--chart-line-primary:var(--g1);--chart-line-secondary:var(--g2);--chart-link-active:var(--g1)}

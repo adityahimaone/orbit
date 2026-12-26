@@ -10,7 +10,7 @@ export default {
     assistants: 'Coding assistants', assistantsNote: 'Last 90 days, counted by Orbit Link on your computers.',
     assistantsEmpty: 'No computer has reported yet. On your Mac run "orbit-link usage on": see docs/DEPLOY.md.',
     assistantsEstimate: 'At API list prices, not your bill. 9Router can see the same traffic, so do not add the two.',
-    assistant: 'Assistant', sessions: 'Sessions', share: 'Share', others: 'Others', noAssistantUse: 'No usage in the last 90 days.',
+    assistant: 'Assistant', sessions: 'Sessions', share: 'Share', noAssistantUse: 'No usage in the last 90 days.',
     unpriced: '{{tokens}} tokens have no known price and are not in the estimate.', balance: '{{name}} balance: {{value}}',
     dailyCost: 'Estimated cost per day', breakdown: 'Tokens and cost', cached: 'Cached input', uncached: 'Uncached input', savings: 'Saved by cache', byType: 'Cost by type', cacheRead: 'Cache read', cacheWrite: 'Cache write',
     problem: {

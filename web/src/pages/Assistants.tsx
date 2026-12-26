@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { sum, type Sum } from '../assistants'
 import { date, number } from '../format'
 import { locale, t } from '../i18n'
@@ -16,6 +17,9 @@ const NAMES: Record<string, string> = {
   muse: 'Muse', githubCopilot: 'GitHub Copilot', commandcode: 'Command Code', dsh: 'DeepSeek Harness', deepseek: 'DeepSeek', t3: 'T3 Code',
 }
 const name = (tool: string) => NAMES[tool] ?? tool
+const LOGOS: Record<string, string> = { claude: 'claude-code', githubCopilot: 'githubcopilot' }
+/** Each assistant keeps the colour of its logo, see theme.css. */
+const color = (tool: string) => `var(--agent-${NAMES[tool] ? tool : 'other'})`
 const share = (v: number, total: number) => (v <= 0 || total <= 0 ? '—' : v / total < 0.01 ? '<1%' : `${Math.round((v / total) * 100)}%`)
 /** A dash, not 0, where no token of it has a price. */
 const cost = (s: Sum) => (s.cost === 0 && s.unpriced > 0 ? '—' : usd(s.cost))
@@ -28,15 +32,11 @@ export function Assistants({ computers, now }: { computers: Computer[]; now: num
   if (!computers.length) return <Card title={t('costs.assistants')}><Empty>{t('costs.assistantsEmpty')}</Empty></Card>
   const data = sum(computers, now)
   const { total } = data
-  const colors = ['var(--g1)', 'var(--g2)', 'var(--g3)', 'var(--g4)', 'var(--ch-muted)']
-  // Five colours, so from the sixth assistant on they share the last one.
-  const series = data.tools.length > 5
-    ? [...data.tools.slice(0, 4).map((x) => ({ id: x.tool, name: name(x.tool), tools: [x.tool] })), { id: 'other', name: t('costs.others'), tools: data.tools.slice(4).map((x) => x.tool) }]
-    : data.tools.map((x) => ({ id: x.tool, name: name(x.tool), tools: [x.tool] }))
+  const series = data.tools.map((x) => x.tool)
   const columns = data.days.map((d) => ({
     id: d.day, label: new Date(`${d.day}T00:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }),
     title: `${date(d.day)}: ${usd(Object.values(d.cost).reduce((a, b) => a + b, 0))}`,
-    parts: series.map((s, i) => ({ id: s.id, name: `${s.name} (USD)`, value: Math.round(s.tools.reduce((n, tool) => n + (d.cost[tool] ?? 0), 0) * 100) / 100, color: colors[i] })),
+    parts: series.map((tool) => ({ id: tool, name: `${name(tool)} (USD)`, value: Math.round((d.cost[tool] ?? 0) * 100) / 100, color: color(tool) })),
   }))
   return (
     <>
@@ -63,7 +63,9 @@ export function Assistants({ computers, now }: { computers: Computer[]; now: num
             <Table.Body>
               {data.tools.map((x) => (
                 <Table.Row key={x.tool}>
-                  <Table.RowHead><Brand name={name(x.tool)} mark />{name(x.tool)}</Table.RowHead>
+                  <Table.RowHead>
+                    <span className="agent" style={{ '--agent': color(x.tool) } as CSSProperties}><Brand app={LOGOS[x.tool] ?? x.tool} name={name(x.tool)} mark />{name(x.tool)}</span>
+                  </Table.RowHead>
                   <Table.Cell className="num">{cost(x)}</Table.Cell>
                   <Table.Cell className="num">{share(x.cost, total.cost)}</Table.Cell>
                   <Table.Cell className="num">{compact(x.tokens)}</Table.Cell>
@@ -79,7 +81,7 @@ export function Assistants({ computers, now }: { computers: Computer[]; now: num
           <Card title={t('costs.dailyCost')}>
             <div className="pageviz">
               <Columns label={t('costs.dailyCost')} height={220} columns={columns} />
-              <Legend values={false} parts={series.map((s, i) => ({ id: s.id, name: s.name, value: 0, color: colors[i] }))} />
+              <Legend values={false} parts={series.map((tool) => ({ id: tool, name: name(tool), value: 0, color: color(tool) }))} />
             </div>
           </Card>
           <Card title={t('costs.breakdown')}>
@@ -94,7 +96,7 @@ export function Assistants({ computers, now }: { computers: Computer[]; now: num
             </div>
             <div className="pageviz">
               {data.byType.every((v) => v === 0) ? <p className="m">—</p> : (
-                <Segments label={t('costs.byType')} format={usd} parts={[t('costs.input'), t('costs.cacheRead'), t('costs.cacheWrite'), t('costs.output')].map((label, i) => ({ id: String(i), name: label, value: data.byType[i], color: colors[i] }))} />
+                <Segments label={t('costs.byType')} format={usd} parts={[t('costs.input'), t('costs.cacheRead'), t('costs.cacheWrite'), t('costs.output')].map((label, i) => ({ id: String(i), name: label, value: data.byType[i], color: `var(--g${i + 1})` }))} />
               )}
             </div>
           </Card>

@@ -32,12 +32,12 @@ INSERT OR REPLACE INTO source_state (source, payload, ok_at, tried_at, error, lo
 INSERT OR IGNORE INTO agent_tokens (id, label, token_hash, created_at, scopes) VALUES ('demo-mac', 'Demo Mac', 'demo', unixepoch(), 'ai');
 INSERT OR REPLACE INTO ai_hosts (token_id, at, payload) VALUES ('demo-mac', unixepoch(), (
   WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 89),
-  t(tool, model, k) AS (VALUES ('antigravity', 'gemini-pro', 5.0), ('claude', 'claude-sonnet', 2.0), ('codex', 'gpt-codex', 1.2), ('commandcode', 'deepseek-v3', 0.5), ('dsh', 'deepseek-chat', 0.0))
+  t(tool, model, k) AS (VALUES ('antigravity', 'gemini-pro', 5.0), ('claude', 'claude-sonnet', 2.0), ('codex', 'gpt-codex', 1.2), ('commandcode', 'deepseek-v3', 0.5), ('dsh', 'deepseek-chat', 0.0), ('muse', 'muse-spark', 0.8))
   SELECT json_object('rows', json_group_array(json_object('day', date('now', '-' || i || ' days'), 'tool', tool, 'model', model,
       'input', 60000 + (i * 37 % 11) * 9000, 'cache_read', 700000 + (i * 7919 % 23) * 40000, 'cache_write', 20000, 'output', 8000 + i % 7 * 900,
       'cost', round(k * (i * 13 % 9) * 0.6, 4), 'unpriced', CASE WHEN k = 0 THEN 90000 ELSE 0 END, 'savings', round(k * (i * 13 % 9) * 2.4, 4),
       'cost_input', round(k * (i * 13 % 9) * 0.18, 4), 'cost_cache_read', round(k * (i * 13 % 9) * 0.24, 4), 'cost_cache_write', round(k * (i * 13 % 9) * 0.06, 4), 'cost_output', round(k * (i * 13 % 9) * 0.12, 4))),
-    'tools', json('[{"tool":"antigravity","sessions":242},{"tool":"claude","sessions":7},{"tool":"codex","sessions":31},{"tool":"commandcode","sessions":12},{"tool":"dsh","sessions":4}]'),
+    'tools', json('[{"tool":"antigravity","sessions":242},{"tool":"claude","sessions":7},{"tool":"codex","sessions":31},{"tool":"commandcode","sessions":12},{"tool":"dsh","sessions":4},{"tool":"muse","sessions":9}]'),
     'balances', json('[{"name":"DeepSeek","currency":"USD","total":8.42}]'),
     'problems', json('[{"tool":"grok","code":"access_needed"}]')) FROM n, t WHERE (i + length(tool)) % 3 > 0
 ));
