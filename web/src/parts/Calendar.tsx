@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { addDays, type CalendarView, midnight, move, range } from '../days'
 import { t } from '../i18n'
 import { useLive } from '../live'
@@ -7,6 +7,7 @@ import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
 import { Card, Empty, Load, Segmented } from '../ui/kit'
 import { NavLink } from '../ui/link'
+import { AccountFilterBar, CalendarsModal } from './CalendarAccounts'
 import { clock, type Go, Hours, MeetingDetail, nameOf, type Planned, say } from './Hours'
 
 function useNarrow() {
@@ -25,15 +26,15 @@ const DueChip = ({ x, go }: { x: Due; go: Go }) => (
   <NavLink className="calchip" to={x.href} go={go} aria-label={`${t(`today.cal.${x.kind}`)}: ${x.title}`}><Icon name={x.kind === 'card' ? 'board' : 'ren'} size={12} /><span>{x.title}</span></NavLink>
 )
 const EventChip = ({ m, onOpen }: { m: Meeting; onOpen: (m: Meeting) => void }) => (
-  <Button type="button" className={`calchip meeting${m.free ? ' free' : ''}`} onClick={() => onOpen(m)}>{!m.allDay && <time>{clock(m.from)}</time>}<span>{nameOf(m)}</span></Button>
+  <Button type="button" className={`calchip meeting${m.free ? ' free' : ''}`} data-cal={m.color ?? 0} onClick={() => onOpen(m)}>{!m.allDay && <time>{clock(m.from)}</time>}<span>{nameOf(m)}</span></Button>
 )
 
-const on = (d: Data, day: string) => {
+const on = (d: Data, events: Meeting[], due: Due[], day: string) => {
   const a = midnight(day), b = a + 86400
-  return { meetings: d.events.filter((e) => e.to > a && e.from < b), due: d.due.filter((x) => x.day === day), known: d.calendar.state === 'none' || (a >= d.read.from && b <= d.read.to) }
+  return { meetings: events.filter((e) => e.to > a && e.from < b), due: due.filter((x) => x.day === day), known: d.calendar.state === 'none' || (a >= d.read.from && b <= d.read.to) }
 }
 
-type Show = { d: Data; go: Go; onOpen: (m: Meeting) => void; onDay: (day: string) => void }
+type Show = { d: Data; events: Meeting[]; due: Due[]; go: Go; onOpen: (m: Meeting) => void; onDay: (day: string) => void; showAccount: boolean }
 
 function Head({ day, today, onDay }: { day: string; today: string; onDay: (day: string) => void }) {
   return (
@@ -43,9 +44,9 @@ function Head({ day, today, onDay }: { day: string; today: string; onDay: (day: 
   )
 }
 
-function Days({ d, go, onOpen, onDay, planned }: Show & { planned: Planned[] }) {
+function Days({ d, events, due, go, onOpen, onDay, planned, showAccount }: Show & { planned: Planned[] }) {
   const days = Array.from({ length: d.days }, (_, i) => addDays(d.from, i))
-  const above = days.map((day) => ({ day, ...on(d, day) })).map((x) => ({ ...x, meetings: x.meetings.filter((m) => m.allDay) }))
+  const above = days.map((day) => ({ day, ...on(d, events, due, day) })).map((x) => ({ ...x, meetings: x.meetings.filter((m) => m.allDay) }))
   return (
     <div className="calweek" data-days={d.days} style={{ '--cols': d.days } as CSSProperties}>
       {d.days > 1 && <div className="calheads"><i />{days.map((day) => <Head key={day} day={day} today={d.day} onDay={onDay} />)}</div>}
@@ -58,17 +59,17 @@ function Days({ d, go, onOpen, onDay, planned }: Show & { planned: Planned[] }) 
           </div>
         ))}</div>
       )}
-      <Hours days={days} meetings={d.events} planned={planned} hours={d.hours} now={d.now} go={go} onOpen={onOpen} />
+      <Hours days={days} meetings={events} planned={planned} hours={d.hours} now={d.now} go={go} onOpen={onOpen} showAccount={showAccount} />
     </div>
   )
 }
 
 /** The week on a phone: seven columns would be too narrow to read. */
-function Agenda({ d, go, onOpen, onDay }: Show) {
+function Agenda({ d, events, due, go, onOpen, onDay }: Show) {
   return (
     <ul className="agenda">
       {Array.from({ length: d.days }, (_, i) => addDays(d.from, i)).map((day) => {
-        const x = on(d, day)
+        const x = on(d, events, due, day)
         return (
           <li key={day}>
             <Head day={day} today={d.day} onDay={onDay} />
@@ -87,14 +88,14 @@ function Agenda({ d, go, onOpen, onDay }: Show) {
 /** Entries of a month cell before the rest folds into a number. */
 const CELL = 3
 
-function Month({ d, go, onOpen, onDay, month, narrow }: Show & { month: string; narrow: boolean }) {
+function Month({ d, events, due, go, onOpen, onDay, month, narrow }: Show & { month: string; narrow: boolean }) {
   const days = Array.from({ length: d.days }, (_, i) => addDays(d.from, i))
   return (
     <div className="calmonth">
       <div className="calnames" aria-hidden="true">{days.slice(0, 7).map((day) => <span key={day}>{say(day, { weekday: 'short' })}</span>)}</div>
       <ul>
         {days.map((day) => {
-          const x = on(d, day)
+          const x = on(d, events, due, day)
           const n = x.meetings.length + x.due.length
           const chips: ReactNode[] = [...x.meetings.map((m, i) => <EventChip key={i} m={m} onOpen={onOpen} />), ...x.due.map((y) => <DueChip key={y.href + y.title} x={y} go={go} />)]
           const label = `${say(day, { weekday: 'long', day: 'numeric', month: 'long' })}: ${x.known || n ? t('today.cal.entries', { count: n }) : t('today.cal.unread')}`
@@ -115,9 +116,18 @@ function Month({ d, go, onOpen, onDay, month, narrow }: Show & { month: string; 
 }
 
 const KEY = 'orbit.calendar'
+const HIDDEN_KEY = 'orbit.calendar.hidden'
 const saved = (narrow: boolean): CalendarView => {
   const v = localStorage.getItem(KEY)
   return v === 'day' || v === 'week' || v === 'month' ? v : narrow ? 'day' : 'week'
+}
+const readHidden = (): Set<string> => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]')
+    return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
+  } catch {
+    return new Set()
+  }
 }
 
 function heading(view: CalendarView, day: string) {
@@ -127,15 +137,38 @@ function heading(view: CalendarView, day: string) {
   return `${say(from, { day: 'numeric', month: 'short' })} – ${say(addDays(from, 6), { day: 'numeric', month: 'short', year: 'numeric' })}`
 }
 
-export default function Calendar({ go, today, planned, children }: { go: Go; today: string; planned: Planned[]; children: ReactNode }) {
+export default function Calendar({ go, today, planned, children }: { go: Go; today: string; planned: Planned[]; children?: ReactNode }) {
   const narrow = useNarrow()
   const [view, setView] = useState(() => saved(narrow))
   const [day, setDay] = useState(today)
   const [open, setOpen] = useState<Meeting | null>(null)
+  const [manage, setManage] = useState(false)
+  const [hidden, setHidden] = useState<Set<string>>(readHidden)
+  const [showPlan, setShowPlan] = useState(true)
+  const [showDue, setShowDue] = useState(true)
   const { from, days } = range(view, day)
   const q = useLive<Data>(`/api/m/today/calendar?from=${from}&days=${days}`)
   const choose = (v: CalendarView) => { localStorage.setItem(KEY, v); setView(v) }
-  const show = { go, onOpen: setOpen, onDay: (d: string) => { setDay(d); setView('day') } }
+  const toggleAccount = (id: string) => {
+    setHidden((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]))
+      return next
+    })
+  }
+  const showAll = () => {
+    setHidden(new Set())
+    localStorage.setItem(HIDDEN_KEY, '[]')
+  }
+  const visibleEvents = useMemo(() => {
+    const list = q.data?.events ?? []
+    return list.filter((e) => !e.account || !hidden.has(e.account))
+  }, [q.data?.events, hidden])
+  const visibleDue = showDue ? (q.data?.due ?? []) : []
+  const visiblePlanned = showPlan ? planned : []
+
   return (
     <Card title={heading(view, day)} className="calendarcard" actions={
       <div className="row caltools">
@@ -148,18 +181,39 @@ export default function Calendar({ go, today, planned, children }: { go: Go; tod
       </div>
     }>
       <Load q={q} rows={10}>
-        {(d) => (
-          <>
-            {view === 'month' ? <Month d={d} {...show} month={day.slice(0, 7)} narrow={narrow} />
-              : view === 'week' && narrow ? <Agenda d={d} {...show} />
-                : <Days d={d} {...show} planned={planned} />}
-            {view === 'day' && !d.events.length && !d.due.length && on(d, day).known && <Empty>{t('today.cal.emptyDay')}</Empty>}
-          </>
-        )}
+        {(d) => {
+          const allHidden = d.calendars.length > 0 && d.calendars.every((c) => hidden.has(c.id))
+          const show: Show = {
+            d, events: visibleEvents, due: visibleDue, go, onOpen: setOpen,
+            onDay: (x: string) => { setDay(x); setView('day') },
+            showAccount: d.calendars.length > 1,
+          }
+          return (
+            <>
+              <AccountFilterBar
+                accounts={d.calendars}
+                hidden={hidden}
+                onToggle={toggleAccount}
+                layers={{ plan: showPlan, due: showDue, onPlan: () => setShowPlan((v) => !v), onDue: () => setShowDue((v) => !v) }}
+                onManage={() => setManage(true)}
+              />
+              {allHidden && (
+                <div className="calhiddenbar">
+                  <p className="m">{t('today.cal.hiddenAll')}</p>
+                  <Button type="button" className="btn small" onClick={showAll}>{t('today.cal.showAll')}</Button>
+                </div>
+              )}
+              {view === 'month' ? <Month {...show} month={day.slice(0, 7)} narrow={narrow} />
+                : view === 'week' && narrow ? <Agenda {...show} />
+                  : <Days {...show} planned={visiblePlanned} />}
+              {view === 'day' && !visibleEvents.length && !visibleDue.length && on(d, visibleEvents, visibleDue, day).known && <Empty>{t('today.cal.emptyDay')}</Empty>}
+            </>
+          )
+        }}
       </Load>
-      <ul className="callegend"><li className="meeting">{t('today.plan.meeting')}</li>{view !== 'month' && !(view === 'week' && narrow) && <li className="planned">{t('today.plan.title')}</li>}<li><Icon name="board" size={12} />{t('today.cal.card')}</li><li><Icon name="ren" size={12} />{t('today.cal.renewal')}</li></ul>
       {children}
-      {open && <MeetingDetail m={open} onClose={() => setOpen(null)} />}
+      {open && <MeetingDetail m={open} all={visibleEvents} onClose={() => setOpen(null)} />}
+      {manage && q.data && <CalendarsModal accounts={q.data.calendars} free={q.data.free} now={q.data.now} go={go} onClose={() => setManage(false)} />}
     </Card>
   )
 }

@@ -3,7 +3,7 @@
 // the rules in today-engine.ts. No model is involved unless the owner presses "Ask Jev".
 import { mondayOf } from '../../../web/src/days.ts'
 import { itemPath } from '../../../web/src/paths.ts'
-import type { Calendar, Change, Done, Effect, Due, Item, Kind, Rule, Suggestion, Today, CalendarState } from '../../../web/src/today.ts'
+import type { Calendar, CalendarAccount, CalendarState, Change, Done, Due, Effect, Item, Kind, Meeting, Rule, Suggestion, Today } from '../../../web/src/today.ts'
 import { title as attentionWords } from '../alerts.ts'
 import { appOf } from '../catalogue.ts'
 import { demoMode, type Env } from '../env.ts'
@@ -48,7 +48,14 @@ type Mark = { day: string; key: string; action: string; pattern: string; words: 
 type RuleRow = { id: number; pattern: string; effect: Effect; state: string; words: string }
 type Words = { kind: Kind; code?: string; params?: Record<string, string | number>; label: string }
 
-const calendarRow = (reg: Registry) => reg.db.prepare('SELECT t.connection, c.name, c.enabled FROM today_calendar t JOIN connections c ON c.id = t.connection').first<{ connection: string; name: string; enabled: number }>()
+const MAX_CALENDARS = 6
+const COLORS = 6
+const ID = '([a-z0-9][a-z0-9-]{0,39})'
+
+type CalendarRow = { connection: string; name: string; enabled: number; color: number }
+const calendarRows = async (reg: Registry) => (await reg.db.prepare(
+  'SELECT t.connection, c.name, c.enabled, COALESCE(o.color, -1) AS color FROM today_calendar t JOIN connections c ON c.id = t.connection LEFT JOIN today_calendar_color o ON o.connection = t.connection WHERE c.enabled = 1 ORDER BY t.added_at, t.connection',
+).all<CalendarRow>()).results
 
 // ---- Calendar ----
 
@@ -74,11 +81,21 @@ export function busyFrom(events: GoogleEvent[]): Busy[] {
   })
 }
 
-/** Two meetings today, and enough around it to fill a month. */
-const demoEvents = (day: string): GoogleEvent[] => {
+/** Two meetings today, and enough around it to fill a month. Secondary accounts get distinct personal events. */
+const demoEvents = (day: string, slot = 0): GoogleEvent[] => {
   const at = (n: number, from: string, to: string, summary: string, more: GoogleEvent = {}): GoogleEvent =>
     ({ summary, start: { dateTime: `${addDays(day, n)}T${from}:00${WIB}` }, end: { dateTime: `${addDays(day, n)}T${to}:00${WIB}` }, ...more })
   const call = { conferenceData: { videoEntryPoint: { uri: 'https://meet.google.com/demo' } } }
+  if (slot > 0) {
+    return [
+      at(0, '12:00', '13:00', 'Lunch with Maya', { location: 'Senopati' }),
+      at(0, '14:30', '15:15', 'School pickup', { location: 'South gate' }),
+      at(1, '18:00', '19:00', 'Gym', { location: 'Studio' }),
+      at(2, '16:00', '17:00', 'Dentist', { location: 'Clinic' }),
+      at(4, '11:00', '12:00', 'Coffee catch-up'),
+      { summary: 'Family dinner', start: { date: addDays(day, 3) }, end: { date: addDays(day, 4) }, availability: 'AVAILABILITY_FREE' },
+    ]
+  }
   const weekday = (n: number) => ![0, 6].includes(new Date(`${addDays(day, n)}T00:00:00Z`).getUTCDay())
   return [
     at(0, '10:00', '10:30', 'Standup', call), at(0, '14:00', '15:00', 'Design review', { ...call, location: 'Room 2' }),
@@ -108,11 +125,13 @@ function span(now: number) {
 }
 
 type Stored = { events: Busy[]; from: number; to: number }
+type AccountCache = Stored & { ok_at: number; tried_at: number; error: string }
+type MultiStored = { accounts: Record<string, AccountCache> }
 
-async function events(reg: Registry, connection: string): Promise<Stored> {
+async function events(reg: Registry, connection: string, slot = 0): Promise<Stored> {
   const { from, to } = span(reg.now())
   const all = { from: midnight(from), to: midnight(to) }
-  if (demoMode(reg.env)) return { ...all, events: busyFrom(demoEvents(dayOf(reg.now()))) }
+  if (demoMode(reg.env)) return { ...all, events: busyFrom(demoEvents(dayOf(reg.now()), slot)) }
   if (!(await reg.enabled('tools'))) throw new HttpError(409, 'calendar_hub_off')
   if (await missing(reg, connection)) throw new HttpError(409, 'calendar_not_approved')
   const tool = (await reg.db.prepare('SELECT connection, name, definition FROM tools WHERE connection = ? AND name = ?').bind(connection, TOOL).first<ToolRow>())!
@@ -143,35 +162,117 @@ async function events(reg: Registry, connection: string): Promise<Stored> {
   return { from: all.from, to: last ? midnight(dayOf(last)) : all.to, events: busyFrom(found) }
 }
 
+/** Reads either the multi-account cache or a legacy single-calendar blob. */
+async function stored(reg: Registry, payload: unknown, fallbackId?: string, fallbackMeta?: { ok_at: number; tried_at: number; error: string }): Promise<MultiStored | null> {
+  if (!payload) return null
+  const raw = await unseal(reg.env, BOUND, PLACE, payload as Sealed).then((v) => JSON.parse(v) as MultiStored | Stored, () => null)
+  if (!raw) return null
+  if ('accounts' in raw && raw.accounts && typeof raw.accounts === 'object') return raw
+  if ('events' in raw && Array.isArray(raw.events) && fallbackId) {
+    return {
+      accounts: {
+        [fallbackId]: {
+          events: raw.events, from: raw.from, to: raw.to,
+          ok_at: fallbackMeta?.ok_at ?? 0, tried_at: fallbackMeta?.tried_at ?? 0, error: fallbackMeta?.error ?? '',
+        },
+      },
+    }
+  }
+  return null
+}
+
 const source: Source = {
   name: 'calendar', interval: CALENDAR_EVERY, staleAfter: CALENDAR_OLD, optional: true, cost: 12,
-  due: async (reg) => !!(await calendarRow(reg))?.enabled,
+  due: async (reg) => (await calendarRows(reg)).length > 0,
   fetch: async (reg) => {
-    const c = await calendarRow(reg)
-    if (!c?.enabled) throw new HttpError(409, 'calendar_not_connected')
-    // Meeting names are private, so they are stored sealed like mail.
-    let found
-    try {
-      found = await events(reg, c.connection)
-    } catch (e) {
-      throw e instanceof CutOff ? new HttpError(503, 'calendar_cut_off') : e
+    const rows = await calendarRows(reg)
+    if (!rows.length) throw new HttpError(409, 'calendar_not_connected')
+    const prevState = await reg.state(source)
+    const prev = await stored(reg, prevState.payload, rows[0]?.connection, { ok_at: prevState.ok_at, tried_at: prevState.tried_at, error: prevState.error ?? '' })
+    const now = reg.now()
+    const accounts: Record<string, AccountCache> = {}
+    let succeeded = 0
+    let lastError: unknown = null
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]
+      const old = prev?.accounts[r.connection]
+      try {
+        const found = await events(reg, r.connection, i)
+        accounts[r.connection] = { ...found, ok_at: now, tried_at: now, error: '' }
+        succeeded++
+      } catch (e) {
+        const err = e instanceof CutOff ? new HttpError(503, 'calendar_cut_off') : e
+        lastError = err
+        const code = err instanceof HttpError ? err.message : 'calendar_failed'
+        accounts[r.connection] = {
+          events: old?.events ?? [], from: old?.from ?? 0, to: old?.to ?? 0,
+          ok_at: old?.ok_at ?? 0, tried_at: now, error: code,
+        }
+      }
     }
-    return { payload: await seal(reg.env, BOUND, PLACE, JSON.stringify(found)), at: reg.now() }
+    if (succeeded === 0 && lastError) throw lastError
+    // Meeting names are private, so they are stored sealed like mail.
+    return { payload: await seal(reg.env, BOUND, PLACE, JSON.stringify({ accounts } satisfies MultiStored)), at: now }
   },
 }
 
-const stored = (reg: Registry, payload: unknown) => (payload ? unseal(reg.env, BOUND, PLACE, payload as Sealed).then((v) => JSON.parse(v) as Stored, () => null) : null)
+const colorOf = (row: CalendarRow, index: number) => (row.color >= 0 && row.color < COLORS ? row.color : index % COLORS)
 
 async function calendar(reg: Registry) {
-  const c = await calendarRow(reg)
-  const none = { state: 'none' as CalendarState, ok_at: 0, id: '', name: '', error: '', missing: false, events: [] as Busy[], read: { from: 0, to: 0 } }
-  if (!c?.enabled) return none
+  const rows = await calendarRows(reg)
+  const none = { state: 'none' as CalendarState, ok_at: 0, id: '', name: '', error: '', missing: false, events: [] as Meeting[], read: { from: 0, to: 0 }, accounts: [] as CalendarAccount[] }
+  if (!rows.length) return none
   const s = await reg.state(source)
-  const list = await stored(reg, s.payload)
-  // Yesterday's answer says nothing sure about today.
-  const old = s.ok_at < midnight(dayOf(reg.now()))
-  const state: CalendarState = !list ? 'error' : s.state !== 'live' || s.error || old ? 'stale' : 'live'
-  return { state, ok_at: s.ok_at, id: c.connection, name: c.name, error: s.error ?? '', missing: !demoMode(reg.env) && (await missing(reg, c.connection)), events: list?.events ?? [], read: { from: list?.from ?? 0, to: list?.to ?? 0 } }
+  const cache = await stored(reg, s.payload, rows[0].connection, { ok_at: s.ok_at, tried_at: s.tried_at, error: s.error ?? '' })
+  const startOfToday = midnight(dayOf(reg.now()))
+  const isDemo = demoMode(reg.env)
+  const accounts: CalendarAccount[] = []
+  const merged: Meeting[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]
+    const color = colorOf(r, i)
+    const acc = cache?.accounts[r.connection]
+    const miss = !isDemo && (await missing(reg, r.connection))
+    const okAt = acc?.ok_at ?? 0
+    const err = acc?.error || (!acc && s.error ? s.error : '')
+    const old = okAt < startOfToday
+    const accState: Exclude<CalendarState, 'none'> = !acc || (!okAt && err) ? 'error' : err || old || s.state !== 'live' ? 'stale' : 'live'
+    accounts.push({
+      id: r.connection, name: r.name, state: accState, ok_at: okAt, error: err, missing: miss, color,
+      read: { from: acc?.from ?? 0, to: acc?.to ?? 0 },
+    })
+    for (const ev of acc?.events ?? []) {
+      merged.push({ ...ev, account: r.connection, accountName: r.name, color })
+    }
+  }
+  merged.sort((a, b) => a.from - b.from || a.to - b.to)
+  const liveReads = accounts.filter((a) => a.read.to > 0)
+  const read = liveReads.length
+    ? { from: Math.max(...liveReads.map((a) => a.read.from)), to: Math.min(...liveReads.map((a) => a.read.to)) }
+    : { from: 0, to: 0 }
+  const state: CalendarState = accounts.every((a) => a.state === 'error')
+    ? 'error'
+    : accounts.every((a) => a.state === 'live')
+      ? 'live'
+      : 'stale'
+  const first = accounts[0]
+  return {
+    state,
+    ok_at: Math.max(0, ...accounts.map((a) => a.ok_at)),
+    id: first.id,
+    name: accounts.length === 1 ? first.name : accounts.map((a) => a.name).join(', '),
+    error: accounts.find((a) => a.error)?.error ?? '',
+    missing: accounts.some((a) => a.missing),
+    events: merged,
+    read,
+    accounts,
+  }
+}
+
+async function freeCalendars(reg: Registry, off: Set<string>, connectedIds: Set<string>) {
+  if (off.has('tools')) return []
+  const connections = (await reg.db.prepare('SELECT id, name, url FROM connections WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; url: string }>()).results
+  return connections.filter((c) => !connectedIds.has(c.id) && appOf(c.url)?.id === 'google-calendar').map((c) => ({ id: c.id, name: c.name }))
 }
 
 // ---- What is open ----
@@ -355,11 +456,11 @@ async function view(reg: Registry): Promise<Today> {
   const named = new Map(b.marks.filter((m) => m.pattern).map((m) => [m.pattern, JSON.parse(m.words) as Words]))
   const suggestions: Suggestion[] = habits(b.marks, decided).map((h) => ({ ...h, ...named.get(h.pattern)! }))
   const rules: Rule[] = b.rules.filter((r) => r.state === 'on').map((r) => ({ id: r.id, pattern: r.pattern, effect: r.effect, ...(JSON.parse(r.words) as Words) }))
-  const { events: _, read: __, ...cal } = b.cal
-  const connections = (await reg.db.prepare('SELECT id, name, url FROM connections WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; url: string }>()).results
+  const { events: _, read: __, accounts: calendars, ...cal } = b.cal
+  const connectedIds = new Set(calendars.map((c) => c.id))
   return {
-    now: b.now, day: b.today, phase: b.phase, items: b.items, plan: b.plan, hours: b.hours, events: b.meetings, calendar: cal,
-    free: b.off.has('tools') ? [] : connections.filter((c) => c.id !== cal.id && appOf(c.url)?.id === 'google-calendar').map((c) => ({ id: c.id, name: c.name })),
+    now: b.now, day: b.today, phase: b.phase, items: b.items, plan: b.plan, hours: b.hours, events: b.meetings, calendar: cal, calendars,
+    free: await freeCalendars(reg, b.off, connectedIds),
     problems: await problems(reg, b.off, cal.state), done: await doneToday(reg, b.marks, b.today), since: { at: since, changes: await changes(reg, since) },
     rules, suggestions,
     jev: { on: (await reg.setting(useJev)) && !b.off.has('jev') && (demoMode(reg.env) || hasJev(reg.env)), ...b.jev },
@@ -486,27 +587,57 @@ async function days(reg: Registry, query: URLSearchParams): Promise<Calendar> {
       WHERE b.archived_at = 0 AND c.status <> 'done' AND c.due >= ? AND c.due < ? ORDER BY c.due, c.priority DESC LIMIT 300`).bind(from, to),
     reg.db.prepare('SELECT name, due, amount FROM renewals WHERE due >= ? AND due < ? ORDER BY due').bind(from, to),
   ])
-  const { events, read, ...rest } = cal
+  const { events, read, accounts: calendars, ...rest } = cal
   const due: Due[] = [
     ...(off.has('kanban') ? [] : (cards.results as CardRow[]).map((c): Due => ({ kind: 'card', day: c.due, title: c.title, context: c.board, href: `/kanban?b=${c.board_id}&c=${c.id}` }))),
     ...(off.has('renewal') ? [] : (renewals.results as { name: string; due: string; amount: string }[]).map((r): Due => ({ kind: 'renewal', day: r.due, title: r.name, context: r.amount, href: '/renewal' }))),
   ]
-  return { now, day: dayOf(now), from, days: n, events: events.filter((e) => e.to > midnight(from) && e.from < midnight(to)), due, read, hours: [start, end], calendar: rest }
+  const connectedIds = new Set(calendars.map((c) => c.id))
+  return {
+    now, day: dayOf(now), from, days: n,
+    events: events.filter((e) => e.to > midnight(from) && e.from < midnight(to)),
+    due, read, hours: [start, end], calendar: rest, calendars,
+    free: await freeCalendars(reg, off, connectedIds),
+  }
 }
 
-/** Meetings that begin soon. */
+/** Meetings that begin soon across all connected calendars. */
 async function reminders(reg: Registry, lang: 'en' | 'id'): Promise<Reminder[]> {
   const before = await reg.setting(remind)
-  if (before === 'off' || !(await calendarRow(reg))?.enabled) return []
-  const s = await reg.state(source)
+  const rows = await calendarRows(reg)
+  if (before === 'off' || !rows.length) return []
+  const cal = await calendar(reg)
   const now = reg.now()
-  const soon = ((await stored(reg, s.payload))?.events ?? []).filter((e) => !e.allDay && !e.free && e.from > now && e.from - now <= before * 60)
+  const soon = cal.events.filter((e) => !e.allDay && !e.free && e.from > now && e.from - now <= before * 60)
   const w = (lang === 'id' ? kata : words).today.message
   const clock = (at: number) => new Date((at + 7 * 3600) * 1000).toISOString().slice(11, 16)
+  const multi = rows.length > 1
   return soon.map((e) => ({
-    key: `meeting:${e.from}:${sha256(e.title).slice(0, 12)}`, title: e.title || w.meeting, href: '/today?view=calendar', ttl: e.from - now,
-    body: [w.starts.replace('{{time}}', clock(e.from)).replace('{{n}}', String(Math.ceil((e.from - now) / 60))), e.where ?? '', now - s.ok_at > CALENDAR_OLD ? w.old.replace('{{time}}', clock(s.ok_at)) : ''].filter(Boolean).join('\n'),
+    key: `meeting:${e.from}:${sha256(multi && e.account ? `${e.account}:${e.title}` : e.title).slice(0, 12)}`,
+    title: e.title || w.meeting,
+    href: '/today?view=calendar',
+    ttl: e.from - now,
+    body: [
+      w.starts.replace('{{time}}', clock(e.from)).replace('{{n}}', String(Math.ceil((e.from - now) / 60))),
+      multi && e.accountName ? e.accountName : '',
+      e.where ?? '',
+      now - cal.ok_at > CALENDAR_OLD ? w.old.replace('{{time}}', clock(cal.ok_at)) : '',
+    ].filter(Boolean).join('\n'),
   }))
+}
+
+async function pruneCache(reg: Registry, removeId: string) {
+  const rows = await calendarRows(reg)
+  if (!rows.length) {
+    await reg.db.prepare("DELETE FROM source_state WHERE source = 'calendar'").run()
+    return
+  }
+  const s = await reg.state(source)
+  const cache = await stored(reg, s.payload, rows[0]?.connection, { ok_at: s.ok_at, tried_at: s.tried_at, error: s.error ?? '' })
+  if (!cache) return
+  delete cache.accounts[removeId]
+  const sealed = await seal(reg.env, BOUND, PLACE, JSON.stringify(cache))
+  await reg.db.prepare("UPDATE source_state SET payload = ? WHERE source = 'calendar'").bind(JSON.stringify(sealed)).run()
 }
 
 const reads: Read[] = [{ path: /^calendar$/, run: (reg, _, query) => days(reg, query) }]
@@ -525,20 +656,44 @@ const writes: Write[] = [
     return ok()
   } },
   { method: 'POST', path: /^jev$/, own: true, run: (reg) => ask(reg) },
-  // Reading a calendar is a new permission, so it asks for the passkey.
+  // Reading a calendar is a new permission, so it asks for the passkey. Adds to the unified calendar.
   { method: 'POST', path: /^calendar$/, own: true, fresh: true, run: async (reg, _, req) => {
-    const { connection } = await body(req)
+    const { connection, color } = await body(req)
     const c = typeof connection === 'string' ? await reg.db.prepare('SELECT id, url FROM connections WHERE id = ?').bind(connection).first<{ id: string; url: string }>() : null
     if (!c || appOf(c.url)?.id !== 'google-calendar') throw bad()
+    const existing = await calendarRows(reg)
+    if (!existing.some((r) => r.connection === c.id) && existing.length >= MAX_CALENDARS) throw new HttpError(409, 'calendar_too_many')
+    const used = new Set(existing.map((r, i) => colorOf(r, i)))
+    const picked = typeof color === 'number' && Number.isInteger(color) && color >= 0 && color < COLORS
+      ? color
+      : Array.from({ length: COLORS }, (_, i) => i).find((i) => !used.has(i)) ?? (existing.length % COLORS)
     await reg.db.batch([
-      reg.db.prepare('DELETE FROM today_calendar'),
-      reg.db.prepare('INSERT INTO today_calendar (connection, added_at) VALUES (?, ?)').bind(c.id, reg.now()),
-      reg.db.prepare("DELETE FROM source_state WHERE source = 'calendar'"),
+      reg.db.prepare('INSERT OR IGNORE INTO today_calendar (connection, added_at) VALUES (?, ?)').bind(c.id, reg.now()),
+      reg.db.prepare('INSERT OR REPLACE INTO today_calendar_color (connection, color) VALUES (?, ?)').bind(c.id, picked),
     ])
     return ok()
   } },
+  { method: 'PATCH', path: new RegExp(`^calendar/${ID}$`), own: true, run: async (reg, [id], req) => {
+    const { color } = await body(req)
+    if (typeof color !== 'number' || !Number.isInteger(color) || color < 0 || color >= COLORS) throw bad()
+    const exists = await reg.db.prepare('SELECT 1 FROM today_calendar WHERE connection = ?').bind(id).first()
+    if (!exists) throw new HttpError(404, 'not_found')
+    await reg.db.prepare('INSERT OR REPLACE INTO today_calendar_color (connection, color) VALUES (?, ?)').bind(id, color).run()
+    return ok()
+  } },
+  { method: 'DELETE', path: new RegExp(`^calendar/${ID}$`), own: true, run: async (reg, [id]) => {
+    const r = await reg.db.prepare('DELETE FROM today_calendar WHERE connection = ?').bind(id).run()
+    if (r.meta.changes !== 1) throw new HttpError(404, 'not_found')
+    await reg.db.prepare('DELETE FROM today_calendar_color WHERE connection = ?').bind(id).run()
+    await pruneCache(reg, id)
+    return ok()
+  } },
   { method: 'DELETE', path: /^calendar$/, own: true, run: async (reg) => {
-    await reg.db.batch([reg.db.prepare('DELETE FROM today_calendar'), reg.db.prepare("DELETE FROM source_state WHERE source = 'calendar'")])
+    await reg.db.batch([
+      reg.db.prepare('DELETE FROM today_calendar'),
+      reg.db.prepare('DELETE FROM today_calendar_color'),
+      reg.db.prepare("DELETE FROM source_state WHERE source = 'calendar'"),
+    ])
     return ok()
   } },
   { method: 'POST', path: /^calendar\/sync$/, own: true, run: (reg) => sync(reg) },
