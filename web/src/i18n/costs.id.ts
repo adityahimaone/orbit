@@ -12,7 +12,7 @@ const id: typeof en = {
     assistants: 'Asisten coding', assistantsNote: '90 hari terakhir, dihitung Orbit Link di komputermu.',
     assistantsEmpty: 'Belum ada komputer yang melapor. Di Mac jalankan "orbit-link usage on": lihat docs/DEPLOY.md.',
     assistantsEstimate: 'Pakai harga resmi API, bukan tagihanmu. 9Router bisa melihat trafik yang sama, jadi jangan dijumlahkan.',
-    assistant: 'Asisten', sessions: 'Sesi', share: 'Porsi', others: 'Lainnya', noAssistantUse: 'Tidak ada pemakaian dalam 90 hari terakhir.',
+    assistant: 'Asisten', sessions: 'Sesi', share: 'Porsi', noAssistantUse: 'Tidak ada pemakaian dalam 90 hari terakhir.',
     unpriced: '{{tokens}} token tidak diketahui harganya dan tidak masuk estimasi.', balance: 'Saldo {{name}}: {{value}}',
     dailyCost: 'Estimasi biaya per hari', breakdown: 'Token dan biaya', cached: 'Input dari cache', uncached: 'Input tanpa cache', savings: 'Hemat dari cache', byType: 'Biaya per jenis', cacheRead: 'Baca cache', cacheWrite: 'Tulis cache',
     problem: {
