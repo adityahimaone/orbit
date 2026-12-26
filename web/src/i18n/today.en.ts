@@ -1,11 +1,20 @@
 // Words for the Today page. The Worker also reads `message` for the morning message.
 export default {
+  errors: {
+    calendar_too_many: 'At most six calendar accounts can be combined. Disconnect one first.',
+  },
   today: {
     title: 'Today', next: 'Do this first', queue: 'Then', queueNote: '{{count}} open, in the order to take them',
     phase: { morning: 'Your plan for the day.', day: 'What is now and what comes next.', evening: 'What got done, and what moves on.' },
     clear: 'Nothing is waiting for you.', clearNote: 'Cards, urgent mail, approvals and problems show up here as they arrive.', openBoards: 'Open the boards',
     accept: 'Accept plan', accepted: 'Plan accepted. New things go to the end.', unaccept: 'Re-plan', unaccepted: 'Planning again from the current order.',
     fresh: 'New', pinnedTag: 'First', why: 'Why here', all: 'Show all {{count}}', fewer: 'Show fewer',
+    filter: { all: 'All', label: 'Filter queue', empty: 'Nothing of this kind is open right now.', reset: 'Show all items' },
+    pulse: {
+      open: 'Open', meetings: 'Meetings', done: 'Done', capacity: 'Day capacity',
+      meetingsTime: 'Meetings {{time}}', plannedTime: 'Planned {{time}}', freeTime: 'Free {{time}}', overTime: '{{count}} over',
+      now: 'Happening now', upNext: 'Up next · {{time}}', inMin: 'in {{n}}m',
+    },
     reason: {
       pinned: 'You put it first', broken: 'Something is broken', warning: 'Needs a look', overdue: 'Overdue', due_today: 'Due today', due_soon: 'Due soon', agent_waiting: 'An agent waits for you',
       review: 'Waits for your review', in_progress: 'You started it', priority: 'Has priority', urgent_mail: 'Urgent mail', important_mail: 'Important mail', pull_request: 'Open pull request',
@@ -25,12 +34,22 @@ export default {
       prev: { day: 'Day before', week: 'Week before', month: 'Month before' }, next: { day: 'Next day', week: 'Next week', month: 'Next month' },
       join: 'Join', google: 'Open in Google Calendar', close: 'Close', free: 'Marked as free, so the plan does not count it.', nothing: 'Nothing planned', emptyDay: 'Nothing planned on this day.', unread: 'Meetings not read',
       entries_one: '{{count}} entry', entries_other: '{{count}} entries', more: '+{{count}} more',
+      conflict: 'Overlaps another meeting', conflictDetail: 'Overlaps with {{names}}.',
+      filters: 'Filter calendars and layers', layerPlan: 'Orbit plan', layerDue: 'Due & renewals',
+      hiddenAll: 'All calendars are hidden. Turn one on above to see events.',
+      showAll: 'Show all',
     },
     calendar: {
-      none: 'No calendar is connected, so the plan assumes no meetings.', connect: 'Connect a calendar', pick: 'Calendar', use: 'Use it', add: 'Add Google Calendar in MCP hub',
-      stale: 'The calendar could not be refreshed. Meetings may be missing.', error: 'The calendar could not be read. Meetings are not in this plan.',
-      approve: 'Approve the list_events tool in MCP hub, under Tools, so Orbit can read it.', tools: 'Open the tools', sync: 'Refresh calendar', synced: 'Calendar refreshed.',
-      from: '{{name}}, read {{age}}', off: 'Disconnect', offDone: 'Calendar disconnected.',
+      none: 'No calendar is connected, so the plan assumes no meetings.', connect: 'Connect a calendar', connectMore: 'Add another calendar', pick: 'Calendar', use: 'Use it', add: 'Add Google Calendar in MCP hub',
+      manage: 'Calendars', count_one: '{{count}} calendar', count_other: '{{count}} calendars',
+      combined: 'Combine multiple Google Calendar accounts into one unified timeline.',
+      stale: 'A calendar could not be refreshed. Meetings may be missing.', error: 'The calendar could not be read. Meetings are not in this plan.',
+      approve: 'Approve the list_events tool in MCP hub, under Tools, so Orbit can read it.', tools: 'Open the tools', sync: 'Refresh all', synced: 'Calendars refreshed.',
+      from: '{{name}}, read {{age}}', syncedAt: 'Read {{age}}', neverSynced: 'Not synced yet',
+      off: 'Disconnect', offDone: 'Calendar disconnected.', offTitle: 'Disconnect {{name}}?', offText: 'Meetings from {{name}} will be removed from Today and your unified calendar.',
+      color: 'Account colour', colorSaved: 'Colour updated.', added: 'Calendar connected.',
+      colors: { c0: 'Cobalt', c1: 'Teal', c2: 'Violet', c3: 'Rose', c4: 'Amber', c5: 'Emerald' },
+      status: { live: 'Live', stale: 'Stale', error: 'Error' },
     },
     problem: { mail: 'Mail has not synced lately, so urgent mail may be missing.', github: 'GitHub has not synced lately, so pull requests may be missing.' },
     since: { title: 'Since you last looked', note: 'Changes since {{time}}', none: 'Nothing changed.', opened: 'Started', resolved: 'Resolved', recovered: 'Recovered after {{count}} min' },

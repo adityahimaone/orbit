@@ -1,16 +1,17 @@
-import { lazy, type PointerEvent, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, type PointerEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { age, attentionTitle, date, duration, share } from '../format'
+import { attentionTitle, date, duration, share } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
-import { clock, Hours, MeetingDetail, type Planned } from '../parts/Hours'
+import { AccountFilterBar, CalendarsModal } from '../parts/CalendarAccounts'
+import { clock, Hours, MeetingDetail, nameOf, type Planned } from '../parts/Hours'
 import { Invite } from '../parts/Push'
-import type { Action, Item, Meeting, Rule, Suggestion, Today as Data } from '../today'
+import type { Action, Item, Kind, Meeting, Rule, Suggestion, Today as Data } from '../today'
 import type { Tools } from '../types'
 import { Button } from '../ui/button'
-import { Icon } from '../ui/icons'
-import { Card, Empty, Load, Modal, PageHeader, Segmented, Skeleton } from '../ui/kit'
+import { Icon, type IconName } from '../ui/icons'
+import { Card, Empty, Load, Modal, PageHeader, Roll, Segmented, Skeleton } from '../ui/kit'
 import { ExtLink, NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 
@@ -22,6 +23,14 @@ const minutes = (n: number) => duration(n * 60)
 
 const titleOf = (i: { title?: string; code?: string; params?: Item['params']; kind: string }) =>
   i.title || (i.code ? attentionTitle(i.code, i.params) : tx(`today.kind.${i.kind}`, i.kind))
+
+const kindIcon: Record<Kind, IconName> = {
+  card: 'board',
+  mail: 'mail',
+  pr: 'git',
+  approval: 'shield',
+  attention: 'pulse',
+}
 
 const mark = (item: Item, action: Action | 'undo') => send(`${URL}/marks`, 'POST', { key: item.key, action }, t(`today.said.${action}`))
 
@@ -47,15 +56,21 @@ function Actions({ item, go, card, primary }: Run & { primary?: boolean }) {
   )
 }
 
+const reasonTone = (r: string) => (r === 'broken' || r === 'overdue' ? 'danger' : r === 'pinned' || r === 'jev' ? 'accent' : r === 'warning' || r === 'due_today' || r === 'urgent_mail' ? 'warn' : undefined)
+
 const Why = ({ item }: { item: Item }) => (
   <ul className="why" aria-label={t('today.why')}>
     {item.fresh && <li className="new">{t('today.fresh')}</li>}
-    {item.reasons.slice(0, 3).map((r) => <li key={r}>{t(`today.reason.${r}`)}</li>)}
+    {item.reasons.slice(0, 3).map((r) => <li key={r} data-tone={reasonTone(r)}>{t(`today.reason.${r}`)}</li>)}
   </ul>
 )
 
 const Meta = ({ item }: { item: Item }) => (
-  <p className="m">{[t(`today.kind.${item.kind}`), item.context, minutes(item.minutes)].filter(Boolean).join(' · ')}</p>
+  <p className="m todaymeta">
+    <span className="kindpill"><Icon name={kindIcon[item.kind]} size={13} />{t(`today.kind.${item.kind}`)}</span>
+    {item.context && <span className="metacontext">{item.context}</span>}
+    <span className="metatime">{minutes(item.minutes)}</span>
+  </p>
 )
 
 /** Pulled far enough, a row does what the hint says. A mouse or a keyboard has the buttons and keys instead. */
@@ -117,49 +132,155 @@ function useKeys(items: Item[], at: number, setAt: (n: number) => void, run: Omi
   return rows
 }
 
+/** Executive summary strip: open/meetings/done counts, day capacity bar, and live or next meeting. */
+function DayPulse({ d, onOpen }: { d: Data; onOpen: (m: Meeting) => void }) {
+  const timed = d.events.filter((e) => !e.allDay && !e.free)
+  const meetingMin = Math.round(timed.reduce((n, e) => n + Math.max(0, e.to - e.from), 0) / 60)
+  const plannedMin = Math.min(d.plan.need, d.plan.free)
+  const freeMin = Math.max(0, d.plan.free - plannedMin)
+  const total = Math.max(1, meetingMin + plannedMin + freeMin)
+  const live = timed.find((e) => e.from <= d.now && d.now < e.to)
+  const next = live ?? timed.find((e) => e.from > d.now)
+  const minsUntil = next && !live ? Math.max(1, Math.ceil((next.from - d.now) / 60)) : 0
+  return (
+    <section className="card pulsecard" aria-label={t('today.pulse.capacity')}>
+      <div className="well pulsegrid">
+        <div className="pulsestats">
+          <div className="pulsestat">
+            <span className="m">{t('today.pulse.open')}</span>
+            <strong><Roll text={String(d.items.length)} /></strong>
+          </div>
+          <div className="pulsestat">
+            <span className="m">{t('today.pulse.meetings')}</span>
+            <strong><Roll text={String(timed.length)} /></strong>
+          </div>
+          <div className="pulsestat">
+            <span className="m">{t('today.pulse.done')}</span>
+            <strong><Roll text={String(d.done.length)} /></strong>
+          </div>
+        </div>
+
+        <div className="pulsecap">
+          <div className="pulsecaphead">
+            <span className="m">{t('today.pulse.capacity')}</span>
+            <span className="pulsecaplegend">
+              {meetingMin > 0 && <span className="capitem meeting">{t('today.pulse.meetingsTime', { time: minutes(meetingMin) })}</span>}
+              {plannedMin > 0 && <span className="capitem planned">{t('today.pulse.plannedTime', { time: minutes(plannedMin) })}</span>}
+              <span className="capitem free">{t('today.pulse.freeTime', { time: minutes(freeMin) })}</span>
+              {d.plan.overflow.length > 0 && <span className="capitem over">{t('today.pulse.overTime', { count: d.plan.overflow.length })}</span>}
+            </span>
+          </div>
+          <div className="captrack" aria-hidden="true">
+            {meetingMin > 0 && <i className="capseg meeting" style={{ width: `${(meetingMin / total) * 100}%` }} />}
+            {plannedMin > 0 && <i className="capseg planned" style={{ width: `${(plannedMin / total) * 100}%` }} />}
+          </div>
+        </div>
+
+        {next && (
+          <div className={`pulsenext${live ? ' live' : ''}`}>
+            <Button type="button" className="pulsenextbtn" onClick={() => onOpen(next)}>
+              <span className="pulsenextkicker">
+                <i className={`pulsedot${live ? ' live' : ''}`} data-cal={next.color ?? 0} aria-hidden="true" />
+                {live ? t('today.pulse.now') : t('today.pulse.upNext', { time: clock(next.from) })}
+                {!live && minsUntil <= 60 && <span className="pulsenexteta"> · {t('today.pulse.inMin', { n: minsUntil })}</span>}
+              </span>
+              <strong>{nameOf(next)}</strong>
+              {d.calendars.length > 1 && next.accountName && <span className="m">{next.accountName}</span>}
+            </Button>
+            {next.join && <ExtLink className="primary todayopen" href={next.join}>{t('today.cal.join')}</ExtLink>}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
 const SHORT = 8
 
 function Queue({ d, go, card }: { d: Data; go: PageProps['go']; card: (i: Item) => void }) {
   const [chosen, setAt] = useState(0)
   const [all, setAll] = useState(false)
+  const [kind, setKind] = useState<Kind | 'all'>('all')
+  const [first, ...restAll] = d.items
+  const kinds = useMemo(() => {
+    const counts = new Map<Kind, number>()
+    for (const i of restAll) counts.set(i.kind, (counts.get(i.kind) ?? 0) + 1)
+    return [...counts.entries()]
+  }, [restAll])
+  const filteredRest = kind === 'all' ? restAll : restAll.filter((i) => i.kind === kind)
   // A long list would push the plan out of sight, most of all on a phone.
-  const shown = all ? d.items : d.items.slice(0, SHORT)
+  const shownRest = all ? filteredRest : filteredRest.slice(0, SHORT - 1)
+  const shown = first ? [first, ...shownRest] : []
   const at = Math.min(chosen, Math.max(0, shown.length - 1))
   const rows = useKeys(shown, at, setAt, { go, card })
-  const [first, ...rest] = shown
-  if (!first) return <Card title={t('today.next')} quiet><div className="nextone"><strong>{t('today.clear')}</strong><p className="m">{t('today.clearNote')}</p><div className="row"><NavLink to="/kanban" go={go} className="btn small">{t('today.openBoards')}</NavLink></div></div></Card>
+  if (!first) {
+    return (
+      <Card title={t('today.next')} quiet>
+        <div className="nextone">
+          <strong>{t('today.clear')}</strong>
+          <p className="m">{t('today.clearNote')}</p>
+          <div className="row"><NavLink to="/kanban" go={go} className="btn small">{t('today.openBoards')}</NavLink></div>
+        </div>
+      </Card>
+    )
+  }
   return (
     <div ref={rows} className="todaylist">
-      <Card title={t('today.next')} note={d.jev.answer ? t(d.jev.answer.sure ? 'today.jev.sure' : 'today.jev.unsure', { pct: share(d.jev.answer.confidence * 100) }) : undefined}
-        actions={d.jev.on && d.jev.close && !d.jev.answer ? <Button type="button" className="btn small" onClick={() => send(`${URL}/jev`, 'POST', undefined, t('today.jev.asked'))}>{t('today.jev.ask')}</Button> : undefined}>
+      <Card
+        title={t('today.next')}
+        className="herocard"
+        note={d.jev.answer ? t(d.jev.answer.sure ? 'today.jev.sure' : 'today.jev.unsure', { pct: share(d.jev.answer.confidence * 100) }) : undefined}
+        actions={d.jev.on && d.jev.close && !d.jev.answer ? <Button type="button" className="btn small" onClick={() => send(`${URL}/jev`, 'POST', undefined, t('today.jev.asked'))}>{t('today.jev.ask')}</Button> : undefined}
+      >
         <div className="nextone swipe" data-row={0} tabIndex={0} onFocus={() => setAt(0)} aria-current={at === 0 || undefined} {...swipe(first)}>
-          <h3>{titleOf(first)}</h3>
           <Meta item={first} />
+          <h3>{titleOf(first)}</h3>
           <Why item={first} />
           <Actions item={first} go={go} card={card} primary />
         </div>
       </Card>
-      {rest.length > 0 && (
-        <Card title={t('today.queue')} note={t('today.queueNote', { count: d.items.length - 1 })}>
-          <ul className="list queue">
-            {rest.map((item, i) => (
-              <li key={item.key} className="swipe" data-row={i + 1} tabIndex={0} onFocus={() => setAt(i + 1)} onClick={() => setAt(i + 1)} aria-current={at === i + 1 || undefined} {...swipe(item)}>
-                <div>
-                  <strong>{titleOf(item)}</strong>
-                  <Meta item={item} />
-                  <Why item={item} />
-                </div>
-                {at === i + 1 ? <Actions item={item} go={go} card={card} /> : (
-                  <div className="row todayacts">
-                    <OpenLink item={item} go={go} className="btn small" />
-                    <Button type="button" className="btn small" aria-expanded={false} aria-label={`${t('today.do.more')}: ${titleOf(item)}`} onClick={() => setAt(i + 1)}><Icon name="more" size={16} /></Button>
+      {restAll.length > 0 && (
+        <Card title={t('today.queue')} note={t('today.queueNote', { count: restAll.length })}>
+          {kinds.length > 1 && (
+            <div className="queuefilters" role="group" aria-label={t('today.filter.label')}>
+              <Button type="button" className="qchip" aria-pressed={kind === 'all'} onClick={() => setKind('all')}>
+                <span>{t('today.filter.all')}</span><b>{restAll.length}</b>
+              </Button>
+              {kinds.map(([k, count]) => (
+                <Button key={k} type="button" className="qchip" aria-pressed={kind === k} onClick={() => setKind(k)}>
+                  <Icon name={kindIcon[k]} size={12} />
+                  <span>{t(`today.kind.${k}`)}</span>
+                  <b>{count}</b>
+                </Button>
+              ))}
+            </div>
+          )}
+          {shownRest.length > 0 ? (
+            <ul className="list queue">
+              {shownRest.map((item, i) => (
+                <li key={item.key} className="swipe" data-row={i + 1} tabIndex={0} onFocus={() => setAt(i + 1)} onClick={() => setAt(i + 1)} aria-current={at === i + 1 || undefined} {...swipe(item)}>
+                  <div className="queuerow">
+                    <strong>{titleOf(item)}</strong>
+                    <Meta item={item} />
+                    <Why item={item} />
                   </div>
-                )}
-              </li>
-            ))}
-          </ul>
-          {d.items.length > SHORT && (
-            <div className="hint"><Button type="button" className="btn small" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t('today.fewer') : t('today.all', { count: d.items.length })}</Button></div>
+                  {at === i + 1 ? <Actions item={item} go={go} card={card} /> : (
+                    <div className="row todayacts">
+                      <OpenLink item={item} go={go} className="btn small" />
+                      <Button type="button" className="btn small" aria-expanded={false} aria-label={`${t('today.do.more')}: ${titleOf(item)}`} onClick={() => setAt(i + 1)}><Icon name="more" size={16} /></Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="pad">
+              <p className="m">{t('today.filter.empty')}</p>
+              <div className="row"><Button type="button" className="btn small" onClick={() => setKind('all')}>{t('today.filter.reset')}</Button></div>
+            </div>
+          )}
+          {filteredRest.length > SHORT - 1 && (
+            <div className="hint"><Button type="button" className="btn small" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t('today.fewer') : t('today.all', { count: filteredRest.length })}</Button></div>
           )}
           <p className="m hint wide-only">{t('today.keys')}</p>
           <p className="m hint narrow-only">{t('today.swipe')}</p>
@@ -169,10 +290,9 @@ function Queue({ d, go, card }: { d: Data; go: PageProps['go']; card: (i: Item) 
   )
 }
 
-function CalendarSetup({ d, go }: { d: Data; go: PageProps['go'] }) {
+function CalendarFooter({ d, go, onManage }: { d: Data; go: PageProps['go']; onManage: () => void }) {
   const [picked, setPicked] = useState('')
-  const c = d.calendar
-  if (c.state === 'none') {
+  if (!d.calendars.length) {
     const id = picked || d.free[0]?.id
     return (
       <div className="pad calsetup">
@@ -180,21 +300,32 @@ function CalendarSetup({ d, go }: { d: Data; go: PageProps['go'] }) {
         {id ? (
           <div className="row">
             {d.free.length > 1 && <Picker label={t('today.calendar.pick')} hideLabel value={id} onChange={setPicked} options={d.free.map((f) => [f.id, f.name] as const)} />}
-            <Button type="button" className="btn small" onClick={async () => { if (await send(`${URL}/calendar`, 'POST', { connection: id })) void send(`${URL}/calendar/sync`, 'POST', undefined, t('today.calendar.synced')) }}>{t('today.calendar.connect')}</Button>
+            <Button type="button" className="btn small" onClick={async () => { if (await send(`${URL}/calendar`, 'POST', { connection: id }, t('today.calendar.added'))) void send(`${URL}/calendar/sync`, 'POST', undefined, t('today.calendar.synced')) }}>{t('today.calendar.connect')}</Button>
           </div>
         ) : <div className="row"><NavLink to="/tools" go={go} className="btn small">{t('today.calendar.add')}</NavLink></div>}
       </div>
     )
   }
+  const anyMissing = d.calendars.some((c) => c.missing)
+  const anyIssue = d.calendar.state !== 'live'
+  if (!anyMissing && !anyIssue && !d.free.length) return null
   return (
     <div className="pad calsetup">
-      {c.missing ? <><p className="note">{t('today.calendar.approve')}</p><NavLink to="/tools/tools" go={go} className="btn small">{t('today.calendar.tools')}</NavLink></>
-        : c.state !== 'live' && <p className="note">{t(c.state === 'stale' ? 'today.calendar.stale' : 'today.calendar.error')}</p>}
-      <div className="row">
-        <p className="m grow">{t('today.calendar.from', { name: c.name, age: age(c.ok_at, d.now * 1000) })}</p>
-        <Button type="button" className="btn small" onClick={() => send(`${URL}/calendar/sync`, 'POST', undefined, t('today.calendar.synced'))}>{t('today.calendar.sync')}</Button>
-        <Button type="button" className="btn small danger" onClick={() => send(`${URL}/calendar`, 'DELETE', undefined, t('today.calendar.offDone'))}>{t('today.calendar.off')}</Button>
-      </div>
+      {anyMissing ? (
+        <div className="row">
+          <p className="note grow">{t('today.calendar.approve')}</p>
+          <NavLink to="/tools/tools" go={go} className="btn small">{t('today.calendar.tools')}</NavLink>
+        </div>
+      ) : anyIssue && <p className="note">{t(d.calendar.state === 'stale' ? 'today.calendar.stale' : 'today.calendar.error')}</p>}
+      {d.free.length > 0 && (
+        <div className="row">
+          <p className="m grow">{t('today.calendar.combined')}</p>
+          <Button type="button" className="btn small" onClick={onManage}>
+            <Icon name="plus" size={14} />
+            <span>{t('today.calendar.connectMore')}</span>
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -210,19 +341,38 @@ const planned = (d: Data): Planned[] => {
 /** Names of what does not fit before the rest folds into a number. */
 const OVER = 5
 
-function Plan({ d, go }: { d: Data; go: PageProps['go'] }) {
+function Plan({ d, go, onOpen, onManage }: { d: Data; go: PageProps['go']; onOpen: (m: Meeting) => void; onManage: () => void }) {
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   const byKey = new Map(d.items.map((i) => [i.key, i]))
   const over = d.plan.overflow.flatMap((k) => byKey.get(k) ?? [])
   const evening = d.phase === 'evening'
-  const [open, setOpen] = useState<Meeting | null>(null)
-  const allDay = d.events.filter((e) => e.allDay)
+  const visibleEvents = d.events.filter((e) => !e.account || !hidden.has(e.account))
+  const allDay = visibleEvents.filter((e) => e.allDay)
+  const toggle = (id: string) => setHidden((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
   return (
     <Card title={t('today.plan.title')} note={evening ? t('today.plan.evening') : t('today.plan.fits', { need: minutes(d.plan.need), free: minutes(d.plan.free) })}>
+      {d.calendars.length > 0 && <AccountFilterBar accounts={d.calendars} hidden={hidden} onToggle={toggle} onManage={onManage} compact />}
       {!evening && (
         <>
-          {allDay.length > 0 && <p className="pad m">{t('today.plan.allDay')}: {allDay.map((e) => e.title || t('today.plan.meeting')).join(', ')}</p>}
-          {d.plan.blocks.length > 0 || d.events.some((e) => !e.allDay)
-            ? <Hours days={[d.day]} meetings={d.events} planned={planned(d)} hours={d.hours} now={d.now} go={go} onOpen={setOpen} />
+          {allDay.length > 0 && (
+            <div className="alldaystrip">
+              <span className="m">{t('today.plan.allDay')}</span>
+              <div className="alldaychips">
+                {allDay.map((e, i) => (
+                  <Button key={i} type="button" className="calchip meeting" data-cal={e.color ?? 0} onClick={() => onOpen(e)}>
+                    <span>{nameOf(e)}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+          {d.plan.blocks.length > 0 || visibleEvents.some((e) => !e.allDay)
+            ? <Hours days={[d.day]} meetings={visibleEvents} planned={planned(d)} hours={d.hours} now={d.now} go={go} onOpen={onOpen} showAccount={d.calendars.length > 1} />
             : d.items.length > 0 && <Empty>{t('today.plan.empty')}</Empty>}
           {over.length > 0 && (
             <div className="pad">
@@ -235,9 +385,8 @@ function Plan({ d, go }: { d: Data; go: PageProps['go'] }) {
           )}
         </>
       )}
-      <CalendarSetup d={d} go={go} />
-      {d.calendar.state !== 'none' && <Invite go={go} />}
-      {open && <MeetingDetail m={open} onClose={() => setOpen(null)} />}
+      <CalendarFooter d={d} go={go} onManage={onManage} />
+      {d.calendars.length > 0 && <Invite go={go} />}
     </Card>
   )
 }
@@ -331,6 +480,8 @@ export default function Today({ go, url }: PageProps) {
   const calendar = new URLSearchParams(url.split('?')[1]).get('view') === 'calendar'
   const q = useLive<Data>(`${URL}/list`)
   const [carding, setCarding] = useState<Item | null>(null)
+  const [openMeeting, setOpenMeeting] = useState<Meeting | null>(null)
+  const [manageCalendars, setManageCalendars] = useState(false)
   const d = q.data
   const card = (item: Item) => {
     if (d?.boards.length === 1) void send(`${URL}/card`, 'POST', { key: item.key, board: d.boards[0].id }, t('today.said.card'))
@@ -346,11 +497,21 @@ export default function Today({ go, url }: PageProps) {
       </PageHeader>
       <Load q={q} rows={6}>
         {(d) => {
-          if (calendar) return <Suspense fallback={<Skeleton rows={10} />}><Calendar go={go} today={d.day} planned={planned(d)}><CalendarSetup d={d} go={go} /><Invite go={go} /></Calendar></Suspense>
+          if (calendar) {
+            return (
+              <Suspense fallback={<Skeleton rows={10} />}>
+                <Calendar go={go} today={d.day} planned={planned(d)}>
+                  <CalendarFooter d={d} go={go} onManage={() => setManageCalendars(true)} />
+                  {d.calendars.length > 0 && <Invite go={go} />}
+                </Calendar>
+              </Suspense>
+            )
+          }
           const approval = d.items.find((i) => i.kind === 'approval')
           return (
             <>
               {d.problems.filter((p) => p !== 'calendar').map((p) => <p key={p} className="banner" role="status">{t(`today.problem.${p}`)}</p>)}
+              <DayPulse d={d} onOpen={setOpenMeeting} />
               <div className="master today">
                 <div className="todaymain">
                   {d.phase === 'evening' && <DoneList d={d} />}
@@ -358,7 +519,7 @@ export default function Today({ go, url }: PageProps) {
                   <Queue d={d} go={go} card={card} />
                 </div>
                 <div className="todayside">
-                  <Plan d={d} go={go} />
+                  <Plan d={d} go={go} onOpen={setOpenMeeting} onManage={() => setManageCalendars(true)} />
                   <Since d={d} />
                   {d.phase !== 'evening' && <DoneList d={d} />}
                   <Learned d={d} />
@@ -369,6 +530,8 @@ export default function Today({ go, url }: PageProps) {
         }}
       </Load>
       {carding && d && <BoardChoice item={carding} boards={d.boards} onClose={() => setCarding(null)} />}
+      {openMeeting && d && <MeetingDetail m={openMeeting} all={d.events} onClose={() => setOpenMeeting(null)} />}
+      {manageCalendars && d && <CalendarsModal accounts={d.calendars} free={d.free} now={d.now} go={go} onClose={() => setManageCalendars(false)} />}
     </>
   )
 }
