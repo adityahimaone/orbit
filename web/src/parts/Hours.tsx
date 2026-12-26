@@ -59,7 +59,7 @@ export function Hours({
       {all.map(({ day, list }) => (
         <ol key={day} aria-label={say(day, { weekday: 'long', day: 'numeric', month: 'long' })}>
           {lanes(list, LEAST * 60).map(({ item: x, lane, of }, i) => {
-            const style = { top: top(x.from, day), height: `calc(${Math.max(LEAST / 60, (x.to - x.from) / 3600)} * var(--hour) - 2px)`, left: `${(lane / of) * 100}%`, width: `calc(${100 / of}% - 2px)` }
+            const style = { top: top(x.from, day), height: `calc(${Math.max(LEAST / 60, (x.to - x.from) / 3600)} * var(--hour) - 3px)`, left: `${(lane / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }
             const size = x.to - x.from < 45 * 60 ? 'short' : undefined
             const conflict = x.meeting ? conflictsOf(meetings, x.meeting).length > 0 : false
             const sub = x.meeting && showAccount && x.meeting.accountName && !size

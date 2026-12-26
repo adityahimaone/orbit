@@ -11,7 +11,7 @@ import type { Action, Item, Kind, Meeting, Rule, Suggestion, Today as Data } fro
 import type { Tools } from '../types'
 import { Button } from '../ui/button'
 import { Icon, type IconName } from '../ui/icons'
-import { Card, Empty, Load, Modal, PageHeader, Roll, Segmented, Skeleton } from '../ui/kit'
+import { Card, Dot, Empty, Load, Modal, PageHeader, Roll, Segmented, Skeleton } from '../ui/kit'
 import { ExtLink, NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 
@@ -340,14 +340,78 @@ const planned = (d: Data): Planned[] => {
 
 /** Names of what does not fit before the rest folds into a number. */
 const OVER = 5
+const PLAN_SHORT = 6
+
+type PlanEntry = { from: number; to: number; meeting?: Meeting; planned?: Planned }
+
+function PlanAgenda({ entries, now, multi, go, onOpen }: { entries: PlanEntry[]; now: number; multi: boolean; go: PageProps['go']; onOpen: (m: Meeting) => void }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? entries : entries.slice(0, PLAN_SHORT)
+  return (
+    <>
+      <ul className="planagenda">
+        {shown.map((x, i) => {
+          const active = x.from <= now && now < x.to
+          const body = (
+            <>
+              <span className="plantime">
+                <b>{clock(x.from)}</b>
+                <span>{clock(x.to)}</span>
+              </span>
+              <i className={`planbar${x.meeting ? ' meeting' : ' planned'}${x.meeting?.free ? ' free' : ''}`} data-cal={x.meeting?.color ?? 0} aria-hidden="true" />
+              <span className="planinfo">
+                <strong>{x.meeting ? nameOf(x.meeting) : x.planned!.title}</strong>
+                {(active || (multi && x.meeting?.accountName) || x.meeting?.where) && (
+                  <span className="m planmeta">
+                    {active && <span className="plannow">{t('today.plan.now')}</span>}
+                    {multi && x.meeting?.accountName && <span>{x.meeting.accountName}</span>}
+                    {x.meeting?.where && <span>{x.meeting.where}</span>}
+                  </span>
+                )}
+              </span>
+            </>
+          )
+          return (
+            <li key={i} className={`planrow${x.meeting ? ' meeting' : ' planned'}${active ? ' active' : ''}`} data-cal={x.meeting?.color ?? 0}>
+              {x.meeting ? (
+                <>
+                  <Button type="button" className="planrowbtn" onClick={() => onOpen(x.meeting!)}>{body}</Button>
+                  {x.meeting.join && <ExtLink className="btn small" href={x.meeting.join}>{t('today.cal.join')}</ExtLink>}
+                </>
+              ) : x.planned!.href.startsWith('http') ? (
+                <ExtLink className="planrowbtn" href={x.planned!.href}>{body}</ExtLink>
+              ) : (
+                <NavLink className="planrowbtn" to={x.planned!.href} go={go}>{body}</NavLink>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {entries.length > PLAN_SHORT && (
+        <div className="hint">
+          <Button type="button" className="btn small" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? t('today.plan.fewerBlocks') : t('today.plan.moreBlocks', { count: entries.length })}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
 
 function Plan({ d, go, onOpen, onManage }: { d: Data; go: PageProps['go']; onOpen: (m: Meeting) => void; onManage: () => void }) {
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
+  const [mode, setMode] = useState<'agenda' | 'timeline'>('agenda')
   const byKey = new Map(d.items.map((i) => [i.key, i]))
   const over = d.plan.overflow.flatMap((k) => byKey.get(k) ?? [])
   const evening = d.phase === 'evening'
   const visibleEvents = d.events.filter((e) => !e.account || !hidden.has(e.account))
   const allDay = visibleEvents.filter((e) => e.allDay)
+  const planBlocks = useMemo(() => planned(d), [d])
+  const entries = useMemo<PlanEntry[]>(() => [
+    ...visibleEvents.filter((e) => !e.allDay).map((meeting) => ({ from: meeting.from, to: meeting.to, meeting })),
+    ...planBlocks.map((p) => ({ from: p.from, to: p.to, planned: p })),
+  ].sort((a, b) => a.from - b.from || a.to - b.to), [visibleEvents, planBlocks])
+  const hasSchedule = entries.length > 0
   const toggle = (id: string) => setHidden((prev) => {
     const next = new Set(prev)
     if (next.has(id)) next.delete(id)
@@ -355,7 +419,18 @@ function Plan({ d, go, onOpen, onManage }: { d: Data; go: PageProps['go']; onOpe
     return next
   })
   return (
-    <Card title={t('today.plan.title')} note={evening ? t('today.plan.evening') : t('today.plan.fits', { need: minutes(d.plan.need), free: minutes(d.plan.free) })}>
+    <Card
+      title={t('today.plan.title')}
+      note={evening ? t('today.plan.evening') : t('today.plan.fits', { need: minutes(d.plan.need), free: minutes(d.plan.free) })}
+      actions={!evening && hasSchedule ? (
+        <Segmented
+          label={t('today.plan.mode')}
+          value={mode}
+          onChange={setMode}
+          options={[['agenda', t('today.plan.agenda')], ['timeline', t('today.plan.timeline')]] as const}
+        />
+      ) : undefined}
+    >
       {d.calendars.length > 0 && <AccountFilterBar accounts={d.calendars} hidden={hidden} onToggle={toggle} onManage={onManage} compact />}
       {!evening && (
         <>
@@ -371,11 +446,17 @@ function Plan({ d, go, onOpen, onManage }: { d: Data; go: PageProps['go']; onOpe
               </div>
             </div>
           )}
-          {d.plan.blocks.length > 0 || visibleEvents.some((e) => !e.allDay)
-            ? <Hours days={[d.day]} meetings={visibleEvents} planned={planned(d)} hours={d.hours} now={d.now} go={go} onOpen={onOpen} showAccount={d.calendars.length > 1} />
-            : d.items.length > 0 && <Empty>{t('today.plan.empty')}</Empty>}
+          {hasSchedule ? (
+            mode === 'agenda' ? (
+              <PlanAgenda entries={entries} now={d.now} multi={d.calendars.length > 1} go={go} onOpen={onOpen} />
+            ) : (
+              <div className="planhours-scroll">
+                <Hours days={[d.day]} meetings={visibleEvents} planned={planBlocks} hours={d.hours} now={d.now} go={go} onOpen={onOpen} showAccount={d.calendars.length > 1} />
+              </div>
+            )
+          ) : d.items.length > 0 && <Empty>{t('today.plan.empty')}</Empty>}
           {over.length > 0 && (
-            <div className="pad">
+            <div className="pad planover">
               <p className="overhead"><strong>{t('today.plan.over')}</strong> <span className="m">{t('today.plan.overNote')}</span></p>
               <ul className="over">
                 {over.slice(0, OVER).map((i) => <li key={i.key}><span>{titleOf(i)}</span><Button type="button" className="btn small" aria-label={`${t('today.do.tomorrow')}: ${titleOf(i)}`} onClick={() => mark(i, 'tomorrow')}>{t('today.do.tomorrow')}</Button></li>)}
@@ -391,39 +472,77 @@ function Plan({ d, go, onOpen, onManage }: { d: Data; go: PageProps['go']; onOpe
   )
 }
 
-function Since({ d }: { d: Data }) {
-  return (
-    <Card title={t('today.since.title')} note={t('today.since.note', { time: `${date(new Date(d.since.at * 1000).toLocaleDateString('sv'))} ${clock(d.since.at)}` })}>
-      {d.since.changes.length ? (
-        <ul className="list">
-          {d.since.changes.map((c, n) => (
-            <li key={n}>
-              <div>
-                <p>{attentionTitle(c.code, c.params)}</p>
-                <p className="m">{c.state === 'recovered' ? t('today.since.recovered', { count: c.minutes }) : t(`today.since.${c.state}`)} · {clock(c.at)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : <Empty>{t('today.since.none')}</Empty>}
-    </Card>
-  )
-}
+const ACT_SHORT = 5
 
-function DoneList({ d }: { d: Data }) {
-  if (!d.done.length && d.phase !== 'evening') return null
+/** Combines "Since you last looked" and "Done today" in one compact, scannable card right below Plan. */
+function Activity({ d }: { d: Data }) {
+  const defaultTab: 'since' | 'done' = d.phase === 'evening' || (!d.since.changes.length && d.done.length > 0) ? 'done' : 'since'
+  const [tab, setTab] = useState<'since' | 'done'>(defaultTab)
+  const [all, setAll] = useState(false)
+  const changes = d.since.changes
+  const done = d.done
+  const listCount = tab === 'since' ? changes.length : done.length
+  const note = tab === 'since'
+    ? t('today.since.note', { time: `${date(new Date(d.since.at * 1000).toLocaleDateString('sv'))} ${clock(d.since.at)}` })
+    : d.phase === 'evening' ? t('today.done.carry', { count: d.items.length }) : undefined
+  const sinceLabel = changes.length ? `${t('today.since.short')} (${changes.length})` : t('today.since.short')
+  const doneLabel = done.length ? `${t('today.done.short')} (${done.length})` : t('today.done.short')
   return (
-    <Card title={t('today.done.title')} note={d.phase === 'evening' ? t('today.done.carry', { count: d.items.length }) : undefined}>
-      {d.done.length ? (
-        <ul className="list">
-          {d.done.map((x) => (
-            <li key={x.key}>
-              <div><p>{titleOf(x)}</p><p className="m">{t(`today.kind.${x.kind}`)} · {clock(x.at)}</p></div>
-              {(x.key.startsWith('mail:') || x.key.startsWith('pr:')) && <Button type="button" className="btn small" aria-label={`${t('today.do.undo')}: ${titleOf(x)}`} onClick={() => send(`${URL}/marks`, 'POST', { key: x.key, action: 'undo' }, t('today.said.undo'))}>{t('today.do.undo')}</Button>}
-            </li>
-          ))}
-        </ul>
-      ) : <Empty>{t('today.since.none')}</Empty>}
+    <Card
+      title={tab === 'since' ? t('today.since.title') : t('today.done.title')}
+      note={note}
+      actions={
+        <Segmented
+          label={t('today.activity.tab')}
+          value={tab}
+          onChange={(v) => { setTab(v); setAll(false) }}
+          options={[['since', sinceLabel], ['done', doneLabel]] as const}
+        />
+      }
+    >
+      {tab === 'since' ? (
+        changes.length ? (
+          <ul className="activitylist">
+            {(all ? changes : changes.slice(0, ACT_SHORT)).map((c, n) => (
+              <li key={n} className="activityrow">
+                <Dot s={c.state === 'opened' ? 'danger' : 'ok'} />
+                <div className="activitybody">
+                  <strong>{attentionTitle(c.code, c.params)}</strong>
+                  <span className="m">{c.state === 'recovered' ? t('today.since.recovered', { count: c.minutes }) : t(`today.since.${c.state}`)}</span>
+                </div>
+                <time className="activitytime">{clock(c.at)}</time>
+              </li>
+            ))}
+          </ul>
+        ) : <Empty>{t('today.since.none')}</Empty>
+      ) : (
+        done.length ? (
+          <ul className="activitylist">
+            {(all ? done : done.slice(0, ACT_SHORT)).map((x) => (
+              <li key={x.key} className="activityrow">
+                <Dot s="ok" />
+                <div className="activitybody">
+                  <strong>{titleOf(x)}</strong>
+                  <span className="m">{t(`today.kind.${x.kind}`)}</span>
+                </div>
+                <time className="activitytime">{clock(x.at)}</time>
+                {(x.key.startsWith('mail:') || x.key.startsWith('pr:')) && (
+                  <Button type="button" className="btn small" aria-label={`${t('today.do.undo')}: ${titleOf(x)}`} onClick={() => send(`${URL}/marks`, 'POST', { key: x.key, action: 'undo' }, t('today.said.undo'))}>
+                    {t('today.do.undo')}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : <Empty>{t('today.done.none')}</Empty>
+      )}
+      {listCount > ACT_SHORT && (
+        <div className="hint">
+          <Button type="button" className="btn small" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? t('today.fewer') : t('today.all', { count: listCount })}
+          </Button>
+        </div>
+      )}
     </Card>
   )
 }
@@ -514,14 +633,13 @@ export default function Today({ go, url }: PageProps) {
               <DayPulse d={d} onOpen={setOpenMeeting} />
               <div className="master today">
                 <div className="todaymain">
-                  {d.phase === 'evening' && <DoneList d={d} />}
+                  {d.phase === 'evening' && <Activity d={d} />}
                   {approval && <Waiting wanted={approval.key.slice('approval:'.length)} />}
                   <Queue d={d} go={go} card={card} />
                 </div>
                 <div className="todayside">
                   <Plan d={d} go={go} onOpen={setOpenMeeting} onManage={() => setManageCalendars(true)} />
-                  <Since d={d} />
-                  {d.phase !== 'evening' && <DoneList d={d} />}
+                  {d.phase !== 'evening' && <Activity d={d} />}
                   <Learned d={d} />
                 </div>
               </div>

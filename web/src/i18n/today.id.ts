@@ -27,6 +27,8 @@ export default {
     plan: {
       title: 'Rencana', fits: '{{need}} pekerjaan, {{free}} kosong', evening: 'Hari kerja sudah selesai.', over: 'Tidak muat hari ini', overNote: 'Pindahkan, atau sediakan waktu.',
       empty: 'Tidak ada waktu kosong lagi hari ini.', meeting: 'Rapat', part: 'sebagian', allDay: 'Seharian',
+      mode: 'Tampilan rencana', agenda: 'Agenda', timeline: 'Linimasa', now: 'Sekarang',
+      moreBlocks: 'Tampilkan semua ({{count}})', fewerBlocks: 'Tampilkan lebih sedikit',
     },
     cal: {
       focus: 'Fokus', calendar: 'Kalender', view: 'Tampilan kalender', day: 'Hari', week: 'Minggu', month: 'Bulan', card: 'Kartu jatuh tempo', renewal: 'Perpanjangan',
@@ -51,8 +53,9 @@ export default {
       status: { live: 'Aktif', stale: 'Usang', error: 'Gagal' },
     },
     problem: { mail: 'Email belum tersinkron akhir-akhir ini, jadi yang mendesak bisa tidak muncul.', github: 'GitHub belum tersinkron akhir-akhir ini, jadi pull request bisa tidak muncul.' },
-    since: { title: 'Sejak terakhir kamu lihat', note: 'Perubahan sejak {{time}}', none: 'Tidak ada yang berubah.', opened: 'Mulai', resolved: 'Selesai', recovered: 'Pulih setelah {{count}} mnt' },
-    done: { title: 'Selesai hari ini', carry: '{{count}} dibawa ke besok.' },
+    since: { title: 'Sejak terakhir kamu lihat', short: 'Perubahan', note: 'Perubahan sejak {{time}}', none: 'Tidak ada yang berubah.', opened: 'Mulai', resolved: 'Selesai', recovered: 'Pulih setelah {{count}} mnt' },
+    done: { title: 'Selesai hari ini', short: 'Selesai', carry: '{{count}} dibawa ke besok.', none: 'Belum ada yang selesai hari ini.' },
+    activity: { title: 'Aktivitas', tab: 'Tampilan aktivitas' },
     rules: {
       title: 'Yang Orbit pelajari', note: 'Tidak ada yang berubah sebelum kamu setuju.', active: 'Aturanmu',
       lower: 'Kamu menunda {{what}} di {{count}} hari. Turunkan peringkatnya mulai sekarang?', raise: 'Kamu menaruh {{what}} pertama di {{count}} hari. Naikkan peringkatnya mulai sekarang?',

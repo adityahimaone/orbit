@@ -1178,9 +1178,42 @@ td .spark{position:static;display:block;width:90px;height:28px}
 
 /* Multi-account calendar filter bar & management modal */
 .calbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);padding:var(--sp-3) var(--pad);border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--s1) 55%,var(--card))}
-.calbar.compact{padding:var(--sp-2) var(--pad)}
+.calbar.compact{align-items:flex-start;padding:var(--sp-2) var(--pad)}
+.calbar.compact .calpill{min-height:28px;padding:0 var(--sp-2);gap:6px}
+.calbar.compact .icon.btn{width:30px;min-height:30px}
+.calbar.compact .btn.small{min-height:30px;padding:0 var(--sp-2)}
 .calpills{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);min-width:0;flex:1}
 .calbar-actions{display:flex;align-items:center;gap:var(--sp-2);flex:none}
+
+/* Compact Plan agenda & scrollable Timeline */
+.planagenda{margin:0;padding:0;list-style:none}
+.planrow{display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--pad);border-top:1px solid var(--line);transition:background-color 140ms var(--out)}
+.planrow:first-child{border-top:0}
+.planrow.active{background:color-mix(in srgb,var(--act) 10%,var(--card))}
+.planrowbtn{display:flex;align-items:center;gap:var(--sp-3);flex:1;min-width:0;min-height:48px;padding:var(--sp-2) 0;border:0;border-radius:0;background:none;text-align:left;text-decoration:none;justify-content:flex-start;color:var(--ink)}
+.planrowbtn:active{transform:scale(.99)}
+.plantime{display:flex;flex-direction:column;align-items:flex-end;flex:none;width:44px;font:var(--t-xs)/1.25 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink3)}
+.plantime b{font-weight:600;color:var(--ink)}
+.planbar{width:3px;align-self:stretch;min-height:26px;border-radius:var(--r-full);flex:none}
+.planbar.meeting{background:var(--cal-c)}
+.planbar.meeting.free{background:none;border-left:2px dotted var(--cal-c);width:2px}
+.planbar.planned{background:none;border-left:2px dashed var(--line2);width:2px}
+.planrow.active .planbar.planned{border-left-color:var(--act2);border-left-style:solid}
+.planinfo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.planinfo strong{font-size:var(--t-sm);font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.planrow.meeting .planinfo strong,.planrow.active .planinfo strong{font-weight:600}
+.planmeta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);font-size:var(--t-xs)}
+.plannow{padding:0 6px;border-radius:var(--r-full);background:var(--act);color:#fff;font-size:11px;font-weight:600;line-height:16px}
+.planhours-scroll{max-height:420px;overflow-y:auto;padding-right:var(--sp-2)}
+.planover{border-top:1px solid var(--line)}
+
+/* Unified Activity card (Since you last looked + Done today) */
+.activitylist{margin:0;padding:0;list-style:none}
+.activityrow{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--pad);min-height:46px;border-top:1px solid var(--line)}
+.activityrow:first-child{border-top:0}
+.activitybody{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.activitybody strong{font-size:var(--t-sm);font-weight:500;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.activitytime{flex:none;font:var(--t-xs)/1 var(--mono);color:var(--ink3);font-variant-numeric:tabular-nums}
 .calpill{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 var(--sp-3);border:1px solid color-mix(in srgb,var(--cal-c) 45%,var(--line2));border-radius:var(--r-full);background:color-mix(in srgb,var(--cal-c) 14%,var(--s1));color:var(--ink);font-size:var(--t-xs);font-weight:500;transition:background-color 140ms var(--out),border-color 140ms var(--out),opacity 140ms var(--out),transform 120ms var(--out)}
 .calpill.layer{border-color:var(--line2);background:var(--s1);color:var(--ink)}
 .calpill[aria-pressed=false]{opacity:.52;border-style:dashed;background:transparent;color:var(--ink2)}
@@ -1216,32 +1249,33 @@ td .spark{position:static;display:block;width:90px;height:28px}
 @media(prefers-reduced-motion:reduce){.swipe,.capseg,.qchip,.calpill,.calswatchbtn{transition:none}.pulsedot.live{animation:none}}
 @media(pointer:coarse){.todayacts>*,.over .btn,.qchip,.calpill,.calswatchbtn{min-height:40px}.calswatchbtn{width:40px}.todayacts a.btn{display:inline-flex;align-items:center}}
 
-/* The calendar of Today. One hour is one step of --hour; a meeting is filled by account colour, the plan is dashed. */
-.hours{--hour:72px;display:grid;grid-template-columns:48px repeat(var(--cols),minmax(0,1fr));height:calc(var(--n)*var(--hour));margin:var(--sp-3) 0;background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px var(--hour))}
+/* The calendar of Today. One hour is one step of --hour; a meeting is filled by account colour, the plan is subtle. */
+.hours{--hour:80px;display:grid;grid-template-columns:56px repeat(var(--cols),minmax(0,1fr));height:calc(var(--n)*var(--hour));margin:var(--sp-3) 0;background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px var(--hour))}
 .hours .gutter{position:relative}
 .hours .gutter span{display:block;height:var(--hour);padding-right:var(--sp-2);text-align:right;font:var(--t-xs)/1 var(--mono);color:var(--ink3);translate:0 4px}
-.hours .nowpill{position:absolute;right:4px;transform:translateY(-50%);padding:1px 5px;border-radius:var(--r-full);background:var(--act2);color:#fff;font:600 10px/14px var(--mono);font-variant-numeric:tabular-nums;z-index:2;pointer-events:none}
+.hours .nowpill{position:absolute;right:6px;transform:translateY(-50%);padding:1px 6px;border-radius:var(--r-full);background:var(--act2);color:#fff;font:600 10px/14px var(--mono);font-variant-numeric:tabular-nums;z-index:2;pointer-events:none}
 .hours ol{position:relative;margin:0;padding:0;list-style:none;border-left:1px solid var(--line)}
-.hours li{position:absolute;margin-left:1px;min-width:0}
+.hours li{position:absolute;margin-left:2px;min-width:0}
 .slot{display:flex;flex-direction:column;gap:0;min-height:0;align-items:flex-start;justify-content:flex-start;width:100%;height:100%;padding:var(--sp-1) var(--sp-2);overflow:hidden;border:0;border-left:3px solid var(--cal-c);border-radius:var(--r-sm);background:color-mix(in srgb,var(--cal-c) 17%,var(--card));color:var(--ink);font-size:var(--t-xs);line-height:16px;text-align:left;text-decoration:none;cursor:pointer;transition:background-color 140ms var(--out),box-shadow 140ms var(--out),transform 120ms var(--out)}
 [data-th=siang] .slot{background:color-mix(in srgb,var(--cal-c) 12%,var(--card))}
 .slot strong,.slot span{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .slot strong{display:inline-flex;align-items:center;gap:5px}
 .slot span{white-space:nowrap;font-weight:400;color:var(--ink2);font-variant-numeric:tabular-nums}
 .slot.free{border-left-style:dotted;background:var(--s1)}
-.slot.planned{border:1px dashed var(--line2);border-left:3px dashed var(--ink3);background:var(--card)}
+.slot.planned{border:1px solid var(--line);border-left:2px dashed var(--ink3);background:var(--s1)}
 .conflict-dot{width:6px;height:6px;border-radius:var(--r-full);background:var(--wrn);flex:none}
 .hours li[data-conflict] .slot{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wrn) 65%,transparent)}
 .hours li[data-size=short] .slot{flex-direction:row;align-items:center;gap:var(--sp-2);padding-block:0}
-.hours li[data-size=short] .slot strong{flex:0 1 auto;white-space:nowrap}
+.hours li[data-size=short] .slot strong{flex:1 1 auto;min-width:0;white-space:nowrap}
 .hours li[data-size=short] .slot span{flex:none}
 .calweek[data-days="7"] .hours li[data-size=short] .slot span{display:none}
 .hours li[aria-current] .slot{box-shadow:0 0 0 1.5px var(--cal-c)}
+.hours li[aria-current] .slot.planned{border-color:var(--act2);border-left-style:solid;border-left-color:var(--act2);box-shadow:0 0 0 1px var(--act2);background:color-mix(in srgb,var(--act) 12%,var(--s1))}
 .hours .nowline{left:0;right:0;height:0;margin:0;border-top:2px solid var(--act2);pointer-events:none;z-index:1}
 .nowline::before{content:'';position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--act2)}
 .slot:active,.calchip:active,.dayhead:active,.daynumber:active,.qchip:active,.calpill:active,.calswatchbtn:active{transform:scale(.97)}
-.slot:focus-visible,.calchip:focus-visible,.dayhead:focus-visible,.daynumber:focus-visible,.calmore:focus-visible,.qchip:focus-visible,.calpill:focus-visible,.calswatchbtn:focus-visible{outline:2px solid var(--act2);outline-offset:-2px}
-.calheads,.calabove{display:grid;grid-template-columns:48px repeat(var(--cols),minmax(0,1fr));border-bottom:1px solid var(--line)}
+.slot:focus-visible,.calchip:focus-visible,.dayhead:focus-visible,.daynumber:focus-visible,.calmore:focus-visible,.qchip:focus-visible,.calpill:focus-visible,.calswatchbtn:focus-visible,.planrowbtn:focus-visible{outline:2px solid var(--act2);outline-offset:-2px}
+.calheads,.calabove{display:grid;grid-template-columns:56px repeat(var(--cols),minmax(0,1fr));border-bottom:1px solid var(--line)}
 .calabove>div{display:flex;flex-direction:column;gap:2px;min-width:0;padding:var(--sp-1);border-left:1px solid var(--line)}
 .calabove .unread{font-size:var(--t-xs)}
 .dayhead,.daynumber,.calmore{border:0;background:none;color:var(--ink2);cursor:pointer;font-size:var(--t-xs)}
@@ -1277,7 +1311,7 @@ td .spark{position:static;display:block;width:90px;height:28px}
 @media(hover:hover) and (pointer:fine){
   .slot:hover{background:color-mix(in srgb,var(--cal-c) 24%,var(--card))}
   [data-th=siang] .slot:hover{background:color-mix(in srgb,var(--cal-c) 18%,var(--card))}
-  .slot.planned:hover{background:var(--s2)}
+  .slot.planned:hover,.planrow:hover{background:var(--s2)}
   .calchip:hover,.dayhead:hover,.daynumber:hover,.calmore:hover,.qchip:hover{background:var(--s2)}
   .calpill:hover{border-color:var(--cal-c)}
   .calpill.layer:hover{border-color:var(--ink3);background:var(--s2)}
