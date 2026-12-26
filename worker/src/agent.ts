@@ -3,6 +3,7 @@
 // write (and, in production, a Cloudflare Access service token).
 import type { Services, Timer, Unit } from './modules/apps.ts'
 import { report, SOURCE as AI } from './modules/costs.ts'
+import { saveUsage, usageReport } from './modules/assistants.ts'
 import type { Node } from './modules/devices.ts'
 import { parseNet, saveNet, spec, watched } from './net.ts'
 import { counts, type Counts, saveCheck, summary } from './modules/vault.ts'
@@ -11,6 +12,8 @@ import { ingest } from './security/store.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 
 const MAX_BODY = 256 * 1024
+// Ninety days of rows.
+const MAX_USAGE = 768 * 1024
 const MAX_NODES = 200
 
 const text = (v: unknown, max = 100) => (typeof v === 'string' && v.length <= max ? v : undefined)
@@ -127,6 +130,18 @@ export const pushServices = (reg: Registry, req: Request) => push(reg, req, 'app
 
 export const pushAI = (reg: Registry, req: Request) => push(reg, req, 'costs', 'ai', (b) =>
   (b.ai === undefined ? [] : [part(reg, AI, b.ai as Part & { days?: unknown; models?: unknown }, report)]))
+
+/** Sent by Orbit Link on the owner's computer: totals of what the coding assistants used. */
+export async function pushUsage(reg: Registry, req: Request) {
+  const id = await authAgent(reg, req, 'ai')
+  if (!(await reg.enabled('costs'))) throw new HttpError(403, 'module_off')
+  const v = (await body(req, MAX_USAGE)).usage as { collected_at?: unknown } | undefined
+  const at = Math.floor(Date.parse(text(v?.collected_at, 40) ?? '') / 1000)
+  if (!at) throw new HttpError(400, 'bad_snapshot')
+  await saveUsage(reg, id, Math.min(at, reg.now()), usageReport(v))
+  await touch(reg, id)
+  return json({ ok: true })
+}
 
 /** Sent by hand from the owner's own computer, with a token that can do nothing else. */
 export async function pushVault(reg: Registry, req: Request) {

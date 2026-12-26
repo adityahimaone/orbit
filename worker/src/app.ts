@@ -2,7 +2,7 @@
 // passkey session, origin check on writes, module switch, audit.
 import { accessClaims } from './access.ts'
 import { version } from './version.ts'
-import { pushDevices, pushServices, pushAI, pushVault, sendVault } from './agent.ts'
+import { pushDevices, pushServices, pushAI, pushUsage, pushVault, sendVault } from './agent.ts'
 import { configured, readConfig, sendTest, snoozeFor, writeConfig } from './alerts.ts'
 import { markRead, mute, noticeStmt, readNotices, unreadCount } from './notices.ts'
 import { entries, intact, record } from './audit.ts'
@@ -455,6 +455,7 @@ export function createApp(deps: Deps = realDeps) {
       if (url.pathname === '/api/agent/services' && req.method === 'POST') return pushServices(reg, req)
       if (url.pathname === '/api/agent/vault' && req.method === 'POST') return pushVault(reg, req)
       if (url.pathname === '/api/agent/ai' && req.method === 'POST') return pushAI(reg, req)
+      if (url.pathname === '/api/agent/usage' && req.method === 'POST') return pushUsage(reg, req)
       // Sending readings goes on while agents are paused, so monitoring does. Reading from Orbit does not, and neither do new skills.
       if ((/^\/api\/agent\/skill(s|-texts|-marks)(\/|$)/.test(url.pathname) || (url.pathname === '/api/agent/vault' && req.method === 'GET')) && (await reg.paused())) throw new HttpError(403, 'agents_paused')
       if (url.pathname === '/api/agent/vault' && req.method === 'GET') return sendVault(reg, req)

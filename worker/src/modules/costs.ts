@@ -1,9 +1,11 @@
 // What the owner pays: subscriptions from the Renewal dates, and AI usage that the VPS agent
-// reads from 9Router's own database. Orbit asks no AI provider about anything.
+// reads from 9Router and Orbit Link counts on the owner's computers. The Worker asks no AI
+// provider about anything.
 import type { Module, Registry } from '../registry.ts'
 import { money } from '../money.ts'
 import { HttpError } from '../util.ts'
 import { parse, today } from './renewal.ts'
+import { usageHosts } from './assistants.ts'
 
 export const SOURCE = 'ai-usage'
 
@@ -63,7 +65,7 @@ async function read(reg: Registry) {
     ? (await reg.db.prepare('SELECT id, name, due, cycle, amount FROM renewals ORDER BY name, id').all<Row>()).results
     : []
   const { payload, ...ai } = await reg.state(costs.sources(reg.env)[0])
-  return { now: reg.now(), ...totals(rows, reg.now()), ai, usage: (payload ?? null) as AIUsage | null }
+  return { now: reg.now(), ...totals(rows, reg.now()), ai, usage: (payload ?? null) as AIUsage | null, computers: await usageHosts(reg) }
 }
 
 export const costs: Module = {

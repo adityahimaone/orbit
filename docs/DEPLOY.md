@@ -161,6 +161,31 @@ missing. The token changes if the machine id or `auth/cli-secret` changes.
 The subscription totals on the same page come from the amounts in Renewal, such as `USD 20` or
 `Rp 150.000`. An amount without a currency is listed as unreadable rather than guessed.
 
+### Coding assistants on your computer (optional, for the Costs page)
+
+`orbit-link` on a Mac or PC counts what your assistants used in the last 90 days and sends day, assistant, model, tokens and
+estimated cost. No prompt, reply, path or project name is sent, no assistant's sign-in is read and no AI provider is asked,
+apart from DeepSeek's balance route when you save its key.
+
+| Assistant | Where the numbers come from |
+| --- | --- |
+| Claude Code, Codex, Antigravity, OpenCode, Muse, Copilot, Grok, Cursor, Pi | `t3 usage cost`, from your running T3 Code server. Only those with "Show in Usage" on in T3 Code |
+| Command Code | `~/.commandcode/projects` |
+| DeepSeek Harness (DSH) | `~/.dsh/sessions`, or `$DSH_HOME`. It stores no price |
+| DeepSeek balance | `GET https://api.deepseek.com/user/balance` |
+
+1. Install the new `orbit-link` as below ([on a Mac or a Windows PC](#on-a-mac-or-a-windows-pc)).
+2. Give your computer's token the `ai` scope. In `worker/`: `node scripts/admin.mjs agent-scopes mac vault,skills,skills-send,ai`,
+   with your token's label and the scopes you want it to keep. Without a token yet:
+   `node scripts/admin.mjs agent-token mac ai`, then `orbit-link set ORBIT_COMPUTER_TOKEN`.
+3. Optional: `orbit-link set DEEPSEEK_API_KEY` for the balance.
+4. `orbit-link usage` shows what would be sent, and sends nothing.
+5. `orbit-link usage on`, then restart `orbit-link` if it was running before the update (`orbit-link install`). It sends every
+   30 minutes. If `t3` is not on your PATH, name the command: `orbit-link usage on --t3 npx -y t3@0.1.18`.
+
+Orbit shows these totals beside the 9Router ones and never adds them: the same request can be in both. `orbit-link usage off`
+stops sending.
+
 ### Connection chart and hardware
 
 A new `orbit-agent` pings every device with `tailscale ping` every 5 seconds and sends the results with its minute

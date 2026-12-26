@@ -53,6 +53,11 @@ orbit-link vault       count reused, weak and old passwords in Bitwarden and sen
     --list             also show here which logins they are
     --leaks            also ask Have I Been Pwned, with 5 characters of a hash per password
     --no-send          only show the numbers
+orbit-link usage       show what the coding assistants here used in the last 90 days
+    --send             send these numbers to Orbit once
+orbit-link usage on    send them every 30 minutes while orbit-link runs
+    --t3 COMMAND...    how to run T3 Code's command, when "t3" is not on your PATH
+orbit-link usage off   stop sending them
 
 orbit-link tools WORDS    find tools of the hub
 orbit-link describe TOOL  show what a tool does and its input
@@ -104,6 +109,8 @@ func run(args []string) error {
 		return scanOnce(p)
 	case "vault":
 		return checkVault(p, args[1:])
+	case "usage":
+		return assistantUsage(p, args[1:])
 	case "tools", "describe", "call", "resume":
 		return useHub(p, command, args[1:])
 	case "skills":
@@ -310,6 +317,7 @@ func serve(p link.Places) error {
 	// Kept over a new start, so that whoever is editing in Orbit can go on.
 	var editor *link.Editor
 	var from link.Places
+	go keepSendingUsage(ctx, p)
 	for ctx.Err() == nil {
 		slog.Info("reading " + p.Config)
 		stamp := link.Stamp(p)

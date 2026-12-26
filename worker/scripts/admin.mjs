@@ -39,7 +39,10 @@ function audit(action, target) {
 
 function checkAgent() {
   if (!/^[\w .-]{1,40}$/.test(label)) throw new Error('label: letters, digits, space, dot, dash; at most 40')
-  if (!/^((devices|services|ai)(,(devices|services|ai)){0,2}|(vault|skills|skills-send)(,(vault|skills|skills-send)){0,2}|vault-read)$/.test(scopes)) throw new Error('scopes: one or more of devices, services and ai, separated by commas; or one or more of vault, skills (read) and skills-send; or vault-read alone')
+  const wanted = scopes.split(',')
+  const within = (set) => new Set(wanted).size === wanted.length && wanted.every((s) => set.includes(s))
+  // "ai" is in both: the VPS agent sends 9Router's numbers, your computer those of its assistants.
+  if (!(within(['devices', 'services', 'ai']) || within(['vault', 'skills', 'skills-send', 'ai']) || scopes === 'vault-read')) throw new Error('scopes, separated by commas: from devices, services and ai (VPS); or from vault, skills (read), skills-send and ai (your computer); or vault-read alone')
 }
 
 if (command === 'bootstrap') {

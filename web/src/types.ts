@@ -5,7 +5,15 @@ import type { Slot } from './ui/strip'
 
 export type AppState = 'up' | 'degraded' | 'down' | 'unknown' | 'paused'
 export type Totals = Record<string, number>
+export type Computer = {
+  name: string; at: number; state: 'live' | 'stale'
+  rows: { day: string; tool: string; model: string; input: number; cache_read: number; cache_write: number; output: number; cost: number; unpriced: number; savings: number; cost_input: number; cost_cache_read: number; cost_cache_write: number; cost_output: number }[]
+  tools: { tool: string; sessions: number }[]
+  balances: { name: string; currency: string; total: number }[]
+  problems: { tool: string; code: 't3_missing' | 't3_not_running' | 't3_failed' | 'unreadable' | 'access_needed' | 'balance_failed' | 'too_many' }[]
+}
 export type Costs = {
+  computers: Computer[]
   now: number; month: string; average: Totals; next: Totals; unread: number; ai: SourceState
   items: { id: number; name: string; cycle: 'once' | 'monthly' | 'yearly'; due: string; amount: string; currency: string | null; monthly: number | null }[]
   usage: { days: { day: string; requests: number; tokens: number; cost: number }[]; models: { model: string; provider: string; requests: number; input: number; output: number; cost: number }[] } | null
