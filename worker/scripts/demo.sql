@@ -22,3 +22,9 @@ INSERT OR IGNORE INTO sec_coverage (check_id, target, ok_at, tried_at, error, to
 INSERT OR IGNORE INTO sec_inventory (target, data, seen_at) VALUES ('demo/board', '[["npm","sample-server","4.1.0","runtime"],["cargo","sample-parser","1.0.2","runtime"]]', unixepoch() - 3600);
 INSERT OR IGNORE INTO sec_days (day, now, week, later) VALUES (date('now', '-4 days'), 3, 4, 6), (date('now', '-3 days'), 2, 4, 6), (date('now', '-2 days'), 2, 3, 5), (date('now', '-1 days'), 1, 3, 4);
 INSERT OR IGNORE INTO sec_secrets (id, name, place, exposed_at, rotated_at) VALUES (1, 'Sample API key', 'env file on sg', 0, unixepoch() - 40 * 86400);
+-- AI usage as the VPS agent would report it.
+INSERT OR REPLACE INTO source_state (source, payload, ok_at, tried_at, error, logged_at) VALUES ('ai-usage', (
+  WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 29)
+  SELECT json_object('days', json_group_array(json_object('day', date('now', '-' || (29 - i) || ' days'), 'requests', 40 + (i * 37) % 160, 'tokens', 200000 + (i * 7919 % 23) * 90000, 'cost', 0.4 + (i * 13 % 11) * 0.35)),
+    'models', json('[{"model":"claude-sonnet","provider":"Claude Code","requests":1420,"input":18400000,"output":910000,"cost":41.2},{"model":"gpt-codex","provider":"OpenAI Codex","requests":760,"input":9100000,"output":420000,"cost":17.8},{"model":"deepseek-chat","provider":"DeepSeek","requests":1210,"input":4200000,"output":610000,"cost":2.1}]')) FROM n
+), unixepoch(), unixepoch(), '', unixepoch());

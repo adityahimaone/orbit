@@ -2,6 +2,7 @@
 // authenticates with its own revocable token, whose scopes say which of the two it may
 // write (and, in production, a Cloudflare Access service token).
 import type { Services, Timer, Unit } from './modules/apps.ts'
+import { report, SOURCE as AI } from './modules/costs.ts'
 import type { Node } from './modules/devices.ts'
 import { parseNet, saveNet, spec, watched } from './net.ts'
 import { counts, type Counts, saveCheck, summary } from './modules/vault.ts'
@@ -123,6 +124,9 @@ export function pushDevices(reg: Registry, req: Request) {
 
 export const pushServices = (reg: Registry, req: Request) => push(reg, req, 'apps', 'services', (b) =>
   (b.services === undefined ? [] : [part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services)]))
+
+export const pushAI = (reg: Registry, req: Request) => push(reg, req, 'costs', 'ai', (b) =>
+  (b.ai === undefined ? [] : [part(reg, AI, b.ai as Part & { days?: unknown; models?: unknown }, report)]))
 
 /** Sent by hand from the owner's own computer, with a token that can do nothing else. */
 export async function pushVault(reg: Registry, req: Request) {

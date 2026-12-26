@@ -4,6 +4,12 @@ import type { CardMode, CardStatus } from './kanban'
 import type { Slot } from './ui/strip'
 
 export type AppState = 'up' | 'degraded' | 'down' | 'unknown' | 'paused'
+export type Totals = Record<string, number>
+export type Costs = {
+  now: number; month: string; average: Totals; next: Totals; unread: number; ai: SourceState
+  items: { id: number; name: string; cycle: 'once' | 'monthly' | 'yearly'; due: string; amount: string; currency: string | null; monthly: number | null }[]
+  usage: { days: { day: string; requests: number; tokens: number; cost: number }[]; models: { model: string; provider: string; requests: number; input: number; output: number; cost: number }[] } | null
+}
 export type Unit = { name: string; active: string; sub: string; since: number | null; restarts: number | null; memory: number | null; state: 'ok' | 'bad' | 'unknown' }
 export type Timer = { name: string; active: string; result: string; last: number | null; next: number | null; state: 'ok' | 'bad' | 'unknown' }
 export type AppMonitor = {

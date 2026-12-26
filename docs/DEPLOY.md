@@ -132,6 +132,35 @@ permission to the fine-grained token in `ORBIT_GITHUB_TOKEN`. The number shows o
 REST reference lists this permission for the billing report, while its billing tutorial says fine-grained tokens are
 not supported; if it still answers 403 with the permission set, the minutes are not available to this token. Alerts go out at 70% and 90% of a limit.
 
+### AI usage from 9Router (optional, for the Costs page)
+
+The agent reads the daily totals and per-model totals that 9Router stored on the same machine. It
+calls `/api/usage/chart` and `/api/usage/stats` on a loopback address and nothing else, so no AI
+provider is contacted. Keys, account names and requests are dropped before anything is sent. Use
+9Router 0.5.8 or newer; older versions have public security advisories.
+
+1. On your computer, in `worker/`: `node scripts/admin.mjs agent-scopes vps devices,services,ai`.
+2. On the VPS, as the user that runs 9Router, write its CLI token into the agent's settings without
+   printing it. `DATA` is 9Router's data directory (`DATA_DIR`, or `~/.9router`):
+
+```sh
+DATA=~/.9router
+{ echo ORBIT_9ROUTER_URL=http://127.0.0.1:20128
+  printf 'ORBIT_9ROUTER_TOKEN=%s\n' "$(printf '%s9r-cli-auth%s' "$(cat $DATA/machine-id)" "$(cat $DATA/auth/cli-secret)" | sha256sum | cut -c1-16)"
+} | sudo tee -a /etc/orbit/agent.env >/dev/null
+```
+
+3. Install the new agent from the release workflow, then `sudo systemctl restart orbit-agent`.
+
+That token also opens 9Router's shutdown and database export, which is why it stays in
+`agent.env` (mode 0600) and why the agent refuses any address that is not on the same machine. If
+9Router runs in Docker, its data directory is inside the container's volume and its port must be
+published on `127.0.0.1`. `ai` answering `403` in the agent's log means the scope from step 1 is
+missing. The token changes if the machine id or `auth/cli-secret` changes.
+
+The subscription totals on the same page come from the amounts in Renewal, such as `USD 20` or
+`Rp 150.000`. An amount without a currency is listed as unreadable rather than guessed.
+
 ### Connection chart and hardware
 
 A new `orbit-agent` pings every device with `tailscale ping` every 5 seconds and sends the results with its minute
