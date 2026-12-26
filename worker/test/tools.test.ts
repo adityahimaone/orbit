@@ -97,7 +97,8 @@ describe('connecting', () => {
     expect(requests).toEqual([])
     for (let i = 0; i < 40; i++) { h.advance(60); await h.app.scheduled(h.env) }
     expect(requests.filter((r) => !r.headers['Mcp-Name']).length).toBe(2) // two pages, one check
-  })
+    // 70 cron runs against a real D1: over 20 s on a CI runner before anything else slows it.
+  }, 60_000)
 })
 
 describe('credentials', () => {

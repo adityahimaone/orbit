@@ -20,6 +20,8 @@ export type Source = {
   staleAfter: number
   /** Hidden until it has reported once. */
   optional?: boolean
+  /** A pushed source that has nothing to re-check until it has reported once. */
+  dormant?: boolean
   /** The most subrequests one run makes. Decides how many sources fit in one cron tick. */
   cost?: number
   /** Runs on every cron tick, next to the most overdue sources. */
@@ -377,7 +379,7 @@ export class Registry {
       const always = all.filter((s) => s.always)
       for (const source of always) await this.poll(module, source, 'cron') // re-evaluates the module too
       // Pushed sources go stale on their own; re-check so a silent agent raises an item.
-      if (!always.length && all.some((s) => !s.fetch)) {
+      if (!always.length && all.some((s) => !s.fetch && !(s.dormant && !tried.has(s.name)))) {
         const before = JSON.stringify(await this.open())
         await this.refresh(module, 'cron')
         if (JSON.stringify(await this.open()) !== before) await this.changed()
