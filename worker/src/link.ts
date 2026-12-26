@@ -8,6 +8,7 @@ import { computerScan } from './security/store.ts'
 import { termSocket, Terminals, terminalOffer } from './terminal.ts'
 import type { Env } from './env.ts'
 import { ACTIVE, changed, finishRun } from './run-state.ts'
+import { flush, retry } from './run-queue.ts'
 
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
@@ -117,6 +118,11 @@ export class LinkHub {
       case '/call': return Response.json(await this.call(await req.json<Call>()))
       case '/state': return Response.json({ online: !!this.live() })
       case '/run': return Response.json({ ok: this.send({ type: 'run', ...(await req.json<Job>()) }) })
+      case '/flush': {
+        const { machine } = await req.json<{ machine: string }>()
+        if (this.live()) await flush(this.env.DB, machine, this.job, seconds())
+        return Response.json({ ok: true })
+      }
       case '/stop': return Response.json({ ok: this.send({ type: 'stop', id: (await req.json<{ id: string }>()).id }) })
       case '/ticket': {
         const t = await req.json<{ machine: string; target: string }>()
@@ -146,6 +152,8 @@ export class LinkHub {
       default: return new Response(null, { status: 404 })
     }
   }
+
+  private job = (j: Job) => this.send({ type: 'run', ...j })
 
   private send(m: Record<string, unknown>): boolean {
     const ws = this.live()
@@ -216,6 +224,8 @@ export class LinkHub {
     if (started) await db.batch([db.prepare("UPDATE runs SET state = 'running', started_at = ?, branch = ? WHERE id = ? AND state = 'queued'").bind(seconds(), (started.text ?? '').slice(0, 100), m.id), changed(db)])
     const end = fresh.find((e) => e.kind === 'done')
     if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
+
+    if (end && !end.ok) await retry(db, m.id, this.job, seconds())
 
     const size = seen.size + fresh.reduce((n, e) => n + (e.text?.length ?? 0) + 40, 0)
     const last = fresh.at(-1)!.seq
@@ -312,8 +322,13 @@ export class LinkHub {
     // A run from before this connection that the computer does not know never reached it, or
     // its files are gone.
     const known = new Set(Array.isArray(m.active) ? m.active : [])
-    const { results } = await db.prepare(`SELECT id FROM runs WHERE machine = ? AND state IN ${ACTIVE} AND created_at < ?`).bind(machine, Math.floor(since / 1000)).all<{ id: string }>()
-    for (const r of results) if (!known.has(r.id)) await finishRun(db, r.id, { ok: false, code: 'lost', summary: '', denied: [] }, seconds())
+    const { results } = await db.prepare(`SELECT id FROM runs WHERE machine = ? AND state IN ${ACTIVE} AND waiting = 0 AND created_at < ?`).bind(machine, Math.floor(since / 1000)).all<{ id: string }>()
+    for (const r of results) {
+      if (known.has(r.id)) continue
+      await finishRun(db, r.id, { ok: false, code: 'lost', summary: '', denied: [] }, seconds())
+      await retry(db, r.id, this.job, seconds())
+    }
+    await flush(db, machine, this.job, seconds())
   }
 
   async webSocketClose(ws: WebSocket) {

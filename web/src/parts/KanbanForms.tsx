@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { act, send } from '../actions'
 import { api } from '../api'
+import { startsOnMove, targetOf } from '../delegate'
+import { startCard } from '../delegateRun'
 import { t } from '../i18n'
 import { type CardMode, type CardStatus, labelsOf, modes, startable } from '../kanban'
 import type { KanbanBoards, KanbanDetail } from '../types'
@@ -9,6 +11,7 @@ import { DateField } from '../ui/date'
 import { TextArea, TextField } from '../ui/form'
 import { Confirm, Modal, Segmented } from '../ui/kit'
 import { Picker } from '../ui/picker'
+import { KanbanTarget } from './KanbanTarget'
 
 type Board = KanbanBoards['boards'][number]
 const at = '/api/m/kanban'
@@ -56,16 +59,22 @@ export function CardForm({ board, card, onClose }: { board: string; card?: Kanba
   const [form, setForm] = useState({
     title: card?.title ?? '', prompt: card?.prompt ?? '', acceptance: card?.acceptance ?? '', due: card?.due ?? '', labels: card?.labels.join(', ') ?? '',
     priority: String(card?.priority ?? 0) as (typeof levels)[number], mode: (card?.mode ?? 'tracker') as CardMode, status: 'todo' as CardStatus,
+    machine: card?.machine ?? '', workspace: card?.workspace ?? '', harness: card?.harness ?? '', model: card?.model ?? '',
   })
+  // Saving a new card in To do starts it, when it has a folder.
+  const starts = !card && startsOnMove({ ...form, status: 'backlog' }, form.status)
   // The version this form was opened with: a change made elsewhere since then is not overwritten.
   const [version] = useState(card?.version)
   const set = (v: Partial<typeof form>) => setForm((f) => ({ ...f, ...v }))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const { status, ...rest } = { ...form, priority: Number(form.priority), labels: labelsOf(form.labels) }
+    let id = ''
     const ok = card
       ? await send(`${at}/cards/${card.id}`, 'PATCH', { ...rest, version })
-      : await send(`${at}/boards/${board}/cards`, 'POST', { ...rest, status }, t('kanban.added'))
+      : await act(async () => { id = (await api<{ id: string }>(`${at}/boards/${board}/cards`, 'POST', { ...rest, status })).id }, t('kanban.added'))
+    // Apart from the save, so that a passkey that is asked for again does not add the card twice.
+    if (ok && starts) await act(() => startCard(id, targetOf(form), false), t('kanban.run.started'))
     if (ok) onClose()
   }
   return (
@@ -82,9 +91,11 @@ export function CardForm({ board, card, onClose }: { board: string; card?: Kanba
         <TextField label={t('kanban.labels')} value={form.labels} onChange={(labels) => set({ labels })} autoComplete="off" />
         <div className="field"><span aria-hidden="true">{t('kanban.mode')}</span><Segmented label={t('kanban.mode')} value={form.mode} options={modes.map((m) => [m, t(`kanban.modes.${m}`)] as const)} onChange={(mode) => set({ mode })} /></div>
         <p className="m">{t(`kanban.modeNote.${form.mode}`)}</p>
+        {/* Choosing a folder means a harness is to work on it. */}
+        <KanbanTarget value={form} onChange={(v) => set({ ...v, ...(v.workspace && !form.workspace ? { mode: 'managed' as const } : {}) })} />
         <div className="row end">
           <Button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" className="primary" disabled={!form.title.trim()}>{t('common.save')}</Button>
+          <Button type="submit" className="primary" disabled={!form.title.trim()}>{t(starts ? 'kanban.target.save' : 'common.save')}</Button>
         </div>
       </form>
     </Modal>

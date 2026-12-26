@@ -49,6 +49,8 @@ const join = async (active: string[] = [], runs: unknown = offer) => {
 const card = async (over = {}) => (await h.call('POST', `${K}/boards/${board}/cards`, { title: 'Fix it', prompt: 'Make it work', status: 'todo', mode: 'managed', ...over })).data.id as string
 const read = async (id: string) => (await h.call('GET', `${K}/cards/${id}`)).data
 const start = (id: string, over = {}) => h.call('POST', `${K}/cards/${id}/run`, { machine: 'mac', workspace: 'orbit', harness: 'claude', ...over })
+// The object reads the real clock, the pages the clock of the test.
+const queuedAgo = (ago: number) => h.db.prepare('UPDATE runs SET created_at = ?').bind(Math.floor(Date.now() / 1000) - ago).run()
 const sent = (type: string) => ws.sent.filter((m) => m.type === type)
 const events = (id: string, list: Record<string, unknown>[]) => say({ type: 'events', id, events: list })
 const finish = (id: string, over = {}) => events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'text', text: 'Working' }, { seq: 3, kind: 'done', ok: true, text: 'Done.', ...over }])
@@ -159,17 +161,81 @@ describe('runs', () => {
     expect(sent('run')).toHaveLength(0)
   })
 
-  it('gives up on a card after three failures', async () => {
+  it('tries a failed run twice more with the approved words, then gives up', async () => {
     const c = await card()
-    for (const want of ['todo', 'todo', 'failed']) {
+    let id = (await start(c)).data.id as string
+    // Words changed after the passkey approval, here by an agent, are not what runs next.
+    await h.db.prepare("UPDATE cards SET prompt = 'Something else' WHERE id = ?").bind(c).run()
+    for (const attempt of [1, 2]) {
       h.advance(2)
-      const id = (await start(c)).data.id as string
       await finish(id, { ok: false, code: 'failed' })
-      expect((await read(c)).status).toBe(want)
+      expect((await read(c)).status).toBe('in_progress')
+      const [next, first] = sent('run').slice(-2).reverse()
+      expect(next.id).not.toBe(first.id)
+      expect(next.prompt).toBe(first.prompt)
+      expect(next.session).not.toBe(first.session)
+      expect((await read(c)).runs[0]).toMatchObject({ id: next.id, attempt, state: 'queued' })
+      id = next.id
     }
+    h.advance(2)
+    await finish(id, { ok: false, code: 'failed' })
+    expect((await read(c)).status).toBe('failed')
+    expect(sent('run')).toHaveLength(3)
+    expect((await read(c)).runs[0]).not.toHaveProperty('prompt')
   })
 
-  it('tells a lost run from a waiting one, and stops what Orbit gave up', async () => {
+  it('tries nothing again after a stop, a sign-in problem, a pause or a run of an agent', async () => {
+    for (const code of ['stopped', 'auth', 'timeout']) {
+      const id = (await start(await card())).data.id as string
+      await finish(id, { ok: false, code })
+    }
+    expect(sent('run')).toHaveLength(3)
+    const paused = (await start(await card())).data.id as string
+    await h.db.prepare("INSERT INTO meta VALUES ('paused', 1) ON CONFLICT(key) DO UPDATE SET value = 1").run()
+    await finish(paused, { ok: false, code: 'failed' })
+    expect(sent('run')).toHaveLength(4)
+    await h.db.prepare("DELETE FROM meta WHERE key = 'paused'").run()
+    const agents = (await start(await card())).data.id as string
+    await h.db.prepare("UPDATE runs SET actor = 'agent:x' WHERE id = ?").bind(agents).run()
+    await finish(agents, { ok: false, code: 'failed' })
+    expect(sent('run')).toHaveLength(5)
+  })
+
+  it('keeps a run for a computer that is away and sends it when it connects', async () => {
+    const [c, stopped] = [await card(), await card()]
+    ws.readyState = 3
+    const id = (await start(c, { wait: true })).data.id as string
+    const other = (await start(stopped, { wait: true })).data.id as string
+    expect((await read(c)).runs[0]).toMatchObject({ state: 'queued', waiting: 1 })
+    expect((await read(c)).status).toBe('in_progress')
+    // Nothing was sent, so there is nothing to tell anybody.
+    expect((await h.call('POST', `${K}/cards/${stopped}/stop`)).status).toBe(200)
+    expect((await read(stopped)).runs[0]).toMatchObject({ id: other, state: 'stopped' })
+    await queuedAgo(60)
+    await join()
+    await h.login(key)
+    expect(sent('run').map((m) => m.id)).toEqual([id])
+    expect((await read(c)).runs[0]).toMatchObject({ state: 'queued', waiting: 0 })
+  })
+
+  it('does not start what waited more than a day, or while agents are paused', async () => {
+    const [old, held] = [await card(), await card()]
+    ws.readyState = 3
+    await start(old, { wait: true })
+    await queuedAgo(90_000)
+    await join()
+    expect((await read(old)).runs[0]).toMatchObject({ state: 'failed', code: 'expired' })
+    ws.readyState = 3
+    await h.login(key)
+    await start(held, { wait: true })
+    await queuedAgo(60)
+    await h.db.prepare("INSERT INTO meta VALUES ('paused', 1) ON CONFLICT(key) DO UPDATE SET value = 1").run()
+    await join()
+    expect((await read(held)).runs[0]).toMatchObject({ state: 'failed', code: 'agents_paused' })
+    expect(sent('run')).toHaveLength(0)
+  })
+
+  it('tries a lost run again, and stops what Orbit gave up', async () => {
     const [a, b] = [await card(), await card()]
     const lost = (await start(a)).data.id as string
     const known = (await start(b)).data.id as string
@@ -177,7 +243,9 @@ describe('runs', () => {
     // The computer comes back and remembers one of the two. The clock of the object is the real one.
     await join([known])
     await h.login(key)
-    expect((await read(a)).runs[0]).toMatchObject({ state: 'failed', code: 'lost' })
+    const runs = (await read(a)).runs
+    expect(runs.find((r: { id: string }) => r.id === lost)).toMatchObject({ state: 'failed', code: 'lost' })
+    expect(sent('run').map((m) => m.card)).toEqual([a])
     expect((await read(b)).runs[0].state).toBe('queued')
     await events(lost, [{ seq: 1, kind: 'started' }])
     expect(sent('stop')).toEqual([{ type: 'stop', id: lost }])
