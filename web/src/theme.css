@@ -75,6 +75,9 @@ button,.aslink{cursor:pointer;display:inline-flex;align-items:center;justify-con
 button:active:not(:disabled){transform:scale(.97);transition-duration:.15s,.15s,.15s,.15s,.08s}
 button:disabled{opacity:.45;cursor:default}
 input:not([type=checkbox]),select{background:var(--s0);border:1px solid var(--line2);padding:0 12px;width:100%;min-height:42px;transition:border-color .15s,box-shadow .15s}
+/* UI SDK keeps a hidden native input beside its controls. The field sizes above made it 42px tall, which gave
+   segmented controls a vertical scroll and let a tap push the labels out of view. */
+input[aria-hidden=true]{min-height:0;padding:0;border:0}
 input:not([type=checkbox]):focus-visible,.area:focus-visible,.select:focus-visible,.filter:focus-within{outline:0;border-color:var(--act2);box-shadow:0 0 0 3px color-mix(in srgb,var(--act) 28%,transparent)}
 input::placeholder,textarea::placeholder{color:var(--ink3)}
 .btn{background:var(--s1);border-color:var(--line2)}
@@ -262,6 +265,9 @@ button.hero-pill:active{transform:scale(.97)}
 .seg{width:fit-content;position:relative;isolation:isolate;display:flex;gap:2px;background:var(--s1);border:1px solid var(--line);border-radius:10px;padding:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .seg>[data-slot=segmented-control-item]{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;white-space:nowrap;color:var(--ink2);border:0;background:none;border-radius:8px;font-weight:500;cursor:pointer;transition:color .15s}
 .seg>[data-slot=segmented-control-item]:hover,.seg>[data-checked]{color:var(--ink)}
+/* Inside the control, which clips: an outer focus ring would be cut off. */
+.seg>[data-slot=segmented-control-item]:focus-visible{outline-offset:-2px}
+@media(pointer:coarse){.seg>[data-slot=segmented-control-item]{min-height:40px;min-width:40px;justify-content:center}}
 [data-slot=segmented-control-indicator]{position:absolute;z-index:-1;top:var(--segmented-control-indicator-top);left:var(--segmented-control-indicator-left);width:var(--segmented-control-indicator-width);height:var(--segmented-control-indicator-height);background:var(--bg);border-radius:8px;box-shadow:0 0 0 1px var(--line2);transition:left .3s var(--out),width .3s var(--out)}
 [data-slot=segmented-control-indicator][data-activation-direction=none]{transition:none}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -809,6 +815,8 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:var(--sp-3);padding:var(--sp-1) var(--pad) var(--pad)}
 .filters .wide{grid-column:span 2}
 .filters .filter{flex:none;min-height:42px}
+/* A grid row is as tall as a labelled field. Controls without a label keep the field's height, on its baseline. */
+.filters>.seg,.filters>.option{align-self:end;min-height:42px}
 .filtertoggle{display:none}
 .clip{max-width:280px;overflow:hidden;text-overflow:ellipsis}
 .pager ul{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:var(--sp-3) var(--pad)}
