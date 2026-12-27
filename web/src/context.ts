@@ -65,9 +65,52 @@ export function entries(body: string, kind: Kind): Entry[] {
 /** The file without its archive. */
 export const active = (body: string) => walk(withoutFrontmatter(body).split(/\r?\n/)).filter((l) => !l.archived).map((l) => l.line).join('\n').trim()
 
-export type Change = { kind: Kind; text: string; project: string; replaces: string; id: string; date: string; agent: string }
+export type Change = { kind: Kind; text: string; project: string; replaces: string; id: string; date: string; agent: string; op?: 'archive' | 'keep' }
+
+/** Where the notes are edited. */
+export const LIVING_BRAIN = 'https://notes.adityahimaone.space'
+
+/** Days since the date a line was written or last confirmed, or null when it has none. */
+export function lineAge(meta: string, today: string): number | null {
+  const date = /\b(\d{4}-\d{2}-\d{2})\b/.exec(meta)?.[1]
+  return date ? Math.round((Date.parse(today) - Date.parse(date)) / 86_400_000) : null
+}
+export const STILL_TRUE_AFTER = 90
+
+const words = (text: string) => new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2))
+
+/** For each line that shares most of its words with another one, the text of that other line. */
+export function nearDuplicates(all: { id: string; kind: Kind; text: string }[]): Map<string, string> {
+  const sets = all.map((e) => words(e.text))
+  const out = new Map<string, string>()
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const a = sets[i], b = sets[j]
+    if (a.size < 3 || b.size < 3) continue
+    let both = 0
+    for (const w of a) if (b.has(w)) both++
+    if (both / (a.size + b.size - both) < 0.7) continue
+    out.set(`${all[i].kind}:${all[i].id}`, all[j].text)
+    out.set(`${all[j].kind}:${all[j].id}`, all[i].text)
+  }
+  return out
+}
 
 export const lineOf = (c: Change) => `- ${c.text} <!-- ${c.date} · ${c.agent} -->  ^${c.id}`
+
+function archiveLine(lines: string[], line: string, why: string) {
+  const block = BLOCK.exec(line)?.[0].trim()
+  // The block id has to stay last, or Obsidian no longer sees it.
+  const kept = block ? `${line.replace(BLOCK, '')} <!-- ${why} -->  ${block}` : `${line.replace(/\s+$/, '')} <!-- ${why} -->`
+  if (!walk(lines).some((l) => l.heading && l.archived)) lines.push('', '## Archive', '')
+  lines.push(kept)
+}
+
+/** The same line, confirmed today. A line without its own block id keeps its name, which comes from its text. */
+function redated(line: string, date: string) {
+  if (/<!--[^>]*\d{4}-\d{2}-\d{2}/.test(line)) return line.replace(/(<!--[^>]*?)\d{4}-\d{2}-\d{2}/, `$1${date}`)
+  const block = BLOCK.exec(line)?.[0].trim()
+  return `${line.replace(BLOCK, '').replace(/\s+$/, '')} <!-- ${date} · owner -->${block ? `  ${block}` : ''}`
+}
 
 /** The file with the change in it, or null when the line to replace is no longer there. The rest stays as it was. */
 export function apply(body: string, c: Change): string | null {
@@ -76,6 +119,16 @@ export function apply(body: string, c: Change): string | null {
   // Frontmatter is carried over untouched, and never searched.
   const skip = lines.length - withoutFrontmatter(lines.join('\n')).split('\n').length
   const head = lines.splice(0, Math.max(0, skip))
+  if (c.op) {
+    const at = walk(lines).findIndex((l) => !l.archived && entry(l.line, c.kind, l.section)?.id === c.replaces)
+    if (at < 0) return null
+    if (c.op === 'keep') lines[at] = redated(lines[at], c.date)
+    else {
+      const line = lines.splice(at, 1)[0]
+      archiveLine(lines, line, `archived ${c.date}`)
+    }
+    return [...head, ...lines].join('\n').replace(/^\n+/, '') + '\n'
+  }
   let old = ''
   if (c.replaces) {
     const at = walk(lines).findIndex((l) => !l.archived && entry(l.line, c.kind, l.section)?.id === c.replaces)
@@ -97,14 +150,7 @@ export function apply(body: string, c: Change): string | null {
       lines.splice(after(next), 0, lineOf(c))
     }
   } else lines.splice(after(end), 0, lineOf(c))
-  if (old) {
-    const moved = `${old.replace(/\s+$/, '')} <!-- replaced ${c.date} by ^${c.id} -->`
-    const block = BLOCK.exec(old)?.[0].trim()
-    // The block id has to stay last, or Obsidian no longer sees it.
-    const kept = block ? `${old.replace(BLOCK, '')} <!-- replaced ${c.date} by ^${c.id} -->  ${block}` : moved
-    if (!walk(lines).some((l) => l.heading && l.archived)) lines.push('', '## Archive', '')
-    lines.push(kept)
-  }
+  if (old) archiveLine(lines, old, `replaced ${c.date} by ^${c.id}`)
   return [...head, ...lines].join('\n').replace(/^\n+/, '') + '\n'
 }
 

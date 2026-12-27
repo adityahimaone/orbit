@@ -6,12 +6,13 @@
 import { record } from '../audit.ts'
 import { callTool, type Definition, McpError } from '../mcp.ts'
 import { refused } from '../oauth.ts'
-import type { Module, Registry, Source, Write } from '../registry.ts'
+import type { Module, Read, Registry, Source, Write } from '../registry.ts'
 import { type Rule, ruleQuery } from '../rules.ts'
 import { body, HttpError, json, sha256, token } from '../util.ts'
 import { callLog, type Connection, credential, outlet, type ToolRow, verdict } from './tools.ts'
 import { active, apply, type Change, DEFAULT_FOLDER, type Entry, entries, type File, fileOf, FILES, type Kind, kinds, lineOf, MAX_TEXT, search, withoutFrontmatter } from '../../../web/src/context.ts'
 import { SECRET } from '../../../web/src/skill.ts'
+import { vaultAttention, vaultReads, vaultView, vaultWrites } from './vault-view.ts'
 
 /** Older than this and the copy is shown as stale. */
 const STALE = 1800
@@ -21,24 +22,27 @@ const MAX_OPEN_ALL = 100
 /** Characters of a context pack, about 2,000 tokens. */
 const PACK = 8000
 const KEEP = 30 * 86400
-const OFFICE = /fast[- ]?8/i
+export const OFFICE = /fast[- ]?8/i
 /** Folders that must never be read into Orbit, whatever the token there allows. */
-const NEVER = new Set(['keys', 'finance', 'work', 'personal'])
+export const NEVER = new Set(['keys', 'finance', 'work', 'personal'])
 
 type Doc = { body: string; sha: string; blocked?: 'secret' | 'too_large' }
-type Payload = { connection: string; folder: string; docs: Partial<Record<File, Doc>> }
+/** `head` and `full_at` let a sync skip reading files while the vault did not change. */
+type Payload = { connection: string; folder: string; docs: Partial<Record<File, Doc>>; head?: number; full_at?: number }
+/** Even an unchanged vault is read again this often. */
+const FULL = 1800
 type Place = { connection: string; folder: string }
-type Found = Connection & { read: ToolRow; write?: ToolRow }
+export type Found = Connection & { read: ToolRow; write?: ToolRow; status?: ToolRow; map?: ToolRow; search?: ToolRow; sync?: ToolRow }
 export type Proposal = { id: string; agent: string; kind: Kind; project: string; text: string; replaces: string; old_text: string; reason: string; caution: number; state: 'open' | 'approved' | 'written' | 'rejected'; created_at: number; decided_at: number; written_at: number }
 
 export const contextSource = (reg: Registry) => reg.db.prepare('SELECT connection, folder FROM context_source WHERE id = 1')
 const place = (reg: Registry) => contextSource(reg).first<Place>()
 
 /** Connected servers that read notes. `write` only when a write can be made safely. */
-async function servers(reg: Registry): Promise<(Connection & { read?: ToolRow; write?: ToolRow; guard: boolean })[]> {
+export async function servers(reg: Registry): Promise<(Omit<Found, 'read'> & { read?: ToolRow; guard: boolean })[]> {
   const [cs, ts, rs] = await reg.db.batch<any>([
     reg.db.prepare("SELECT * FROM connections WHERE id IN (SELECT connection FROM tools WHERE name = 'get_note' AND gone = 0) ORDER BY name"),
-    reg.db.prepare("SELECT * FROM tools WHERE gone = 0 AND name IN ('get_note', 'write_memory')"),
+    reg.db.prepare("SELECT * FROM tools WHERE gone = 0 AND name IN ('get_note', 'write_memory', 'vault_status', 'vault_map', 'search_memory', 'request_sync')"),
     ruleQuery(reg),
   ])
   return (cs.results as Connection[]).map((c) => {
@@ -46,7 +50,7 @@ async function servers(reg: Registry): Promise<(Connection & { read?: ToolRow; w
     const allowed = (name: string) => (ts.results as ToolRow[]).find((t) => t.connection === c.id && t.name === name && verdict({ ...t, url: c.url }, rs.results as Rule[]) !== 'block')
     const write = allowed('write_memory')
     const guard = !!write && !!((JSON.parse(write.definition) as Definition).inputSchema as { properties?: Record<string, unknown> })?.properties?.expected_sha256
-    return { ...c, read: allowed('get_note'), write: guard ? write : undefined, guard }
+    return { ...c, read: allowed('get_note'), write: guard ? write : undefined, guard, status: allowed('vault_status'), map: allowed('vault_map'), search: allowed('search_memory'), sync: allowed('request_sync') }
   })
 }
 
@@ -59,7 +63,7 @@ async function server(reg: Registry, id: string): Promise<Found> {
 }
 
 /** One call to the notes server. `log` writes it in the hub's history; polling leaves that out. */
-async function call(reg: Registry, c: Found, t: ToolRow, secret: string | null, args: Record<string, unknown>, log: boolean) {
+export async function call(reg: Registry, c: Found, t: ToolRow, secret: string | null, args: Record<string, unknown>, log: boolean) {
   const note = log ? callLog(reg, 'owner', c.id, t.name) : null
   let result: Record<string, unknown>
   try {
@@ -93,17 +97,20 @@ const doc = (body: string): Doc => ({
 })
 
 const vault: Source = {
-  name: 'context', interval: 300, cost: FILES.length + 1, staleAfter: STALE, optional: true,
+  name: 'context', interval: 300, cost: FILES.length + 2, staleAfter: STALE, optional: true,
   due: async (reg) => !!(await reg.db.prepare("SELECT 1 FROM context_source WHERE NOT EXISTS (SELECT 1 FROM modules WHERE id = 'tools' AND enabled = 0)").first()),
   fetch: async (reg) => {
     const at = await place(reg)
     if (!at) return { payload: { connection: '', folder: '', docs: {} } satisfies Payload, at: reg.now() }
     const c = await server(reg, at.connection)
     const secret = await credential(reg, c)
+    const head = c.status ? (await call(reg, c, c.status, secret, {}, false)).value?.head_seq as number | undefined : undefined
+    const old = (await reg.state(vault)).payload as Payload | undefined
+    if (head !== undefined && old?.head === head && old.connection === at.connection && old.folder === at.folder && reg.now() - (old.full_at ?? 0) < FULL) return { payload: old, at: reg.now() }
     // Side by side: one sync then takes as long as its slowest file, not all six in a row.
     const found = await Promise.all(FILES.map(async (file) => [file, await readFile(reg, c, secret, at.folder, file)] as const))
     const docs: Payload['docs'] = Object.fromEntries(found.flatMap(([file, body]) => (body === null ? [] : [[file, doc(body)]])))
-    return { payload: { ...at, docs } satisfies Payload, at: reg.now() }
+    return { payload: { ...at, docs, ...(head === undefined ? {} : { head, full_at: reg.now() }) } satisfies Payload, at: reg.now() }
   },
 }
 
@@ -207,24 +214,32 @@ export async function propose(reg: Registry, agent: string, a: Record<string, un
 const day = (now: number) => new Date((now + 7 * 3600) * 1000).toISOString().slice(0, 10)
 const change = (p: Proposal, now: number): Change => ({ kind: p.kind, text: p.text, project: p.project, replaces: p.replaces, agent: p.agent, date: day(now), id: `m-${sha256(p.id).slice(0, 8)}` })
 
-/** Writes one approved proposal into its file, read just before so that nothing of the owner is lost. */
-async function write(reg: Registry, p: Proposal) {
+/** The next sync reads the files, whatever the vault says about changes. */
+const forget = (reg: Registry) => reg.db.prepare("UPDATE source_state SET payload = json_remove(payload, '$.head') WHERE source = 'context' AND payload IS NOT NULL").run()
+
+/** Puts one change into its file, read just before so that nothing of the owner is lost. */
+async function rewrite(reg: Registry, c: Change, label: string) {
   const at = await place(reg)
   if (!at) throw new HttpError(409, 'context_not_set_up')
-  const c = await server(reg, at.connection)
-  if (!c.write) throw new HttpError(409, 'context_write_off')
-  const secret = await credential(reg, c)
-  const file = fileOf[p.kind]
-  const before = await readFile(reg, c, secret, at.folder, file, true)
+  const server_ = await server(reg, at.connection)
+  if (!server_.write) throw new HttpError(409, 'context_write_off')
+  const secret = await credential(reg, server_)
+  const file = fileOf[c.kind]
+  const before = await readFile(reg, server_, secret, at.folder, file, true)
   if (before !== null && SECRET.test(before)) throw new HttpError(409, 'context_secret')
-  const next = apply(before ?? '', change(p, reg.now()))
+  const next = apply(before ?? '', c)
   if (next === null) throw new HttpError(409, 'context_gone')
-  await record(reg.db, reg.now(), 'owner', 'context.write', `${file}: ${p.id}`)
+  await record(reg.db, reg.now(), 'owner', 'context.write', `${file}: ${label}`)
   const path = `${at.folder}/${file}`
   const slash = path.lastIndexOf('/')
-  const r = await call(reg, c, c.write, secret, { namespace: path.slice(0, slash), filename: path.slice(slash + 1), content: next, expected_sha256: before === null ? '' : sha256(before) }, true)
+  const r = await call(reg, server_, server_.write, secret, { namespace: path.slice(0, slash), filename: path.slice(slash + 1), content: next, expected_sha256: before === null ? '' : sha256(before) }, true)
   if (/sha256 mismatch/i.test(r.error)) throw new HttpError(409, 'context_changed')
   if (r.error) throw new HttpError(409, 'context_refused')
+  await forget(reg)
+}
+
+async function write(reg: Registry, p: Proposal) {
+  await rewrite(reg, change(p, reg.now()), p.id)
   await reg.db.prepare("UPDATE context_proposals SET state = 'written', written_at = ? WHERE id = ?").bind(reg.now(), p.id).run()
 }
 
@@ -244,6 +259,26 @@ function folderName(v: unknown) {
 const ID = '([A-Za-z0-9_-]{8,40})'
 
 const writes: Write[] = [
+  // The owner's own line, and their answer to "is this still true?". Written at once, or not at all.
+  { method: 'POST', path: /^memories$/, fresh: true, run: async (reg, _, req) => {
+    const b = await body(req)
+    const kind = b.kind as Kind
+    if (!kinds.includes(kind)) throw new HttpError(400, 'context_kind')
+    const text = clean(b.text), project = kind === 'project' ? projectName(b.project) : ''
+    const id = `m-${sha256(token(9)).slice(0, 8)}`
+    await rewrite(reg, { kind, text, project, replaces: '', id, date: day(reg.now()), agent: 'owner' }, id)
+    return json({ ok: true })
+  } },
+  { method: 'POST', path: /^memories\/([A-Za-z0-9-]{2,60})\/(archive|keep)$/, fresh: true, run: async (reg, [id, op], req) => {
+    const kind = (await body(req)).kind as Kind
+    if (!kinds.includes(kind)) throw new HttpError(400, 'context_kind')
+    await rewrite(reg, { kind, text: '', project: '', replaces: id, id, date: day(reg.now()), agent: 'owner', op: op as 'archive' | 'keep' }, `${op} ${id}`)
+    return json({ ok: true })
+  } },
+  { method: 'POST', path: /^refresh$/, run: async (reg) => {
+    await forget(reg)
+    return json({ ok: true })
+  } },
   // Choosing what Orbit copies, and which agents then read, asks for the passkey.
   { method: 'PUT', path: /^source$/, fresh: true, run: async (reg, _, req) => {
     const b = await body(req)
@@ -295,17 +330,25 @@ const writes: Write[] = [
   } },
 ]
 
+/** What an agent would get from context_get, so that the owner can see it. */
+const reads: Read[] = [
+  { path: /^pack$/, run: async (reg, _, query) => {
+    const p = await pack(reg, query.get('project') ?? undefined)
+    return { ...p, chars: JSON.stringify(p).length }
+  } },
+]
+
 export const context: Module = {
   id: 'context',
   category: 'agents',
-  sources: () => [vault],
+  sources: () => [vault, vaultView],
   read: async (reg) => {
     const [c, found, hub] = [await cached(reg), await servers(reg), await reg.enabled('tools')]
     const chosen = found.find((s) => s.id === c.at?.connection)
     const known = all(c)
     const [proposals, readers] = await reg.db.batch<any>([
       reg.db.prepare("SELECT * FROM context_proposals WHERE state IN ('open', 'approved') OR decided_at > ? ORDER BY CASE state WHEN 'open' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, created_at DESC LIMIT 100").bind(reg.now() - 7 * 86400),
-      reg.db.prepare("SELECT a.name FROM agents a, json_each(a.connections) j JOIN connections c ON c.id = j.value WHERE a.enabled = 1 AND c.url = 'orbit://self' ORDER BY a.name"),
+      reg.db.prepare("SELECT a.name, (SELECT MAX(t.at) FROM tool_calls t WHERE t.agent = a.id AND t.tool = 'context_get' AND t.outcome = 'ok') AS last FROM agents a, json_each(a.connections) j JOIN connections c ON c.id = j.value WHERE a.enabled = 1 AND c.url = 'orbit://self' ORDER BY a.name"),
     ])
     return {
       hub, folder: c.at?.folder ?? DEFAULT_FOLDER, connection: c.at?.connection ?? '',
@@ -315,12 +358,14 @@ export const context: Module = {
       files: c.source.ok_at ? FILES.map((name) => ({ name, found: !!c.docs[name], blocked: c.docs[name]?.blocked ?? '', body: withoutFrontmatter(c.docs[name]?.body ?? '') })) : [],
       memories: known.filter((e) => e.kind !== 'profile').map((e) => ({ ...line(e), pinned: e.pinned })),
       proposals: (proposals.results as Proposal[]).map((p) => ({ ...p, caution: !!p.caution, line: lineOf(change(p, p.decided_at || reg.now())) })),
-      agents: (readers.results as { name: string }[]).map((r) => r.name),
+      agents: readers.results as { name: string; last: number | null }[],
     }
   },
-  writes,
+  reads: [...reads, ...vaultReads],
+  writes: [...writes, ...vaultWrites],
   attention: async (reg) => {
     const n = (await reg.db.prepare("SELECT COUNT(*) AS n FROM context_proposals WHERE state = 'open'").first<{ n: number }>())!.n
-    return n ? [{ key: 'context:proposals', module: 'context', severity: 'warn', code: 'context_waiting', params: { count: n } }] : []
+    const own = n ? [{ key: 'context:proposals', module: 'context', severity: 'warn' as const, code: 'context_waiting', params: { count: n } }] : []
+    return [...own, ...(await vaultAttention(reg))]
   },
 }

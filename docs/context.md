@@ -60,8 +60,32 @@ Writing needs a `braind` whose `write_memory` accepts `expected_sha256`
 ([obsidian-living-brain PR 1](https://github.com/adityahimaone/obsidian-living-brain/pull/1)). With an older one
 everything else works, and an approved line can be copied into the note by hand.
 
-A separate read-only `notes` server, as in [DEPLOY.md](DEPLOY.md), is still how agents search the rest of the
-vault. Leave the folders with work and private notes out of its `read_prefixes`.
+A separate read-only `notes` server, as in [DEPLOY.md](DEPLOY.md), is how agents search the rest of the vault
+and how the pages below see it. Leave the folders with work and private notes out of its `read_prefixes`: titles
+of what it may read are cached in Cloudflare.
+
+## Vault and Sync
+
+These need a `braind` with the tools `vault_status`, `vault_map` and `request_sync`.
+
+1. In `braind.toml`, add `can_request_sync = true` to the agent behind `notes` if **Sync now** should work.
+2. In `link.json`, the `tools` of the `notes` entry need `get_note`, `search_memory`, `vault_status`, `vault_map`
+   and `request_sync`.
+3. In Orbit: MCP hub > Computers, open `notes` and accept the new tools.
+
+| Page | Shows |
+| --- | --- |
+| Overview | Suggestions waiting, sync in one line, when each agent last read its context, a preview of the pack |
+| Memory | Search and filter, add a line, archive one, "still true?" after 90 days, lines that look alike |
+| Vault | Folders, a note (read only) with its links, the whole graph. Cmd+K searches notes |
+| Sync | How far each device is, **Sync now**, what waits in Living Brain |
+
+- Only folders, titles and links are cached. The text of a note is fetched when you open it and never stored.
+- Orbit drops folders named `keys`, `finance`, `work` or `personal`, at any depth, whatever the token allows.
+- Editing stays in Living Brain; every note has a link there.
+- Agents can never call `request_sync` through Orbit.
+- Adding, confirming and archiving a memory asks for your passkey and needs the guarded `write_memory`.
+- While the computer is off, the tree and graph show the last copy, and notes can not be opened.
 
 ## What agents can do
 
@@ -90,7 +114,7 @@ Measured on 2026-12-25 on a local `workerd` with 300 memory lines (41 KB). Times
 | --- | --- |
 | `context_get` | 8.4 KB, median 85 ms including hub auth and logging, 11 rows read, 5 written, no call to the notes computer |
 | `memory_search` | 3.2 KB, median 79 ms, 12 rows read, 4 written |
-| Sync, every 5 minutes | 6 reads in parallel, 86 rows read and 7 written when nothing changed |
+| Sync, every 5 minutes | 6 reads in parallel. With `vault_status` shared, files are read only when the vault changed, and at least every 30 minutes |
 | While the computer is off | Agents get the last copy, with `last_sync`, marked stale after 30 minutes |
 
 At 288 syncs a day this is about 1,700 Link requests a day.

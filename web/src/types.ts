@@ -1,3 +1,4 @@
+import type { VaultMap, VaultStatus } from './vaultMap'
 import type { Item, Node, Params, SourceState } from './format'
 import type { Kind } from './context'
 import type { CardMode, CardStatus } from './kanban'
@@ -167,12 +168,16 @@ export type DbStatements = { statements: { query: string; rowsRead: number; rows
 
 export type ContextProposal = { id: string; agent: string; kind: Kind; project: string; text: string; replaces: string; old_text: string; reason: string; caution: boolean; state: 'open' | 'approved' | 'written' | 'rejected'; created_at: number; decided_at: number; line: string }
 export type ContextData = {
-  hub: boolean; folder: string; connection: string; write: 'ready' | 'unsupported' | 'blocked'; sources: SourceState[]; agents: string[]
+  hub: boolean; folder: string; connection: string; write: 'ready' | 'unsupported' | 'blocked'; sources: SourceState[]; agents: { name: string; last: number | null }[]
   connections: { id: string; name: string; enabled: boolean; can_read: boolean }[]
   files: { name: string; found: boolean; blocked: string; body: string }[]
   memories: { id: string; kind: Kind; text: string; project?: string; from?: string; pinned: boolean }[]
   proposals: ContextProposal[]
 }
+
+export type ContextPack = { chars: number; more?: string } & Record<string, unknown>
+export type VaultView = { available: boolean; server: string; can_sync: boolean; sources: SourceState[]; status: VaultStatus | null; map: VaultMap | null }
+export type VaultNoteText = { slug: string; path: string; title: string; blocked: boolean; markdown: string }
 
 export type Finding = {
   fp: string; target_kind: 'repo' | 'host' | 'orbit'; target: string; kind: 'vuln' | 'malware' | 'secret' | 'update' | 'reboot' | 'port' | 'auth' | 'supply' | 'expiry' | 'posture' | 'tripwire'

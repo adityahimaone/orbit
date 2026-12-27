@@ -5,7 +5,7 @@ export default {
   app: { loading: 'Memuat', skip: 'Lewati menu', mainNav: 'Menu utama', bottomNav: 'Menu bawah', demo: 'Data contoh', offline: 'Kamu sedang offline. Yang tampil data terakhir yang diterima.', retry: 'Coba lagi', crashTitle: 'Halaman ini berhenti bekerja', crashText: 'Muat ulang untuk melanjutkan. Datamu di server tidak terpengaruh.', reload: 'Muat ulang', stale: 'Yang live kode lama ({{commit}}); deploy terakhir {{latest}}. Jalankan lagi workflow deploy, kecuali memang sengaja rollback.' },
   nav: {
     context: 'Konteks',
-    today: 'Hari ini', hub: 'Hub', security: 'Keamanan', checks: 'Pemeriksaan', playbooks: 'Playbook', kanban: 'Kanban', work: 'Kerja', boards: 'Board', runs: 'Run', harness: 'Harness', workspaces: 'Workspace', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Akun', mailRules: 'Aturan', digest: 'Ringkasan', inbox: 'Kotak masuk', mail: 'Email', notices: 'Notifikasi', databases: 'Database', overview: 'Ringkasan', callLog: 'Panggilan', playground: 'Uji coba', github: 'GitHub', renewal: 'Renewal', costs: 'Biaya', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
+    today: 'Hari ini', hub: 'Hub', security: 'Keamanan', checks: 'Pemeriksaan', playbooks: 'Playbook', kanban: 'Kanban', work: 'Kerja', boards: 'Board', runs: 'Run', harness: 'Harness', workspaces: 'Workspace', apps: 'Aplikasi', devices: 'Perangkat', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Akun', mailRules: 'Aturan', digest: 'Ringkasan', ctxMemory: 'Memory', ctxVault: 'Vault', ctxSync: 'Sync', inbox: 'Kotak masuk', mail: 'Email', notices: 'Notifikasi', databases: 'Database', overview: 'Ringkasan', callLog: 'Panggilan', playground: 'Uji coba', github: 'GitHub', renewal: 'Renewal', costs: 'Biaya', vault: 'Kata sandi', tools: 'Hub MCP', t3: 'T3 Code', logs: 'Log', settings: 'Pengaturan',
     monitor: 'Infrastruktur', agents: 'Agent', records: 'Catatan', manage: 'Kelola', plane: 'Pusat kendali pribadi', menu: 'Menu Orbit', resize: 'Ubah lebar menu', connected: 'Terhubung', disconnected: 'Tidak diperbarui', more: 'Lainnya', moreTitle: 'Menu lainnya', collapse: 'Ciutkan menu', expand: 'Lebarkan menu',
     unread_one: '{{count}} pemberitahuan baru', unread_other: '{{count}} pemberitahuan baru',
     needsAttention_one: '{{count}} perlu perhatian', needsAttention_other: '{{count}} perlu perhatian',
@@ -32,11 +32,13 @@ export default {
   tools: {
     error: { view_not_allowed: 'Tidak dijalankan, karena tool tidak lagi hanya membaca atau aturanmu tidak mengizinkannya', tool_error: 'Tool mengembalikan error', sign_in_needed: 'Belum masuk', sign_in_again: 'Login berakhir, masuk lagi', machine_offline: 'Komputernya offline', machine_off: 'Komputernya dimatikan di Orbit', link_lost: 'Koneksi putus saat dipanggil, jadi mungkin sempat jalan', not_shared: 'Komputer tidak membagikan ini', server_changed: 'Komputer menjalankan server ini dengan cara lain, terima dulu perubahannya', server_failed: 'Server di komputer tidak mau jalan atau menjawab', too_busy: 'Terlalu banyak panggilan sekaligus', no_answer: 'Tidak menjawab', unauthorized: 'Token ditolak', redirected: 'Alamatnya dialihkan', refused: 'Permintaan ditolak', not_mcp: 'Bukan server MCP', too_large: 'Jawaban terlalu besar', vault_not_configured: 'Kunci vault belum ada', vault_key_changed: 'Kunci vault berganti, isi token lagi', vault_damaged: 'Token tersimpan rusak, isi lagi', failed: 'Gagal dicek' },
   },
-  palette: {
+  palette: { notes: 'Catatan', 
     work: 'Kerja', digest: 'Buka ringkasan email', syncMail: 'Sinkronkan email sekarang', mailSynced: 'Email tersinkron', cutJev: 'Putus Jev', jevCut: 'Jev diputus. Pengaturan, Sumber untuk menyambung lagi.', title: 'Cari atau jalankan', label: 'Cari perintah', placeholder: 'Ketik halaman, perangkat, atau aksi', empty: 'Tidak ada yang cocok.', open: 'Buka {{page}}',
     pages: 'Halaman', devices: 'Perangkat', actions: 'Aksi', appearance: 'Tampilan', theme: 'Ganti tema', widgets: 'Atur widget Hub', refetch: 'Ambil ulang semua sumber yang dipoll', refetched: 'Semua sumber yang dipoll diambil ulang.',
   },
   attention: {
+    vault_conflicts_one: '{{count}} konflik catatan menunggu di Living Brain', vault_conflicts_other: '{{count}} konflik catatan menunggu di Living Brain',
+    vault_proposals_one: '{{count}} usulan edit menunggu di Living Brain', vault_proposals_other: '{{count}} usulan edit menunggu di Living Brain',
     context_waiting_one: '{{count}} usulan memory menunggumu', context_waiting_other: '{{count}} usulan memory menunggumu',
     agents_paused: 'Semua agent dijeda',
     usage_high: '{{name}} sudah {{pct}}% dari batas gratis',

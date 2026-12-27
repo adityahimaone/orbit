@@ -3,12 +3,13 @@ import { act, send, theme } from '../actions'
 import { api } from '../api'
 import { moduleName } from '../format'
 import { t } from '../i18n'
+import { useEffect, useState } from 'react'
 import { useLive } from '../live'
 import { lock } from '../lock'
 import { pages } from '../nav'
 import { pages as settingsPages, place } from '../settings/menu'
 import { label } from '../settings/words'
-import type { Apps, DbView, Devices, KanbanFound, MailView, Renewals, Setting, Source } from '../types'
+import type { Apps, DbView, Devices, KanbanFound, MailView, Renewals, Setting, Source, VaultView } from '../types'
 import { Icon, type IconName } from '../ui/icons'
 import { Modal } from '../ui/kit'
 
@@ -25,6 +26,18 @@ export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: st
   const mail = useLive<MailView>('/api/m/mail/list').data
   const databases = useLive<DbView>('/api/m/databases/list').data
   const jev = useLive<{ configured: boolean }>('/api/m/jev/list').data
+
+  // Notes of the vault are searched on the computer that holds them, a moment after typing stops.
+  const [typed, setTyped] = useState('')
+  const [notes, setNotes] = useState<{ q: string; hits: { slug: string; title: string }[] }>({ q: '', hits: [] })
+  const hasVault = useLive<VaultView>('/api/m/context/vault').data?.available
+  useEffect(() => {
+    const q = typed.trim()
+    if (!hasVault || q.length < 3) { setNotes({ q: '', hits: [] }); return }
+    let dropped = false
+    const wait = setTimeout(() => api<{ hits: { slug: string; title: string }[] }>(`/api/m/context/search?q=${encodeURIComponent(q)}`).then((r) => { if (!dropped) setNotes({ q, hits: r.hits }) }, () => {}), 350)
+    return () => { dropped = true; clearTimeout(wait) }
+  }, [typed, hasVault])
 
   const all: Command[] = [
     ...pages.map((n) => ({ id: n.to, name: t('palette.open', { page: t(n.label) }), group: n.section ? t(n.section) : t('palette.pages'), icon: n.icon, run: () => go(n.to) })),
@@ -51,6 +64,8 @@ export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: st
     },
     { id: 'lock', name: hasPin ? t('nav.lockNow') : t('nav.signOut'), group: t('palette.actions'), icon: 'lock', run: () => lock(hasPin, reloadAuth) },
   ]
+  // Found by their text, so the words typed take part in matching too.
+  all.push(...notes.hits.map((n) => ({ id: `note:${n.slug} ${notes.q}`, name: n.title, group: t('palette.notes'), icon: 'brain' as const, run: () => go(`/context/vault?n=${encodeURIComponent(n.slug)}`) })))
   // The visible words take part in matching, so typing in either language of the UI works.
   const value = (c: Command) => `${c.group}: ${c.name} (${c.id})`
 
@@ -59,7 +74,7 @@ export default function Palette({ go, close, hasPin, reloadAuth }: { go: (to: st
       <CommandMenu loop onAction={(v) => { const c = all.find((x) => value(x) === v); if (c) { close(); c.run() } }}>
         <div className="paletteinput">
           <Icon name="search" />
-          <CommandInput autoFocus aria-label={t('palette.label')} placeholder={t('palette.placeholder')} />
+          <CommandInput autoFocus onInput={(e) => setTyped(e.currentTarget.value)} aria-label={t('palette.label')} placeholder={t('palette.placeholder')} />
         </div>
         <CommandEmpty className="empty m">{t('palette.empty')}</CommandEmpty>
         <CommandList>
