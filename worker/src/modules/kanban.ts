@@ -18,9 +18,9 @@ export const OWNER = 'owner'
 const BOARD = '(b_[\\w-]{11})'
 const CARD = '(c_[\\w-]{11})'
 
-type Row = { id: string; board_id: string; parent_id: string | null; pos: number; title: string; status: CardStatus; mode: CardMode; machine: string; workspace: string; harness: string; model: string; priority: number; due: string; labels: string; version: number; created_at: number; updated_at: number }
+type Row = { id: string; board_id: string; parent_id: string | null; pos: number; title: string; status: CardStatus; mode: CardMode; machine: string; workspace: string; harness: string; model: string; effort: string; priority: number; due: string; labels: string; version: number; created_at: number; updated_at: number }
 type Full = Row & { prompt: string; acceptance: string }
-const COLUMNS = 'id, board_id, parent_id, pos, title, status, mode, machine, workspace, harness, model, priority, due, labels, version, created_at, updated_at'
+const COLUMNS = 'id, board_id, parent_id, pos, title, status, mode, machine, workspace, harness, model, effort, priority, due, labels, version, created_at, updated_at'
 
 export type Actor = string // 'owner', or 'agent:<id>'
 
@@ -53,6 +53,7 @@ const fields: Record<string, (v: unknown) => string | number> = {
   workspace: (v) => text(v, 40),
   harness: (v) => text(v, 40),
   model: (v) => text(v, 100),
+  effort: (v) => text(v, 10),
   priority: (v) => { if (![0, 1, 2, 3].includes(v as number)) throw invalid(); return v as number },
   due: (v) => { const d = text(v, 10); if (d && parse(d) === null) throw invalid(); return d },
   labels: (v) => {
@@ -63,7 +64,7 @@ const fields: Record<string, (v: unknown) => string | number> = {
   },
 }
 /** Where a card runs is the owner's choice. What an agent says about it is not listened to. */
-const TARGET = new Set(['machine', 'workspace', 'harness', 'model'])
+const TARGET = new Set(['machine', 'workspace', 'harness', 'model', 'effort'])
 const given = (b: Record<string, unknown>, actor: Actor) => Object.entries(fields).filter(([k]) => b[k] !== undefined && (actor === OWNER || !TARGET.has(k))).map(([k, check]) => [k, check(b[k])] as const)
 
 export const board = async (reg: Registry, id: string) => {
@@ -178,10 +179,10 @@ export async function createCard(reg: Registry, actor: Actor, key: string, b: Re
   if (parent && (await card(reg, parent)).board_id !== key) throw invalid()
   const c = id('c'), now = reg.now()
   const [r] = await reg.db.batch([
-    reg.db.prepare(`INSERT INTO cards (id, board_id, parent_id, pos, title, prompt, acceptance, status, mode, priority, due, labels, created_at, updated_at, machine, workspace, harness, model)
-      SELECT ?1, ?2, ?3, (SELECT COALESCE(MAX(pos), 0) + 1 FROM cards WHERE board_id = ?2 AND status = ?4), ?5, ?6, ?7, ?4, ?8, ?9, ?10, ?11, ?12, ?12, ?14, ?15, ?16, ?17
+    reg.db.prepare(`INSERT INTO cards (id, board_id, parent_id, pos, title, prompt, acceptance, status, mode, priority, due, labels, created_at, updated_at, machine, workspace, harness, model, effort)
+      SELECT ?1, ?2, ?3, (SELECT COALESCE(MAX(pos), 0) + 1 FROM cards WHERE board_id = ?2 AND status = ?4), ?5, ?6, ?7, ?4, ?8, ?9, ?10, ?11, ?12, ?12, ?14, ?15, ?16, ?17, ?18
       WHERE (SELECT COUNT(*) FROM cards WHERE board_id = ?2) < ?13`)
-      .bind(c, key, parent, status, values.title, values.prompt ?? '', values.acceptance ?? '', values.mode ?? 'tracker', values.priority ?? 0, values.due ?? '', values.labels ?? '[]', now, MAX_CARDS, values.machine ?? '', values.workspace ?? '', values.harness ?? '', values.model ?? ''),
+      .bind(c, key, parent, status, values.title, values.prompt ?? '', values.acceptance ?? '', values.mode ?? 'tracker', values.priority ?? 0, values.due ?? '', values.labels ?? '[]', now, MAX_CARDS, values.machine ?? '', values.workspace ?? '', values.harness ?? '', values.model ?? '', values.effort ?? ''),
     eventIfChanged(reg, actor, c, 'created', "json_object('to', ?)", status),
   ])
   if (!r.meta.changes) throw new HttpError(409, 'too_many_cards')

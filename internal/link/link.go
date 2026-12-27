@@ -16,7 +16,7 @@ import (
 )
 
 // Version is sent to Orbit.
-const Version = "3"
+const Version = "4"
 
 const (
 	pingEvery = 25 * time.Second
@@ -146,12 +146,15 @@ func (c *Client) once(ctx context.Context) error {
 	if c.Runs != nil {
 		hello["runs"] = c.Runs.Offer()
 		hello["active"] = c.Runs.Known()
+		hello["catalog"] = true // a message of its own follows
 	}
 	if err := conn.Write(ctx, websocket.MessageText, raw(hello)); err != nil {
 		return err
 	}
 	if c.Runs != nil {
 		go c.Runs.deliver(ctx, func(b []byte) error { return conn.Write(ctx, websocket.MessageText, b) })
+		// Asking each harness about itself takes a while, so it follows the hello.
+		go c.catalogue(connected, conn)
 	}
 	slog.Info("connected to Orbit", "servers", len(offers))
 	if c.Metrics != nil {
@@ -245,6 +248,23 @@ func (c *Client) once(ctx context.Context) error {
 // Idle says whether nothing would be cut off by starting again with another link.json.
 func (c *Client) Idle() bool {
 	return len(c.Pool.slots) == 0 && (c.Runs == nil || c.Runs.idle()) && (c.Power == nil || c.Power.idle())
+}
+
+// catalogue says which harnesses are here, now and every hour.
+func (c *Client) catalogue(ctx context.Context, conn *websocket.Conn) {
+	t := time.NewTicker(catalogEvery + time.Minute)
+	defer t.Stop()
+	for {
+		list := c.Runs.Catalog(ctx)
+		if ctx.Err() != nil || conn.Write(ctx, websocket.MessageText, raw(map[string]any{"type": "catalog", "harnesses": list})) != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // report sends how this computer is doing, now and every minute.

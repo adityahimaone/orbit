@@ -14,8 +14,9 @@ export type Call = { server: string; hash: string; method: string; params: Recor
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
 export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string }[] }
+export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
 export type RunEvent = { seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
-export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; files: { name: string; data: string }[] }
+export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; effort: string; files: { name: string; data: string }[] }
 export type Review = { workspace: string; card: string; action: 'approve' | 'discard'; title: string }
 
 /** The computer sends "ping" every 25 seconds. Longer silence than this means it is gone. */
@@ -61,6 +62,23 @@ export function runOffer(v: unknown): RunOffer | null {
     workspaces.push({ id: w.id, harness: w.harness, permission: w.permission })
   }
   return { parallel: o.parallel, workspaces }
+}
+
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,59}$/
+const EFFORT = /^[a-z]{2,10}$/
+
+/** The harnesses of a computer, from known fields only. Names that do not fit are left out. */
+export function catalogOf(v: unknown): Harness[] | null {
+  if (!Array.isArray(v) || v.length > 10) return null
+  const out: Harness[] = []
+  for (const h of v) {
+    if (typeof h?.id !== 'string' || !NAME.test(h.id) || out.some((x) => x.id === h.id)) return null
+    const models = (Array.isArray(h.models) ? h.models : []).filter((m: any) => typeof m?.id === 'string' && MODEL.test(m.id)).slice(0, 80)
+      .map((m: any) => ({ id: m.id as string, label: typeof m.label === 'string' ? m.label.slice(0, 80) : '' }))
+    const efforts = (Array.isArray(h.efforts) ? h.efforts : []).filter((e: unknown) => typeof e === 'string' && EFFORT.test(e)).slice(0, 8) as string[]
+    out.push({ id: h.id, version: typeof h.version === 'string' ? h.version.slice(0, 40) : '', models, efforts })
+  }
+  return out
 }
 
 /** Rebuilds an event from known fields, within their sizes. */
@@ -275,9 +293,21 @@ export class LinkHub {
     else if (m?.type === 'error') this.waiting.get(m.id)?.({ type: 'error', code: String(m.code), message: typeof m.message === 'string' ? m.message.slice(0, 500) : undefined })
     else if (m?.type === 'events') await this.events(ws, m)
     else if (m?.type === 'hello') await this.hello(ws, m)
+    else if (m?.type === 'catalog') await this.catalog(ws, m.harnesses)
     else if (m?.type === 'metrics') await this.metrics(ws, m.readings)
     else if (m?.type === 'scan') await this.scan(ws, m)
     else if (m?.type === 'term' || m?.type === 'term-closed') await this.terms.computer(m.id, m.data, m.type === 'term-closed')
+  }
+
+  /** Follows the hello of a computer that runs harnesses, and again each hour. */
+  private async catalog(ws: WebSocket, v: unknown) {
+    const list = catalogOf(v)
+    if (!list) return
+    const { machine } = ws.deserializeAttachment() as { machine: string }
+    const db = this.env.DB
+    const next = JSON.stringify(list)
+    const r = await db.prepare('UPDATE machines SET catalog = ? WHERE id = ? AND catalog <> ?').bind(next, machine, next).run()
+    if (r.meta.changes) await changed(db).run()
   }
 
   /** Each save is a row written, so a computer can not send more often than it should. */
@@ -313,7 +343,7 @@ export class LinkHub {
     const name = host(hardware?.host)
     const own = spec(hardware)
     await db.batch([
-      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, terminals = ?, version = ?, host = ?, manage = ?, scan = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), name ?? '', manage, scan.length ? JSON.stringify(scan) : '', seconds(), machine),
+      db.prepare(`UPDATE machines SET catalog = CASE WHEN ? THEN catalog ELSE '' END, offers = ?, runs = ?, power = ?, terminals = ?, version = ?, host = ?, manage = ?, scan = ?, seen_at = ? WHERE id = ?`).bind(m.catalog === true ? 1 : 0, JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), name ?? '', manage, scan.length ? JSON.stringify(scan) : '', seconds(), machine),
       // Whatever was wrong may be fixed now, so the next run checks these servers again.
       db.prepare('UPDATE connections SET checked_at = 0 WHERE url LIKE ?').bind(`link://${machine}/%`),
       ...(name && own ? [db.prepare('INSERT INTO device_specs VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at WHERE data <> excluded.data').bind(name, JSON.stringify(own), seconds())] : []),

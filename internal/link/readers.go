@@ -246,9 +246,91 @@ func (r *dshReader) line(b []byte) {
 	}
 }
 
+// agyReader reads the stream-json of Antigravity CLI.
+type agyReader struct {
+	emit    func(Event)
+	end     Event
+	seen    bool
+	session string
+	tools   map[int]bool // steps already told
+}
+
+func (r *agyReader) result() (Event, bool) { return r.end, r.seen }
+
+func (r *agyReader) line(b []byte) {
+	var m struct {
+		Event        string `json:"event"`
+		Conversation string `json:"conversation_id"`
+		Step         struct {
+			Index int    `json:"step_index"`
+			Type  string `json:"step_type"`
+			Tool  string `json:"tool_name"`
+			Delta string `json:"text_delta"`
+			Info  *struct {
+				Name       string         `json:"name"`
+				Parameters map[string]any `json:"parameters"`
+			} `json:"tool_info"`
+		} `json:"step_update"`
+		Result struct {
+			Conversation string `json:"conversation_id"`
+			Status       string `json:"status"`
+			Response     string `json:"response"`
+			Error        string `json:"error"`
+		} `json:"result"`
+	}
+	if json.Unmarshal(bytes.TrimSpace(b), &m) != nil {
+		return
+	}
+	switch m.Event {
+	case "init":
+		r.session = m.Conversation
+	case "step_update":
+		s := m.Step
+		switch {
+		case s.Type == "agent_response" && s.Delta != "":
+			r.emit(Event{Kind: "text", Text: s.Delta})
+		case s.Type == "tool" && !r.tools[s.Index]:
+			name, args := s.Tool, map[string]any(nil)
+			if s.Info != nil {
+				args = s.Info.Parameters
+				if name == "" {
+					name = s.Info.Name
+				}
+			}
+			// The first update of a step may not say the tool yet.
+			if name == "" {
+				return
+			}
+			if r.tools == nil {
+				r.tools = map[int]bool{}
+			}
+			r.tools[s.Index] = true
+			r.emit(Event{Kind: "tool", Tool: name, Text: about(args)})
+		}
+	case "result":
+		r.seen = true
+		res := m.Result
+		if res.Conversation != "" {
+			r.session = res.Conversation
+		}
+		ok := res.Status == "SUCCESS"
+		answer, code := res.Response, ""
+		if !ok {
+			code = "failed"
+			if res.Status == "CANCELED" || res.Status == "INTERRUPTED" {
+				code = "interrupted"
+			}
+			if res.Error != "" {
+				answer = res.Error
+			}
+		}
+		r.end = ending(ok, code, r.session, answer, nil)
+	}
+}
+
 // about is the one line that says what a tool was used on.
 func about(input map[string]any) string {
-	for _, k := range []string{"command", "file_path", "filePath", "path", "pattern", "url", "query", "description"} {
+	for _, k := range []string{"command", "CommandLine", "file_path", "filePath", "AbsolutePath", "TargetFile", "path", "pattern", "url", "query", "description"} {
 		if v, ok := input[k].(string); ok && v != "" {
 			return cut(v, 300)
 		}

@@ -1,7 +1,7 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
 import { record } from './audit.ts'
-import type { RunEvent, RunOffer } from './link.ts'
+import type { Harness, RunEvent, RunOffer } from './link.ts'
 import { addComment, board, card, moveCard, OWNER } from './modules/kanban.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { ACTIVE, finishRun } from './run-state.ts'
@@ -19,7 +19,7 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/
 /** The one form of a question that the computer reads, so that nothing is guessed. */
 const ASK = 'If you need a decision from the owner before you can go on, do not guess. End your answer with a block in exactly this form, and stop:\n```question\n{"question": "...", "options": ["...", "..."]}\n```'
 
-export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number }
+export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number }
 
 const link = (reg: Registry, machine: string) => reg.env.LINK?.get(reg.env.LINK.idFromName(machine))
 
@@ -32,10 +32,12 @@ const tell = async (reg: Registry, machine: string, path: string, what: unknown)
 
 export const shownRun = ({ denied, question, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
 
+const catalogued = (s: string) => (s ? (JSON.parse(s) as Harness[]) : [])
+
 /** The computers that offer to run something, and what. */
 export async function targets(reg: Registry) {
-  const { results } = await reg.db.prepare("SELECT id, name, runs FROM machines WHERE enabled = 1 AND runs <> '' ORDER BY name").all<{ id: string; name: string; runs: string }>()
-  return Promise.all(results.map(async (m) => ({ id: m.id, name: m.name, online: await online(reg, m.id), workspaces: (JSON.parse(m.runs) as RunOffer).workspaces })))
+  const { results } = await reg.db.prepare("SELECT id, name, runs, catalog FROM machines WHERE enabled = 1 AND runs <> '' ORDER BY name").all<{ id: string; name: string; runs: string; catalog: string }>()
+  return Promise.all(results.map(async (m) => ({ id: m.id, name: m.name, online: await online(reg, m.id), workspaces: (JSON.parse(m.runs) as RunOffer).workspaces, harnesses: catalogued(m.catalog) })))
 }
 
 const LISTED = `SELECT r.id, r.card_id, r.machine, COALESCE(m.name, r.machine) AS machine_name, r.workspace, r.harness, r.state, r.code, r.created_at, r.question, c.title, c.status, c.board_id, b.name AS board, b.emoji
@@ -59,7 +61,7 @@ const COUNTED = 30 * 86_400
 
 /** Every computer, what it offers to run, and how its runs went. */
 export async function computers(reg: Registry) {
-  const { results } = await reg.db.prepare('SELECT id, name, host, runs, manage, version, seen_at FROM machines WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; host: string; runs: string; manage: string; version: string; seen_at: number }>()
+  const { results } = await reg.db.prepare('SELECT id, name, host, runs, catalog, manage, version, seen_at FROM machines WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; host: string; runs: string; catalog: string; manage: string; version: string; seen_at: number }>()
   const since = reg.now() - COUNTED
   const counts = (await reg.db.prepare(`SELECT machine, harness, COUNT(CASE WHEN state = 'done' THEN 1 END) AS done, COUNT(CASE WHEN state = 'failed' THEN 1 END) AS failed, COUNT(CASE WHEN state = 'stopped' THEN 1 END) AS stopped, COUNT(CASE WHEN state IN ${ACTIVE} THEN 1 END) AS active
     FROM runs WHERE created_at > ? OR state IN ${ACTIVE} GROUP BY machine, harness ORDER BY harness`).bind(since).all<{ machine: string; harness: string; done: number; failed: number; stopped: number; active: number }>()).results
@@ -68,7 +70,7 @@ export async function computers(reg: Registry) {
     const offer = m.runs ? (JSON.parse(m.runs) as RunOffer) : null
     return {
       id: m.id, name: m.name, host: m.host, manage: m.manage, version: m.version, seen_at: m.seen_at, online: await online(reg, m.id),
-      parallel: offer?.parallel ?? 0, workspaces: offer?.workspaces ?? [],
+      parallel: offer?.parallel ?? 0, workspaces: offer?.workspaces ?? [], harnesses: catalogued(m.catalog),
       stats: counts.filter((c) => c.machine === m.id).map(({ machine: _, ...c }) => {
         const f = failures.find((x) => x.machine === m.id && x.harness === c.harness)
         return { ...c, last_failure: f ? { code: f.code, at: f.at } : null }
@@ -104,13 +106,17 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   let machine = string(b.machine, 40)
   const workspace = string(b.workspace, 40), harness = string(b.harness, 40)
   const model = string(b.model ?? '', 60), note = string(b.note ?? '', 8000)
-  if (model && (!MODEL.test(model) || harness === 'dsh')) throw new HttpError(400, 'invalid_input')
+  const effort = string(b.effort ?? '', 10)
+  if (model && !MODEL.test(model)) throw new HttpError(400, 'invalid_input')
   if (await reg.paused()) throw new HttpError(409, 'agents_paused')
   if (!(await reg.enabled('tools'))) throw new HttpError(403, 'module_off')
   if (machine === 'auto') machine = await freest(reg, workspace, harness)
-  const m = await reg.db.prepare("SELECT runs FROM machines WHERE id = ? AND enabled = 1 AND runs <> ''").bind(machine).first<{ runs: string }>()
+  const m = await reg.db.prepare("SELECT runs, catalog FROM machines WHERE id = ? AND enabled = 1 AND runs <> ''").bind(machine).first<{ runs: string; catalog: string }>()
   const w = m && (JSON.parse(m.runs) as RunOffer).workspaces.find((x) => x.id === workspace)
   if (!w || !w.harness.includes(harness)) throw new HttpError(409, 'not_offered')
+  // An effort is one the computer listed. An orbit-link without a catalogue takes none, and no model for dsh.
+  const has = catalogued(m!.catalog).find((h) => h.id === harness)
+  if ((effort && !has?.efforts.includes(effort)) || (model && harness === 'dsh' && !has)) throw new HttpError(400, 'invalid_input')
   if (b.wait !== true && !(await online(reg, machine))) throw new HttpError(409, 'machine_offline')
 
   // Going on with a session only works where that session is.
@@ -131,7 +137,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   // One card has one run at a time: an index refuses the second of two that start together.
   try {
     await reg.db.batch([
-      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, permission, session, state, actor, created_at, prompt, resume) VALUES (?,?,?,?,?,?,?,?,'queued',?,?,?,?)").bind(id, key, machine, workspace, harness, model, w.permission, session, actor, now, prompt, last ? 1 : 0),
+      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, effort, permission, session, state, actor, created_at, prompt, resume) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?,?)").bind(id, key, machine, workspace, harness, model, effort, w.permission, session, actor, now, prompt, last ? 1 : 0),
       reg.db.prepare("UPDATE cards SET status = 'in_progress', version = version + 1, updated_at = ? WHERE id = ?").bind(now, key),
       reg.db.prepare("INSERT INTO card_events (card_id, actor, kind, data, at) VALUES (?, ?, 'moved', json_object('from', ?, 'to', 'in_progress'), ?)").bind(key, actor, c.status, now),
     ])
@@ -139,7 +145,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     if (await busy(reg, key)) throw new HttpError(409, 'card_running')
     throw e
   }
-  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, files }))) {
+  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, effort, files }))) {
     if (b.wait !== true) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
     else {
       await reg.db.prepare('UPDATE runs SET waiting = 1 WHERE id = ?').bind(id).run()
@@ -167,7 +173,7 @@ export async function answerRun(reg: Registry, actor: string, key: string, b: Re
   const r = await lastRun(reg, key)
   if (!r?.question) throw new HttpError(409, 'no_question')
   const { question } = JSON.parse(r.question) as { question: string }
-  const id = await startRun(reg, actor, key, { machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, resume: true, note: `You asked: ${question}\nThe owner answers: ${answer}` }, true)
+  const id = await startRun(reg, actor, key, { machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, effort: r.effort, resume: true, note: `You asked: ${question}\nThe owner answers: ${answer}` }, true)
   await addComment(reg, actor, key, `${question}\n→ ${answer}`)
   return id
 }

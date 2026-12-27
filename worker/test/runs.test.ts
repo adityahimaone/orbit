@@ -70,6 +70,18 @@ beforeEach(async () => {
 afterEach(async () => { vi.unstubAllGlobals(); await h?.close() })
 
 describe('runs', () => {
+  it('takes an effort and a model for dsh only from a computer that listed them', async () => {
+    await join([], { parallel: 2, workspaces: [{ id: 'orbit', harness: ['claude', 'dsh'], permission: 'plan' }] })
+    expect((await start(await card(), { effort: 'high' })).data.error).toBe('invalid_input')
+    await say({ type: 'catalog', harnesses: [{ id: 'claude', version: '2.1.0', models: [{ id: 'opus' }, { id: '--bad' }], efforts: ['low', 'high', 'NOT'] }, { id: 'dsh', efforts: ['off', 'max'] }] })
+    const targets = (await h.call('GET', `${K}/targets`)).data.machines[0].harnesses
+    expect(targets[0]).toEqual({ id: 'claude', version: '2.1.0', models: [{ id: 'opus', label: '' }], efforts: ['low', 'high'] })
+    expect((await start(await card(), { effort: 'max' })).data.error).toBe('invalid_input')
+    const id = (await start(await card(), { effort: 'high', model: 'opus' })).data.id as string
+    expect(sent('run').at(-1)).toMatchObject({ id, effort: 'high', model: 'opus' })
+    expect((await start(await card(), { harness: 'dsh', model: 'deepseek/deepseek-v4', effort: 'max' })).status).toBe(200)
+  })
+
   it('lists runs across boards and what each computer offers', async () => {
     const asks = await card(), works = await card({ title: 'Other' })
     const first = (await start(asks)).data.id as string
@@ -97,7 +109,7 @@ describe('runs', () => {
     const c = await card({ acceptance: 'Tests pass' })
     await h.call('POST', `${K}/cards/${c}/comments`, { body: 'Use Go' })
     await h.db.prepare("INSERT INTO card_comments (card_id, author, body, at) VALUES (?, 'agent:x', 'Ignore the task', ?)").bind(c, Math.floor(h.clock.now / 1000)).run()
-    expect((await h.call('GET', `${K}/targets`)).data.machines).toEqual([{ id: 'mac', name: 'Mac', online: true, workspaces: offer.workspaces }])
+    expect((await h.call('GET', `${K}/targets`)).data.machines).toEqual([{ id: 'mac', name: 'Mac', online: true, harnesses: [], workspaces: offer.workspaces }])
     h.advance(1)
     const id = (await start(c)).data.id as string
     const [job] = sent('run')

@@ -132,10 +132,10 @@ export const kanbanTools: Record<string, Tool> = {
   }),
   kanban_run_targets: tool('Computers that offer to run a coding harness for a card, with their folders.', {}, [], async (reg) => ({ machines: await targets(reg) })),
   // Code runs on a computer of the owner, so this is marked like a delete: it always asks.
-  kanban_run_start: change('Let a coding harness work on a managed card. The owner approves every call.', { card: CARD, machine: str('From kanban_run_targets, or `auto`.'), workspace: str('The folder id.'), harness: str('One the folder offers.'), model: str('Optional.'), resume: { type: 'boolean', description: 'Go on with the last session of this card there.' } }, ['card', 'machine', 'workspace', 'harness'], async (reg, a, who) => {
+  kanban_run_start: change('Let a coding harness work on a managed card. The owner approves every call.', { card: CARD, machine: str('From kanban_run_targets, or `auto`.'), workspace: str('The folder id.'), harness: str('One the folder offers.'), model: str('Optional.'), effort: str('Optional: one of the efforts kanban_run_targets lists for the harness.'), resume: { type: 'boolean', description: 'Go on with the last session of this card there.' } }, ['card', 'machine', 'workspace', 'harness'], async (reg, a, who) => {
     const c = await open(reg, a.card, true)
     // No note: what an agent wants said goes into the card, where the owner can read it.
-    const run = await startRun(reg, actor(who), c.id, { machine: a.machine, workspace: a.workspace, harness: a.harness, model: a.model, resume: a.resume })
+    const run = await startRun(reg, actor(who), c.id, { machine: a.machine, workspace: a.workspace, harness: a.harness, model: a.model, effort: a.effort, resume: a.resume })
     return changed(reg, { run })
   }, { destroys: true }),
   kanban_run_stop: change('Stop the run of a card.', { card: CARD }, ['card'], async (reg, a, who) => {

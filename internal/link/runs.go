@@ -43,7 +43,7 @@ var (
 	uuidRe    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	modelRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,59}$`)
 	runRe     = regexp.MustCompile(`^r_[A-Za-z0-9_-]{11}$`)
-	harnesses = []string{"claude", "cmd", "dsh"}
+	harnesses = []string{"claude", "agy", "cmd", "dsh"}
 	sessionRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$`)
 	modes     = []string{"default", "accept-edits", "plan", "full"}
 )
@@ -121,6 +121,7 @@ type Spec struct {
 	Session   string       `json:"session,omitempty"`
 	Resume    bool         `json:"resume,omitempty"`
 	Model     string       `json:"model,omitempty"`
+	Effort    string       `json:"effort,omitempty"`
 	Card      string       `json:"card,omitempty"`
 	Files     []Attachment `json:"files,omitempty"`
 }
@@ -183,6 +184,10 @@ type Runner struct {
 	closed  bool
 	news    chan struct{}
 	wg      sync.WaitGroup
+
+	cat       sync.Mutex
+	catalog   []Harness
+	cataloged time.Time
 }
 
 // NewRunner reads what an earlier start left in dir. A run that did not end then was cut off.
@@ -256,7 +261,8 @@ func (r *Runner) refuse(s Spec) string {
 		return "not_shared"
 	// Claude Code takes the id of a new session, the others make their own.
 	case (s.Harness == "claude" && !uuidRe.MatchString(s.Session)) || (s.Resume && !sessionRe.MatchString(s.Session)),
-		s.Model != "" && (!modelRe.MatchString(s.Model) || s.Harness == "dsh"),
+		s.Model != "" && !modelRe.MatchString(s.Model),
+		s.Effort != "" && !slices.Contains(efforts[s.Harness], s.Effort),
 		s.Card != "" && !cardRe.MatchString(s.Card),
 		strings.TrimSpace(s.Prompt) == "" || len(s.Prompt) > maxPrompt,
 		!goodFiles(s.Files):
