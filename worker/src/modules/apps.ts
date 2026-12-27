@@ -161,6 +161,9 @@ async function roll(reg: Registry) {
 }
 
 const DAYS = 90
+/** The list draws the last week, one bar per two hours. */
+const BAR = 2 * HOUR
+const BARS = 84
 
 async function current(reg: Registry) {
   const states: State[] = []
@@ -181,15 +184,25 @@ async function view(reg: Registry) {
   const now = reg.now()
   const from = wibDay(now) - (DAYS - 1) * DAY
   const c = await current(reg)
-  const [rows, windows, days, minutes] = await reg.db.batch<Record<string, any>>([
+  const bars = now - (now % BAR) - (BARS - 1) * BAR
+  const [rows, windows, days, minutes, hours] = await reg.db.batch<Record<string, any>>([
     reg.db.prepare(monitorsSQL),
     reg.db.prepare('SELECT * FROM maintenance WHERE ends_at > ? ORDER BY starts_at').bind(now),
     reg.db.prepare('SELECT at, data FROM uptime WHERE size = 86400 AND at >= ? ORDER BY at').bind(from),
     reg.db.prepare(`SELECT at, data FROM probe_minutes WHERE at >= ${UNFOLDED}`),
+    reg.db.prepare('SELECT at, data FROM uptime WHERE size = 3600 AND at >= ?').bind(bars),
   ])
   const perDay = new Map<number, Record<string, Stats>>(days.results.map((r) => [r.at, JSON.parse(r.data)]))
-  // The running hour is not folded into a day row yet.
+  const perBar = new Map<number, Record<string, Stats>>()
+  const bar = (at: number) => {
+    const from = at - (at % BAR)
+    if (!perBar.has(from)) perBar.set(from, {})
+    return perBar.get(from)!
+  }
+  for (const r of hours.results) add(bar(r.at), r.data)
+  // The running hour is not folded into a day or hour row yet.
   for (const r of minutes.results) {
+    addMinute(bar(r.at), r.data)
     const day = wibDay(r.at)
     if (!perDay.has(day)) perDay.set(day, {})
     addMinute(perDay.get(day)!, r.data)
@@ -197,10 +210,11 @@ async function view(reg: Registry) {
   const unit = (name: string | null) => c.report.units.find((u) => u.name === name)
   const monitors = rows.results.map(parse).map((m) => {
     const total = noStats(), week = noStats()
-    const strip: ([good: number, degraded: number, down: number] | null)[] = []
+    const slot = (s?: Stats): [good: number, degraded: number, down: number] | null => (s && s[0] + s[1] + s[2] ? [s[0], s[1], s[2]] : null)
+    const strip: ReturnType<typeof slot>[] = []
     for (let i = 0; i < DAYS; i++) {
       const s = perDay.get(from + i * DAY)?.[m.id]
-      strip.push(s && s[0] + s[1] + s[2] ? [s[0], s[1], s[2]] : null)
+      strip.push(slot(s))
       if (!s) continue
       merge(total, s)
       if (i >= DAYS - 7) merge(week, s)
@@ -213,6 +227,7 @@ async function view(reg: Registry) {
       since: l?.since ?? 0, at: l?.at ?? 0, ms: l?.ms ?? null, fails: l?.fails ?? 0,
       inside: u ? { ...u, state: !c.reportLive ? 'unknown' : unitOk(u) ? 'ok' : 'bad' } : null,
       uptime: uptime(total, (now - Math.max(from, m.created_at)) / 60), p95: p95(week), days: strip,
+      recent: Array.from({ length: BARS }, (_, i) => slot(perBar.get(bars + i * BAR)?.[m.id])),
     }
   })
   const own = new Set(monitors.map((m) => m.unit))

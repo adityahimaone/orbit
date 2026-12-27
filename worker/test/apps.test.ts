@@ -196,6 +196,9 @@ describe('history of checks', () => {
     expect(m.days.at(-2)).toEqual([5, 0, 0])
     expect(m.days.at(-1)).toEqual([0, 0, 12])
     expect(m.days.filter(Boolean)).toHaveLength(2)
+    // Two-hour bars on even UTC hours: folded hours plus the running one.
+    expect(m.recent).toHaveLength(84)
+    expect(m.recent.filter(Boolean)).toEqual([[5, 0, 4], [0, 0, 8]])
     expect(m.uptime.pct).toBeCloseTo((100 * 5) / 17)
     expect(m.uptime.coverage).toBeLessThan(25)
     for (const [range, n] of [['1h', 60], ['24h', 144], ['7d', 168], ['30d', 180], ['90d', 90]] as const) {

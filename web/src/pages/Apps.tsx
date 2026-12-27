@@ -36,9 +36,9 @@ function Row({ m, open }: { m: AppMonitor; open: () => void }) {
         <Button type="button" className="link" onClick={open}><Brand name={m.name} mark />{m.name}</Button>
         {m.cause && <p className="m">{causeText(m.cause, m.detail)}</p>}
       </div>
-      <Strip slots={m.days} label={t('apps.stripDays', { uptime: percent(m.uptime.pct), coverage: percent(m.uptime.coverage) })} />
+      <Strip slots={m.recent} label={t('apps.stripRecent', { uptime: percent(m.uptime.pct), coverage: percent(m.uptime.coverage) })} />
       <dl>
-        <dt>{t('apps.uptime')}</dt><dd>{percent(m.uptime.pct)}</dd>
+        <dt>{t('apps.uptime90')}</dt><dd>{percent(m.uptime.pct)}</dd>
         <dt>{t('apps.p95')}</dt><dd>{ms(m.p95)}</dd>
         <dt>{t('apps.now')}</dt><dd>{ms(m.ms)}</dd>
       </dl>

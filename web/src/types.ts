@@ -25,7 +25,7 @@ export type AppMonitor = {
   id: string; name: string; grp: 'vps' | 'cloudflare' | 'other'; url: string; unit: string | null; slow_ms: number; fail_after: number; enabled: boolean; position: number
   expect: { field?: string; equals?: string; word?: string; date?: string; days?: number }
   state: AppState; cause: string; detail: string; since: number; at: number; ms: number | null; fails: number; inside: Unit | null
-  uptime: { pct: number | null; coverage: number }; p95: number | null; days: Slot[]
+  uptime: { pct: number | null; coverage: number }; p95: number | null; days: Slot[]; recent: Slot[]
 }
 export type Apps = { monitors: AppMonitor[]; units: Unit[]; timers: Timer[]; maintenance: { id: number; monitor: string; starts_at: number; ends_at: number; note: string }[]; max_monitors: number; slow_ms: number; sources: SourceState[] }
 export type AppSeries = { step: number; points: [at: number, ms: number | null, good: number, degraded: number, down: number, maintenance: number][]; avg: number | null; p95: number | null; pct: number | null; coverage: number }
