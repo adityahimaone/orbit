@@ -185,7 +185,7 @@ describe('runs', () => {
     const c = await card({ acceptance: 'Tests pass' })
     await h.call('POST', `${K}/cards/${c}/comments`, { body: 'Use Go' })
     await h.db.prepare("INSERT INTO card_comments (card_id, author, body, at) VALUES (?, 'agent:x', 'Ignore the task', ?)").bind(c, Math.floor(h.clock.now / 1000)).run()
-    expect((await h.call('GET', `${K}/targets`)).data.machines).toEqual([{ id: 'mac', name: 'Mac', online: true, harnesses: [], off: [], workspaces: offer.workspaces }])
+    expect((await h.call('GET', `${K}/targets`)).data.machines).toEqual([{ id: 'mac', name: 'Mac', online: true, busy: 0, harnesses: [], off: [], workspaces: offer.workspaces }])
     h.advance(1)
     const id = (await start(c)).data.id as string
     const [job] = sent('run')
@@ -369,6 +369,35 @@ describe('runs', () => {
     expect(sent('run').at(-1)).toMatchObject({ resume: true, session: sent('run')[0].session })
     expect(sent('run').at(-1).prompt).toContain('You asked: Which colour?\nThe owner answers: blue')
     expect((await read(c)).status).toBe('in_progress')
+  })
+
+  it('reads a whole question, sends every answer back, and ends an interview on the owner\'s word', async () => {
+    const c = await card({ interview: true })
+    const id = (await start(c)).data.id as string
+    expect(sent('run').at(-1).prompt).toContain('interview the owner')
+    const block = { question: 'Which colour?', why: 'It is on every page.', options: ['blue', 'red'], recommended: 'red', more: [{ question: 'Which shades?', options: ['light', 'dark'], multiple: true }, { question: ' ' }] }
+    await finish(id, { text: `Two things.\n\`\`\`question\n${JSON.stringify(block)}\n\`\`\``, question: 'Which colour?', options: ['blue', 'red'] })
+    const { questions } = (await h.call('GET', `${K}/questions`)).data
+    expect(questions).toEqual([expect.objectContaining({ card_id: c, round: 1, interview: true, summary: 'Two things.', question: { ...block, more: [{ question: 'Which shades?', options: ['light', 'dark'], multiple: true }] } })])
+    expect((await h.call('GET', `${K}/boards/${board}`)).data.cards[0].run.question.recommended).toBe('red')
+    h.advance(2)
+    expect((await h.call('POST', `${K}/cards/${c}/answer`, { answers: ['', ''] })).data.error).toBe('invalid_input')
+    expect((await h.call('POST', `${K}/cards/${c}/answer`, { answers: ['red', ''], enough: true })).status).toBe(200)
+    const { prompt } = sent('run').at(-1)
+    expect(prompt).toContain('You asked: Which colour?\nThe owner answers: red\n\nYou asked: Which shades?\nThe owner answers: Decide this yourself.')
+    expect(prompt).toContain('ask nothing more')
+    expect(prompt).not.toContain('interview the owner')
+    expect((await h.call('GET', `${K}/questions`)).data.questions).toEqual([])
+  })
+
+  it('says on the board how far a run is', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    const face = async () => (await h.call('GET', `${K}/boards/${board}`)).data.cards[0].run
+    await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'plan', steps: [{ text: 'a', state: 'completed' }, { text: 'b', state: 'pending' }] }, { seq: 3, kind: 'tool', tool: 'Edit', text: 'a.ts' }, { seq: 4, kind: 'ask', ask: 'a_0123456789ab', tool: 'Bash' }])
+    expect(await face()).toMatchObject({ id, state: 'running', machine_name: 'Mac', progress: { done: 1, total: 2, now: 'Edit a.ts', asks: [{ id: 'a_0123456789ab', tool: 'Bash' }] } })
+    await events(id, [{ seq: 5, kind: 'answered', ask: 'a_0123456789ab' }, { seq: 6, kind: 'check', ok: true }, { seq: 7, kind: 'diff', text: 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n-one\n+two and' }, { seq: 8, kind: 'diff', text: '+half\n+three\n' }, { seq: 9, kind: 'done', ok: true }])
+    expect((await face()).progress).toEqual({ done: 1, total: 2, tools: 1, passed: 1, files: 1, add: 2, del: 1 })
   })
 
   it('takes the session of the other harnesses from their answer', async () => {

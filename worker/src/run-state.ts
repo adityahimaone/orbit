@@ -1,6 +1,7 @@
 // What a run does to its card. Both the pages and the computer's connection object use this,
 // so it needs nothing but the database.
 import { noticeStmt } from './notices.ts'
+import { questionOf } from './questions.ts'
 
 export const ACTIVE = "('queued', 'running')"
 /** A card that failed this many times in a row is moved to Failed, to be looked at. */
@@ -14,7 +15,7 @@ export const changed = (db: D1Database) => db.prepare("INSERT INTO meta VALUES (
 /** Ends a run once. A second end of the same run changes nothing. */
 export async function finishRun(db: D1Database, id: string, end: End, now: number) {
   const state = end.ok ? 'done' : end.code === 'stopped' ? 'stopped' : 'failed'
-  const asks = end.ok && end.question ? JSON.stringify(end.question) : ''
+  const asks = end.ok && end.question ? JSON.stringify(questionOf(end.summary, end.question)) : ''
   // Claude Code takes the session id it is given; the other harnesses say theirs at the end.
   const r = await db.prepare(`UPDATE runs SET state = ?, code = ?, summary = ?, denied = ?, usage = ?, question = ?, session = CASE WHEN ? <> '' THEN ? ELSE session END, ended_at = ? WHERE id = ? AND state IN ${ACTIVE}`)
     .bind(state, end.ok ? '' : end.code, asks ? end.summary.replace(/```question[ \t]*\n[\s\S]*?\n[ \t]*```/g, '').trim() : end.summary, JSON.stringify(end.denied), end.usage ? JSON.stringify(end.usage) : '', asks, end.session ?? '', end.session ?? '', now, id).run()

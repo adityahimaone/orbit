@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { send } from '../actions'
 import { api, ApiError, reason } from '../api'
-import { places, targeted, targetOf, type Target } from '../delegate'
+import { fitTarget, harnessInfo, places, targeted, targetOf, type Target } from '../delegate'
 import { age, number } from '../format'
+import { harnessName } from '../harness'
 import { t, tx } from '../i18n'
 import { reload, useLive } from '../live'
+import { modelName } from '../models'
 import type { KanbanDetail, KanbanRunEvent, KanbanRunLog, KanbanTargets } from '../types'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
@@ -12,9 +14,11 @@ import { TextArea } from '../ui/form'
 import { Icon } from '../ui/icons'
 import { Load } from '../ui/kit'
 import { HarnessTag } from './HarnessTag'
+import { Clock } from './KanbanClock'
 import { Diff, NO_MARKS, Review, type Marks, type Reviewing, Shipped } from './KanbanShip'
 import { SkillPick } from './KanbanExtras'
-import { fitTarget, KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
+import { QuestionForm } from './KanbanQuestion'
+import { KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
 
 const base = '/api/m/kanban'
 type Run = KanbanDetail['runs'][number]
@@ -69,24 +73,11 @@ function timeline(events: KanbanRunEvent[]) {
   return out.filter((e) => e.kind !== 'text' || e.text.trim())
 }
 
-/** How long it has been going, or took. */
-function Clock({ run }: { run: Run }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (!active(run)) return
-    const id = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [run.state])
-  if (!run.started_at) return null
-  const s = Math.max(0, Math.floor((active(run) ? now / 1000 : run.ended_at) - run.started_at))
-  return <span className="num">{`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}</span>
-}
-
 function Stats({ run, tools }: { run: Run; tools: number }) {
   const u = run.usage
   return (
     <dl className="runstats">
-      {!!run.started_at && <div><dt>{t('kanban.run.took')}</dt><dd><Clock run={run} /></dd></div>}
+      {!!run.started_at && <div><dt>{t('kanban.run.took')}</dt><dd><Clock from={run.started_at} to={active(run) ? 0 : run.ended_at} /></dd></div>}
       <div><dt>{t('kanban.run.tools')}</dt><dd className="num">{number(tools)}</dd></div>
       {!!u?.turns && <div><dt>{t('kanban.run.turns')}</dt><dd className="num">{number(u.turns)}</dd></div>}
       {!!(u?.in || u?.out) && <div><dt>{t('kanban.run.tokens')}</dt><dd className="num">{t('kanban.run.inOut', { in: number(u.in), out: number(u.out) })}</dd></div>}
@@ -180,31 +171,14 @@ function Output({ card, run, review }: { card: string; run: Run; review?: Review
   )
 }
 
-/** What the harness asked, with its own choices and room for another answer. */
-function Question({ card, run }: { card: KanbanDetail; run: Run }) {
-  const [answer, setAnswer] = useState('')
-  const [busy, setBusy] = useState(false)
-  const reply = async (words: string) => {
-    setBusy(true)
-    if (await send(`${base}/cards/${card.id}/answer`, 'POST', { answer: words }, t('kanban.run.answered'))) setAnswer('')
-    setBusy(false)
-  }
-  return (
-    <form className="ask" onSubmit={(e) => { e.preventDefault(); if (!busy && answer.trim()) void reply(answer) }}>
-      <p className="cardtext"><strong>{run.question!.question}</strong></p>
-      <div className="row">{run.question!.options.map((o) => <Button key={o} type="button" className="btn small" disabled={busy} onClick={() => reply(o)}>{o}</Button>)}</div>
-      <TextArea label={t('kanban.run.answer')} placeholder={t('kanban.run.answerHint')} value={answer} onChange={setAnswer} rows={2} />
-      <div className="row end"><Button type="submit" className="btn" disabled={busy || !answer.trim()}>{t('kanban.run.send')}</Button></div>
-    </form>
-  )
-}
-
 function Start({ card, opinion }: { card: KanbanDetail; opinion: boolean }) {
   const q = useLive<KanbanTargets>(`${base}/targets`)
   const last = targeted(card) ? card : card.runs[0]
   const [chosen, setChosen] = useState<Target>(() => (last ? targetOf(last) : lastTarget()))
   const [note, setNote] = useState(opinion ? t('kanban.ship.opinionNote') : '')
   const [skills, setSkills] = useState(card.skills)
+  // A place that was used before only has to be read, not filled in again.
+  const [changing, setChanging] = useState(false)
   const [resume, setResume] = useState(card.status === 'review' && !opinion)
   const [busy, setBusy] = useState(false)
   return (
@@ -224,8 +198,15 @@ function Start({ card, opinion }: { card: KanbanDetail; opinion: boolean }) {
           setBusy(false)
         }
         return (
-          <form onSubmit={go}>
-            <KanbanTarget value={target} onChange={setChosen} />
+          <form className="kstart" onSubmit={go}>
+            <h3>{t(card.runs.length ? 'kanban.run.again' : 'kanban.run.ready')}</h3>
+            {changing || !chosen.machine ? <KanbanTarget value={target} onChange={(v) => { setChanging(true); setChosen(v) }} /> : (
+              <div className="kplace">
+                <HarnessTag id={target.harness} />
+                <span className="m mono">{[auto ? t('kanban.run.any') : machines.find((m) => m.id === target.machine)?.name, target.workspace, target.model && modelName(target.harness, target.model, harnessInfo(machines, target.machine, target.harness)?.models), target.effort && tx(`kanban.effort.${target.effort}`, target.effort), !online && t('kanban.run.offline')].filter(Boolean).join(' › ')}</span>
+                <Button type="button" className="btn small" onClick={() => setChanging(true)}>{t('kanban.run.change')}</Button>
+              </div>
+            )}
             {!(can && resume) && <SkillPick value={skills} onChange={setSkills} />}
             <TextArea label={t('kanban.run.note')} placeholder={t('kanban.run.noteHint')} value={note} onChange={setNote} rows={2} />
             {can && <div className="row"><Check label={t('kanban.run.resume')} checked={resume} onChange={setResume} /><span>{t('kanban.run.resume')}</span></div>}
@@ -237,45 +218,72 @@ function Start({ card, opinion }: { card: KanbanDetail; opinion: boolean }) {
   )
 }
 
-/** The runs of a card: start one, watch it, stop it, and decide about what it did. */
-export function KanbanRun({ card, readOnly }: { card: KanbanDetail; readOnly: boolean }) {
+/** How a run stands, in words, with the shape that goes with it. */
+const stateIcon = { queued: 'clock', running: 'sync', done: 'okay', failed: 'fail', stopped: 'x' } as const
+const stateWords = (r: Run) => (r.waiting && active(r) ? t('kanban.run.waitingFor') : tx(`kanban.run.state.${r.state}`, r.state))
+const why = (r: Run) => (r.code && r.code !== r.state ? tx(`kanban.run.code.${r.code}`, reason(r.code, r.code)) : '')
+const State = ({ run: r }: { run: Run }) => <span className={`krunstate ${r.state}`}><Icon name={stateIcon[r.state as keyof typeof stateIcon] ?? 'clock'} size={14} />{stateWords(r)}{!!r.attempt && ` · ${t('kanban.run.attempt', { count: r.attempt })}`}</span>
+const place = (r: Run) => [r.machine, r.workspace, r.model && modelName(r.harness, r.model), r.effort && tx(`kanban.effort.${r.effort}`, r.effort)].filter(Boolean).join(' › ')
+
+/** The runs of a card: what is asked of the owner first, then the newest run, then the earlier ones. */
+export function KanbanRun({ card, readOnly, edit }: { card: KanbanDetail; readOnly: boolean; edit: () => void }) {
   const last = card.runs[0]
-  // null: nothing was chosen. In review the newest output, with its changes, is what there is to read.
-  const [open, setOpen] = useState<string | null>(null)
+  const [older, setOlder] = useState(false)
+  /** An earlier run whose output is read. */
+  const [open, setOpen] = useState('')
   const [marks, setMarks] = useState<Marks>(NO_MARKS)
   const [opinion, setOpinion] = useState(0)
-  const review = { marks, set: setMarks }
-  const reviewing = !readOnly && !card.runs.some(active) && card.status === 'review' && card.mode === 'managed' && !!card.runs.length
   const [now] = useState(Date.now)
+  const review = { marks, set: setMarks }
   const going = card.runs.find(active)
-  const shown = going?.id ?? open ?? (card.status === 'review' || card.status === 'waiting_input' ? last?.id : '')
-  const startable = !readOnly && !going && card.mode === 'managed' && ['backlog', 'todo', 'review', 'failed'].includes(card.status)
+  const managed = card.mode === 'managed'
+  const reviewing = !readOnly && !going && card.status === 'review' && managed && !!last
+  const startable = !readOnly && !going && managed && ['backlog', 'todo', 'review', 'failed'].includes(card.status)
+  const asked = !readOnly && !going && card.status === 'waiting_input' ? last?.question : null
+  const when = (r: Run) => age(r.created_at, Math.max(now, r.created_at * 1000))
+  const start = startable && <Start key={opinion} card={card} opinion={opinion > 0} />
   return (
     <>
-      <h3>{t('kanban.run.title')}</h3>
-      {card.mode !== 'managed' && <p className="m">{t('kanban.run.managed')}</p>}
-      {!!card.runs.length && (
-        <ul className="offers list">
-          {card.runs.map((r) => (
-            <li key={r.id}>
-              <div>
-                <p>{r.waiting && active(r) ? t('kanban.run.waitingFor') : tx(`kanban.run.state.${r.state}`, r.state)}{!!r.attempt && ` · ${t('kanban.run.attempt', { count: r.attempt })}`}{r.code && r.code !== r.state && ` · ${tx(`kanban.run.code.${r.code}`, reason(r.code, r.code))}`}</p>
-                <p className="m"><HarnessTag id={r.harness} /> {[r.machine, r.workspace, r.model, r.effort].filter(Boolean).join(' · ')} · {age(r.created_at, Math.max(now, r.created_at * 1000))}</p>
-                {r.summary && <p className="cardtext">{r.summary}</p>}
-                {!!r.denied.length && <p className="m cardtext">{t('kanban.run.denied')}{'\n'}{r.denied.join('\n')}</p>}
-              </div>
-              {active(r)
-                ? <Button type="button" className="btn small" onClick={() => send(`${base}/cards/${card.id}/stop`, 'POST', undefined, t('kanban.run.stopping'))}>{t('kanban.run.stop')}</Button>
-                : !going && <Button type="button" className="btn small" aria-expanded={shown === r.id} onClick={() => setOpen(shown === r.id ? '' : r.id)}>{t(shown === r.id ? 'kanban.run.hide' : 'kanban.run.show')}</Button>}
-            </li>
-          ))}
-        </ul>
+      {!managed && <div className="kplace"><p className="m">{t('kanban.run.managed')}</p>{!readOnly && <Button type="button" className="btn small" onClick={edit}>{t('kanban.run.hand')}</Button>}</div>}
+      {asked && <section className="kcall"><h3>{t('kanban.ask.questionTitle')}</h3><QuestionForm key={last.id} card={card.id} question={asked} interview={card.interview} /></section>}
+      {card.status !== 'review' && start}
+      {last && (
+        <section className="krun">
+          <header>
+            <State run={last} />
+            <span className="m">{when(last)}</span>
+            {active(last) && !readOnly && <Button type="button" className="btn small" onClick={() => send(`${base}/cards/${card.id}/stop`, 'POST', undefined, t('kanban.run.stopping'))}>{t('kanban.run.stop')}</Button>}
+          </header>
+          <p className="kwith"><HarnessTag id={last.harness} /><span className="m mono">{place(last)}</span></p>
+          {why(last) && <p className="kstate bad">{why(last)}</p>}
+          {last.summary && <p className="cardtext">{last.summary}</p>}
+          {!!last.denied.length && <p className="m cardtext">{t('kanban.run.denied')}{'\n'}{last.denied.join('\n')}</p>}
+          <Output key={last.id} card={card.id} run={last} review={reviewing ? review : undefined} />
+        </section>
       )}
-      {card.runs.filter((r) => r.id === shown).map((r) => <Output key={r.id} card={card.id} run={r} review={reviewing && r.id === last.id ? review : undefined} />)}
-      {!readOnly && !going && card.status === 'waiting_input' && last?.question && <Question card={card} run={last} />}
       {reviewing && <Review card={card} review={review} onOpinion={() => setOpinion((n) => n + 1)} />}
       {!readOnly && !going && <Shipped card={card} />}
-      {startable && <Start key={opinion} card={card} opinion={opinion > 0} />}
+      {card.status === 'review' && start}
+      {card.runs.length > 1 && (
+        <section>
+          <Button type="button" className="btn small" aria-expanded={older} onClick={() => setOlder(!older)}><Icon name={older ? 'down' : 'right'} size={14} />{t('kanban.run.earlier', { count: card.runs.length - 1 })}</Button>
+          {older && (
+            <ul className="offers list">
+              {card.runs.slice(1).map((r) => (
+                <li key={r.id}>
+                  <div>
+                    <p><State run={r} />{why(r) && ` · ${why(r)}`}</p>
+                    <p className="m">{`${harnessName(r.harness)} · ${place(r)} · ${when(r)}`}</p>
+                    {r.summary && <p className="cardtext">{r.summary}</p>}
+                    {open === r.id && <Output card={card.id} run={r} />}
+                  </div>
+                  <Button type="button" className="btn small" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? '' : r.id)}>{t(open === r.id ? 'kanban.run.hide' : 'kanban.run.show')}</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </>
   )
 }

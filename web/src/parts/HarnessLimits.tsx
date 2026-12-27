@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { send } from '../actions'
 import { t } from '../i18n'
+import { modelsOf } from '../models'
 import type { KanbanComputers, KanbanLimits } from '../types'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { TextField } from '../ui/form'
 import { Picker } from '../ui/picker'
 import { Chips } from './KanbanExtras'
+import { modelChoices } from './KanbanTarget'
 import { HarnessTag } from './HarnessTag'
 
 type Machine = KanbanComputers['machines'][number]
@@ -40,7 +42,7 @@ function Limit({ m, harness }: { m: Machine; harness: string }) {
             <TextField label={t('kanban.limits.quietFrom')} placeholder="22:00" value={v.quiet_from} onChange={(quiet_from) => setV({ ...v, quiet_from })} maxLength={5} autoComplete="off" />
             <TextField label={t('kanban.limits.quietTo')} placeholder="07:00" value={v.quiet_to} onChange={(quiet_to) => setV({ ...v, quiet_to })} maxLength={5} autoComplete="off" />
             <Picker label={t('kanban.limits.models')} custom value="" onChange={(x) => x && !v.models.includes(x) && setV({ ...v, models: [...v.models, x] })}
-              options={[['', t('kanban.limits.anyModel')] as const, ...(info?.models ?? []).filter((x) => !v.models.includes(x.id)).map((x) => [x.id, x.id] as const)]} />
+              options={[['', t('kanban.limits.anyModel')], ...modelChoices(harness, modelsOf(harness, info?.models ?? []).filter((x) => !v.models.includes(x.id))).slice(1)]} />
           </div>
           <Chips items={v.models} remove={(x) => setV({ ...v, models: v.models.filter((y) => y !== x) })} />
           <p className="m">{t('kanban.limits.note')}</p>

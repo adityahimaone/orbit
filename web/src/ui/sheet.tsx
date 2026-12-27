@@ -4,11 +4,11 @@ import { t } from '../i18n'
 import { Icon } from './icons'
 
 /** A panel from the right edge for one record's details. */
-export function SidePanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function SidePanel({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   return (
     <Drawer open side="right" onOpenChange={(open) => !open && onClose()}>
       <DrawerBackdrop />
-      <DrawerContent className="panel">
+      <DrawerContent className={`panel ${className}`}>
         <header>
           <DrawerTitle>{title}</DrawerTitle>
           <DrawerClose className="icon" aria-label={t('common.close')}><Icon name="x" size={16} /></DrawerClose>

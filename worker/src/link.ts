@@ -10,6 +10,7 @@ import { computerScan } from './security/store.ts'
 import { termSocket, Terminals, terminalOffer } from './terminal.ts'
 import type { Env } from './env.ts'
 import { ACTIVE, changed, finishRun } from './run-state.ts'
+import { type Progress, progressOf, urgent } from './run-progress.ts'
 import { flush, retry } from './run-queue.ts'
 
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
@@ -228,7 +229,7 @@ export class LinkHub {
       if (!keys.length) break
       await this.state.storage.delete(keys)
     }
-    await this.state.storage.delete(`n:${run}`)
+    await this.state.storage.delete([`n:${run}`, `p:${run}`])
   }
 
   /** Stores what a computer says about a run of its own, once, and confirms it. */
@@ -253,6 +254,7 @@ export class LinkHub {
     const started = fresh.find((e) => e.kind === 'started')
     if (started) await db.batch([db.prepare("UPDATE runs SET state = 'running', started_at = ?, branch = ? WHERE id = ? AND state = 'queued'").bind(seconds(), (started.text ?? '').slice(0, 100), m.id), changed(db)])
     const end = fresh.find((e) => e.kind === 'done')
+    const news = await this.progress(m.id, fresh)
     if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], usage: end.usage, session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
 
     // A run that waits for a yes is news: it stops until there is one.
@@ -267,7 +269,20 @@ export class LinkHub {
     await this.state.storage.put({ [`n:${m.id}`]: { seq: last, size }, ...(seen.size < MAX_RUN || end ? { [`e:${m.id}:${at(last)}`]: fresh } : {}) })
     confirm()
     for (const done of this.readers.get(m.id) ?? []) done()
-    if (started || end || fresh.some((e) => e.kind === 'ask' || e.kind === 'answered')) await poke(this.env)
+    if (started || end || news) await poke(this.env)
+  }
+
+  /** Keeps how far a run is for the board. A step that is like the last one is written at most every few seconds. */
+  private async progress(run: string, events: RunEvent[]): Promise<boolean> {
+    const at = `p:${run}`
+    const before = (await this.state.storage.get<{ p: Progress; at: number }>(at)) ?? { p: {}, at: 0 }
+    const p = progressOf(before.p, events)
+    if (JSON.stringify(p) === JSON.stringify(before.p)) return false
+    const due = events.some(urgent) || now() - before.at > 8000
+    await this.state.storage.put({ [at]: { p, at: due ? now() : before.at } })
+    if (!due) return false
+    await this.env.DB.batch([this.env.DB.prepare('UPDATE runs SET progress = ? WHERE id = ?').bind(JSON.stringify(p), run), changed(this.env.DB)])
+    return true
   }
 
   private async drop(code: number, reason: string) {

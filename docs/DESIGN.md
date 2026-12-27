@@ -81,7 +81,8 @@ browser controls, tooltips or dialogs: use `web/src/ui/` (`lint.test.ts` enforce
 
 ## Dialogs
 
-Widths: 420 px (confirm), 560 px (form), 720 px (wide form, two columns from 800 px up). The body scrolls, never
+Widths: 420 px (confirm), 560 px (form), 720 px (wide form, two columns from 800 px up), 1040 px (the card
+composer: writing on the left, settings on the right; full screen under 560 px). The body scrolls, never
 the page. Long forms keep their actions in a sticky footer. Esc closes and focus returns to the trigger.
 
 ## Tables

@@ -43,6 +43,11 @@ const paths = {
   fail: <path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 7.5v5.5M12 16.3h.01" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   undo: <path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
+  clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.500V12l3 2" /></>,
+  flag: <path d="M6 21V4h11l-2.500 4L17 12H6" />,
+  chat: <path d="M5 5h14v11h-8l-4 4v-4H5z" />,
+  play: <path d="M8 5.500l10 6.500-10 6.500z" />,
+  copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
   external: <path d="M14 5h5v5M10 14L19 5M19 13v6H5V5h6" />,
 }
 
