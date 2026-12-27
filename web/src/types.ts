@@ -109,11 +109,12 @@ export type KanbanUsage = { in: number; out: number; turns: number; cost: number
 export type KanbanRunEvent = { steps?: { text: string; state: string }[]; usage?: KanbanUsage; seq: number; kind: 'queued' | 'started' | 'text' | 'tool' | 'plan' | 'check' | 'note' | 'diff' | 'done'; at?: number; ok?: boolean; text?: string; tool?: string; code?: string }
 export type KanbanRunLog = { run: KanbanRunInfo; events: KanbanRunEvent[]; online: boolean }
 export type KanbanHarness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
-export type KanbanTargets = { machines: { id: string; name: string; online: boolean; harnesses?: KanbanHarness[]; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; defaults?: { harness: string; model: string; effort: string } }[] }[] }
+export type KanbanTargets = { machines: { id: string; name: string; online: boolean; harnesses?: KanbanHarness[]; off?: string[]; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; defaults?: { harness: string; model: string; effort: string } }[] }[] }
 export type KanbanWorkspaces = KanbanTargets & { recent: { machine: string; workspace: string; runs: number; last: number }[] }
 export type KanbanListedRun = { id: string; card_id: string; machine: string; machine_name: string; workspace: string; harness: string; state: string; code: string; created_at: number; question: string; title: string; status: CardStatus; board_id: string; board: string; emoji: string }
 export type KanbanOverview = { waiting: KanbanListedRun[]; active: KanbanListedRun[]; recent: KanbanListedRun[] }
-export type KanbanComputers = { machines: (KanbanTargets['machines'][number] & { host?: string; manage: string; version: string; seen_at: number; parallel: number; stats: { harness: string; done: number; failed: number; stopped: number; active: number; last_failure: { code: string; at: number } | null }[] })[] }
+export type KanbanLimits = { harness: string; enabled: boolean; day: number; at_once: number; minutes: number; turns: number; budget: number; models: string[]; quiet_from: string; quiet_to: string; tz: string }
+export type KanbanComputers = { machines: (KanbanTargets['machines'][number] & { host?: string; manage: string; version: string; seen_at: number; parallel: number; limits?: KanbanLimits[]; stats: { harness: string; done: number; failed: number; stopped: number; active: number; last_failure: { code: string; at: number } | null }[] })[] }
 export type KanbanDetail = KanbanCard & {
   runs: KanbanRunInfo[]
   files: { id: number; name: string; size: number }[]

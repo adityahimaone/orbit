@@ -19,7 +19,7 @@ export type Harness = { id: string; version: string; models: { id: string; label
 export type Step = { text: string; state: string }
 export type Usage = { in: number; out: number; turns: number; cost: number }
 export type RunEvent = { steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
-export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; effort: string; files: { name: string; data: string }[] }
+export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; effort: string; minutes?: number; turns?: number; budget?: number; files: { name: string; data: string }[] }
 export type Review = { workspace: string; card: string; action: 'approve' | 'discard' | 'push'; title: string; message?: string; paths?: string[]; push?: boolean }
 
 /** The computer sends "ping" every 25 seconds. Longer silence than this means it is gone. */

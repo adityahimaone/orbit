@@ -53,7 +53,7 @@ export function KanbanTarget({ value, onChange, optional }: { value: Target; onC
     const d = to.workspace !== value.workspace || to.machine !== value.machine ? places(machines).find((x) => x.id === to.machine && x.w.id === to.workspace)?.w.defaults : undefined
     onChange(d?.harness ? fitTarget(machines, { ...to, ...d }) : to)
   }
-  const harnesses = keep((at?.w.harness ?? []).map((h) => [h, installed(h) ? harnessName(h) : `${harnessName(h)} (${t('kanban.run.notInstalled')})`] as const), value.harness, harnessName(value.harness))
+  const harnesses = keep((at?.w.harness ?? []).map((h) => [h, own?.off?.includes(h) ? `${harnessName(h)} (${t('kanban.limits.isOff')})` : installed(h) ? harnessName(h) : `${harnessName(h)} (${t('kanban.run.notInstalled')})`] as const), value.harness, harnessName(value.harness))
   const byDefault = ['', t('kanban.run.byDefault')] as const
 
   return (

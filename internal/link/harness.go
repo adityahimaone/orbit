@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -104,6 +105,9 @@ func arguments(w Workspace, s Spec) []string {
 		if s.Resume {
 			args = append(args, "--resume", s.Session)
 		}
+		if s.Turns > 0 {
+			args = append(args, "--max-turns", strconv.Itoa(s.Turns))
+		}
 		return append(args, choice(s)...)
 	case "agy":
 		// The task is one line of JSON on standard input. A prompt given with -p would be dropped.
@@ -124,6 +128,12 @@ func arguments(w Workspace, s Spec) []string {
 		args = append(args, "--resume", s.Session)
 	} else {
 		args = append(args, "--session-id", s.Session)
+	}
+	if s.Turns > 0 {
+		args = append(args, "--max-turns", strconv.Itoa(s.Turns))
+	}
+	if s.Budget > 0 {
+		args = append(args, "--max-budget-usd", strconv.FormatFloat(s.Budget, 'f', 2, 64))
 	}
 	return append(args, choice(s)...)
 }

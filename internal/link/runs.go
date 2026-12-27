@@ -121,16 +121,20 @@ func (w Workspace) check() error {
 
 // Spec is what Orbit asks for.
 type Spec struct {
-	ID        string       `json:"-"`
-	Workspace string       `json:"workspace,omitempty"`
-	Harness   string       `json:"harness,omitempty"`
-	Prompt    string       `json:"prompt,omitempty"`
-	Session   string       `json:"session,omitempty"`
-	Resume    bool         `json:"resume,omitempty"`
-	Model     string       `json:"model,omitempty"`
-	Effort    string       `json:"effort,omitempty"`
-	Card      string       `json:"card,omitempty"`
-	Files     []Attachment `json:"files,omitempty"`
+	ID        string `json:"-"`
+	Workspace string `json:"workspace,omitempty"`
+	Harness   string `json:"harness,omitempty"`
+	Prompt    string `json:"prompt,omitempty"`
+	Session   string `json:"session,omitempty"`
+	Resume    bool   `json:"resume,omitempty"`
+	Model     string `json:"model,omitempty"`
+	Effort    string `json:"effort,omitempty"`
+	// Limits the owner set in Orbit. They can only make a run shorter or cheaper.
+	Minutes int          `json:"minutes,omitempty"`
+	Turns   int          `json:"turns,omitempty"`
+	Budget  float64      `json:"budget,omitempty"`
+	Card    string       `json:"card,omitempty"`
+	Files   []Attachment `json:"files,omitempty"`
 }
 
 // Event is one thing that happened in a run. They are numbered, so that Orbit gets each once.
@@ -289,6 +293,7 @@ func (r *Runner) refuse(s Spec) string {
 		s.Effort != "" && !slices.Contains(efforts[s.Harness], s.Effort),
 		s.Card != "" && !cardRe.MatchString(s.Card),
 		strings.TrimSpace(s.Prompt) == "" || len(s.Prompt) > maxPrompt,
+		s.Minutes < 0 || s.Turns < 0 || s.Turns > 500 || s.Budget < 0 || s.Budget > 1000,
 		!goodFiles(s.Files):
 		return "bad_request"
 	case len(r.runs) >= maxKnown:
@@ -341,7 +346,11 @@ func (r *Runner) next() {
 			continue
 		}
 		r.queue = slices.Delete(r.queue, i, i+1)
-		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(r.cfg.Minutes)*time.Minute)
+		minutes := r.cfg.Minutes
+		if u.spec.Minutes > 0 {
+			minutes = min(minutes, u.spec.Minutes)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(minutes)*time.Minute)
 		u.running, u.cancel = true, cancel
 		r.busy[key] = true
 		r.active++

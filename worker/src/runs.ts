@@ -1,6 +1,7 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
 import { record } from './audit.ts'
+import { caps, refusal, saveLimits, type Limits } from './harness-limits.ts'
 import { readSkill } from './skills.ts'
 import type { Harness, RunEvent, RunOffer, Usage } from './link.ts'
 import { addComment, board, card, MAX_SKILLS, moveCard, OWNER } from './modules/kanban.ts'
@@ -78,8 +79,10 @@ const catalogued = (s: string) => (s ? (JSON.parse(s) as Harness[]) : [])
 export async function targets(reg: Registry) {
   const { results } = await reg.db.prepare("SELECT id, name, runs, catalog FROM machines WHERE enabled = 1 AND runs <> '' ORDER BY name").all<{ id: string; name: string; runs: string; catalog: string }>()
   const prefs = await workspacePrefs(reg)
+  const { results: off } = await reg.db.prepare('SELECT machine, harness FROM harness_limits WHERE enabled = 0').all<{ machine: string; harness: string }>()
   return Promise.all(results.map(async (m) => ({
     id: m.id, name: m.name, online: await online(reg, m.id), harnesses: catalogued(m.catalog),
+    off: off.filter((o) => o.machine === m.id).map((o) => o.harness),
     workspaces: (JSON.parse(m.runs) as RunOffer).workspaces.map((w) => {
       const p = prefs.find((x) => x.machine === m.id && x.workspace === w.id)
       return p ? { ...w, defaults: { harness: p.harness, model: p.model, effort: p.effort } } : w
@@ -113,11 +116,13 @@ export async function computers(reg: Registry) {
   const counts = (await reg.db.prepare(`SELECT machine, harness, COUNT(CASE WHEN state = 'done' THEN 1 END) AS done, COUNT(CASE WHEN state = 'failed' THEN 1 END) AS failed, COUNT(CASE WHEN state = 'stopped' THEN 1 END) AS stopped, COUNT(CASE WHEN state IN ${ACTIVE} THEN 1 END) AS active
     FROM runs WHERE created_at > ? OR state IN ${ACTIVE} GROUP BY machine, harness ORDER BY harness`).bind(since).all<{ machine: string; harness: string; done: number; failed: number; stopped: number; active: number }>()).results
   const failures = (await reg.db.prepare("SELECT machine, harness, code, MAX(ended_at) AS at FROM runs WHERE state = 'failed' AND created_at > ? GROUP BY machine, harness").bind(since).all<{ machine: string; harness: string; code: string; at: number }>()).results
+  const { results: limits } = await reg.db.prepare('SELECT * FROM harness_limits').all<Limits>()
   return Promise.all(results.map(async (m) => {
     const offer = m.runs ? (JSON.parse(m.runs) as RunOffer) : null
     return {
       id: m.id, name: m.name, host: m.host, manage: m.manage, version: m.version, seen_at: m.seen_at, online: await online(reg, m.id),
       parallel: offer?.parallel ?? 0, workspaces: offer?.workspaces ?? [], harnesses: catalogued(m.catalog),
+      limits: limits.filter((l) => l.machine === m.id).map(({ machine: _, models, enabled, ...l }) => ({ ...l, enabled: !!enabled, models: JSON.parse(models) as string[] })),
       stats: counts.filter((c) => c.machine === m.id).map(({ machine: _, ...c }) => {
         const f = failures.find((x) => x.machine === m.id && x.harness === c.harness)
         return { ...c, last_failure: f ? { code: f.code, at: f.at } : null }
@@ -164,6 +169,8 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   // An effort is one the computer listed. An orbit-link without a catalogue takes none, and no model for dsh.
   const has = catalogued(m!.catalog).find((h) => h.id === harness)
   if ((effort && !has?.efforts.includes(effort)) || (model && harness === 'dsh' && !has)) throw new HttpError(400, 'invalid_input')
+  const no = await refusal(reg.db, machine, harness, model, reg.now())
+  if (no) throw new HttpError(409, no)
   if (b.wait !== true && !(await online(reg, machine))) throw new HttpError(409, 'machine_offline')
 
   // Going on with a session only works where that session is.
@@ -194,7 +201,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     if (await busy(reg, key)) throw new HttpError(409, 'card_running')
     throw e
   }
-  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, effort, files }))) {
+  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, effort, ...(await caps(reg.db, machine, harness)), files }))) {
     if (b.wait !== true) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
     else {
       await reg.db.prepare('UPDATE runs SET waiting = 1 WHERE id = ?').bind(id).run()
@@ -207,7 +214,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
 
 /** Of the computers that offer this folder and harness and are there, the one with least to do. */
 async function freest(reg: Registry, workspace: string, harness: string) {
-  const offer = (await targets(reg)).filter((m) => m.online && m.workspaces.some((w) => w.id === workspace && w.harness.includes(harness)))
+  const offer = (await targets(reg)).filter((m) => m.online && !m.off.includes(harness) && m.workspaces.some((w) => w.id === workspace && w.harness.includes(harness)))
   if (!offer.length) throw new HttpError(409, 'machine_offline')
   const { results } = await reg.db.prepare(`SELECT machine, COUNT(*) AS n FROM runs WHERE state IN ${ACTIVE} GROUP BY machine`).all<{ machine: string; n: number }>()
   const load = new Map(results.map((r) => [r.machine, r.n]))
@@ -333,6 +340,14 @@ export const runReads: Read[] = [
 ]
 
 export const runWrites: Write[] = [
+  // Loosening a limit lets more run on a computer, so this asks for the passkey.
+  { method: 'PUT', path: /^harness\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, fresh: true, run: async (reg, [machine, harness], req) => {
+    if (!(await reg.db.prepare('SELECT 1 FROM machines WHERE id = ?').bind(machine).first())) throw new HttpError(404, 'not_found')
+    const b = await body(req, 8 * 1024)
+    await record(reg.db, reg.now(), OWNER, 'kanban.harness.limits', `${machine}/${harness}${b.enabled === false ? ' off' : ''}`)
+    await saveLimits(reg.db, machine, harness, b)
+    return json({ ok: true })
+  } },
   { method: 'PUT', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, run: async (reg, [machine, workspace], req) => { await savePrefs(reg, machine, workspace, await body(req, 4 * 1024)); return json({ ok: true }) } },
   // Code runs on a computer of the owner, so this needs a new passkey login. Stopping does not.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => {

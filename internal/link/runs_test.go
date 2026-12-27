@@ -303,3 +303,10 @@ func TestANewCheckOpens(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 }
+
+func TestLimitsOfOrbit(t *testing.T) {
+	a := arguments(Workspace{Permission: "plan"}, Spec{Harness: "claude", Session: uuid, Turns: 5, Budget: 0.5})
+	if got := strings.Join(a, " "); !strings.Contains(got, "--max-turns 5 --max-budget-usd 0.50") {
+		t.Fatal(got)
+	}
+}

@@ -1095,6 +1095,10 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .runlog.diff .noted{margin:var(--sp-1) 0;padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);background:var(--s1);font-family:var(--sans);white-space:pre-wrap}
 .noteform{display:flex;align-items:flex-end;gap:var(--sp-2);margin:var(--sp-1) 0;white-space:normal;font-family:var(--sans)}
 .noteform .field{flex:1;margin:0}
+.list>li.limit{display:block}
+.limit .row{flex-wrap:wrap;gap:var(--sp-2)}
+.limit .row .btn{margin-left:auto}
+.limit form{margin-top:var(--sp-3)}
 .kdetail .field{margin:var(--sp-2) 0}
 .runlog{max-height:340px;overflow:auto;margin:var(--sp-2) 0 var(--sp-4);padding:12px;font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--s2);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .runlog .tool{color:var(--ink3)}
