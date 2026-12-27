@@ -57,7 +57,16 @@ export function Graph({ map, nodes, links, current, onOpen, label }: { map: Vaul
   return (
     <div className="graph">
       <canvas
-        ref={canvas} role="img" aria-label={label}
+        ref={canvas} role="img" aria-label={label} tabIndex={0}
+        // Arrows move the picture and + or - zoom it, so that dragging is not the only way.
+        onKeyDown={(e) => {
+          const move = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key]
+          if (move) setView({ ...shown, x: shown.x + move[0], y: shown.y + move[1] })
+          else if (e.key === '+' || e.key === '=') zoom(1.25)
+          else if (e.key === '-') zoom(0.8)
+          else return
+          e.preventDefault()
+        }}
         onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, moved: false }; e.currentTarget.setPointerCapture(e.pointerId) }}
         onPointerMove={(e) => {
           const d = drag.current
