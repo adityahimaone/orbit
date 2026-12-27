@@ -1045,7 +1045,7 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .pickpop [data-slot=command-list]{max-height:min(280px,40vh);overflow-y:auto;padding-top:var(--sp-1)}
 .pickpop [data-slot=command-item]{display:flex;align-items:center;gap:var(--sp-2);min-height:36px;padding:0 var(--sp-2);border-radius:var(--r-sm);cursor:pointer;font-weight:400}
 .pickpop [data-slot=command-item]>span{flex:1;min-width:0;overflow-wrap:anywhere}
-.pickpop [data-slot=command-item][data-highlighted]{background:var(--s2)}
+.pickpop [data-slot=command-item][data-highlighted]{background:var(--s2);color:var(--ink)}
 .pickempty{padding:var(--sp-3);margin:0}
 @media(pointer:coarse){.pickpop [data-slot=command-item]{min-height:40px}}
 .runwith{display:grid;gap:var(--sp-2) var(--sp-3);grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:var(--sp-2) 0}
@@ -1053,9 +1053,11 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .modal.composer{width:min(720px,calc(100% - 32px))}
 .composer form{display:flex;flex-direction:column;gap:var(--sp-3)}
 .composer .runwith{margin:0;padding:var(--sp-3);background:var(--s2);border-radius:var(--r-md)}
+.composer .runwith:empty{display:none}
+.select>.hdot+*{margin-right:auto}
 .composerfoot{position:sticky;bottom:-20px;background:var(--s1);padding:var(--sp-3) 0;margin-bottom:-20px;border-top:1px solid var(--line)}
 .panel:has(.kdetail){width:min(720px,100%)}
-.runstats{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);margin:var(--sp-2) 0}
+dl.runstats{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);margin:var(--sp-3) 0 var(--sp-2)}
 .runstats dt{font-size:var(--t-xs);color:var(--ink3)}
 .runstats dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .runplan{list-style:none;margin:var(--sp-2) 0;padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);background:var(--s2);border-radius:var(--r-md)}
@@ -1084,7 +1086,7 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .runchecks .bad .ic{color:var(--dng)}
 .difffiles{list-style:none;margin:var(--sp-2) 0 var(--sp-4);padding:0;display:flex;flex-direction:column;gap:var(--sp-1)}
 .difffile{display:flex;align-items:center;gap:var(--sp-2);min-height:36px}
-.difffile .textlink{display:flex;align-items:center;gap:var(--sp-1);flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;text-decoration:none;font-family:var(--mono);font-size:var(--t-xs)}
+.difffile .textlink{display:flex;align-items:center;justify-content:flex-start;gap:var(--sp-1);flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;text-decoration:none;font-family:var(--mono);font-size:var(--t-xs)}
 .difffile .added{color:var(--ok)}
 .difffile .removed{color:var(--dng)}
 .difffiles .runlog{margin:var(--sp-1) 0}
@@ -1108,6 +1110,8 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .runlog{max-height:340px;overflow:auto;margin:var(--sp-2) 0 var(--sp-4);padding:12px;font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--s2);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .runlog .tool{color:var(--ink3)}
 .runlog.diff{white-space:pre;overflow-wrap:normal}
+.runlog.diff .noteform{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-2);margin:var(--sp-2) 0;white-space:normal;font-family:var(--sans);text-align:left}
+.runlog.diff .noteform .btn{align-self:flex-start}
 .runlog.diff .head{color:var(--ink3);font-weight:600}
 .runlog.diff .add{color:var(--ok)}
 .runlog.diff .del{color:var(--dng)}

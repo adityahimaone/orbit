@@ -26,7 +26,7 @@ const mark = (l: string) => (/^(index |new file|deleted file|\+\+\+|---)/.test(l
 function NoteForm({ onSave }: { onSave: (note: string) => void }) {
   const [note, setNote] = useState('')
   return (
-    <form className="noteform" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (note.trim()) onSave(note.trim()) }}>
+    <form className="noteform" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (!note.trim()) return; e.currentTarget.parentElement?.querySelector<HTMLElement>('.diffline')?.focus(); onSave(note.trim()) }}>
       <TextField label={t('kanban.ship.note')} value={note} onChange={setNote} maxLength={500} autoFocus autoComplete="off" />
       <Button type="submit" className="btn small" disabled={!note.trim()}>{t('kanban.ship.addNote')}</Button>
     </form>
