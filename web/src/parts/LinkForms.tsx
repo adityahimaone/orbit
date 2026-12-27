@@ -10,7 +10,7 @@ import { Icon } from '../ui/icons'
 import { Card } from '../ui/kit'
 import { Picker } from '../ui/picker'
 
-const HARNESSES = ['claude', 'cmd', 'dsh']
+const HARNESSES = ['claude', 'agy', 'cmd', 'dsh']
 const PERMISSIONS = ['plan', 'default', 'accept-edits', 'full'] as const
 const plain = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'none' } as const
 

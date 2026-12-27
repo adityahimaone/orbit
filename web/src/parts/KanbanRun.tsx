@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { act, send } from '../actions'
 import { api, ApiError, reason } from '../api'
-import { places, targeted, targetOf } from '../delegate'
+import { places, targeted, targetOf, type Target } from '../delegate'
 import { said, startCard } from '../delegateRun'
 import { age } from '../format'
 import { t, tx } from '../i18n'
@@ -9,9 +9,10 @@ import { reload, useLive } from '../live'
 import type { KanbanDetail, KanbanRunEvent, KanbanRunLog, KanbanTargets } from '../types'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
-import { TextArea, TextField } from '../ui/form'
+import { TextArea } from '../ui/form'
 import { Confirm, Load } from '../ui/kit'
-import { Picker } from '../ui/picker'
+import { HarnessTag } from './HarnessTag'
+import { fitTarget, KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
 
 const base = '/api/m/kanban'
 type Run = KanbanDetail['runs'][number]
@@ -148,36 +149,32 @@ function Review({ card }: { card: KanbanDetail }) {
 function Start({ card }: { card: KanbanDetail }) {
   const q = useLive<KanbanTargets>(`${base}/targets`)
   const last = targeted(card) ? card : card.runs[0]
-  const [place, setPlace] = useState(last ? `${last.machine}/${last.workspace}` : '')
-  const [harness, setHarness] = useState(last?.harness ?? '')
-  const [model, setModel] = useState(last?.model ?? '')
+  const [chosen, setChosen] = useState<Target>(() => (last ? targetOf(last) : lastTarget()))
   const [note, setNote] = useState('')
   const [resume, setResume] = useState(card.status === 'review')
   const [busy, setBusy] = useState(false)
   return (
     <Load q={q}>
       {({ machines }) => {
-        const all = places(machines)
-        if (!all.length) return <p className="m">{t('kanban.run.none')}</p>
-        const at = all.find((x) => x.key === place) ?? all.find((x) => x.online) ?? all[0]
-        const tool = at.w.harness.includes(harness) ? harness : at.w.harness[0]
-        const can = card.runs.some((r) => r.started_at && r.machine === at.id && r.workspace === at.w.id && r.harness === tool)
+        const target = fitTarget(machines, chosen)
+        if (!target.machine) return <p className="m">{t('kanban.run.none')}</p>
+        const auto = target.machine === 'auto'
+        const online = places(machines).find((x) => x.id === target.machine && x.w.id === target.workspace)!.online
+        const can = card.runs.some((r) => r.started_at && r.machine === target.machine && r.workspace === target.workspace && r.harness === target.harness)
         const go = async (e: FormEvent) => {
           e.preventDefault()
           setBusy(true)
+          keepTarget(target)
           // A computer that is away keeps its turn: the run is sent when it connects.
-          if (await send(`${base}/cards/${card.id}/run`, 'POST', { machine: at.id, workspace: at.w.id, harness: tool, model: tool === 'dsh' ? '' : model.trim(), note, resume: can && resume, wait: at.id !== 'auto' }, t(at.online ? 'kanban.run.started' : 'kanban.run.held'))) setNote('')
+          if (await send(`${base}/cards/${card.id}/run`, 'POST', { ...target, note, resume: can && resume, wait: !auto }, t(online ? 'kanban.run.started' : 'kanban.run.held'))) setNote('')
           setBusy(false)
         }
         return (
           <form onSubmit={go}>
-            <Picker label={t('kanban.run.where')} value={at.key} onChange={setPlace} options={all.map((x) => [x.key, `${x.name ?? t('kanban.run.any')} · ${x.w.id}${x.online ? '' : ` (${t('kanban.run.offline')})`}`] as const)} />
-            {at.w.harness.length > 1 && <Picker label={t('kanban.run.harness')} value={tool} onChange={setHarness} options={at.w.harness.map((h) => [h, h] as const)} />}
-            <p className="m">{tx(`kanban.run.permission.${at.w.permission}`, at.w.permission)}</p>
-            {tool !== 'dsh' && <TextField label={t('kanban.run.model')} value={model} onChange={setModel} maxLength={60} autoComplete="off" />}
+            <KanbanTarget value={target} onChange={setChosen} />
             <TextArea label={t('kanban.run.note')} placeholder={t('kanban.run.noteHint')} value={note} onChange={setNote} rows={2} />
             {can && <div className="row"><Check label={t('kanban.run.resume')} checked={resume} onChange={setResume} /><span>{t('kanban.run.resume')}</span></div>}
-            <div className="row end"><Button type="submit" className="btn" disabled={busy || (!at.online && at.id === 'auto')}>{t(at.online || at.id === 'auto' ? 'kanban.run.start' : 'kanban.run.startLater')}</Button></div>
+            <div className="row end"><Button type="submit" className="primary" disabled={busy || (!online && auto)}>{t(online || auto ? 'kanban.run.start' : 'kanban.run.startLater')}</Button></div>
           </form>
         )
       }}
@@ -204,7 +201,7 @@ export function KanbanRun({ card, readOnly }: { card: KanbanDetail; readOnly: bo
             <li key={r.id}>
               <div>
                 <p>{r.waiting && active(r) ? t('kanban.run.waitingFor') : tx(`kanban.run.state.${r.state}`, r.state)}{!!r.attempt && ` · ${t('kanban.run.attempt', { count: r.attempt })}`}{r.code && r.code !== r.state && ` · ${tx(`kanban.run.code.${r.code}`, reason(r.code, r.code))}`}</p>
-                <p className="m">{r.machine} · {r.workspace} · {r.harness} · {age(r.created_at, Math.max(now, r.created_at * 1000))}</p>
+                <p className="m"><HarnessTag id={r.harness} /> {[r.machine, r.workspace, r.model, r.effort].filter(Boolean).join(' · ')} · {age(r.created_at, Math.max(now, r.created_at * 1000))}</p>
                 {r.summary && <p className="cardtext">{r.summary}</p>}
                 {!!r.denied.length && <p className="m cardtext">{t('kanban.run.denied')}{'\n'}{r.denied.join('\n')}</p>}
               </div>

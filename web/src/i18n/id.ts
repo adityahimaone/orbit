@@ -12,7 +12,7 @@ export default {
     session: 'Sesi passkey', autoLock: 'Terkunci sendiri saat tidak dipakai.', set: { general: 'Umum', security: 'Keamanan', notifications: 'Notifikasi', modules: 'Modul', agents: 'Agent', data: 'Data', appearance: 'Tampilan' }, lockNow: 'Kunci sekarang', signOut: 'Keluar',
     search: 'Cari cepat', theme: 'Ganti tema',
   },
-  common: { cancel: 'Batal', save: 'Simpan', add: 'Tambah', edit: 'Ubah', delete: 'Hapus', close: 'Tutup', saved: 'Tersimpan.', name: 'Nama', show: 'Lihat', hide: 'Sembunyikan', none: '—' },
+  common: { cancel: 'Batal', save: 'Simpan', add: 'Tambah', edit: 'Ubah', delete: 'Hapus', close: 'Tutup', saved: 'Tersimpan.', name: 'Nama', show: 'Lihat', hide: 'Sembunyikan', none: '—', chosen: '{{label}}: {{value}}', searchIn: 'Cari {{label}}', searchHint: 'Ketik untuk mencari', noMatch: 'Tidak ada yang cocok.', useTyped: 'Pakai “{{value}}”' },
   gate: {
     locked: 'Orbit terkunci', signIn: 'Masuk ke Orbit', enroll: 'Daftarkan passkey pertama', pin: 'PIN', unlock: 'Buka kunci', usePasskey: 'Pakai passkey',
     tag: 'Pusat kendali pribadi', tagLocked: 'Terkunci', lead: 'Semua perangkat, aplikasi, dan agent-mu dalam satu orbit.', leadLocked: 'Sesimu masih terbuka. Masukkan PIN untuk melanjutkan.',
