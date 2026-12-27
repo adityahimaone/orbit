@@ -1,0 +1,3 @@
+-- The owner's switches and limits for a harness on a computer. They only narrow what link.json
+-- allows. No row means on. day: runs in 24 hours. minutes, turns, budget (US dollars): for one run. models: empty is any.
+CREATE TABLE harness_limits (machine TEXT NOT NULL, harness TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, day INTEGER NOT NULL DEFAULT 0, at_once INTEGER NOT NULL DEFAULT 0, minutes INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, budget REAL NOT NULL DEFAULT 0, models TEXT NOT NULL DEFAULT '[]', quiet_from TEXT NOT NULL DEFAULT '', quiet_to TEXT NOT NULL DEFAULT '', tz TEXT NOT NULL DEFAULT '', PRIMARY KEY (machine, harness)) WITHOUT ROWID;

@@ -48,9 +48,9 @@ export function T3Projects({ connection: c, max, left, onClose }: { connection: 
   )
 }
 
-export function T3Start({ connection: c, onClose }: { connection: T3Connection; onClose: () => void }) {
+export function T3Start({ connection: c, onClose, initial, started }: { connection: T3Connection; onClose: () => void; initial?: { message: string; title: string }; started?: () => unknown }) {
   const { data } = useLive<T3Options>(`${at(c)}/options`)
-  const [form, setForm] = useState({ project: c.projects[0].id, message: '', title: '', mode: modes[0] as (typeof modes)[number], model: '', branch: '' })
+  const [form, setForm] = useState({ project: c.projects[0].id, message: initial?.message ?? '', title: initial?.title ?? '', mode: modes[0] as (typeof modes)[number], model: '', branch: '' })
   const [busy, setBusy] = useState(false)
   const set = (v: Partial<typeof form>) => setForm({ ...form, ...v })
   const request = useRequest(JSON.stringify(form))
@@ -61,7 +61,7 @@ export function T3Start({ connection: c, onClose }: { connection: T3Connection; 
     setBusy(true)
     const ok = await send(`${at(c)}/threads`, 'POST', { ...form, model: m ? { provider: m.provider, model: m.model } : null, request }, t('t3.started'))
     setBusy(false)
-    if (ok) onClose()
+    if (ok) { await started?.(); onClose() }
   }
   return (
     <Modal title={t('t3.start')} onClose={onClose}>

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -244,5 +245,68 @@ func TestStateChangesAreSentAtOnce(t *testing.T) {
 				t.Fatalf("%q was not sent in time", want)
 			}
 		}
+	}
+}
+
+func TestPlanAndUsage(t *testing.T) {
+	var got []Event
+	r := &claudeReader{emit: func(e Event) { got = append(got, e) }}
+	r.line([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"Read it","status":"completed"},{"content":"Fix it","status":"pending"}]}}]}}`))
+	r.line([]byte(`{"type":"result","subtype":"success","result":"ok","num_turns":3,"total_cost_usd":0.12,"usage":{"input_tokens":10,"cache_read_input_tokens":90,"output_tokens":5}}`))
+	end, _ := r.result()
+	if len(got) != 1 || got[0].Kind != "plan" || len(got[0].Steps) != 2 || got[0].Steps[1].State != "pending" {
+		t.Fatalf("%+v", got)
+	}
+	if end.Usage == nil || *end.Usage != (Usage{In: 100, Out: 5, Turns: 3, Cost: 0.12}) {
+		t.Fatalf("%+v", end.Usage)
+	}
+}
+
+// A check is the owner's own command: it runs where the harness worked, without a shell.
+func TestChecksAndFiles(t *testing.T) {
+	fakeClaude(t, answers)
+	ws := t.TempDir()
+	for name, body := range map[string]string{"main.go": "x", ".env": "A=1", "key.pem": "k"} {
+		if err := os.WriteFile(filepath.Join(ws, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, _ := runner(t, Runs{Workspaces: []Workspace{{ID: "app", Path: ws, Harness: []string{"claude"}, Checks: []string{"ls main.go", "false ; touch pwned"}}}})
+	r.Start(spec("r_aaaaaaaaaaa"))
+	var checks []Event
+	for _, e := range until(t, r, "r_aaaaaaaaaaa") {
+		if e.Kind == "check" {
+			checks = append(checks, e)
+		}
+	}
+	if len(checks) != 2 || !checks[0].OK || checks[1].OK {
+		t.Fatalf("%+v", checks)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "pwned")); err == nil {
+		t.Fatal("a shell read the line")
+	}
+	got, err := r.Files(context.Background(), "app")
+	if err != nil || !slices.Equal(got["files"].([]string), []string{"main.go"}) {
+		t.Fatal(got, err)
+	}
+	if _, err := r.Files(context.Background(), "other"); err == nil {
+		t.Fatal("listed a folder that is not shared")
+	}
+}
+
+func TestANewCheckOpens(t *testing.T) {
+	w := Workspace{ID: "app", Path: "/x", Checks: []string{"go test ./..."}}
+	more := w
+	more.Checks = []string{"go test ./...", "rm -rf /"}
+	d := Compare(File{Runs: &Runs{Workspaces: []Workspace{w}}}, File{Runs: &Runs{Workspaces: []Workspace{more}}})
+	if len(d) != 1 || !d[0].Opens {
+		t.Fatalf("%+v", d)
+	}
+}
+
+func TestLimitsOfOrbit(t *testing.T) {
+	a := arguments(Workspace{Permission: "plan"}, Spec{Harness: "claude", Session: uuid, Turns: 5, Budget: 0.5})
+	if got := strings.Join(a, " "); !strings.Contains(got, "--max-turns 5 --max-budget-usd 0.50") {
+		t.Fatal(got)
 	}
 }

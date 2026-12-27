@@ -2,7 +2,7 @@
 // internal/link/edit.go has the same rule for what a passkey signs.
 
 export type LinkServer = { name: string; command?: string[]; env?: Record<string, string>; secrets?: string[]; url?: string; socket?: string; path?: string; bearer?: string; tools: string[] }
-export type LinkWorkspace = { id: string; path: string; harness: string[]; permission?: string }
+export type LinkWorkspace = { id: string; path: string; harness: string[]; permission?: string; checks?: string[]; push?: boolean; ask?: boolean }
 export type LinkPower = { id: string; device: string; on?: string[]; shutdown?: string[]; cut?: string[]; live?: string[]; energy?: string[]; tariff?: number }
 export type LinkTerminal = { id: string; device: string; ssh: string }
 export type LinkProbe = { device: string; ssh: string }
@@ -60,7 +60,7 @@ export function shaped(f: LinkFile): boolean {
   const text = (o: any, ...keys: string[]) => keys.every((k) => o[k] === undefined || typeof o[k] === 'string')
   const row = (ok: (x: any) => boolean) => (x: any) => !!x && typeof x === 'object' && !Array.isArray(x) && ok(x)
   return list(f.servers, row((s) => text(s, 'name', 'url', 'socket', 'path', 'bearer') && list(s.command) && list(s.secrets) && list(s.tools) && (s.env === undefined || row((e) => Object.values(e).every((v) => typeof v === 'string'))(s.env))))
-    && (f.runs === undefined || row((r) => Array.isArray(r.workspaces) && list(r.workspaces, row((w) => text(w, 'id', 'path', 'permission') && list(w.harness))))(f.runs))
+    && (f.runs === undefined || row((r) => Array.isArray(r.workspaces) && list(r.workspaces, row((w) => text(w, 'id', 'path', 'permission') && list(w.harness) && list(w.checks))))(f.runs))
     && list(f.power, row((p) => text(p, 'id', 'device') && [p.on, p.shutdown, p.cut, p.live, p.energy].every((v) => list(v))))
     && list(f.terminals, row((t) => text(t, 'id', 'device', 'ssh')))
     && list(f.probes, row((p) => text(p, 'device', 'ssh')))
@@ -72,7 +72,7 @@ const lines = (v?: string[]) => v?.map((s) => s.trim()).filter(Boolean)
 export function tidy(f: LinkFile): LinkFile {
   const drop = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length) && !(v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length))) as T
   const out: LinkFile = { ...f, servers: (f.servers ?? []).map((s) => ({ ...drop({ ...s, secrets: lines(s.secrets), command: lines(s.command), tools: [] }), tools: lines(s.tools) ?? [] })) }
-  if (f.runs) out.runs = { ...f.runs, workspaces: f.runs.workspaces.map((w) => ({ ...w, path: w.path.trim() })) }
+  if (f.runs) out.runs = { ...f.runs, workspaces: f.runs.workspaces.map(({ checks, ...w }) => ({ ...w, path: w.path.trim(), ...(lines(checks)?.length ? { checks: lines(checks) } : {}) })) }
   if (!out.runs?.workspaces.length) delete out.runs
   if (f.power) out.power = f.power.map((p) => drop({ ...p, on: lines(p.on), shutdown: lines(p.shutdown), cut: lines(p.cut), live: lines(p.live), energy: lines(p.energy) }))
   for (const k of ['power', 'terminals', 'probes'] as const) if (!out[k]?.length) delete out[k]

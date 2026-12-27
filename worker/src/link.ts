@@ -1,8 +1,10 @@
 // Orbit Link, the Cloudflare half: one Durable Object per computer holds the connection that
 // the computer opened. It passes a request down and an answer up, and decides nothing.
 // The computer has the last word on what it runs: Orbit can name a server, never a command.
+import { poke } from './board-hub.ts'
 import { readings, saveMetrics } from './metrics.ts'
 import { host, spec } from './net.ts'
+import { noticeStmt } from './notices.ts'
 import { powerOffer } from './power.ts'
 import { computerScan } from './security/store.ts'
 import { termSocket, Terminals, terminalOffer } from './terminal.ts'
@@ -13,10 +15,13 @@ import { flush, retry } from './run-queue.ts'
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
-export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string }[] }
-export type RunEvent = { seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
-export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; files: { name: string; data: string }[] }
-export type Review = { workspace: string; card: string; action: 'approve' | 'discard'; title: string }
+export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; ask?: boolean }[] }
+export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
+export type Step = { text: string; state: string }
+export type Usage = { in: number; out: number; turns: number; cost: number }
+export type RunEvent = { ask?: string; steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
+export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; effort: string; minutes?: number; turns?: number; budget?: number; files: { name: string; data: string }[] }
+export type Review = { workspace: string; card: string; action: 'approve' | 'discard' | 'push'; title: string; message?: string; paths?: string[]; push?: boolean }
 
 /** The computer sends "ping" every 25 seconds. Longer silence than this means it is gone. */
 const SILENT = 70_000
@@ -29,7 +34,7 @@ const seconds = () => Math.floor(now() / 1000)
 
 const RUN = /^r_[\w-]{11}$/
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
-const KINDS = new Set(['queued', 'started', 'text', 'tool', 'note', 'diff', 'done'])
+const KINDS = new Set(['queued', 'started', 'text', 'tool', 'plan', 'check', 'ask', 'answered', 'note', 'diff', 'done'])
 const PERMISSIONS = ['default', 'accept-edits', 'plan', 'full']
 /** The computer stops at 20 MB of output; this is the net below it. */
 const MAX_RUN = 25 * 1024 * 1024
@@ -58,9 +63,26 @@ export function runOffer(v: unknown): RunOffer | null {
   const workspaces: RunOffer['workspaces'] = []
   for (const w of o.workspaces) {
     if (typeof w?.id !== 'string' || !NAME.test(w.id) || !PERMISSIONS.includes(w.permission) || !Array.isArray(w.harness) || !w.harness.length || w.harness.length > 6 || !w.harness.every((h) => typeof h === 'string' && NAME.test(h)) || workspaces.some((x) => x.id === w.id)) return null
-    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission })
+    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}), ...(w.ask === true ? { ask: true } : {}) })
   }
   return { parallel: o.parallel, workspaces }
+}
+
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,59}$/
+const EFFORT = /^[a-z]{2,10}$/
+
+/** The harnesses of a computer, from known fields only. Names that do not fit are left out. */
+export function catalogOf(v: unknown): Harness[] | null {
+  if (!Array.isArray(v) || v.length > 10) return null
+  const out: Harness[] = []
+  for (const h of v) {
+    if (typeof h?.id !== 'string' || !NAME.test(h.id) || out.some((x) => x.id === h.id)) return null
+    const models = (Array.isArray(h.models) ? h.models : []).filter((m: any) => typeof m?.id === 'string' && MODEL.test(m.id)).slice(0, 80)
+      .map((m: any) => ({ id: m.id as string, label: typeof m.label === 'string' ? m.label.slice(0, 80) : '' }))
+    const efforts = (Array.isArray(h.efforts) ? h.efforts : []).filter((e: unknown) => typeof e === 'string' && EFFORT.test(e)).slice(0, 8) as string[]
+    out.push({ id: h.id, version: typeof h.version === 'string' ? h.version.slice(0, 40) : '', models, efforts })
+  }
+  return out
 }
 
 /** Rebuilds an event from known fields, within their sizes. */
@@ -71,6 +93,12 @@ function event(v: any): RunEvent | null {
   if (typeof v.tool === 'string') e.tool = v.tool.slice(0, 100)
   if (typeof v.code === 'string') e.code = v.code.slice(0, 40)
   if (v.ok === true) e.ok = true
+  if (typeof v.ask === 'string' && /^a_[a-f0-9]{12}$/.test(v.ask)) e.ask = v.ask
+  if (Array.isArray(v.steps)) e.steps = v.steps.filter((s: any) => typeof s?.text === 'string').slice(0, 30).map((s: any) => ({ text: s.text.slice(0, 310), state: ['in_progress', 'completed'].includes(s.state) ? s.state : 'pending' }))
+  if (v.usage && typeof v.usage === 'object') {
+    const n = (x: unknown) => (typeof x === 'number' && x >= 0 && x < 1e10 ? x : 0)
+    e.usage = { in: Math.round(n(v.usage.in)), out: Math.round(n(v.usage.out)), turns: Math.round(n(v.usage.turns)), cost: n(v.usage.cost) }
+  }
   if (typeof v.session === 'string' && /^[A-Za-z0-9][\w-]{7,79}$/.test(v.session)) e.session = v.session
   if (typeof v.question === 'string' && v.question.trim()) {
     e.question = v.question.slice(0, 2100)
@@ -123,6 +151,7 @@ export class LinkHub {
         if (this.live()) await flush(this.env.DB, machine, this.job, seconds())
         return Response.json({ ok: true })
       }
+      case '/allow': return Response.json({ ok: this.send({ type: 'allow', ...(await req.json<{ id: string; ask: string; decision: string }>()) }) })
       case '/stop': return Response.json({ ok: this.send({ type: 'stop', id: (await req.json<{ id: string }>()).id }) })
       case '/ticket': {
         const t = await req.json<{ machine: string; target: string }>()
@@ -138,8 +167,9 @@ export class LinkHub {
       case '/config': return Response.json(await this.ask({ type: 'config', ...(await req.json<Record<string, unknown>>()) }, 20_000))
       case '/review': {
         const { id, ...c } = await req.json<Review & { id?: string }>()
-        return Response.json(await this.ask({ type: 'review', ...c }, 60_000))
+        return Response.json(await this.ask({ type: 'review', ...c }, 200_000))
       }
+      case '/files': return Response.json(await this.ask({ type: 'files', ...(await req.json<{ workspace: string }>()) }, 20_000))
       case '/log': {
         const q = new URL(req.url).searchParams
         return Response.json(await this.log(q.get('run') ?? '', Number(q.get('after')) || 0, q.get('wait') === '1'))
@@ -223,8 +253,13 @@ export class LinkHub {
     const started = fresh.find((e) => e.kind === 'started')
     if (started) await db.batch([db.prepare("UPDATE runs SET state = 'running', started_at = ?, branch = ? WHERE id = ? AND state = 'queued'").bind(seconds(), (started.text ?? '').slice(0, 100), m.id), changed(db)])
     const end = fresh.find((e) => e.kind === 'done')
-    if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
+    if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], usage: end.usage, session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
 
+    // A run that waits for a yes is news: it stops until there is one.
+    if (!end && fresh.some((e) => e.kind === 'ask')) {
+      const c = await db.prepare('SELECT c.id, c.title FROM runs r JOIN cards c ON c.id = r.card_id WHERE r.id = ?').bind(m.id).first<{ id: string; title: string }>()
+      if (c) await db.batch([noticeStmt(db, seconds(), { category: 'agents', module: 'kanban', level: 'warn', code: 'run_allow', params: { title: c.title }, key: `allow:${c.id}`, href: '/kanban/runs' }), changed(db)])
+    }
     if (end && !end.ok) await retry(db, m.id, this.job, seconds())
 
     const size = seen.size + fresh.reduce((n, e) => n + (e.text?.length ?? 0) + 40, 0)
@@ -232,6 +267,7 @@ export class LinkHub {
     await this.state.storage.put({ [`n:${m.id}`]: { seq: last, size }, ...(seen.size < MAX_RUN || end ? { [`e:${m.id}:${at(last)}`]: fresh } : {}) })
     confirm()
     for (const done of this.readers.get(m.id) ?? []) done()
+    if (started || end || fresh.some((e) => e.kind === 'ask' || e.kind === 'answered')) await poke(this.env)
   }
 
   private async drop(code: number, reason: string) {
@@ -275,9 +311,21 @@ export class LinkHub {
     else if (m?.type === 'error') this.waiting.get(m.id)?.({ type: 'error', code: String(m.code), message: typeof m.message === 'string' ? m.message.slice(0, 500) : undefined })
     else if (m?.type === 'events') await this.events(ws, m)
     else if (m?.type === 'hello') await this.hello(ws, m)
+    else if (m?.type === 'catalog') await this.catalog(ws, m.harnesses)
     else if (m?.type === 'metrics') await this.metrics(ws, m.readings)
     else if (m?.type === 'scan') await this.scan(ws, m)
     else if (m?.type === 'term' || m?.type === 'term-closed') await this.terms.computer(m.id, m.data, m.type === 'term-closed')
+  }
+
+  /** Follows the hello of a computer that runs harnesses, and again each hour. */
+  private async catalog(ws: WebSocket, v: unknown) {
+    const list = catalogOf(v)
+    if (!list) return
+    const { machine } = ws.deserializeAttachment() as { machine: string }
+    const db = this.env.DB
+    const next = JSON.stringify(list)
+    const r = await db.prepare('UPDATE machines SET catalog = ? WHERE id = ? AND catalog <> ?').bind(next, machine, next).run()
+    if (r.meta.changes) { await changed(db).run(); await poke(this.env) }
   }
 
   /** Each save is a row written, so a computer can not send more often than it should. */
@@ -313,7 +361,7 @@ export class LinkHub {
     const name = host(hardware?.host)
     const own = spec(hardware)
     await db.batch([
-      db.prepare('UPDATE machines SET offers = ?, runs = ?, power = ?, terminals = ?, version = ?, host = ?, manage = ?, scan = ?, seen_at = ? WHERE id = ?').bind(JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), name ?? '', manage, scan.length ? JSON.stringify(scan) : '', seconds(), machine),
+      db.prepare(`UPDATE machines SET catalog = CASE WHEN ? THEN catalog ELSE '' END, offers = ?, runs = ?, power = ?, terminals = ?, version = ?, host = ?, manage = ?, scan = ?, seen_at = ? WHERE id = ?`).bind(m.catalog === true ? 1 : 0, JSON.stringify(list), runs ? JSON.stringify(runs) : '', power?.length ? JSON.stringify(power) : '', terminals?.length ? JSON.stringify(terminals) : '', String(m.version ?? '').slice(0, 40), name ?? '', manage, scan.length ? JSON.stringify(scan) : '', seconds(), machine),
       // Whatever was wrong may be fixed now, so the next run checks these servers again.
       db.prepare('UPDATE connections SET checked_at = 0 WHERE url LIKE ?').bind(`link://${machine}/%`),
       ...(name && own ? [db.prepare('INSERT INTO device_specs VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at WHERE data <> excluded.data').bind(name, JSON.stringify(own), seconds())] : []),
@@ -329,6 +377,7 @@ export class LinkHub {
       await retry(db, r.id, this.job, seconds())
     }
     await flush(db, machine, this.job, seconds())
+    await poke(this.env)
   }
 
   async webSocketClose(ws: WebSocket) {
@@ -340,6 +389,7 @@ export class LinkHub {
     const { machine } = ws.deserializeAttachment() as { machine: string }
     const db = this.env.DB
     await db.batch([db.prepare('UPDATE machines SET seen_at = ? WHERE id = ?').bind(seconds(), machine), changed(db)])
+    await poke(this.env)
   }
 
   webSocketError(ws: WebSocket) { return this.webSocketClose(ws) }

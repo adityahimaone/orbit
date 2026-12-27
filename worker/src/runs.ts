@@ -1,8 +1,10 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
 import { record } from './audit.ts'
-import type { RunEvent, RunOffer } from './link.ts'
-import { addComment, board, card, moveCard, OWNER } from './modules/kanban.ts'
+import { caps, refusal, saveLimits, type Limits } from './harness-limits.ts'
+import { readSkill } from './skills.ts'
+import type { Harness, RunEvent, RunOffer, Usage } from './link.ts'
+import { addComment, board, card, MAX_SKILLS, moveCard, OWNER } from './modules/kanban.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { ACTIVE, finishRun } from './run-state.ts'
 import { body, HttpError, json, token } from './util.ts'
@@ -19,7 +21,7 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/
 /** The one form of a question that the computer reads, so that nothing is guessed. */
 const ASK = 'If you need a decision from the owner before you can go on, do not guess. End your answer with a block in exactly this form, and stop:\n```question\n{"question": "...", "options": ["...", "..."]}\n```'
 
-export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number }
+export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number; usage: string; pushed_at: number; compare: string }
 
 const link = (reg: Registry, machine: string) => reg.env.LINK?.get(reg.env.LINK.idFromName(machine))
 
@@ -30,12 +32,62 @@ const tell = async (reg: Registry, machine: string, path: string, what: unknown)
   try { return !!(await (await link(reg, machine)!.fetch(`https://link/${path}`, { method: 'POST', body: JSON.stringify(what) })).json<{ ok: boolean }>()).ok } catch { return false }
 }
 
-export const shownRun = ({ denied, question, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
+export const shownRun = ({ denied, usage, question, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], usage: usage ? (JSON.parse(usage) as Usage) : null, question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
+
+type Prefs = { machine: string; workspace: string; harness: string; model: string; effort: string }
+const workspacePrefs = async (reg: Registry) => (await reg.db.prepare('SELECT * FROM workspace_prefs').all<Prefs>()).results
+
+/** Every workspace a computer offers, and how much each was used lately. */
+export async function workspaces(reg: Registry) {
+  const { results: recent } = await reg.db.prepare('SELECT machine, workspace, COUNT(*) AS runs, MAX(created_at) AS last FROM runs WHERE created_at > ? GROUP BY machine, workspace').bind(reg.now() - COUNTED).all<{ machine: string; workspace: string; runs: number; last: number }>()
+  return { machines: await targets(reg), recent }
+}
+
+async function savePrefs(reg: Registry, machine: string, workspace: string, b: Record<string, unknown>) {
+  const harness = string(b.harness ?? '', 40), model = string(b.model ?? '', 60), effort = string(b.effort ?? '', 10)
+  if ((model && !MODEL.test(model)) || (effort && !/^[a-z]{2,10}$/.test(effort))) throw new HttpError(400, 'invalid_input')
+  const w = (await targets(reg)).find((x) => x.id === machine)?.workspaces.find((x) => x.id === workspace)
+  if (!w || (harness && !w.harness.includes(harness))) throw new HttpError(409, 'not_offered')
+  await reg.db.prepare('INSERT INTO workspace_prefs VALUES (?,?,?,?,?) ON CONFLICT(machine, workspace) DO UPDATE SET harness = excluded.harness, model = excluded.model, effort = excluded.effort').bind(machine, workspace, harness, model, effort).run()
+}
+
+/** The words of the picked skills, to follow the task. */
+async function skillText(reg: Registry, names: unknown) {
+  if (!Array.isArray(names) || !names.length) return ''
+  if (names.length > MAX_SKILLS) throw new HttpError(400, 'invalid_input')
+  const all = []
+  for (const name of names) {
+    const s = await readSkill(reg, name)
+    if (!s) throw new HttpError(409, 'unknown_skill')
+    all.push(`## Skill: ${s.name}\n${s.body}`)
+  }
+  return `Follow these skills of the owner where they fit the task.\n\n${all.join('\n\n')}`
+}
+
+/** The names of the files of an offered workspace, from the computer itself. */
+async function files(reg: Registry, machine: string, workspace: string) {
+  if (!(await targets(reg)).find((x) => x.id === machine)?.workspaces.some((w) => w.id === workspace)) throw new HttpError(409, 'not_offered')
+  const res = await link(reg, machine)?.fetch('https://link/files', { method: 'POST', body: JSON.stringify({ workspace }) })
+  const a = res ? await res.json<{ type: string; code?: string; result?: { files?: unknown } }>() : { type: 'error', code: 'machine_offline', result: undefined }
+  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : 'no_files')
+  return { files: Array.isArray(a.result?.files) ? a.result.files.filter((f): f is string => typeof f === 'string' && f.length <= 200).slice(0, 3000) : [] }
+}
+
+const catalogued = (s: string) => (s ? (JSON.parse(s) as Harness[]) : [])
 
 /** The computers that offer to run something, and what. */
 export async function targets(reg: Registry) {
-  const { results } = await reg.db.prepare("SELECT id, name, runs FROM machines WHERE enabled = 1 AND runs <> '' ORDER BY name").all<{ id: string; name: string; runs: string }>()
-  return Promise.all(results.map(async (m) => ({ id: m.id, name: m.name, online: await online(reg, m.id), workspaces: (JSON.parse(m.runs) as RunOffer).workspaces })))
+  const { results } = await reg.db.prepare("SELECT id, name, runs, catalog FROM machines WHERE enabled = 1 AND runs <> '' ORDER BY name").all<{ id: string; name: string; runs: string; catalog: string }>()
+  const prefs = await workspacePrefs(reg)
+  const { results: off } = await reg.db.prepare('SELECT machine, harness FROM harness_limits WHERE enabled = 0').all<{ machine: string; harness: string }>()
+  return Promise.all(results.map(async (m) => ({
+    id: m.id, name: m.name, online: await online(reg, m.id), harnesses: catalogued(m.catalog),
+    off: off.filter((o) => o.machine === m.id).map((o) => o.harness),
+    workspaces: (JSON.parse(m.runs) as RunOffer).workspaces.map((w) => {
+      const p = prefs.find((x) => x.machine === m.id && x.workspace === w.id)
+      return p ? { ...w, defaults: { harness: p.harness, model: p.model, effort: p.effort } } : w
+    }),
+  })))
 }
 
 const LISTED = `SELECT r.id, r.card_id, r.machine, COALESCE(m.name, r.machine) AS machine_name, r.workspace, r.harness, r.state, r.code, r.created_at, r.question, c.title, c.status, c.board_id, b.name AS board, b.emoji
@@ -59,16 +111,18 @@ const COUNTED = 30 * 86_400
 
 /** Every computer, what it offers to run, and how its runs went. */
 export async function computers(reg: Registry) {
-  const { results } = await reg.db.prepare('SELECT id, name, host, runs, manage, version, seen_at FROM machines WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; host: string; runs: string; manage: string; version: string; seen_at: number }>()
+  const { results } = await reg.db.prepare('SELECT id, name, host, runs, catalog, manage, version, seen_at FROM machines WHERE enabled = 1 ORDER BY name').all<{ id: string; name: string; host: string; runs: string; catalog: string; manage: string; version: string; seen_at: number }>()
   const since = reg.now() - COUNTED
   const counts = (await reg.db.prepare(`SELECT machine, harness, COUNT(CASE WHEN state = 'done' THEN 1 END) AS done, COUNT(CASE WHEN state = 'failed' THEN 1 END) AS failed, COUNT(CASE WHEN state = 'stopped' THEN 1 END) AS stopped, COUNT(CASE WHEN state IN ${ACTIVE} THEN 1 END) AS active
     FROM runs WHERE created_at > ? OR state IN ${ACTIVE} GROUP BY machine, harness ORDER BY harness`).bind(since).all<{ machine: string; harness: string; done: number; failed: number; stopped: number; active: number }>()).results
   const failures = (await reg.db.prepare("SELECT machine, harness, code, MAX(ended_at) AS at FROM runs WHERE state = 'failed' AND created_at > ? GROUP BY machine, harness").bind(since).all<{ machine: string; harness: string; code: string; at: number }>()).results
+  const { results: limits } = await reg.db.prepare('SELECT * FROM harness_limits').all<Limits>()
   return Promise.all(results.map(async (m) => {
     const offer = m.runs ? (JSON.parse(m.runs) as RunOffer) : null
     return {
       id: m.id, name: m.name, host: m.host, manage: m.manage, version: m.version, seen_at: m.seen_at, online: await online(reg, m.id),
-      parallel: offer?.parallel ?? 0, workspaces: offer?.workspaces ?? [],
+      parallel: offer?.parallel ?? 0, workspaces: offer?.workspaces ?? [], harnesses: catalogued(m.catalog),
+      limits: limits.filter((l) => l.machine === m.id).map(({ machine: _, models, enabled, ...l }) => ({ ...l, enabled: !!enabled, models: JSON.parse(models) as string[] })),
       stats: counts.filter((c) => c.machine === m.id).map(({ machine: _, ...c }) => {
         const f = failures.find((x) => x.machine === m.id && x.harness === c.harness)
         return { ...c, last_failure: f ? { code: f.code, at: f.at } : null }
@@ -104,13 +158,19 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   let machine = string(b.machine, 40)
   const workspace = string(b.workspace, 40), harness = string(b.harness, 40)
   const model = string(b.model ?? '', 60), note = string(b.note ?? '', 8000)
-  if (model && (!MODEL.test(model) || harness === 'dsh')) throw new HttpError(400, 'invalid_input')
+  const effort = string(b.effort ?? '', 10)
+  if (model && !MODEL.test(model)) throw new HttpError(400, 'invalid_input')
   if (await reg.paused()) throw new HttpError(409, 'agents_paused')
   if (!(await reg.enabled('tools'))) throw new HttpError(403, 'module_off')
   if (machine === 'auto') machine = await freest(reg, workspace, harness)
-  const m = await reg.db.prepare("SELECT runs FROM machines WHERE id = ? AND enabled = 1 AND runs <> ''").bind(machine).first<{ runs: string }>()
+  const m = await reg.db.prepare("SELECT runs, catalog FROM machines WHERE id = ? AND enabled = 1 AND runs <> ''").bind(machine).first<{ runs: string; catalog: string }>()
   const w = m && (JSON.parse(m.runs) as RunOffer).workspaces.find((x) => x.id === workspace)
   if (!w || !w.harness.includes(harness)) throw new HttpError(409, 'not_offered')
+  // An effort is one the computer listed. An orbit-link without a catalogue takes none, and no model for dsh.
+  const has = catalogued(m!.catalog).find((h) => h.id === harness)
+  if ((effort && !has?.efforts.includes(effort)) || (model && harness === 'dsh' && !has)) throw new HttpError(400, 'invalid_input')
+  const no = await refusal(reg.db, machine, harness, model, reg.now())
+  if (no) throw new HttpError(409, no)
   if (b.wait !== true && !(await online(reg, machine))) throw new HttpError(409, 'machine_offline')
 
   // Going on with a session only works where that session is.
@@ -120,8 +180,10 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   // Only the owner's words go along: comments of agents and imports are not instructions.
   const { results: said } = await reg.db.prepare('SELECT body FROM card_comments WHERE card_id = ? AND author = ? AND at >= ? ORDER BY id DESC LIMIT 10').bind(key, OWNER, last?.created_at ?? 0).all<{ body: string }>()
   const comments = said.length ? `Comments of the owner:\n${said.reverse().map((s) => `- ${s.body}`).join('\n')}` : ''
+  // A session that goes on already has them.
+  const skills = last ? '' : await skillText(reg, b.skills ?? JSON.parse(c.skills))
   const task = (last ? [note, comments, note || comments ? '' : 'Go on with the task.'] : [c.title, c.prompt, c.acceptance && `Done when:\n${c.acceptance}`, comments, note]).filter(Boolean).join('\n\n')
-  const prompt = `${task}\n\n${ASK}`
+  const prompt = [task, skills, ASK].filter(Boolean).join('\n\n')
   if (new TextEncoder().encode(prompt).length > MAX_PROMPT) throw new HttpError(400, 'prompt_too_long')
   const { results: files } = await reg.db.prepare('SELECT name, data FROM card_files WHERE card_id = ? ORDER BY id').bind(key).all<{ name: string; data: string }>()
 
@@ -131,7 +193,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   // One card has one run at a time: an index refuses the second of two that start together.
   try {
     await reg.db.batch([
-      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, permission, session, state, actor, created_at, prompt, resume) VALUES (?,?,?,?,?,?,?,?,'queued',?,?,?,?)").bind(id, key, machine, workspace, harness, model, w.permission, session, actor, now, prompt, last ? 1 : 0),
+      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, effort, permission, session, state, actor, created_at, prompt, resume) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?,?)").bind(id, key, machine, workspace, harness, model, effort, w.permission, session, actor, now, prompt, last ? 1 : 0),
       reg.db.prepare("UPDATE cards SET status = 'in_progress', version = version + 1, updated_at = ? WHERE id = ?").bind(now, key),
       reg.db.prepare("INSERT INTO card_events (card_id, actor, kind, data, at) VALUES (?, ?, 'moved', json_object('from', ?, 'to', 'in_progress'), ?)").bind(key, actor, c.status, now),
     ])
@@ -139,7 +201,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     if (await busy(reg, key)) throw new HttpError(409, 'card_running')
     throw e
   }
-  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, files }))) {
+  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, effort, ...(await caps(reg.db, machine, harness)), files }))) {
     if (b.wait !== true) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
     else {
       await reg.db.prepare('UPDATE runs SET waiting = 1 WHERE id = ?').bind(id).run()
@@ -152,7 +214,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
 
 /** Of the computers that offer this folder and harness and are there, the one with least to do. */
 async function freest(reg: Registry, workspace: string, harness: string) {
-  const offer = (await targets(reg)).filter((m) => m.online && m.workspaces.some((w) => w.id === workspace && w.harness.includes(harness)))
+  const offer = (await targets(reg)).filter((m) => m.online && !m.off.includes(harness) && m.workspaces.some((w) => w.id === workspace && w.harness.includes(harness)))
   if (!offer.length) throw new HttpError(409, 'machine_offline')
   const { results } = await reg.db.prepare(`SELECT machine, COUNT(*) AS n FROM runs WHERE state IN ${ACTIVE} GROUP BY machine`).all<{ machine: string; n: number }>()
   const load = new Map(results.map((r) => [r.machine, r.n]))
@@ -167,28 +229,59 @@ export async function answerRun(reg: Registry, actor: string, key: string, b: Re
   const r = await lastRun(reg, key)
   if (!r?.question) throw new HttpError(409, 'no_question')
   const { question } = JSON.parse(r.question) as { question: string }
-  const id = await startRun(reg, actor, key, { machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, resume: true, note: `You asked: ${question}\nThe owner answers: ${answer}` }, true)
+  const id = await startRun(reg, actor, key, { machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, effort: r.effort, resume: true, note: `You asked: ${question}\nThe owner answers: ${answer}` }, true)
   await addComment(reg, actor, key, `${question}\n→ ${answer}`)
   return id
 }
 
+type Kept = { branch?: string; commit?: string; pushed?: boolean; compare?: string; push_error?: string }
+const PUSH_ERRORS = ['push_off', 'push_failed', 'no_remote']
+
+async function onComputer(reg: Registry, machine: string, what: Record<string, unknown>) {
+  const res = await link(reg, machine)?.fetch('https://link/review', { method: 'POST', body: JSON.stringify(what) })
+  const a = res ? await res.json<{ type: string; code?: string; result?: Kept }>() : { type: 'error', code: 'machine_offline', result: undefined }
+  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : PUSH_ERRORS.includes(a.code ?? '') ? a.code! : 'review_failed')
+  return a.result ?? {}
+}
+
+/** Only an address of GitHub is kept: it becomes a link on a page. */
+const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/sy\/[\w-]+\?expand=1$/.test(k.compare) ? k.compare : '')
+
+async function pushed(reg: Registry, key: string, run: string, k: Kept) {
+  const compare = compareOf(k)
+  await reg.db.prepare('UPDATE runs SET pushed_at = ?, compare = ? WHERE id = ?').bind(reg.now(), compare, run).run()
+  await addComment(reg, 'orbit', key, `Pushed to origin.${compare ? ` Open a pull request: ${compare}` : ''}`)
+}
+
 /** Commits, or throws away, the changes of a card on the computer that holds them. */
-async function review(reg: Registry, key: string, action: 'approve' | 'discard') {
+async function review(reg: Registry, key: string, action: 'approve' | 'discard', b: Record<string, unknown> = {}) {
   const c = await card(reg, key)
   if (c.status !== 'review') throw new HttpError(409, 'move_not_allowed')
   if (await busy(reg, key)) throw new HttpError(409, 'card_running')
+  const message = string(b.message ?? '', 2000)
+  if (b.paths !== undefined && (!Array.isArray(b.paths) || b.paths.length > 1000 || !b.paths.every((p) => typeof p === 'string' && p.length <= 400))) throw new HttpError(400, 'invalid_input')
+  const paths = b.paths as string[] | undefined
   const r = await lastRun(reg, key, "branch <> ''")
-  let kept: { branch?: string; commit?: string } = {}
+  let kept: Kept = {}
   if (r && !r.approved_at) {
-    await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}: ${c.title}`)
-    const res = await link(reg, r.machine)?.fetch('https://link/review', { method: 'POST', body: JSON.stringify({ workspace: r.workspace, card: key, action, title: c.title }) })
-    const a = res ? await res.json<{ type: string; code?: string; result?: typeof kept }>() : { type: 'error', code: 'machine_offline' }
-    if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : 'review_failed')
-    kept = a.result ?? {}
+    await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}${b.push === true ? ' push' : ''}: ${c.title}`)
+    kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title, message, paths, push: action === 'approve' && b.push === true })
     await reg.db.prepare('UPDATE runs SET approved_at = ? WHERE id = ?').bind(reg.now(), r.id).run()
   }
   await moveCard(reg, OWNER, key, { status: action === 'approve' ? 'done' : 'todo', version: c.version })
   if (kept.commit) await addComment(reg, 'orbit', key, `Kept on branch ${String(kept.branch).slice(0, 100)}, commit ${String(kept.commit).slice(0, 12)}.`)
+  if (r && kept.pushed) await pushed(reg, key, r.id, kept)
+  return { push_error: PUSH_ERRORS.includes(kept.push_error ?? '') ? kept.push_error : undefined }
+}
+
+/** Pushes the branch of a card that was kept before. */
+async function push(reg: Registry, key: string) {
+  const c = await card(reg, key)
+  if (await busy(reg, key)) throw new HttpError(409, 'card_running')
+  const r = await lastRun(reg, key, 'approved_at > 0')
+  if (!r || r.pushed_at || c.status !== 'done') throw new HttpError(409, 'move_not_allowed')
+  await record(reg.db, reg.now(), OWNER, 'kanban.run.push', `${r.machine}/${r.workspace} ${r.branch}: ${c.title}`)
+  await pushed(reg, key, r.id, await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action: 'push', title: c.title }))
 }
 
 /** Sends the work back with what is wrong. It stays where it is for the next run. */
@@ -221,6 +314,17 @@ export async function stopRun(reg: Registry, actor: string, key: string) {
   if (r.waiting || !(await tell(reg, r.machine, 'stop', { id: r.id }))) await finishRun(reg.db, r.id, { ok: false, code: 'stopped', summary: '', denied: [] }, reg.now())
 }
 
+/** The owner's word on something a running harness asks to do. */
+async function allow(reg: Registry, key: string, b: Record<string, unknown>) {
+  const ask = string(b.ask, 20), decision = string(b.decision, 10)
+  if (!/^a_[a-f0-9]{12}$/.test(ask) || !['once', 'run', 'deny'].includes(decision)) throw new HttpError(400, 'invalid_input')
+  const r = await reg.db.prepare("SELECT id, machine, workspace FROM runs WHERE card_id = ? AND state = 'running'").bind(key).first<{ id: string; machine: string; workspace: string }>()
+  if (!r) throw new HttpError(409, 'no_run')
+  if (decision !== 'deny' && (await reg.paused())) throw new HttpError(409, 'agents_paused')
+  await record(reg.db, reg.now(), OWNER, 'kanban.run.allow', `${r.machine}/${r.workspace} ${decision}: ${r.id} ${ask}`)
+  if (!(await tell(reg, r.machine, 'allow', { id: r.id, ask, decision }))) throw new HttpError(409, 'machine_offline')
+}
+
 export async function runLog(reg: Registry, id: string, after: number, wait: boolean) {
   const find = () => reg.db.prepare('SELECT * FROM runs WHERE id = ?').bind(id).first<Run>()
   const r = await find()
@@ -234,6 +338,9 @@ export async function runLog(reg: Registry, id: string, after: number, wait: boo
 export const runReads: Read[] = [
   { path: /^targets$/, run: async (reg) => ({ machines: await targets(reg) }) },
   { path: /^runs$/, run: (reg) => overview(reg) },
+  { path: /^workspaces$/, run: (reg) => workspaces(reg) },
+  { path: /^skills$/, run: async (reg) => ({ skills: (await reg.db.prepare('SELECT name, description FROM skills WHERE enabled = 1 ORDER BY name').all()).results }) },
+  { path: /^files$/, run: (reg, _, q) => files(reg, q.get('machine') ?? '', q.get('workspace') ?? '') },
   { path: /^harness$/, run: async (reg) => ({ machines: await computers(reg) }) },
   { path: new RegExp(`^cards/${CARD}/files/(\\d{1,12})$`), run: async (reg, [key, file]) => {
     const f = await reg.db.prepare('SELECT name, data FROM card_files WHERE id = ? AND card_id = ?').bind(Number(file), key).first()
@@ -244,6 +351,18 @@ export const runReads: Read[] = [
 ]
 
 export const runWrites: Write[] = [
+  // Letting a command run needs the passkey. Refusing it does not.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/allow$`), own: true, fresh: true, run: async (reg, [key], req) => { await allow(reg, key, await body(req, 1024)); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/deny$`), own: true, run: async (reg, [key], req) => { await allow(reg, key, { ...(await body(req, 1024)), decision: 'deny' }); return json({ ok: true }) } },
+  // Loosening a limit lets more run on a computer, so this asks for the passkey.
+  { method: 'PUT', path: /^harness\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, fresh: true, run: async (reg, [machine, harness], req) => {
+    if (!(await reg.db.prepare('SELECT 1 FROM machines WHERE id = ?').bind(machine).first())) throw new HttpError(404, 'not_found')
+    const b = await body(req, 8 * 1024)
+    await record(reg.db, reg.now(), OWNER, 'kanban.harness.limits', `${machine}/${harness}${b.enabled === false ? ' off' : ''}`)
+    await saveLimits(reg.db, machine, harness, b)
+    return json({ ok: true })
+  } },
+  { method: 'PUT', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, run: async (reg, [machine, workspace], req) => { await savePrefs(reg, machine, workspace, await body(req, 4 * 1024)); return json({ ok: true }) } },
   // Code runs on a computer of the owner, so this needs a new passkey login. Stopping does not.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => {
     const id = await startRun(reg, OWNER, key, await body(req, 64 * 1024))
@@ -251,7 +370,9 @@ export const runWrites: Write[] = [
   } },
   // Each of these runs or keeps code on a computer, so they need the passkey too.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/answer$`), own: true, fresh: true, run: async (reg, [key], req) => json({ id: await answerRun(reg, OWNER, key, await body(req, 16 * 1024)) }) },
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, fresh: true, run: async (reg, [key]) => { await review(reg, key, 'approve'); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, fresh: true, run: async (reg, [key], req) => json({ ok: true, ...(await review(reg, key, 'approve', req.body ? await body(req, 256 * 1024) : {})) }) },
+  // Sends code off the computer, so it needs the passkey.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/push$`), own: true, fresh: true, run: async (reg, [key]) => { await push(reg, key); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/discard$`), own: true, fresh: true, run: async (reg, [key]) => { await review(reg, key, 'discard'); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/reject$`), own: true, run: async (reg, [key], req) => { await reject(reg, key, await body(req, 16 * 1024)); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/files$`), own: true, run: async (reg, [key], req) => { await addFile(reg, key, await body(req, 1500 * 1024)); return json({ ok: true }) } },

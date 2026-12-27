@@ -455,6 +455,14 @@ in for the same user. Only on your own computers.
 }
 ```
 
+A workspace can also say, each off by default:
+
+| Setting | What it allows |
+| --- | --- |
+| `"checks": ["go test ./..."]` | Up to 5 commands run after the harness, without a shell. Their result shows on the card. |
+| `"push": true` | An approved `sy/<card id>` branch may be pushed to `origin`, never the default branch, never with force. |
+| `"ask": true` | Claude Code (with `default` or `accept-edits`) asks in Orbit before what it would be refused. A yes needs your passkey; no answer in 10 minutes is a no. |
+
 | `permission` | `claude` | `cmd` | `dsh` |
 | --- | --- | --- | --- |
 | `default` | refuses what needs a yes | refuses what needs a yes | read-only |
@@ -471,6 +479,14 @@ folders**: the computer lists the Git checkouts under a folder inside your home 
 office code by name and Git remote. Tick the ones to offer. Each starts with `claude` and `accept-edits`, and nothing changes
 until you review and sign. An office clone with no telling name or remote can not be detected, so read the list.
 
+**Antigravity** (`agy`) is a harness too: `default` refuses what needs a yes, `plan` only plans, `accept-edits` edits files and
+`full` passes `--dangerously-skip-permissions`. orbit-link tells Orbit which harnesses it has, with their models and effort
+levels (`agy models`, `cmd --list-models`; Claude Code has no such command, so its short model names are listed and another
+name can be typed). Under **Harness** you can switch a harness off or limit its runs, minutes, turns, dollars, models and quiet
+hours; these only narrow what `link.json` allows. **Workspaces** lists every folder with its defaults.
+
+These need orbit-link version 4: run the release workflow and update each computer.
+
 `orbit-link check` shows the folders and whether each harness was found. On a card that moves **in steps**, open **Runs**, choose the computer and folder and press **Start run** (needs
 your passkey). With the same folder id on several computers, **Any computer** takes the one with the least to do.
 
@@ -483,7 +499,8 @@ What happens to your code:
 - In a git folder each card gets its own worktree on branch `sy/<card id>`, next to the key of `orbit-link`. Your checkout
   is not touched. A new worktree has only what git tracks: `node_modules`, `.env` and the like are not there.
 - The card shows the output and the diff. **Keep and finish** commits on that branch with your git identity and removes the
-  worktree. Nothing is merged or pushed. **Send back** keeps the worktree for the next run, **Throw away** deletes the branch.
+  worktree. You can leave files out (their changes are dropped), edit the commit message and, with `push`, push the branch.
+  Nothing is merged. Lines you note go back with **Send back**, which keeps the worktree for the next run, **Throw away** deletes the branch.
 - Deleting a card leaves its worktree and branch on the computer.
 - A folder without git is changed directly, and runs there wait for each other.
 - When a harness needs a decision it ends with a question, and the card waits in **Waiting for input** for your answer.

@@ -74,9 +74,12 @@ type claudeLine struct {
 	Message struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
-	IsError bool   `json:"is_error"`
-	Result  string `json:"result"`
-	Subtype string `json:"subtype"`
+	Turns   int     `json:"num_turns"`
+	Cost    float64 `json:"total_cost_usd"`
+	Usage   tokens  `json:"usage"`
+	IsError bool    `json:"is_error"`
+	Result  string  `json:"result"`
+	Subtype string  `json:"subtype"`
 	Denials []struct {
 		Tool  string         `json:"tool_name"`
 		Input map[string]any `json:"tool_input"`
@@ -114,6 +117,12 @@ func (r *claudeReader) line(b []byte) {
 			return
 		}
 		for _, c := range blocks {
+			if c.Type == "tool_use" && c.Name == "TodoWrite" && m.Parent == nil {
+				if list := steps(c.Input["todos"]); list != nil {
+					r.emit(Event{Kind: "plan", Steps: list})
+					continue
+				}
+			}
 			if c.Type == "tool_use" {
 				r.emit(Event{Kind: "tool", Tool: c.Name, Text: about(c.Input)})
 			}
@@ -137,6 +146,7 @@ func (r *claudeReader) line(b []byte) {
 			}
 		}
 		r.end = ending(!m.IsError, code, m.Session, m.Result, denied)
+		r.end.Usage = m.Usage.usage(m.Turns, m.Cost)
 	}
 }
 
@@ -246,9 +256,128 @@ func (r *dshReader) line(b []byte) {
 	}
 }
 
+// agyReader reads the stream-json of Antigravity CLI.
+type agyReader struct {
+	emit    func(Event)
+	end     Event
+	seen    bool
+	session string
+	tools   map[int]bool // steps already told
+}
+
+func (r *agyReader) result() (Event, bool) { return r.end, r.seen }
+
+func (r *agyReader) line(b []byte) {
+	var m struct {
+		Event        string `json:"event"`
+		Conversation string `json:"conversation_id"`
+		Step         struct {
+			Index int    `json:"step_index"`
+			Type  string `json:"step_type"`
+			Tool  string `json:"tool_name"`
+			Delta string `json:"text_delta"`
+			Info  *struct {
+				Name       string         `json:"name"`
+				Parameters map[string]any `json:"parameters"`
+			} `json:"tool_info"`
+		} `json:"step_update"`
+		Result struct {
+			Conversation string `json:"conversation_id"`
+			Status       string `json:"status"`
+			Response     string `json:"response"`
+			Error        string `json:"error"`
+			Turns        int    `json:"num_turns"`
+			Usage        tokens `json:"usage"`
+		} `json:"result"`
+	}
+	if json.Unmarshal(bytes.TrimSpace(b), &m) != nil {
+		return
+	}
+	switch m.Event {
+	case "init":
+		r.session = m.Conversation
+	case "step_update":
+		s := m.Step
+		switch {
+		case s.Type == "agent_response" && s.Delta != "":
+			r.emit(Event{Kind: "text", Text: s.Delta})
+		case s.Type == "tool" && !r.tools[s.Index]:
+			name, args := s.Tool, map[string]any(nil)
+			if s.Info != nil {
+				args = s.Info.Parameters
+				if name == "" {
+					name = s.Info.Name
+				}
+			}
+			// The first update of a step may not say the tool yet.
+			if name == "" {
+				return
+			}
+			if r.tools == nil {
+				r.tools = map[int]bool{}
+			}
+			r.tools[s.Index] = true
+			r.emit(Event{Kind: "tool", Tool: name, Text: about(args)})
+		}
+	case "result":
+		r.seen = true
+		res := m.Result
+		if res.Conversation != "" {
+			r.session = res.Conversation
+		}
+		ok := res.Status == "SUCCESS"
+		answer, code := res.Response, ""
+		if !ok {
+			code = "failed"
+			if res.Status == "CANCELED" || res.Status == "INTERRUPTED" {
+				code = "interrupted"
+			}
+			if res.Error != "" {
+				answer = res.Error
+			}
+		}
+		r.end = ending(ok, code, r.session, answer, nil)
+		r.end.Usage = res.Usage.usage(res.Turns, 0)
+	}
+}
+
+// tokens as Claude Code and Antigravity count them. What was read from a cache counts as input.
+type tokens struct {
+	In      int `json:"input_tokens"`
+	Out     int `json:"output_tokens"`
+	Created int `json:"cache_creation_input_tokens"`
+	Read    int `json:"cache_read_input_tokens"`
+}
+
+func (t tokens) usage(turns int, cost float64) *Usage {
+	u := Usage{In: t.In + t.Created + t.Read, Out: t.Out, Turns: turns, Cost: cost}
+	if u == (Usage{}) {
+		return nil
+	}
+	return &u
+}
+
+// steps reads the list of a TodoWrite call.
+func steps(v any) []Step {
+	var list []struct {
+		Content string `json:"content"`
+		Status  string `json:"status"`
+	}
+	if json.Unmarshal(raw(v), &list) != nil {
+		return nil
+	}
+	var out []Step
+	for _, s := range list {
+		if len(out) < 30 && strings.TrimSpace(s.Content) != "" {
+			out = append(out, Step{Text: cut(s.Content, 300), State: s.Status})
+		}
+	}
+	return out
+}
+
 // about is the one line that says what a tool was used on.
 func about(input map[string]any) string {
-	for _, k := range []string{"command", "file_path", "filePath", "path", "pattern", "url", "query", "description"} {
+	for _, k := range []string{"command", "CommandLine", "file_path", "filePath", "AbsolutePath", "TargetFile", "path", "pattern", "url", "query", "description"} {
 		if v, ok := input[k].(string); ok && v != "" {
 			return cut(v, 300)
 		}

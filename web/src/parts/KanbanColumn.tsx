@@ -7,6 +7,7 @@ import type { KanbanView } from '../types'
 import { Button } from '../ui/button'
 import { TextField } from '../ui/form'
 import { Icon } from '../ui/icons'
+import { HarnessTag } from './HarnessTag'
 
 export type Card = KanbanView['cards'][number]
 const PAGE = 50
@@ -25,6 +26,13 @@ function Face({ card: c, all, open }: { card: Card; all: Map<string, Card>; open
   return (
     <>
       <Button type="button" className="textlink" onClick={open}>{c.title}</Button>
+      {c.mode === 'managed' && !!c.harness && (
+        <p className="cardrun">
+          {c.status === 'in_progress' && !c.waiting && <i className="working" aria-hidden="true" />}
+          <HarnessTag id={c.harness} />
+          <span className="m">{[c.workspace, c.model, c.effort].filter(Boolean).join(' · ')}</span>
+        </p>
+      )}
       {(!!c.priority || c.due) && <p className="m">{!!c.priority && <span className={`prio p${c.priority}`}>{tx(`kanban.mark.p${c.priority}`, '')}</span>}{c.due && <span className={late ? 'warnink' : undefined}>{t('kanban.dueOn', { date: date(c.due) })}</span>}</p>}
       {!!c.labels.length && <p className="cardlabels">{c.labels.map((l) => <span key={l}>{l}</span>)}</p>}
       {!!notes.length && <p className="m">{notes.join(' · ')}</p>}
@@ -83,6 +91,7 @@ export function KanbanColumn({ board, status, cards, all, readOnly, dragged, acc
   }
   return (
     <section
+      data-status={status}
       className={`kcol${folded ? ' folded' : cards.length || adding ? '' : ' slim'}${dragged && !accepts ? ' no' : ''}${target !== undefined ? ' over' : ''}`} aria-label={name}
       onDragOver={(e) => over(e, null)}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setSpot(undefined) }}

@@ -52,18 +52,45 @@ export async function check() {
   rev = next ?? rev
 }
 
+// The server says when something changed, so a change shows at once. The poll stays: it also
+// keeps the session rules, and finds what a broken connection missed.
+let socket: WebSocket | null = null
+let retry = 0
+let again = 1000
+let soon = 0
+
+function listen() {
+  if (socket || !poll || typeof WebSocket === 'undefined') return
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`)
+  socket = ws
+  ws.onopen = () => { again = 1000 }
+  // Several changes in one moment are read once.
+  ws.onmessage = (e) => { if (e.data === 'changed' && !soon) soon = window.setTimeout(() => { soon = 0; check() }, 150) }
+  ws.onclose = () => {
+    if (socket !== ws) return
+    socket = null
+    retry = window.setTimeout(listen, again)
+    again = Math.min(again * 2, 60_000)
+  }
+}
+
 function connect() {
   if (poll) return
   loaded = Date.now()
   check()
   poll = window.setInterval(check, 15_000)
   document.addEventListener('visibilitychange', check)
+  listen()
 }
 
 function disconnect() {
   if ([...cache.values()].some((e) => e.subs.size)) return
   clearInterval(poll)
   document.removeEventListener('visibilitychange', check)
+  clearTimeout(retry)
+  const ws = socket
+  socket = null
+  ws?.close()
   poll = 0
   rev = null
 }

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -84,7 +85,9 @@ func harnessEnv(bin string, strip []string) []string {
 // The words each harness takes for what a folder allows.
 var (
 	claudeModes = map[string]string{"default": "default", "accept-edits": "acceptEdits", "plan": "plan", "full": "bypassPermissions"}
-	cmdModes    = map[string][]string{"default": {"--permission-mode", "default"}, "accept-edits": {"--permission-mode", "accept-edits"}, "plan": {"--permission-mode", "plan"}, "full": {"--yolo"}}
+	// Antigravity asks by default, and in a headless run what it asks is refused.
+	agyModes = map[string][]string{"default": nil, "accept-edits": {"--mode", "accept-edits"}, "plan": {"--mode", "plan"}, "full": {"--dangerously-skip-permissions"}}
+	cmdModes = map[string][]string{"default": {"--permission-mode", "default"}, "accept-edits": {"--permission-mode", "accept-edits"}, "plan": {"--permission-mode", "plan"}, "full": {"--yolo"}}
 	// dsh has no one to ask in a headless run, so asking is refusing.
 	dshModes = map[string][]string{
 		"default": {"read-only", "--approval-policy", "ask"}, "plan": {"read-only", "--approval-policy", "ask"},
@@ -102,10 +105,17 @@ func arguments(w Workspace, s Spec) []string {
 		if s.Resume {
 			args = append(args, "--resume", s.Session)
 		}
-		if s.Model != "" {
-			args = append(args, "--model", s.Model)
+		if s.Turns > 0 {
+			args = append(args, "--max-turns", strconv.Itoa(s.Turns))
 		}
-		return args
+		return append(args, choice(s)...)
+	case "agy":
+		// The task is one line of JSON on standard input. A prompt given with -p would be dropped.
+		args := append([]string{"--output-format", "stream-json", "--input-format", "stream-json"}, agyModes[w.Permission]...)
+		if s.Resume {
+			args = append(args, "--conversation", s.Session)
+		}
+		return append(args, choice(s)...)
 	case "dsh":
 		args := append([]string{"--profile", "headless", "--json", "--permission-mode"}, dshModes[w.Permission]...)
 		if s.Resume {
@@ -119,10 +129,47 @@ func arguments(w Workspace, s Spec) []string {
 	} else {
 		args = append(args, "--session-id", s.Session)
 	}
+	if s.Turns > 0 {
+		args = append(args, "--max-turns", strconv.Itoa(s.Turns))
+	}
+	if s.Budget > 0 {
+		args = append(args, "--max-budget-usd", strconv.FormatFloat(s.Budget, 'f', 2, 64))
+	}
+	return append(args, choice(s)...)
+}
+
+// choice is the model and the effort that were picked, for a harness that takes them as options.
+func choice(s Spec) (args []string) {
 	if s.Model != "" {
 		args = append(args, "--model", s.Model)
 	}
+	if s.Effort != "" {
+		args = append(args, "--effort", s.Effort)
+	}
 	return args
+}
+
+// dshEnv says which model DeepSeek Harness uses. It takes this from the environment.
+func dshEnv(s Spec) (env []string) {
+	if s.Model != "" {
+		if provider, model, ok := strings.Cut(s.Model, "/"); ok {
+			env = append(env, "DSH_PROVIDER="+provider, "DSH_MODEL="+model)
+		} else {
+			env = append(env, "DSH_MODEL="+s.Model)
+		}
+	}
+	if s.Effort != "" {
+		env = append(env, "DSH_REASONING_EFFORT="+s.Effort)
+	}
+	return env
+}
+
+// input is what a harness reads on standard input.
+func input(s Spec) string {
+	if s.Harness != "agy" {
+		return s.Prompt
+	}
+	return string(raw(map[string]any{"event": "user", "message": map[string]any{"content": s.Prompt}})) + "\n"
 }
 
 // exitCodes of Command Code, from its documentation.
@@ -153,32 +200,48 @@ func (l *lines) Write(p []byte) (int, error) {
 }
 
 // tail keeps the end of what a harness complains about.
-type tail struct{ b []byte }
+type tail struct {
+	b   []byte
+	max int // 2000 when not set
+}
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.b = append(t.b, p...)
-	if len(t.b) > 2000 {
-		t.b = t.b[len(t.b)-2000:]
+	max := t.max
+	if max == 0 {
+		max = 2000
+	}
+	if len(t.b) > max {
+		t.b = t.b[len(t.b)-max:]
 	}
 	return len(p), nil
 }
 
 // execute runs a harness in dir to its end and says how it went.
-func execute(ctx context.Context, dir string, w Workspace, s Spec, strip []string, emit func(Event)) Event {
+func execute(ctx context.Context, dir string, w Workspace, s Spec, strip []string, emit func(Event), extra ...string) Event {
 	bin := HarnessPath(s.Harness)
 	if bin == "" {
 		return Event{Code: "not_installed"}
 	}
-	cmd := exec.CommandContext(ctx, bin, arguments(w, s)...)
+	cmd := exec.CommandContext(ctx, bin, append(arguments(w, s), extra...)...)
 	cmd.Dir = dir
 	cmd.Env = harnessEnv(bin, strip)
-	cmd.Stdin = strings.NewReader(s.Prompt)
+	if s.Harness == "dsh" {
+		cmd.Env = append(cmd.Env, dshEnv(s)...)
+	}
+	if len(extra) > 0 {
+		// Claude Code must wait as long as the owner has to answer.
+		cmd.Env = append(cmd.Env, "MCP_TOOL_TIMEOUT="+strconv.FormatInt((askWait+2*time.Minute).Milliseconds(), 10))
+	}
+	cmd.Stdin = strings.NewReader(input(s))
 	var read reader = &claudeReader{emit: emit}
 	switch s.Harness {
 	case "cmd":
 		read = &cmdReader{emit: emit}
 	case "dsh":
 		read = &dshReader{emit: emit}
+	case "agy":
+		read = &agyReader{emit: emit}
 	}
 	out, complaints := &lines{fn: read.line}, &tail{}
 	cmd.Stdout, cmd.Stderr = out, complaints

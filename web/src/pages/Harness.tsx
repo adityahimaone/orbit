@@ -10,6 +10,7 @@ import { Card, Empty, Load, PageHeader, Skeleton, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
 import { type Row, Rows, Segments } from '../ui/plot'
 import { Copy } from '../parts/Copy'
+import { HarnessLimits } from '../parts/HarnessLimits'
 import { machineStats, runParts } from '../parts/summaries'
 import Unlinked from '../parts/Unlinked'
 
@@ -112,6 +113,7 @@ export default function Harness({ go, url }: PageProps) {
                 </ul>
               </>
             ) : <Setup />}
+            <HarnessLimits m={m} />
             {!!m.stats.length && (
               <>
                 <h3>{t('kanban.machines.lately')}</h3>

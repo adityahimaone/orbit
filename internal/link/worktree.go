@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -52,9 +53,10 @@ func (g git) run(ctx context.Context, dir string, args ...string) (string, error
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	// No hooks and no watcher: nothing of the repository is run by these calls.
-	cmd := exec.CommandContext(ctx, bin, append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "diff.ignoreSubmodules=all"}, args...)...)
+	cmd := exec.CommandContext(ctx, bin, append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "diff.ignoreSubmodules=all", "-c", "core.quotePath=false"}, args...)...)
 	cmd.Dir = dir
-	cmd.Env = harnessEnv(bin, g.strip)
+	// No one is there to type a password, so git says it needs one and stops.
+	cmd.Env = append(harnessEnv(bin, g.strip), "GIT_TERMINAL_PROMPT=0")
 	group(cmd)
 	out, complaints := &limited{max: maxDiff}, &tail{}
 	cmd.Stdout, cmd.Stderr = out, complaints
@@ -165,7 +167,7 @@ func (s trees) diff(ctx context.Context, t tree) (string, error) {
 	if err := s.stage(ctx, t); err != nil {
 		return "", err
 	}
-	out, err := s.git.in(ctx, t, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", t.Base)
+	out, err := s.git.in(ctx, t, "diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", t.Base)
 	if len(out) > maxDiff {
 		out = strings.ToValidUTF8(out[:maxDiff], "") + "\n… the diff goes on, read it on the computer\n"
 	}
@@ -173,7 +175,8 @@ func (s trees) diff(ctx context.Context, t tree) (string, error) {
 }
 
 // keep commits what the harness changed to the branch of the card and removes the worktree.
-func (s trees) keep(ctx context.Context, workspace, card, title string) (branch, commit string, err error) {
+// With paths, only those files are kept: the others are put back to what they were.
+func (s trees) keep(ctx context.Context, workspace, card, message string, paths []string) (branch, commit string, err error) {
 	t, ok := s.load(workspace, card)
 	if !ok {
 		return "", "", nil
@@ -181,8 +184,23 @@ func (s trees) keep(ctx context.Context, workspace, card, title string) (branch,
 	if err := s.stage(ctx, t); err != nil {
 		return "", "", err
 	}
+	if paths != nil {
+		changed, err := s.git.in(ctx, t, "diff", "--cached", "--name-only", "-z", "--no-renames", "--ignore-submodules=all", t.Base)
+		if err != nil {
+			return "", "", err
+		}
+		for _, p := range strings.Split(changed, "\x00") {
+			if p == "" || slices.Contains(paths, p) {
+				continue
+			}
+			// ":(literal)" keeps a file name from being read as a pattern.
+			if _, err := s.git.in(ctx, t, "reset", "-q", t.Base, "--", ":(literal)"+p); err != nil {
+				return "", "", err
+			}
+		}
+	}
 	if _, err := s.git.in(ctx, t, "diff", "--cached", "--quiet", "--ignore-submodules=all"); err != nil {
-		if _, err := s.git.in(ctx, t, "commit", "--no-verify", "-m", "orbit: "+title); err != nil {
+		if _, err := s.git.in(ctx, t, "commit", "--no-verify", "-m", message); err != nil {
 			return "", "", err
 		}
 	}

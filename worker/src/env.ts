@@ -3,6 +3,8 @@ export interface Env {
   ASSETS: Fetcher
   /** One object per computer that shares MCP servers, see link.ts. */
   LINK?: DurableObjectNamespace
+  /** Open pages waiting to hear that something changed. */
+  BOARD?: DurableObjectNamespace
   /** The object that copies D1 databases to Turso, see backup-runner.ts. */
   BACKUP?: DurableObjectNamespace
   ORBIT_ORIGIN?: string

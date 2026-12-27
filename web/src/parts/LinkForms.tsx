@@ -10,7 +10,7 @@ import { Icon } from '../ui/icons'
 import { Card } from '../ui/kit'
 import { Picker } from '../ui/picker'
 
-const HARNESSES = ['claude', 'cmd', 'dsh']
+const HARNESSES = ['claude', 'agy', 'cmd', 'dsh']
 const PERMISSIONS = ['plan', 'default', 'accept-edits', 'full'] as const
 const plain = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'none' } as const
 
@@ -103,6 +103,9 @@ function FolderFields({ w, set }: { w: LinkWorkspace; set: (c: Partial<LinkWorks
       <TextField label={t('link.id')} value={w.id ?? ''} onChange={(id) => set({ id })} {...plain} />
       <Picker label={t('link.permission')} value={permission} onChange={(v) => set({ permission: v })} options={PERMISSIONS.map((p) => [p, t(`link.permissions.${p}`)] as const)} />
       <div className="wide"><TextField label={t('link.path')} value={w.path ?? ''} onChange={(path) => set({ path })} {...plain} /></div>
+      <div className="wide row"><Check label={t('link.push')} checked={!!w.push} onChange={(push) => set({ push: push || undefined })} /><span>{t('link.push')}</span></div>
+      <div className="wide row"><Check label={t('link.ask')} checked={!!w.ask} onChange={(ask) => set({ ask: ask || undefined })} /><span>{t('link.ask')}</span></div>
+      <div className="wide"><Lines label={t('link.checks')} value={w.checks} onChange={(checks) => set({ checks })} /></div>
       <div className="wide row" role="group" aria-label={t('link.harness')}>
         {HARNESSES.map((h) => (
           <span key={h} className="row">

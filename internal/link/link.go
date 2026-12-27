@@ -16,7 +16,7 @@ import (
 )
 
 // Version is sent to Orbit.
-const Version = "3"
+const Version = "4"
 
 const (
 	pingEvery = 25 * time.Second
@@ -52,8 +52,14 @@ type call struct {
 	Seq int  `json:"seq"`
 	On  bool `json:"on"`
 	// For the review of a card.
-	Action string `json:"action"`
-	Title  string `json:"title"`
+	Action  string   `json:"action"`
+	Title   string   `json:"title"`
+	Message string   `json:"message"`
+	Paths   []string `json:"paths"`
+	Push    bool     `json:"push"`
+	// For the answer to a question of a run.
+	Ask      string `json:"ask"`
+	Decision string `json:"decision"`
 	// For power.
 	Target string `json:"target"`
 	// For terminals.
@@ -146,12 +152,15 @@ func (c *Client) once(ctx context.Context) error {
 	if c.Runs != nil {
 		hello["runs"] = c.Runs.Offer()
 		hello["active"] = c.Runs.Known()
+		hello["catalog"] = true // a message of its own follows
 	}
 	if err := conn.Write(ctx, websocket.MessageText, raw(hello)); err != nil {
 		return err
 	}
 	if c.Runs != nil {
 		go c.Runs.deliver(ctx, func(b []byte) error { return conn.Write(ctx, websocket.MessageText, b) })
+		// Asking each harness about itself takes a while, so it follows the hello.
+		go c.catalogue(connected, conn)
 	}
 	slog.Info("connected to Orbit", "servers", len(offers))
 	if c.Metrics != nil {
@@ -215,11 +224,24 @@ func (c *Client) once(ctx context.Context) error {
 		case strings.HasPrefix(m.Type, "term-"):
 			c.terminal(connected, conn, m)
 		case c.Runs == nil:
+		case m.Type == "files":
+			go func() {
+				work, cancel := context.WithTimeout(ctx, 20*time.Second)
+				defer cancel()
+				res, err := c.Runs.Files(work, m.Workspace)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
 		case m.Type == "review":
 			go func() {
-				work, cancel := context.WithTimeout(ctx, time.Minute)
+				work, cancel := context.WithTimeout(ctx, 3*time.Minute)
 				defer cancel()
-				res, err := c.Runs.Review(work, m.Workspace, m.Card, m.Action, m.Title)
+				res, err := c.Runs.Review(work, m.Workspace, m.Card, Verdict{Action: m.Action, Title: m.Title, Message: m.Message, Paths: m.Paths, Push: m.Push})
 				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
 				if err != nil {
 					e := errFailed
@@ -232,6 +254,8 @@ func (c *Client) once(ctx context.Context) error {
 			spec := m.Spec
 			spec.ID = m.ID
 			c.Runs.Start(spec)
+		case m.Type == "allow":
+			c.Runs.Answer(m.ID, m.Ask, m.Decision)
 		case m.Type == "stop":
 			c.Runs.Stop(m.ID)
 		case m.Type == "ack":
@@ -245,6 +269,23 @@ func (c *Client) once(ctx context.Context) error {
 // Idle says whether nothing would be cut off by starting again with another link.json.
 func (c *Client) Idle() bool {
 	return len(c.Pool.slots) == 0 && (c.Runs == nil || c.Runs.idle()) && (c.Power == nil || c.Power.idle())
+}
+
+// catalogue says which harnesses are here, now and every hour.
+func (c *Client) catalogue(ctx context.Context, conn *websocket.Conn) {
+	t := time.NewTicker(catalogEvery + time.Minute)
+	defer t.Stop()
+	for {
+		list := c.Runs.Catalog(ctx)
+		if ctx.Err() != nil || conn.Write(ctx, websocket.MessageText, raw(map[string]any{"type": "catalog", "harnesses": list})) != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // report sends how this computer is doing, now and every minute.

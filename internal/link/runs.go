@@ -36,6 +36,12 @@ type Workspace struct {
 	// Permission is what the harness may do without asking: "default" (nothing that needs a
 	// yes), "accept-edits", "plan" or "full".
 	Permission string `json:"permission,omitempty"`
+	// Checks run after the harness, such as "go test ./...". Words only, no shell.
+	Checks []string `json:"checks,omitempty"`
+	// Push lets an approved branch of a card be pushed to "origin".
+	Push bool `json:"push,omitempty"`
+	// Ask lets Claude Code ask the owner in Orbit instead of being refused.
+	Ask bool `json:"ask,omitempty"`
 }
 
 var (
@@ -43,7 +49,7 @@ var (
 	uuidRe    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	modelRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,59}$`)
 	runRe     = regexp.MustCompile(`^r_[A-Za-z0-9_-]{11}$`)
-	harnesses = []string{"claude", "cmd", "dsh"}
+	harnesses = []string{"claude", "agy", "cmd", "dsh"}
 	sessionRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$`)
 	modes     = []string{"default", "accept-edits", "plan", "full"}
 )
@@ -109,30 +115,43 @@ func (w Workspace) check() error {
 	if !slices.Contains(modes, w.Permission) {
 		return fmt.Errorf("permission is one of %s", strings.Join(modes, ", "))
 	}
+	if len(w.Checks) > maxChecks || slices.ContainsFunc(w.Checks, func(c string) bool { return strings.TrimSpace(c) == "" || len(c) > 200 }) {
+		return fmt.Errorf("checks are at most %d short commands", maxChecks)
+	}
 	return nil
 }
 
 // Spec is what Orbit asks for.
 type Spec struct {
-	ID        string       `json:"-"`
-	Workspace string       `json:"workspace,omitempty"`
-	Harness   string       `json:"harness,omitempty"`
-	Prompt    string       `json:"prompt,omitempty"`
-	Session   string       `json:"session,omitempty"`
-	Resume    bool         `json:"resume,omitempty"`
-	Model     string       `json:"model,omitempty"`
-	Card      string       `json:"card,omitempty"`
-	Files     []Attachment `json:"files,omitempty"`
+	ID        string `json:"-"`
+	Workspace string `json:"workspace,omitempty"`
+	Harness   string `json:"harness,omitempty"`
+	Prompt    string `json:"prompt,omitempty"`
+	Session   string `json:"session,omitempty"`
+	Resume    bool   `json:"resume,omitempty"`
+	Model     string `json:"model,omitempty"`
+	Effort    string `json:"effort,omitempty"`
+	// Limits the owner set in Orbit. They can only make a run shorter or cheaper.
+	Minutes int          `json:"minutes,omitempty"`
+	Turns   int          `json:"turns,omitempty"`
+	Budget  float64      `json:"budget,omitempty"`
+	Card    string       `json:"card,omitempty"`
+	Files   []Attachment `json:"files,omitempty"`
 }
 
 // Event is one thing that happened in a run. They are numbered, so that Orbit gets each once.
 type Event struct {
 	Seq  int    `json:"seq"`
-	Kind string `json:"kind"` // queued, started, text, tool, note, diff, done
+	Kind string `json:"kind"` // queued, started, text, tool, plan, check, ask, answered, note, diff, done
 	At   int64  `json:"at"`
 	Text string `json:"text,omitempty"`
 	Tool string `json:"tool,omitempty"`
+	// For ask and answered.
+	Ask string `json:"ask,omitempty"`
+	// For plan: the steps the harness gave itself.
+	Steps []Step `json:"steps,omitempty"`
 	// For done.
+	Usage   *Usage   `json:"usage,omitempty"`
 	OK      bool     `json:"ok,omitempty"`
 	Code    string   `json:"code,omitempty"`
 	Session string   `json:"session,omitempty"`
@@ -140,6 +159,20 @@ type Event struct {
 	// A decision the harness wants from the owner before it goes on.
 	Question string   `json:"question,omitempty"`
 	Options  []string `json:"options,omitempty"`
+}
+
+// Step is one line of a harness's own list of what it will do.
+type Step struct {
+	Text  string `json:"text"`
+	State string `json:"state"` // pending, in_progress, completed
+}
+
+// Usage is what a run took, as far as the harness says.
+type Usage struct {
+	In    int     `json:"in,omitempty"`
+	Out   int     `json:"out,omitempty"`
+	Turns int     `json:"turns,omitempty"`
+	Cost  float64 `json:"cost,omitempty"` // US dollars, as the harness estimates it
 }
 
 const (
@@ -183,6 +216,12 @@ type Runner struct {
 	closed  bool
 	news    chan struct{}
 	wg      sync.WaitGroup
+	gates   map[string]*gate // runs that may ask the owner
+	asker   []string         // how this program is started as the tool that asks
+
+	cat       sync.Mutex
+	catalog   []Harness
+	cataloged time.Time
 }
 
 // NewRunner reads what an earlier start left in dir. A run that did not end then was cut off.
@@ -190,7 +229,10 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	r := &Runner{cfg: cfg, dir: dir, strip: strip, runs: map[string]*run{}, busy: map[string]bool{}, news: make(chan struct{}, 1)}
+	r := &Runner{cfg: cfg, dir: dir, strip: strip, runs: map[string]*run{}, busy: map[string]bool{}, gates: map[string]*gate{}, news: make(chan struct{}, 1)}
+	if exe, err := os.Executable(); err == nil {
+		r.asker = []string{exe, "approve-prompt"}
+	}
 	r.trees = trees{dir: filepath.Join(filepath.Dir(dir), "worktrees"), git: git{strip}}
 	files, err := filepath.Glob(filepath.Join(dir, "r_*.jsonl"))
 	if err != nil {
@@ -223,7 +265,7 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "ask": w.Ask})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -256,9 +298,11 @@ func (r *Runner) refuse(s Spec) string {
 		return "not_shared"
 	// Claude Code takes the id of a new session, the others make their own.
 	case (s.Harness == "claude" && !uuidRe.MatchString(s.Session)) || (s.Resume && !sessionRe.MatchString(s.Session)),
-		s.Model != "" && (!modelRe.MatchString(s.Model) || s.Harness == "dsh"),
+		s.Model != "" && !modelRe.MatchString(s.Model),
+		s.Effort != "" && !slices.Contains(efforts[s.Harness], s.Effort),
 		s.Card != "" && !cardRe.MatchString(s.Card),
 		strings.TrimSpace(s.Prompt) == "" || len(s.Prompt) > maxPrompt,
+		s.Minutes < 0 || s.Turns < 0 || s.Turns > 500 || s.Budget < 0 || s.Budget > 1000,
 		!goodFiles(s.Files):
 		return "bad_request"
 	case len(r.runs) >= maxKnown:
@@ -311,7 +355,11 @@ func (r *Runner) next() {
 			continue
 		}
 		r.queue = slices.Delete(r.queue, i, i+1)
-		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(r.cfg.Minutes)*time.Minute)
+		minutes := r.cfg.Minutes
+		if u.spec.Minutes > 0 {
+			minutes = min(minutes, u.spec.Minutes)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(minutes)*time.Minute)
 		u.running, u.cancel = true, cancel
 		r.busy[key] = true
 		r.active++
@@ -369,7 +417,25 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Even
 		s.Prompt += "\n\nFiles that belong to this task:\n" + strings.Join(names, "\n")
 		defer os.RemoveAll(filepath.Join(dir, attachDir))
 	}
-	end := execute(ctx, dir, w, s, r.strip, say)
+	var extra []string
+	if w.Ask && s.Harness == "claude" && (w.Permission == "default" || w.Permission == "accept-edits") {
+		g, err := r.openGate(ctx, s.ID, r.asker, say)
+		if err != nil {
+			return Event{Code: "failed", Text: cut(err.Error(), 500)}
+		}
+		defer r.closeGate(s.ID, g)
+		extra = []string{"--permission-prompt-tool", "mcp__orbit__approve", "--mcp-config", g.config}
+	}
+	end := execute(ctx, dir, w, s, r.strip, say, extra...)
+	// A harness that asks something is not done yet.
+	if end.OK && end.Question == "" {
+		for _, line := range w.Checks {
+			if ctx.Err() != nil {
+				break
+			}
+			say(check(ctx, dir, line, r.strip))
+		}
+	}
 	if isRepo {
 		// Also after a stop: what was changed until then can be looked at.
 		diff, err := r.trees.diff(context.WithoutCancel(ctx), t)
@@ -383,10 +449,19 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Even
 	return end
 }
 
-// Review keeps or drops the work of a card, when the owner has looked at it.
-func (r *Runner) Review(ctx context.Context, workspace, card, action, title string) (map[string]any, error) {
+// Verdict is what the owner says about the work of a card.
+type Verdict struct {
+	Action  string // approve, discard or push
+	Title   string
+	Message string   // of the commit; Orbit's own when empty
+	Paths   []string // files to keep; all when nil
+	Push    bool     // after an approval
+}
+
+// Review keeps, drops or pushes the work of a card, when the owner has looked at it.
+func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) (map[string]any, error) {
 	w, ok := r.workspace(workspace)
-	if !ok || !cardRe.MatchString(card) || (action != "approve" && action != "discard") {
+	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "discard" && v.Action != "push") {
 		return nil, &Error{Code: "not_shared"}
 	}
 	r.mu.Lock()
@@ -403,7 +478,8 @@ func (r *Runner) Review(ctx context.Context, workspace, card, action, title stri
 		r.busy[key] = false
 		r.next()
 	}()
-	if action == "discard" {
+	switch v.Action {
+	case "discard":
 		if t, ok := r.trees.load(w.ID, card); ok {
 			if err := r.trees.remove(ctx, w.ID, card, t); err != nil {
 				return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
@@ -411,12 +487,29 @@ func (r *Runner) Review(ctx context.Context, workspace, card, action, title stri
 			_, _ = r.trees.git.run(ctx, t.Repo, "branch", "-D", t.Branch)
 		}
 		return map[string]any{}, nil
+	case "push":
+		return r.push(ctx, w, card)
 	}
-	branch, commit, err := r.trees.keep(ctx, w.ID, card, strings.TrimSpace(cut(strings.ReplaceAll(title, "\n", " "), 200)))
+	message := strings.TrimSpace(cut(v.Message, 2000))
+	if message == "" {
+		message = "orbit: " + strings.TrimSpace(cut(strings.ReplaceAll(v.Title, "\n", " "), 200))
+	}
+	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths)
 	if err != nil {
 		return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
 	}
-	return map[string]any{"branch": branch, "commit": commit}, nil
+	out := map[string]any{"branch": branch, "commit": commit}
+	if v.Push && branch != "" {
+		// The commit is made either way. A push that fails is said along with it.
+		if pushed, err := r.push(ctx, w, card); err != nil {
+			e := errFailed
+			errors.As(err, &e)
+			out["push_error"] = e.Code
+		} else {
+			out["pushed"], out["compare"] = true, pushed["compare"]
+		}
+	}
+	return out, nil
 }
 
 // emit gathers text into pieces, so that a stream of words is not a stream of messages.
@@ -425,7 +518,7 @@ func (r *Runner) emit(u *run, e Event) {
 		return
 	}
 	// The diff comes last and has its own limit: it must not be cut away with the chatter.
-	if e.Kind == "diff" || e.Kind == "started" || e.Kind == "note" {
+	if e.Kind == "diff" || e.Kind == "check" || e.Kind == "ask" || e.Kind == "answered" || e.Kind == "started" || e.Kind == "note" {
 		r.add(u, e)
 		return
 	}
