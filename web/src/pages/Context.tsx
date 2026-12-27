@@ -1,20 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { DEFAULT_FOLDER, MAX_TEXT, search, starters, type Entry } from '../context'
+import { DEFAULT_FOLDER, MAX_TEXT, starters } from '../context'
 import { age } from '../format'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import { Copy } from '../parts/Copy'
-import type { ContextData, ContextProposal } from '../types'
+import type { ContextData, ContextPack, ContextProposal, VaultView } from '../types'
 import { Button } from '../ui/button'
-import { SearchBox, TextArea, TextField } from '../ui/form'
+import { TextArea, TextField } from '../ui/form'
 import { Card, Confirm, Empty, Load, Modal, PageHeader, Sources, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 import { toast } from '../ui/toaster'
+import Memory from './context/Memory'
+import Sync from './context/Sync'
+import Vault from './context/Vault'
 
-const PAGE = 30
 const answer = (id: string, what: 'approve' | 'reject' | 'write', body?: unknown) =>
   send(`/api/m/context/proposals/${id}/${what}`, 'POST', body, t(what === 'write' ? 'context.wrote' : 'context.done'))
 const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success(t('context.copied')), () => toast.error(t('context.copyFailed')))
@@ -112,31 +114,47 @@ function Queue({ data }: { data: ContextData }) {
   )
 }
 
-function Memories({ data }: { data: ContextData }) {
-  const [query, setQuery] = useState('')
-  const [shown, setShown] = useState(PAGE)
-  const all = data.memories.map((m): Entry => ({ ...m, project: m.project ?? '', meta: m.from ?? '' }))
-  const hits = search(all, query, all.length)
+function Health() {
+  const q = useLive<VaultView>('/api/m/context/vault')
+  const status = q.data?.status
+  if (!q.data?.available || !status) return null
+  const devices = status.devices.filter((d) => d.role !== 'hub')
+  const bad = devices.filter((d) => d.state === 'behind' || d.state === 'conflict' || d.state === 'never').length
   return (
-    <Card title={t('context.memories')} note={t('context.memoriesNote', { count: all.length })}>
-      {!all.length ? <Empty>{t('context.noMemories')}</Empty> : (
-        <>
-          <div className="pad"><SearchBox label={t('context.search')} placeholder={t('context.searchHint')} value={query} onChange={(v) => { setQuery(v); setShown(PAGE) }} /></div>
-          <ul className="list">
-            {hits.slice(0, shown).map((m) => (
-              <li key={`${m.kind}:${m.id}`}>
-                <div>
-                  <p>{m.text}</p>
-                  <p className="m">{t(`context.kind.${m.kind}`)}{m.project && ` · ${m.project}`}{m.meta && ` · ${m.meta}`}{m.pinned && ` · ${t('context.pinned')}`}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {!hits.length && <Empty>{t('context.noMatch')}</Empty>}
-          {hits.length > shown && <div className="pad"><Button type="button" className="btn" onClick={() => setShown(shown + PAGE)}>{t('context.more')}</Button></div>}
-        </>
+    <p className="note">
+      <Status s={q.data.sources[0]?.state === 'stale' ? 'unknown' : bad || status.conflicts ? 'warn' : 'ok'} label={t('context.health', { devices: devices.length, bad, conflicts: status.conflicts })} />
+    </p>
+  )
+}
+
+function Readers({ data }: { data: ContextData }) {
+  return (
+    <Card title={t('context.readers')}>
+      {!data.agents.length ? <Empty>{t('context.noReaders')}</Empty> : (
+        <ul className="list">
+          {data.agents.map((a) => <li key={a.name}><div><p>{a.name}</p></div><span className="m">{a.last ? t('context.lastRead', { age: age(a.last, Date.now()) }) : t('context.neverAsked')}</span></li>)}
+        </ul>
       )}
     </Card>
+  )
+}
+
+function Pack({ project, onClose, projects }: { project: string; projects: string[]; onClose: () => void }) {
+  const [chosen, setChosen] = useState(project)
+  const q = useLive<ContextPack>(`/api/m/context/pack${chosen ? `?project=${encodeURIComponent(chosen)}` : ''}`)
+  return (
+    <Modal title={t('context.previewTitle')} onClose={onClose} className="wideform">
+      {!!projects.length && <Picker label={t('context.kind.project')} value={chosen} onChange={setChosen} options={[['', t('context.noProject')], ...projects.map((p) => [p, p] as [string, string])]} />}
+      <Load q={q}>
+        {({ chars, more, ...pack }) => (
+          <>
+            <p className="m">{t('context.packSize', { count: chars, tokens: Math.round(chars / 4) })}</p>
+            {more && <p className="banner">{t('context.packCut')}</p>}
+            <pre className="definition">{JSON.stringify(pack, null, 2)}</pre>
+          </>
+        )}
+      </Load>
+    </Modal>
   )
 }
 
@@ -174,7 +192,6 @@ function Source({ data }: { data: ContextData }) {
       </div>
     }>
       <div className="pad">
-        <p className="m">{data.agents.length ? `${t('context.readers')}: ${data.agents.join(', ')}` : t('context.noReaders')}</p>
         <p className="m">{t('context.blockedNote')}</p>
       </div>
       {changing && <Modal title={t('context.source')} onClose={() => setChanging(false)}><SourceForm data={data} onDone={() => setChanging(false)} /></Modal>}
@@ -183,37 +200,60 @@ function Source({ data }: { data: ContextData }) {
   )
 }
 
-export default function Context({ go }: PageProps) {
-  const q = useLive<ContextData>('/api/m/context/list')
+function Overview({ data, go }: { data: ContextData; go: PageProps['go'] }) {
+  const [preview, setPreview] = useState(false)
+  const projects = [...new Set(data.memories.map((m) => m.project ?? '').filter(Boolean))]
+  if (!data.connection) {
+    return (
+      <>
+        <Setup data={data} go={go} />
+        {!!data.proposals.length && <Queue data={data} />}
+      </>
+    )
+  }
   return (
     <>
-      <PageHeader title={t('nav.context')} lead={t('context.lead')}>
-        {!!q.data?.connection && <Button type="button" className="btn" onClick={() => send('/api/sources/context/refresh', 'POST', undefined, t('context.synced'))}>{t('context.syncNow')}</Button>}
+      <Sources sources={data.sources} now={Date.now()} />
+      {data.sources[0]?.state === 'stale' && <p className="banner">{t('context.stale')}</p>}
+      {data.write !== 'ready' && <p className="note">{t(data.write === 'unsupported' ? 'context.writeUnsupported' : 'context.writeBlocked')}</p>}
+      {!!data.files.length && data.files.every((f) => !f.found) && <p className="banner">{t('context.noneFound')}</p>}
+      <Health />
+      <Queue data={data} />
+      <Readers data={data} />
+      <div className="row"><Button type="button" className="btn" onClick={() => setPreview(true)} disabled={!data.sources[0]?.ok_at}>{t('context.preview')}</Button></div>
+      <Files data={data} />
+      <Source data={data} />
+      {preview && <Pack project="" projects={projects} onClose={() => setPreview(false)} />}
+    </>
+  )
+}
+
+const TITLES = { '': 'nav.context', memory: 'nav.ctxMemory', vault: 'nav.ctxVault', sync: 'nav.ctxSync' } as const
+
+function Data({ tab, go }: { tab: string; go: PageProps['go'] }) {
+  const q = useLive<ContextData>('/api/m/context/list')
+  return (
+    <Load q={q}>
+      {(data) => (
+        <>
+          {!data.hub && <p className="banner">{t('context.hubOff')}</p>}
+          {tab !== 'memory' ? <Overview data={data} go={go} /> : data.connection ? <Memory data={data} /> : <Setup data={data} go={go} />}
+        </>
+      )}
+    </Load>
+  )
+}
+
+export default function Context(props: PageProps) {
+  const part = props.url.split('?')[0].split('/')[2] ?? ''
+  const tab = part in TITLES ? (part as keyof typeof TITLES) : ''
+  const refresh = () => send('/api/m/context/refresh', 'POST', {}, t('context.synced'))
+  return (
+    <>
+      <PageHeader title={t(TITLES[tab])} lead={t(`context.leads.${tab || 'overview'}`)}>
+        {(tab === '' || tab === 'memory') && <Button type="button" className="btn" onClick={refresh}>{t('context.refresh')}</Button>}
       </PageHeader>
-      <Load q={q}>
-        {(data) => (
-          <>
-            {!data.hub && <p className="banner">{t('context.hubOff')}</p>}
-            {!data.connection ? (
-              <>
-                <Setup data={data} go={go} />
-                {!!data.proposals.length && <Queue data={data} />}
-              </>
-            ) : (
-              <>
-                <Sources sources={data.sources} now={Date.now()} />
-                {data.sources[0]?.state === 'stale' && <p className="banner">{t('context.stale')}</p>}
-                {data.write !== 'ready' && <p className="note">{t(data.write === 'unsupported' ? 'context.writeUnsupported' : 'context.writeBlocked')}</p>}
-                {!!data.files.length && data.files.every((f) => !f.found) && <p className="banner">{t('context.noneFound')}</p>}
-                <Queue data={data} />
-                <Memories data={data} />
-                <Files data={data} />
-                <Source data={data} />
-              </>
-            )}
-          </>
-        )}
-      </Load>
+      {tab === 'vault' ? <Vault {...props} /> : tab === 'sync' ? <Sync /> : <Data tab={tab} go={props.go} />}
     </>
   )
 }

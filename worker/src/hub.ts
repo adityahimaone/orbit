@@ -16,7 +16,7 @@ import { listSkills, readSkill } from './skills.ts'
 import { signature } from './signature.ts'
 import { body, HttpError, sha256 } from './util.ts'
 
-type Agent = { id: string; name: string; connections: string; only_tools: string; direct: number; only: string[]; rules: Rule[]; cautious: number; outside_until: number; careful: boolean; vault: string; enabled: number; expires_at: number | null }
+type Agent = { id: string; name: string; connections: string; only_tools: string; direct: number; only: string[]; rules: Rule[]; cautious: number; outside_until: number; careful: boolean; vault: string; notes: string[]; enabled: number; expires_at: number | null }
 type Row = ToolRow & { server_name: string; url: string; outside: number }
 type Rpc = { id?: unknown; method?: unknown; params?: Record<string, unknown> }
 
@@ -63,14 +63,16 @@ async function authenticate(reg: Registry, req: Request, id: string, person: str
   if (await reg.paused()) throw new RpcError(-32001, 'The owner paused all agents', 403)
   if (!(await reg.enabled('tools'))) throw new RpcError(-32001, 'The hub is switched off', 403)
   const now = reg.now()
-  const [n, , rules, context] = await reg.db.batch<any>([
+  const [n, , rules, context, vaults] = await reg.db.batch<any>([
     reg.db.prepare(`INSERT INTO limits VALUES (?1, ?2, 1) ON CONFLICT(bucket) DO UPDATE SET
       n = CASE WHEN ?2 - since >= 60 THEN 1 ELSE n + 1 END, since = CASE WHEN ?2 - since >= 60 THEN ?2 ELSE since END RETURNING n`).bind(`mcp:${agent.id}`, now),
     reg.db.prepare('UPDATE agents SET used_at = ? WHERE id = ?').bind(now, agent.id),
     ruleQuery(reg),
     contextSource(reg),
+    reg.db.prepare("SELECT connection FROM tools WHERE name = 'vault_map' AND gone = 0"),
   ])
   agent.vault = (context.results[0] as { connection?: string } | undefined)?.connection ?? ''
+  agent.notes = (vaults.results as { connection: string }[]).map((r) => r.connection)
   agent.rules = rules.results as Rule[]
   agent.careful = !!agent.cautious && agent.outside_until > now
   agent.only = JSON.parse(agent.only_tools)
@@ -83,7 +85,9 @@ const visible = `SELECT t.*, c.name AS server_name, c.url, c.outside FROM tools 
   WHERE c.enabled = 1 AND t.gone = 0 AND t.connection IN (SELECT value FROM json_each(?))`
 const path = (t: Row) => `${t.connection}/${t.name}`
 /** Memory is written by the owner's approval alone, so no agent may write through that connection itself. */
-const reserved = (agent: Agent, t: Row) => t.connection === agent.vault && ['write_memory', 'propose_edit'].includes(t.name)
+const reserved = (agent: Agent, t: Row) => (t.connection === agent.vault && ['write_memory', 'propose_edit'].includes(t.name))
+  // Telling the owner's devices to sync is the owner's button alone.
+  || (t.name === 'request_sync' && agent.notes.includes(t.connection))
 /** Tools outside the agent's own list do not exist for it either. */
 const normal = (agent: Agent, t: Row) => (reserved(agent, t) || (agent.only.length && !agent.only.some((p) => matches(p, path(t)))) ? 'block' : verdict(t, agent.rules))
 /** Text of strangers may have told the agent what to do, so for a while only reading runs by itself. */
