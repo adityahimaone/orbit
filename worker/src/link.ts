@@ -14,7 +14,7 @@ import { flush, retry } from './run-queue.ts'
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
-export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string }[] }
+export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number }[] }
 export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
 export type Step = { text: string; state: string }
 export type Usage = { in: number; out: number; turns: number; cost: number }
@@ -33,7 +33,7 @@ const seconds = () => Math.floor(now() / 1000)
 
 const RUN = /^r_[\w-]{11}$/
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
-const KINDS = new Set(['queued', 'started', 'text', 'tool', 'plan', 'note', 'diff', 'done'])
+const KINDS = new Set(['queued', 'started', 'text', 'tool', 'plan', 'check', 'note', 'diff', 'done'])
 const PERMISSIONS = ['default', 'accept-edits', 'plan', 'full']
 /** The computer stops at 20 MB of output; this is the net below it. */
 const MAX_RUN = 25 * 1024 * 1024
@@ -62,7 +62,7 @@ export function runOffer(v: unknown): RunOffer | null {
   const workspaces: RunOffer['workspaces'] = []
   for (const w of o.workspaces) {
     if (typeof w?.id !== 'string' || !NAME.test(w.id) || !PERMISSIONS.includes(w.permission) || !Array.isArray(w.harness) || !w.harness.length || w.harness.length > 6 || !w.harness.every((h) => typeof h === 'string' && NAME.test(h)) || workspaces.some((x) => x.id === w.id)) return null
-    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission })
+    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}) })
   }
   return { parallel: o.parallel, workspaces }
 }
@@ -166,6 +166,7 @@ export class LinkHub {
         const { id, ...c } = await req.json<Review & { id?: string }>()
         return Response.json(await this.ask({ type: 'review', ...c }, 60_000))
       }
+      case '/files': return Response.json(await this.ask({ type: 'files', ...(await req.json<{ workspace: string }>()) }, 20_000))
       case '/log': {
         const q = new URL(req.url).searchParams
         return Response.json(await this.log(q.get('run') ?? '', Number(q.get('after')) || 0, q.get('wait') === '1'))

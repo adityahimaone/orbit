@@ -13,6 +13,7 @@ import { TextArea } from '../ui/form'
 import { Icon } from '../ui/icons'
 import { Confirm, Load } from '../ui/kit'
 import { HarnessTag } from './HarnessTag'
+import { SkillPick } from './KanbanExtras'
 import { fitTarget, KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
 
 const base = '/api/m/kanban'
@@ -94,6 +95,25 @@ function Stats({ run, tools }: { run: Run; tools: number }) {
   )
 }
 
+/** What the workspace's own commands said after the harness. */
+function Checks({ events }: { events: KanbanRunEvent[] }) {
+  const checks = events.filter((e) => e.kind === 'check')
+  if (!checks.length) return null
+  return (
+    <>
+      <h4>{t('kanban.run.checks')}</h4>
+      <ul className="runchecks">
+        {checks.map((c) => (
+          <li key={c.seq} className={c.ok ? 'ok' : 'bad'}>
+            <p><Icon name={c.ok ? 'okay' : 'fail'} size={15} /><code>{c.tool}</code><span>{t(c.ok ? 'kanban.run.passed' : 'kanban.run.didNotPass')}</span></p>
+            {!c.ok && c.text && <pre className="runlog" tabIndex={0}>{c.text}</pre>}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 const stepIcon = { completed: 'check', in_progress: 'sync', pending: 'right' } as const
 
 function Output({ run }: { run: Run }) {
@@ -125,6 +145,7 @@ function Output({ run }: { run: Run }) {
           : <p key={e.seq} className="tool">{tx(`kanban.run.code.${e.code}`, e.code ?? '')}</p>)}
         {!lines.length && <p className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</p>}
       </div>
+      <Checks events={events} />
       {diff && <Diff text={diff} />}
       {!diff && read && !active(run) && run.branch && <p className="m">{t('kanban.run.unchanged')}</p>}
     </>
@@ -206,6 +227,7 @@ function Start({ card }: { card: KanbanDetail }) {
   const last = targeted(card) ? card : card.runs[0]
   const [chosen, setChosen] = useState<Target>(() => (last ? targetOf(last) : lastTarget()))
   const [note, setNote] = useState('')
+  const [skills, setSkills] = useState(card.skills)
   const [resume, setResume] = useState(card.status === 'review')
   const [busy, setBusy] = useState(false)
   return (
@@ -221,12 +243,13 @@ function Start({ card }: { card: KanbanDetail }) {
           setBusy(true)
           keepTarget(target)
           // A computer that is away keeps its turn: the run is sent when it connects.
-          if (await send(`${base}/cards/${card.id}/run`, 'POST', { ...target, note, resume: can && resume, wait: !auto }, t(online ? 'kanban.run.started' : 'kanban.run.held'))) setNote('')
+          if (await send(`${base}/cards/${card.id}/run`, 'POST', { ...target, note, skills, resume: can && resume, wait: !auto }, t(online ? 'kanban.run.started' : 'kanban.run.held'))) setNote('')
           setBusy(false)
         }
         return (
           <form onSubmit={go}>
             <KanbanTarget value={target} onChange={setChosen} />
+            {!(can && resume) && <SkillPick value={skills} onChange={setSkills} />}
             <TextArea label={t('kanban.run.note')} placeholder={t('kanban.run.noteHint')} value={note} onChange={setNote} rows={2} />
             {can && <div className="row"><Check label={t('kanban.run.resume')} checked={resume} onChange={setResume} /><span>{t('kanban.run.resume')}</span></div>}
             <div className="row end"><Button type="submit" className="primary" disabled={busy || (!online && auto)}>{t(online || auto ? 'kanban.run.start' : 'kanban.run.startLater')}</Button></div>

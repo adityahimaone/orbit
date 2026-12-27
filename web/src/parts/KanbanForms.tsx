@@ -11,6 +11,7 @@ import { DateField } from '../ui/date'
 import { TextArea, TextField } from '../ui/form'
 import { Confirm, Modal, Segmented } from '../ui/kit'
 import { Picker } from '../ui/picker'
+import { Attach, base64, cleanName, MAX_ATTACH, SkillPick, WorkspaceFile } from './KanbanExtras'
 import { KanbanTarget, keepTarget } from './KanbanTarget'
 
 type Board = KanbanBoards['boards'][number]
@@ -59,10 +60,11 @@ export function CardForm({ board, card, onClose }: { board: string; card?: Kanba
   const [form, setForm] = useState({
     title: card?.title ?? '', prompt: card?.prompt ?? '', acceptance: card?.acceptance ?? '', due: card?.due ?? '', labels: card?.labels.join(', ') ?? '',
     priority: String(card?.priority ?? 0) as (typeof levels)[number], mode: (card?.mode ?? 'tracker') as CardMode, status: 'todo' as CardStatus,
-    machine: card?.machine ?? '', workspace: card?.workspace ?? '', harness: card?.harness ?? '', model: card?.model ?? '', effort: card?.effort ?? '',
+    machine: card?.machine ?? '', workspace: card?.workspace ?? '', harness: card?.harness ?? '', model: card?.model ?? '', effort: card?.effort ?? '', skills: card?.skills ?? [],
   })
   const [version] = useState(card?.version)
   const [busy, setBusy] = useState(false)
+  const [files, setFiles] = useState<File[]>([])
   const set = (v: Partial<typeof form>) => setForm((f) => ({ ...f, ...v }))
   // A task without a title takes its first line.
   const title = form.title.trim() || form.prompt.trim().split('\n')[0].slice(0, 200)
@@ -76,6 +78,9 @@ export function CardForm({ board, card, onClose }: { board: string; card?: Kanba
     const ok = card
       ? await send(`${at}/cards/${card.id}`, 'PATCH', { ...rest, version })
       : await act(async () => { id = (await api<{ id: string }>(`${at}/boards/${board}/cards`, 'POST', { ...rest, status: start ? 'todo' : status })).id }, t('kanban.added'))
+    for (const f of ok && !card ? files : []) {
+      await act(async () => { await api(`${at}/cards/${id}/files`, 'POST', { name: cleanName(f.name), data: await base64(f) }) })
+    }
     // Apart from the save, so that a passkey that is asked for again does not add the card twice.
     let after = { waiting: false }
     if (ok && start) { keepTarget(targetOf(form)); await act(async () => { after = await startCard(id, targetOf(form), false) }, () => said(after)) }
@@ -84,11 +89,25 @@ export function CardForm({ board, card, onClose }: { board: string; card?: Kanba
   }
   return (
     <Modal title={t(card ? 'kanban.editCard' : 'kanban.newCard')} className="composer" onClose={onClose}>
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); void save(canStart) }}>
+      <form
+        onSubmit={(e: FormEvent) => { e.preventDefault(); void save(canStart) }}
+        // A screenshot pasted into the task goes along as a file.
+        onPaste={(e) => {
+          const pasted = [...e.clipboardData.files].filter((f) => f.size <= MAX_ATTACH)
+          if (card || !pasted.length) return
+          e.preventDefault()
+          setFiles((now) => [...now, ...pasted.map((f, i) => new File([f], `pasted-${now.length + i + 1}-${cleanName(f.name)}`, { type: f.type }))].slice(0, 5))
+        }}
+      >
         <TextArea label={t('kanban.prompt')} placeholder={t('kanban.promptHint')} value={form.prompt} onChange={(prompt) => set({ prompt })} autoFocus={!card} rows={6} />
+        {!card && <Attach files={files} onChange={(f) => setFiles(f.filter((x) => x.size <= MAX_ATTACH))} />}
         <TextField label={t('kanban.title')} placeholder={t('kanban.titleHint')} value={form.title} onChange={(title) => set({ title })} maxLength={200} />
         {/* Choosing a place to run means a harness is to work on it. */}
         <KanbanTarget optional value={form} onChange={(v) => set({ ...v, ...(v.workspace && !form.workspace ? { mode: 'managed' as const } : {}) })} />
+        <div className="runwith">
+          <WorkspaceFile machine={form.machine} workspace={form.workspace} onPick={(p) => set({ prompt: `${form.prompt}${form.prompt && !/\s$/.test(form.prompt) ? ' ' : ''}@${p} ` })} />
+          <SkillPick value={form.skills} onChange={(skills) => set({ skills })} />
+        </div>
         <TextArea label={t('kanban.acceptance')} placeholder={t('kanban.acceptanceHint')} value={form.acceptance} onChange={(acceptance) => set({ acceptance })} rows={2} />
         <div className="formgrid">
           {!card && <Picker label={t('kanban.column')} value={form.status} options={startable.map((s) => [s, t(`kanban.status.${s}`)] as const)} onChange={(status) => set({ status })} />}

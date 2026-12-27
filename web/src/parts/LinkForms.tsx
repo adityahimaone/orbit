@@ -103,6 +103,7 @@ function FolderFields({ w, set }: { w: LinkWorkspace; set: (c: Partial<LinkWorks
       <TextField label={t('link.id')} value={w.id ?? ''} onChange={(id) => set({ id })} {...plain} />
       <Picker label={t('link.permission')} value={permission} onChange={(v) => set({ permission: v })} options={PERMISSIONS.map((p) => [p, t(`link.permissions.${p}`)] as const)} />
       <div className="wide"><TextField label={t('link.path')} value={w.path ?? ''} onChange={(path) => set({ path })} {...plain} /></div>
+      <div className="wide"><Lines label={t('link.checks')} value={w.checks} onChange={(checks) => set({ checks })} /></div>
       <div className="wide row" role="group" aria-label={t('link.harness')}>
         {HARNESSES.map((h) => (
           <span key={h} className="row">

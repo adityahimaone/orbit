@@ -32,6 +32,7 @@ const pages = {
   '/t3code': page(() => import('./pages/T3'), t3Words),
   '/kanban': page(() => import('./pages/Kanban'), kanbanWords),
   '/kanban/runs': page(() => import('./pages/Runs'), kanbanWords),
+  '/kanban/workspaces': page(() => import('./pages/Workspaces'), kanbanWords),
   '/kanban/harness': page(() => import('./pages/Harness'), kanbanWords),
   '/usage': page(() => import('./pages/Usage'), usageWords),
   '/jev': page(() => import('./pages/Jev'), jevWords),

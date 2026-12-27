@@ -22,11 +22,14 @@ export default {
     needs: 'Butuh', needsNone: 'Tidak butuh kartu lain.', addNeed: 'Tambah kartu yang dibutuhkan', remove: 'Lepas', subtasks: 'Subtask', addSubtask: 'Subtask baru', partOf: 'Bagian dari {{title}}',
     comments: 'Komentar', comment: 'Komentar', commentHint: 'Tulis komentar', send: 'Tambah komentar', commented: 'Komentar ditambahkan.', commentCount_one: '{{count}} komentar', commentCount_other: '{{count}} komentar', subtaskCount: '{{done}} dari {{total}} subtask selesai', needCount_one: 'Menunggu {{count}} kartu', needCount_other: 'Menunggu {{count}} kartu',
     files: { title: 'File', add: 'Tambah file', added: 'File ditambahkan.', size: '{{kb}} KB' },
+    compose: { skills: 'Skill', addSkill: 'Tambah skill', point: 'Tunjuk file', addFile: 'Pilih file di workspace', pasteHint: 'Gambar juga bisa ditempel ke tugas.' },
+    workspaces: { lead: 'Folder yang boleh dikerjakan harness di tiap komputer, dan pilihan awal untuk tugas baru di sana.', add: 'Tambah folder', find: 'Cari workspace', first: 'Yang pertama ditawarkan', checks_one: '{{count}} pemeriksaan jalan setelah tiap run', checks_other: '{{count}} pemeriksaan jalan setelah tiap run', noChecks: 'Belum ada pemeriksaan. Tambahkan "checks" ke folder ini di link.json.', used_one: '{{count}} run dalam 30 hari, terakhir {{age}}', used_other: '{{runs}} run dalam 30 hari, terakhir {{age}}', unused: 'Belum ada run dalam 30 hari.' },
     target: { none: 'Belum dipilih', save: 'Simpan dan jalankan' },
     run: {
       held: 'Run dimulai saat komputernya tersambung.', startLater: 'Jalankan saat tersambung', waitingFor: 'Menunggu komputer', attempt: 'ulangan {{count}}',
       title: 'Run', start: 'Jalankan', started: 'Run dimulai.', stop: 'Hentikan', stopping: 'Diminta berhenti.', show: 'Lihat output', hide: 'Sembunyikan output', output: 'Output run',
       took: 'Waktu', tools: 'Langkah', turns: 'Giliran', tokens: 'Token', inOut: '{{in}} masuk, {{out}} keluar', cost: 'Biaya', plan: 'Rencana harness', step: { completed: 'Selesai:', in_progress: 'Sekarang:', pending: 'Berikutnya:' },
+      checks: 'Pemeriksaan', passed: 'Lolos', didNotPass: 'Tidak lolos',
       computer: 'Komputer', folder: 'Workspace', harness: 'Harness', model: 'Model', effort: 'Effort', byDefault: 'Bawaan harness', notInstalled: 'belum terpasang', old: 'Komputer ini tidak mengirim daftar model. Perbarui orbit-link supaya bisa dipilih di sini.', note: 'Instruksi tambahan (opsional)', noteHint: 'Ikut dikirim bersama tugas', resume: 'Lanjutkan sesi terakhir', offline: 'offline',
       none: 'Belum ada komputer yang menawarkan run. Tambahkan "runs" di link.json Orbit Link di komputermu, lihat docs/DEPLOY.md.', managed: 'Supaya harness bisa mengerjakan kartu ini, ubah cara pindahnya ke Bertahap.',
       away: 'Komputernya sedang tidak tersambung. Output menyusul setelah kembali.', waiting: 'Menunggu output…', silent: 'Tidak ada output yang tersimpan.', denied: 'Tidak diizinkan selama run ini:',
@@ -47,6 +50,7 @@ export default {
   },
   errors: {
     studio_unreachable: 'Studio tidak menjawab. Alamatnya harus bisa diakses dari internet lewat https, tanpa halaman login di depannya.', studio_token: 'Studio menolak token ini.', studio_unclear: 'Jawaban Studio tidak dimengerti Orbit.', studio_too_large: 'Board ini terlalu besar untuk disalin.',
+    unknown_skill: 'Skill yang dipilih sudah tidak ada atau dimatikan.', no_files: 'Komputer tidak mengirim daftar file.',
     too_many_boards: 'Paling banyak 30 board.', too_many_cards: 'Satu board paling banyak berisi 2.000 kartu.', board_archived: 'Board ini diarsipkan.', card_changed: 'Kartu ini baru saja berubah. Lihat lagi dulu.',
     no_question: 'Tidak ada pertanyaan yang perlu dijawab.', review_failed: 'Komputernya gagal mengurus branch itu. Cek di sana.', bad_file: 'File ini tidak bisa ditambahkan. Pakai nama yang biasa.', too_many_files: 'Paling banyak 5 file dan 1 MB per kartu.', card_not_managed: 'Ubah dulu cara pindah kartu ini ke Bertahap.', card_running: 'Ada run yang berjalan. Hentikan dulu.', card_blocked: 'Kartu ini butuh kartu lain yang belum selesai.', not_offered: 'Komputer itu tidak menawarkan folder atau harness ini.', no_session: 'Tidak ada sesi sebelumnya untuk dilanjutkan di sini.', no_run: 'Tidak ada run yang berjalan.', prompt_too_long: 'Tugas dan catatannya terlalu panjang untuk dikirim.',
     move_not_allowed: 'Kartu ini tidak bisa langsung ke kolom itu.', card_cycle: 'Kartu-kartu ini akan saling menunggu.',

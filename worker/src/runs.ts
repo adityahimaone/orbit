@@ -1,8 +1,9 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
 import { record } from './audit.ts'
+import { readSkill } from './skills.ts'
 import type { Harness, RunEvent, RunOffer, Usage } from './link.ts'
-import { addComment, board, card, moveCard, OWNER } from './modules/kanban.ts'
+import { addComment, board, card, MAX_SKILLS, moveCard, OWNER } from './modules/kanban.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { ACTIVE, finishRun } from './run-state.ts'
 import { body, HttpError, json, token } from './util.ts'
@@ -32,12 +33,58 @@ const tell = async (reg: Registry, machine: string, path: string, what: unknown)
 
 export const shownRun = ({ denied, usage, question, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], usage: usage ? (JSON.parse(usage) as Usage) : null, question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
 
+type Prefs = { machine: string; workspace: string; harness: string; model: string; effort: string }
+const workspacePrefs = async (reg: Registry) => (await reg.db.prepare('SELECT * FROM workspace_prefs').all<Prefs>()).results
+
+/** Every workspace a computer offers, and how much each was used lately. */
+export async function workspaces(reg: Registry) {
+  const { results: recent } = await reg.db.prepare('SELECT machine, workspace, COUNT(*) AS runs, MAX(created_at) AS last FROM runs WHERE created_at > ? GROUP BY machine, workspace').bind(reg.now() - COUNTED).all<{ machine: string; workspace: string; runs: number; last: number }>()
+  return { machines: await targets(reg), recent }
+}
+
+async function savePrefs(reg: Registry, machine: string, workspace: string, b: Record<string, unknown>) {
+  const harness = string(b.harness ?? '', 40), model = string(b.model ?? '', 60), effort = string(b.effort ?? '', 10)
+  if ((model && !MODEL.test(model)) || (effort && !/^[a-z]{2,10}$/.test(effort))) throw new HttpError(400, 'invalid_input')
+  const w = (await targets(reg)).find((x) => x.id === machine)?.workspaces.find((x) => x.id === workspace)
+  if (!w || (harness && !w.harness.includes(harness))) throw new HttpError(409, 'not_offered')
+  await reg.db.prepare('INSERT INTO workspace_prefs VALUES (?,?,?,?,?) ON CONFLICT(machine, workspace) DO UPDATE SET harness = excluded.harness, model = excluded.model, effort = excluded.effort').bind(machine, workspace, harness, model, effort).run()
+}
+
+/** The words of the picked skills, to follow the task. */
+async function skillText(reg: Registry, names: unknown) {
+  if (!Array.isArray(names) || !names.length) return ''
+  if (names.length > MAX_SKILLS) throw new HttpError(400, 'invalid_input')
+  const all = []
+  for (const name of names) {
+    const s = await readSkill(reg, name)
+    if (!s) throw new HttpError(409, 'unknown_skill')
+    all.push(`## Skill: ${s.name}\n${s.body}`)
+  }
+  return `Follow these skills of the owner where they fit the task.\n\n${all.join('\n\n')}`
+}
+
+/** The names of the files of an offered workspace, from the computer itself. */
+async function files(reg: Registry, machine: string, workspace: string) {
+  if (!(await targets(reg)).find((x) => x.id === machine)?.workspaces.some((w) => w.id === workspace)) throw new HttpError(409, 'not_offered')
+  const res = await link(reg, machine)?.fetch('https://link/files', { method: 'POST', body: JSON.stringify({ workspace }) })
+  const a = res ? await res.json<{ type: string; code?: string; result?: { files?: unknown } }>() : { type: 'error', code: 'machine_offline', result: undefined }
+  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : 'no_files')
+  return { files: Array.isArray(a.result?.files) ? a.result.files.filter((f): f is string => typeof f === 'string' && f.length <= 200).slice(0, 3000) : [] }
+}
+
 const catalogued = (s: string) => (s ? (JSON.parse(s) as Harness[]) : [])
 
 /** The computers that offer to run something, and what. */
 export async function targets(reg: Registry) {
   const { results } = await reg.db.prepare("SELECT id, name, runs, catalog FROM machines WHERE enabled = 1 AND runs <> '' ORDER BY name").all<{ id: string; name: string; runs: string; catalog: string }>()
-  return Promise.all(results.map(async (m) => ({ id: m.id, name: m.name, online: await online(reg, m.id), workspaces: (JSON.parse(m.runs) as RunOffer).workspaces, harnesses: catalogued(m.catalog) })))
+  const prefs = await workspacePrefs(reg)
+  return Promise.all(results.map(async (m) => ({
+    id: m.id, name: m.name, online: await online(reg, m.id), harnesses: catalogued(m.catalog),
+    workspaces: (JSON.parse(m.runs) as RunOffer).workspaces.map((w) => {
+      const p = prefs.find((x) => x.machine === m.id && x.workspace === w.id)
+      return p ? { ...w, defaults: { harness: p.harness, model: p.model, effort: p.effort } } : w
+    }),
+  })))
 }
 
 const LISTED = `SELECT r.id, r.card_id, r.machine, COALESCE(m.name, r.machine) AS machine_name, r.workspace, r.harness, r.state, r.code, r.created_at, r.question, c.title, c.status, c.board_id, b.name AS board, b.emoji
@@ -126,8 +173,10 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   // Only the owner's words go along: comments of agents and imports are not instructions.
   const { results: said } = await reg.db.prepare('SELECT body FROM card_comments WHERE card_id = ? AND author = ? AND at >= ? ORDER BY id DESC LIMIT 10').bind(key, OWNER, last?.created_at ?? 0).all<{ body: string }>()
   const comments = said.length ? `Comments of the owner:\n${said.reverse().map((s) => `- ${s.body}`).join('\n')}` : ''
+  // A session that goes on already has them.
+  const skills = last ? '' : await skillText(reg, b.skills ?? JSON.parse(c.skills))
   const task = (last ? [note, comments, note || comments ? '' : 'Go on with the task.'] : [c.title, c.prompt, c.acceptance && `Done when:\n${c.acceptance}`, comments, note]).filter(Boolean).join('\n\n')
-  const prompt = `${task}\n\n${ASK}`
+  const prompt = [task, skills, ASK].filter(Boolean).join('\n\n')
   if (new TextEncoder().encode(prompt).length > MAX_PROMPT) throw new HttpError(400, 'prompt_too_long')
   const { results: files } = await reg.db.prepare('SELECT name, data FROM card_files WHERE card_id = ? ORDER BY id').bind(key).all<{ name: string; data: string }>()
 
@@ -240,6 +289,9 @@ export async function runLog(reg: Registry, id: string, after: number, wait: boo
 export const runReads: Read[] = [
   { path: /^targets$/, run: async (reg) => ({ machines: await targets(reg) }) },
   { path: /^runs$/, run: (reg) => overview(reg) },
+  { path: /^workspaces$/, run: (reg) => workspaces(reg) },
+  { path: /^skills$/, run: async (reg) => ({ skills: (await reg.db.prepare('SELECT name, description FROM skills WHERE enabled = 1 ORDER BY name').all()).results }) },
+  { path: /^files$/, run: (reg, _, q) => files(reg, q.get('machine') ?? '', q.get('workspace') ?? '') },
   { path: /^harness$/, run: async (reg) => ({ machines: await computers(reg) }) },
   { path: new RegExp(`^cards/${CARD}/files/(\\d{1,12})$`), run: async (reg, [key, file]) => {
     const f = await reg.db.prepare('SELECT name, data FROM card_files WHERE id = ? AND card_id = ?').bind(Number(file), key).first()
@@ -250,6 +302,7 @@ export const runReads: Read[] = [
 ]
 
 export const runWrites: Write[] = [
+  { method: 'PUT', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, run: async (reg, [machine, workspace], req) => { await savePrefs(reg, machine, workspace, await body(req, 4 * 1024)); return json({ ok: true }) } },
   // Code runs on a computer of the owner, so this needs a new passkey login. Stopping does not.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => {
     const id = await startRun(reg, OWNER, key, await body(req, 64 * 1024))

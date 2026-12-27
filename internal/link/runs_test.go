@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -258,5 +259,47 @@ func TestPlanAndUsage(t *testing.T) {
 	}
 	if end.Usage == nil || *end.Usage != (Usage{In: 100, Out: 5, Turns: 3, Cost: 0.12}) {
 		t.Fatalf("%+v", end.Usage)
+	}
+}
+
+// A check is the owner's own command: it runs where the harness worked, without a shell.
+func TestChecksAndFiles(t *testing.T) {
+	fakeClaude(t, answers)
+	ws := t.TempDir()
+	for name, body := range map[string]string{"main.go": "x", ".env": "A=1", "key.pem": "k"} {
+		if err := os.WriteFile(filepath.Join(ws, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, _ := runner(t, Runs{Workspaces: []Workspace{{ID: "app", Path: ws, Harness: []string{"claude"}, Checks: []string{"ls main.go", "false ; touch pwned"}}}})
+	r.Start(spec("r_aaaaaaaaaaa"))
+	var checks []Event
+	for _, e := range until(t, r, "r_aaaaaaaaaaa") {
+		if e.Kind == "check" {
+			checks = append(checks, e)
+		}
+	}
+	if len(checks) != 2 || !checks[0].OK || checks[1].OK {
+		t.Fatalf("%+v", checks)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "pwned")); err == nil {
+		t.Fatal("a shell read the line")
+	}
+	got, err := r.Files(context.Background(), "app")
+	if err != nil || !slices.Equal(got["files"].([]string), []string{"main.go"}) {
+		t.Fatal(got, err)
+	}
+	if _, err := r.Files(context.Background(), "other"); err == nil {
+		t.Fatal("listed a folder that is not shared")
+	}
+}
+
+func TestANewCheckOpens(t *testing.T) {
+	w := Workspace{ID: "app", Path: "/x", Checks: []string{"go test ./..."}}
+	more := w
+	more.Checks = []string{"go test ./...", "rm -rf /"}
+	d := Compare(File{Runs: &Runs{Workspaces: []Workspace{w}}}, File{Runs: &Runs{Workspaces: []Workspace{more}}})
+	if len(d) != 1 || !d[0].Opens {
+		t.Fatalf("%+v", d)
 	}
 }

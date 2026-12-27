@@ -21,11 +21,14 @@ export default {
     needs: 'Needs', needsNone: 'Needs no other card.', addNeed: 'Add a card it needs', remove: 'Remove', subtasks: 'Subtasks', addSubtask: 'New subtask', partOf: 'Part of {{title}}',
     comments: 'Comments', comment: 'Comment', commentHint: 'Write a comment', send: 'Add comment', commented: 'Comment added.', commentCount_one: '{{count}} comment', commentCount_other: '{{count}} comments', subtaskCount: '{{done}} of {{total}} subtasks done', needCount_one: 'Waits for {{count}} card', needCount_other: 'Waits for {{count}} cards',
     files: { title: 'Files', add: 'Add file', added: 'File added.', size: '{{kb}} KB' },
+    compose: { skills: 'Skills', addSkill: 'Add a skill', point: 'Point at a file', addFile: 'Choose a file of the workspace', pasteHint: 'You can also paste an image into the task.' },
+    workspaces: { lead: 'The folders a harness may work in, on each computer, and what a new task there starts from.', add: 'Add a folder', find: 'Search workspaces', first: 'First offered', checks_one: '{{count}} check runs after each run', checks_other: '{{count}} checks run after each run', noChecks: 'No checks. Add "checks" to this folder in link.json.', used_one: '{{count}} run in 30 days, last {{age}}', used_other: '{{runs}} runs in 30 days, last {{age}}', unused: 'No run in 30 days.' },
     target: { none: 'Not set', save: 'Save and start' },
     run: {
       held: 'The run starts when the computer connects.', startLater: 'Start when it connects', waitingFor: 'Waiting for the computer', attempt: 'retry {{count}}',
       title: 'Runs', start: 'Start run', started: 'Run started.', stop: 'Stop', stopping: 'Asked to stop.', show: 'Show output', hide: 'Hide output', output: 'Output of the run',
       took: 'Time', tools: 'Steps', turns: 'Turns', tokens: 'Tokens', inOut: '{{in}} in, {{out}} out', cost: 'Cost', plan: 'Plan of the harness', step: { completed: 'Done:', in_progress: 'Now:', pending: 'Next:' },
+      checks: 'Checks', passed: 'Passed', didNotPass: 'Did not pass',
       computer: 'Computer', folder: 'Workspace', harness: 'Harness', model: 'Model', effort: 'Effort', byDefault: 'Harness default', notInstalled: 'not installed', old: 'This computer does not list its models. Update orbit-link to choose them here.', note: 'Extra instruction (optional)', noteHint: 'Sent along with the task', resume: 'Go on with the last session', offline: 'offline',
       none: 'No computer offers to run anything yet. Add "runs" to link.json of Orbit Link on your computer, see docs/DEPLOY.md.', managed: 'To let a harness work on this card, set how it moves to In steps.',
       away: 'The computer is away. The output arrives when it is back.', waiting: 'Waiting for output…', silent: 'No output was kept.', denied: 'Not allowed during this run:',
@@ -46,6 +49,7 @@ export default {
   },
   errors: {
     studio_unreachable: 'Studio did not answer. It has to be reachable from the internet over https, without a sign-in page in front.', studio_token: 'Studio did not accept this token.', studio_unclear: 'Studio gave an answer that Orbit does not understand.', studio_too_large: 'This board is too large to copy.',
+    unknown_skill: 'A picked skill is gone or switched off.', no_files: 'The computer did not list its files.',
     too_many_boards: 'At most 30 boards can be kept.', too_many_cards: 'A board can have at most 2,000 cards.', board_archived: 'This board is archived.', card_changed: 'This card was changed in the meantime. Look at it again.',
     no_question: 'There is no question to answer.', review_failed: 'The computer could not do that with the branch. Look there.', bad_file: 'This file cannot be added. Use a plain name.', too_many_files: 'At most 5 files and 1 MB per card.', card_not_managed: 'Set how this card moves to In steps first.', card_running: 'A run is going on. Stop it first.', card_blocked: 'It needs a card that is not done yet.', not_offered: 'The computer does not offer this folder or harness.', no_session: 'There is no earlier session to go on with here.', no_run: 'No run is going on.', prompt_too_long: 'The task and notes are too long to send.',
     move_not_allowed: 'This card cannot go straight to that column.', card_cycle: 'These cards would wait for each other.',

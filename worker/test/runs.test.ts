@@ -70,6 +70,21 @@ beforeEach(async () => {
 afterEach(async () => { vi.unstubAllGlobals(); await h?.close() })
 
 describe('runs', () => {
+  it('adds the skills of a card to its first run, keeps workspace defaults and lists files', async () => {
+    await h.db.prepare("INSERT INTO skills (name, description, body, enabled, updated_at) VALUES ('tidy', 'd', 'Keep it small.', 1, 1), ('off', 'd', 'Secret.', 0, 1)").run()
+    expect((await start(await card({ skills: ['off'] }))).data.error).toBe('unknown_skill')
+    await start(await card({ skills: ['tidy'] }))
+    expect(sent('run').at(-1)!.prompt).toContain('## Skill: tidy\nKeep it small.')
+    expect((await h.call('PUT', `${K}/workspaces/mac/orbit`, { harness: 'agy' })).data.error).toBe('not_offered')
+    expect((await h.call('PUT', `${K}/workspaces/mac/orbit`, { harness: 'claude', model: 'opus', effort: 'high' })).status).toBe(200)
+    expect((await h.call('GET', `${K}/targets`)).data.machines[0].workspaces[0].defaults).toEqual({ harness: 'claude', model: 'opus', effort: 'high' })
+    expect((await h.call('GET', `${K}/files?machine=mac&workspace=other`)).data.error).toBe('not_offered')
+    const asked = h.call('GET', `${K}/files?machine=mac&workspace=orbit`)
+    await vi.waitFor(() => expect(sent('files')).toHaveLength(1))
+    await say({ type: 'result', id: sent('files')[0].id, result: { files: ['main.go', 7] } })
+    expect((await asked).data.files).toEqual(['main.go'])
+  })
+
   it('opens the live socket only for a signed-in page of this origin', async () => {
     const up = { Upgrade: 'websocket' }
     expect((await h.call('GET', '/api/live', undefined, { ...up, Cookie: '' })).status).toBe(401)

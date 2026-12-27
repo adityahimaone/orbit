@@ -48,7 +48,10 @@ export function KanbanTarget({ value, onChange, optional }: { value: Target; onC
 
   const change = (next: Partial<Target>) => {
     if (next.machine === '') return onChange(NO_TARGET)
-    onChange(fitTarget(machines, { ...value, ...next }))
+    const to = fitTarget(machines, { ...value, ...next })
+    // Another workspace starts from what was set for it.
+    const d = to.workspace !== value.workspace || to.machine !== value.machine ? places(machines).find((x) => x.id === to.machine && x.w.id === to.workspace)?.w.defaults : undefined
+    onChange(d?.harness ? fitTarget(machines, { ...to, ...d }) : to)
   }
   const harnesses = keep((at?.w.harness ?? []).map((h) => [h, installed(h) ? harnessName(h) : `${harnessName(h)} (${t('kanban.run.notInstalled')})`] as const), value.harness, harnessName(value.harness))
   const byDefault = ['', t('kanban.run.byDefault')] as const

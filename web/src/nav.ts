@@ -31,7 +31,7 @@ export const menu: Group[] = [
   {
     label: 'nav.agents',
     entries: [
-      { id: 'work', label: 'nav.work', icon: 'board', module: 'kanban', children: [{ to: '/kanban', label: 'nav.boards' }, { to: '/kanban/runs', label: 'nav.runs' }, { to: '/kanban/harness', label: 'nav.harness' }, { to: '/t3code', label: 'nav.t3' }] },
+      { id: 'work', label: 'nav.work', icon: 'board', module: 'kanban', children: [{ to: '/kanban', label: 'nav.boards' }, { to: '/kanban/runs', label: 'nav.runs' }, { to: '/kanban/workspaces', label: 'nav.workspaces' }, { to: '/kanban/harness', label: 'nav.harness' }, { to: '/t3code', label: 'nav.t3' }] },
       { id: 'jev', label: 'nav.jev', icon: 'jev', module: 'jev', children: [{ to: '/jev', label: 'nav.overview' }, { to: '/jev/log', label: 'nav.callLog' }, { to: '/jev/playground', label: 'nav.playground' }] },
       { id: 'context', to: '/context', label: 'nav.context', icon: 'brain', module: 'context' },
       { id: 'github', to: '/github', label: 'nav.github', icon: 'git', module: 'github' },

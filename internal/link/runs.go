@@ -36,6 +36,8 @@ type Workspace struct {
 	// Permission is what the harness may do without asking: "default" (nothing that needs a
 	// yes), "accept-edits", "plan" or "full".
 	Permission string `json:"permission,omitempty"`
+	// Checks run after the harness, such as "go test ./...". Words only, no shell.
+	Checks []string `json:"checks,omitempty"`
 }
 
 var (
@@ -109,6 +111,9 @@ func (w Workspace) check() error {
 	if !slices.Contains(modes, w.Permission) {
 		return fmt.Errorf("permission is one of %s", strings.Join(modes, ", "))
 	}
+	if len(w.Checks) > maxChecks || slices.ContainsFunc(w.Checks, func(c string) bool { return strings.TrimSpace(c) == "" || len(c) > 200 }) {
+		return fmt.Errorf("checks are at most %d short commands", maxChecks)
+	}
 	return nil
 }
 
@@ -129,7 +134,7 @@ type Spec struct {
 // Event is one thing that happened in a run. They are numbered, so that Orbit gets each once.
 type Event struct {
 	Seq  int    `json:"seq"`
-	Kind string `json:"kind"` // queued, started, text, tool, plan, note, diff, done
+	Kind string `json:"kind"` // queued, started, text, tool, plan, check, note, diff, done
 	At   int64  `json:"at"`
 	Text string `json:"text,omitempty"`
 	Tool string `json:"tool,omitempty"`
@@ -245,7 +250,7 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks)})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -393,6 +398,15 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Even
 		defer os.RemoveAll(filepath.Join(dir, attachDir))
 	}
 	end := execute(ctx, dir, w, s, r.strip, say)
+	// A harness that asks something is not done yet.
+	if end.OK && end.Question == "" {
+		for _, line := range w.Checks {
+			if ctx.Err() != nil {
+				break
+			}
+			say(check(ctx, dir, line, r.strip))
+		}
+	}
 	if isRepo {
 		// Also after a stop: what was changed until then can be looked at.
 		diff, err := r.trees.diff(context.WithoutCancel(ctx), t)
@@ -448,7 +462,7 @@ func (r *Runner) emit(u *run, e Event) {
 		return
 	}
 	// The diff comes last and has its own limit: it must not be cut away with the chatter.
-	if e.Kind == "diff" || e.Kind == "started" || e.Kind == "note" {
+	if e.Kind == "diff" || e.Kind == "check" || e.Kind == "started" || e.Kind == "note" {
 		r.add(u, e)
 		return
 	}

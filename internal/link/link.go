@@ -218,6 +218,19 @@ func (c *Client) once(ctx context.Context) error {
 		case strings.HasPrefix(m.Type, "term-"):
 			c.terminal(connected, conn, m)
 		case c.Runs == nil:
+		case m.Type == "files":
+			go func() {
+				work, cancel := context.WithTimeout(ctx, 20*time.Second)
+				defer cancel()
+				res, err := c.Runs.Files(work, m.Workspace)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
 		case m.Type == "review":
 			go func() {
 				work, cancel := context.WithTimeout(ctx, time.Minute)

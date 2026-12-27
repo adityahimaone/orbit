@@ -1069,6 +1069,19 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .runlog.timeline .said{font-family:var(--sans);font-size:var(--t-sm)}
 .runlog.timeline .did{position:relative;padding-left:var(--sp-4);color:var(--ink2)}
 .runlog.timeline .did::before{content:'';position:absolute;left:2px;top:6px;width:6px;height:6px;border-radius:2px;background:var(--act2)}
+.extras{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
+.extras p{margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:var(--sp-1);list-style:none;margin:0;padding:0}
+.chips li{display:inline-flex;align-items:center;gap:var(--sp-1);max-width:100%;overflow-wrap:anywhere}
+.chips .icon{min-width:24px;min-height:24px;padding:0}
+@media(pointer:coarse){.chips .icon{min-width:40px;min-height:40px}}
+.wsgrid{display:grid;gap:var(--sp-4);grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));align-items:start}
+.wsgrid>.card{margin:0}
+.wsgrid .row{flex-wrap:wrap}
+.runchecks{list-style:none;margin:var(--sp-2) 0;padding:0}
+.runchecks p{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:var(--sp-1) 0}
+.runchecks .ok .ic{color:var(--ok)}
+.runchecks .bad .ic{color:var(--dng)}
 .kdetail .field{margin:var(--sp-2) 0}
 .runlog{max-height:340px;overflow:auto;margin:var(--sp-2) 0 var(--sp-4);padding:12px;font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--s2);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .runlog .tool{color:var(--ink3)}
