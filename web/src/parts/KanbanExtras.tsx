@@ -3,26 +3,24 @@ import { api } from '../api'
 import { t } from '../i18n'
 import { useLive } from '../live'
 import { Button } from '../ui/button'
-import { FilePick } from '../ui/file'
 import { Icon } from '../ui/icons'
-import { Picker } from '../ui/picker'
+import { type Choice, Picker } from '../ui/picker'
 
 export const MAX_SKILLS = 5
 
-/** Skills from the library that go along with the task. */
-export function SkillPick({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+/** Skills from the library that go along with the task. `bare`: the caller shows the picked ones. */
+export function SkillPick({ value, onChange, bare }: { value: string[]; onChange: (v: string[]) => void; bare?: boolean }) {
   const q = useLive<{ skills: { name: string; description: string }[] }>('/api/m/kanban/skills')
   const all = q.data?.skills ?? []
   if (!all.length && !value.length) return null
   const rest = all.filter((s) => !value.includes(s.name))
   return (
-    <div className="extras">
-      {value.length < MAX_SKILLS && (
-        <Picker label={t('kanban.compose.skills')} custom={false} value="" onChange={(s) => s && onChange([...value, s])}
-          options={[['', t('kanban.compose.addSkill')] as const, ...rest.map((s) => [s.name, s.name] as const)]} />
+    <>
+      {value.length < MAX_SKILLS && !!rest.length && (
+        <Picker label={t('kanban.compose.skills')} action={t('kanban.compose.addSkill')} value="" onChange={(s) => onChange([...value, s])} options={rest.map((s): Choice => [s.name, s.name, { note: s.description }])} />
       )}
-      <Chips items={value} remove={(s) => onChange(value.filter((x) => x !== s))} />
-    </div>
+      {!bare && <Chips items={value} remove={(s) => onChange(value.filter((x) => x !== s))} />}
+    </>
   )
 }
 
@@ -49,7 +47,7 @@ export function WorkspaceFile({ machine, workspace, onPick }: { machine: string;
     return () => { gone = true }
   }, [machine, workspace])
   if (!files.length) return null
-  return <Picker label={t('kanban.compose.point')} custom={false} value="" onChange={(f) => f && onPick(f)} options={[['', t('kanban.compose.addFile')] as const, ...files.map((f) => [f, f] as const)]} />
+  return <Picker label={t('kanban.compose.point')} action={t('kanban.compose.addFile')} value="" onChange={onPick} options={files.map((f): Choice => { const at = f.lastIndexOf('/'); return [f, f.slice(at + 1), at > 0 ? { note: f.slice(0, at) } : undefined] })} />
 }
 
 export const MAX_ATTACH = 1024 * 1024
@@ -60,13 +58,3 @@ export const base64 = (file: File) => new Promise<string>((done, fail) => {
   r.onerror = () => fail(r.error)
   r.readAsDataURL(file)
 })
-
-/** Files for a card that is not saved yet. They are sent right after it. */
-export function Attach({ files, onChange }: { files: File[]; onChange: (f: File[]) => void }) {
-  return (
-    <div className="extras">
-      <p><FilePick label={t('kanban.files.add')} disabled={files.length >= 5} onPick={(f) => onChange([...files.filter((x) => x.name !== f.name), f])} /> <span className="m">{t('kanban.compose.pasteHint')}</span></p>
-      <Chips items={files.map((f) => f.name)} remove={(n) => onChange(files.filter((f) => f.name !== n))} />
-    </div>
-  )
-}

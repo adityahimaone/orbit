@@ -13,6 +13,7 @@ import { SearchBox } from '../ui/form'
 import { Card, Empty, Load, PageHeader, Status } from '../ui/kit'
 import { NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
+import { modelChoices } from '../parts/KanbanTarget'
 
 type Machine = KanbanWorkspaces['machines'][number]
 type Workspace = Machine['workspaces'][number]
@@ -28,8 +29,8 @@ function Defaults({ machines, m, w }: { machines: Machine[]; m: Machine; w: Work
     <form className="runwith" onSubmit={(e) => { e.preventDefault(); void send(`/api/m/kanban/workspaces/${m.id}/${w.id}`, 'PUT', value, t('common.saved')) }}>
       <Picker label={t('kanban.run.harness')} value={value.harness} mark={(h) => (h ? <HarnessDot id={h} /> : null)} onChange={(harness) => setValue({ harness, model: '', effort: '' })}
         options={[['', t('kanban.workspaces.first')] as const, ...w.harness.map((h) => [h, harnessName(h)] as const)]} />
-      {!!info?.models.length && <Picker label={t('kanban.run.model')} custom value={value.model} onChange={(model) => setValue({ ...value, model })} options={[byDefault, ...info.models.map((x) => [x.id, x.label ? `${x.label} · ${x.id}` : x.id] as const)]} />}
-      {!!info?.efforts.length && <Picker label={t('kanban.run.effort')} value={value.effort} onChange={(effort) => setValue({ ...value, effort })} options={[byDefault, ...info.efforts.map((e) => [e, e] as const)]} />}
+      {!!info?.models.length && <Picker label={t('kanban.run.model')} custom value={value.model} onChange={(model) => setValue({ ...value, model })} options={modelChoices(value.harness, info.models)} />}
+      {!!info?.efforts.length && <Picker label={t('kanban.run.effort')} value={value.effort} onChange={(effort) => setValue({ ...value, effort })} options={[byDefault, ...info.efforts.map((e) => [e, tx(`kanban.effort.${e}`, e)] as const)]} />}
       {changed && <div className="row end wide"><Button type="submit" className="btn small">{t('common.save')}</Button></div>}
     </form>
   )

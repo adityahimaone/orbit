@@ -144,7 +144,7 @@ export default {
   renewal: {
     title: 'Renewal', lead: 'Domain, langganan, dan kredensial yang kedaluwarsa, diisi manual. Orbit tidak pernah membayar apa pun.', schedule: 'Jadwal',
     note_one: '{{count}} tanggal; masuk daftar perhatian 7 hari sebelumnya, 30 untuk yang tahunan', note_other: '{{count}} tanggal; masuk daftar perhatian 7 hari sebelumnya, 30 untuk yang tahunan',
-    empty: 'Belum ada tanggal yang dicatat.', addTitle: 'Tambah tanggal', editTitle: 'Ubah tanggal', due: 'Jatuh tempo', dueHint: 'Contoh {{example}}', pickDate: 'Pilih tanggal',
+    empty: 'Belum ada tanggal yang dicatat.', addTitle: 'Tambah tanggal', editTitle: 'Ubah tanggal', due: 'Jatuh tempo', dueHint: 'Contoh {{example}}', pickDate: 'Pilih tanggal', datePlaceholder: 'Pilih tanggal', clearDate: 'Kosongkan tanggal', typeHint: 'Atau ketik, misalnya {{example}}', quick: { today: 'Hari ini', tomorrow: 'Besok', week: 'Seminggu lagi' },
     cycle: 'Siklus', once: 'Sekali', monthly: 'Bulanan', yearly: 'Tahunan', amount: 'Biaya, opsional', renewed: 'Sudah diperpanjang', renewedToast: 'Diperpanjang satu siklus.',
     today: 'hari ini', inDays_one: '{{count}} hari lagi', inDays_other: '{{count}} hari lagi', late_one: 'lewat {{count}} hari', late_other: 'lewat {{count}} hari',
     removeTitle: 'Hapus {{name}}?', removeText: 'Tanggal ini dihapus dari Orbit. Tidak bisa dibatalkan.', removed: 'Dihapus.',

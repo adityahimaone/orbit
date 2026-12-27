@@ -1,5 +1,5 @@
 import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@ui-sdk/react/alert-dialog'
-import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import type { CSSProperties, ReactNode } from 'react'
 import { send } from '../actions'
@@ -7,6 +7,7 @@ import { age, sourceError, type Mark, type SourceState } from '../format'
 import { t } from '../i18n'
 import { reload, type Live } from '../live'
 import { Button } from './button'
+import { Icon } from './icons'
 
 /** Shape and text carry the status, not colour alone. */
 export const Dot = ({ s }: { s: Mark }) => <i className={`dot ${s}`} aria-hidden="true" />
@@ -87,13 +88,18 @@ export function Sources({ sources, now }: { sources: SourceState[]; now: number 
   )
 }
 
-/** Mounted means open; closing calls onClose. */
-export function Modal({ title, onClose, children, className = '', hideTitle }: { title: string; onClose: () => void; children: ReactNode; className?: string; hideTitle?: boolean }) {
+/** Mounted means open; closing calls onClose. `note` stands next to the title and adds a close button, for a tall dialog. */
+export function Modal({ title, onClose, children, className = '', hideTitle, note }: { title: string; onClose: () => void; children: ReactNode; className?: string; hideTitle?: boolean; note?: ReactNode }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogBackdrop />
       <DialogContent className={`modal ${className}`}>
-        <DialogTitle className={hideTitle ? 'sr' : undefined}>{title}</DialogTitle>
+        {note === undefined ? <DialogTitle className={hideTitle ? 'sr' : undefined}>{title}</DialogTitle> : (
+          <header className="modalhead">
+            <DialogTitle>{title}</DialogTitle><span className="m">{note}</span>
+            <DialogClose className="icon" aria-label={t('common.close')}><Icon name="x" size={16} /></DialogClose>
+          </header>
+        )}
         {children}
       </DialogContent>
     </Dialog>

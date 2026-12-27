@@ -143,7 +143,7 @@ export default {
   renewal: {
     title: 'Renewal', lead: 'Domains, subscriptions and expiring credentials, entered by hand. Orbit never pays anything.', schedule: 'Schedule',
     note_one: '{{count}} date; it enters the attention list 7 days ahead, 30 for yearly ones', note_other: '{{count}} dates; they enter the attention list 7 days ahead, 30 for yearly ones',
-    empty: 'No dates recorded yet.', addTitle: 'Add date', editTitle: 'Edit date', due: 'Due date', dueHint: 'For example {{example}}', pickDate: 'Choose date',
+    empty: 'No dates recorded yet.', addTitle: 'Add date', editTitle: 'Edit date', due: 'Due date', dueHint: 'For example {{example}}', pickDate: 'Choose date', datePlaceholder: 'Pick a date', clearDate: 'Clear date', typeHint: 'Or type it, like {{example}}', quick: { today: 'Today', tomorrow: 'Tomorrow', week: 'In a week' },
     cycle: 'Cycle', once: 'Once', monthly: 'Monthly', yearly: 'Yearly', amount: 'Amount, optional', renewed: 'Renewed', renewedToast: 'Moved one cycle ahead.',
     today: 'today', inDays_one: 'in {{count}} day', inDays_other: 'in {{count}} days', late_one: '{{count}} day late', late_other: '{{count}} days late',
     removeTitle: 'Delete {{name}}?', removeText: 'This date is removed from Orbit. It cannot be undone.', removed: 'Deleted.',

@@ -6,6 +6,8 @@ import { readSkill } from './skills.ts'
 import type { Harness, RunEvent, RunOffer, Usage } from './link.ts'
 import { addComment, board, card, MAX_SKILLS, moveCard, OWNER } from './modules/kanban.ts'
 import type { Read, Registry, Write } from './registry.ts'
+import { answered, ASK, ENOUGH, INTERVIEW, type Question } from './questions.ts'
+import type { Progress } from './run-progress.ts'
 import { ACTIVE, finishRun } from './run-state.ts'
 import { body, HttpError, json, token } from './util.ts'
 
@@ -18,10 +20,8 @@ const MAX_FILES = 5
 /** All files of a card together. They travel to the computer in one message. */
 const MAX_FILE_BYTES = 1024 * 1024
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/
-/** The one form of a question that the computer reads, so that nothing is guessed. */
-const ASK = 'If you need a decision from the owner before you can go on, do not guess. End your answer with a block in exactly this form, and stop:\n```question\n{"question": "...", "options": ["...", "..."]}\n```'
 
-export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number; usage: string; pushed_at: number; compare: string }
+export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number; usage: string; pushed_at: number; compare: string; progress: string }
 
 const link = (reg: Registry, machine: string) => reg.env.LINK?.get(reg.env.LINK.idFromName(machine))
 
@@ -32,7 +32,9 @@ const tell = async (reg: Registry, machine: string, path: string, what: unknown)
   try { return !!(await (await link(reg, machine)!.fetch(`https://link/${path}`, { method: 'POST', body: JSON.stringify(what) })).json<{ ok: boolean }>()).ok } catch { return false }
 }
 
-export const shownRun = ({ denied, usage, question, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], usage: usage ? (JSON.parse(usage) as Usage) : null, question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
+const progressed = (s: string) => (s ? (JSON.parse(s) as Progress) : {})
+
+export const shownRun = ({ denied, usage, question, progress, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], usage: usage ? (JSON.parse(usage) as Usage) : null, question: question ? (JSON.parse(question) as Question) : null, progress: progressed(progress) })
 
 type Prefs = { machine: string; workspace: string; harness: string; model: string; effort: string }
 const workspacePrefs = async (reg: Registry) => (await reg.db.prepare('SELECT * FROM workspace_prefs').all<Prefs>()).results
@@ -80,8 +82,9 @@ export async function targets(reg: Registry) {
   const { results } = await reg.db.prepare("SELECT id, name, runs, catalog FROM machines WHERE enabled = 1 AND runs <> '' ORDER BY name").all<{ id: string; name: string; runs: string; catalog: string }>()
   const prefs = await workspacePrefs(reg)
   const { results: off } = await reg.db.prepare('SELECT machine, harness FROM harness_limits WHERE enabled = 0').all<{ machine: string; harness: string }>()
+  const busy = (await reg.db.prepare(`SELECT machine, COUNT(*) AS n FROM runs WHERE state IN ${ACTIVE} AND waiting = 0 GROUP BY machine`).all<{ machine: string; n: number }>()).results
   return Promise.all(results.map(async (m) => ({
-    id: m.id, name: m.name, online: await online(reg, m.id), harnesses: catalogued(m.catalog),
+    id: m.id, name: m.name, online: await online(reg, m.id), harnesses: catalogued(m.catalog), busy: busy.find((b) => b.machine === m.id)?.n ?? 0,
     off: off.filter((o) => o.machine === m.id).map((o) => o.harness),
     workspaces: (JSON.parse(m.runs) as RunOffer).workspaces.map((w) => {
       const p = prefs.find((x) => x.machine === m.id && x.workspace === w.id)
@@ -178,12 +181,13 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     .bind(key, machine, workspace, harness).first<{ session: string; created_at: number }>() : null
   if (b.resume === true && !last) throw new HttpError(409, 'no_session')
   // Only the owner's words go along: comments of agents and imports are not instructions.
-  const { results: said } = await reg.db.prepare('SELECT body FROM card_comments WHERE card_id = ? AND author = ? AND at >= ? ORDER BY id DESC LIMIT 10').bind(key, OWNER, last?.created_at ?? 0).all<{ body: string }>()
+  const { results: said } = await reg.db.prepare('SELECT body FROM card_comments WHERE card_id = ? AND author = ? AND at >= ? ORDER BY id DESC LIMIT 30').bind(key, OWNER, last?.created_at ?? 0).all<{ body: string }>()
   const comments = said.length ? `Comments of the owner:\n${said.reverse().map((s) => `- ${s.body}`).join('\n')}` : ''
   // A session that goes on already has them.
   const skills = last ? '' : await skillText(reg, b.skills ?? JSON.parse(c.skills))
   const task = (last ? [note, comments, note || comments ? '' : 'Go on with the task.'] : [c.title, c.prompt, c.acceptance && `Done when:\n${c.acceptance}`, comments, note]).filter(Boolean).join('\n\n')
-  const prompt = [task, skills, ASK].filter(Boolean).join('\n\n')
+  const interview = c.interview && !last ? INTERVIEW : ''
+  const prompt = [task, skills, interview, ASK].filter(Boolean).join('\n\n')
   if (new TextEncoder().encode(prompt).length > MAX_PROMPT) throw new HttpError(400, 'prompt_too_long')
   const { results: files } = await reg.db.prepare('SELECT name, data FROM card_files WHERE card_id = ? ORDER BY id').bind(key).all<{ name: string; data: string }>()
 
@@ -223,15 +227,33 @@ async function freest(reg: Registry, workspace: string, harness: string) {
 
 const lastRun = (reg: Registry, key: string, where = '1') => reg.db.prepare(`SELECT * FROM runs WHERE card_id = ? AND ${where} ORDER BY created_at DESC, started_at DESC LIMIT 1`).bind(key).first<Run>()
 
+/** `b.answers` has one for each question of the block; `b.answer` is for the first. `b.enough` ends an interview. */
 export async function answerRun(reg: Registry, actor: string, key: string, b: Record<string, unknown>) {
-  const answer = string(b.answer, 4000)
-  if (!answer) throw new HttpError(400, 'invalid_input')
+  const given = b.answers === undefined ? [b.answer] : b.answers
+  if (!Array.isArray(given) || given.length > 5) throw new HttpError(400, 'invalid_input')
+  const answers = given.map((a) => string(a, 4000))
+  const enough = b.enough === true
+  if (!enough && !answers.some(Boolean)) throw new HttpError(400, 'invalid_input')
   const r = await lastRun(reg, key)
   if (!r?.question) throw new HttpError(409, 'no_question')
-  const { question } = JSON.parse(r.question) as { question: string }
-  const id = await startRun(reg, actor, key, { machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, effort: r.effort, resume: true, note: `You asked: ${question}\nThe owner answers: ${answer}` }, true)
-  await addComment(reg, actor, key, `${question}\n→ ${answer}`)
+  const { note, comment } = answered(JSON.parse(r.question) as Question, answers)
+  const id = await startRun(reg, actor, key, { machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, effort: r.effort, resume: true, note: enough ? `${note}\n\n${ENOUGH}` : note }, true)
+  await addComment(reg, actor, key, comment)
   return id
+}
+
+/** What stands on the face of each card of a board: its newest run, and what that asks. */
+export async function faces(reg: Registry, boardId: string) {
+  const { results } = await reg.db.prepare(`SELECT r.id, r.card_id, r.machine, COALESCE(m.name, r.machine) AS machine_name, r.workspace, r.harness, r.model, r.state, r.code, r.started_at, r.ended_at, r.branch, r.approved_at, r.pushed_at, r.question, r.progress
+    FROM runs r JOIN cards c ON c.id = r.card_id LEFT JOIN machines m ON m.id = r.machine WHERE c.board_id = ? AND ${NEWEST}`).bind(boardId).all<Listed & Pick<Run, 'model' | 'started_at' | 'ended_at' | 'branch' | 'approved_at' | 'pushed_at' | 'progress'>>()
+  return new Map(results.map(({ card_id, question, progress, ...r }) => [card_id, { ...r, question: question ? (JSON.parse(question) as Question) : null, progress: progressed(progress) }]))
+}
+
+/** Every question that waits for the owner, oldest first. */
+export async function questions(reg: Registry) {
+  const { results } = await reg.db.prepare(`${LISTED.replace('c.board_id,', 'c.board_id, c.interview, r.summary, r.ended_at, (SELECT COUNT(*) FROM runs a WHERE a.card_id = r.card_id AND a.question <> \'\') AS round,')} WHERE b.archived_at = 0 AND c.status = 'waiting_input' AND r.question <> '' AND ${NEWEST} ORDER BY r.ended_at LIMIT 50`)
+    .all<Listed & { interview: number; summary: string; ended_at: number; round: number }>()
+  return { questions: results.map(({ question, interview, ...r }) => ({ ...r, interview: !!interview, question: JSON.parse(question) as Question })) }
 }
 
 type Kept = { branch?: string; commit?: string; pushed?: boolean; compare?: string; push_error?: string }
@@ -338,6 +360,7 @@ export async function runLog(reg: Registry, id: string, after: number, wait: boo
 export const runReads: Read[] = [
   { path: /^targets$/, run: async (reg) => ({ machines: await targets(reg) }) },
   { path: /^runs$/, run: (reg) => overview(reg) },
+  { path: /^questions$/, run: (reg) => questions(reg) },
   { path: /^workspaces$/, run: (reg) => workspaces(reg) },
   { path: /^skills$/, run: async (reg) => ({ skills: (await reg.db.prepare('SELECT name, description FROM skills WHERE enabled = 1 ORDER BY name').all()).results }) },
   { path: /^files$/, run: (reg, _, q) => files(reg, q.get('machine') ?? '', q.get('workspace') ?? '') },
