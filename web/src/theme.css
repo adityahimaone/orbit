@@ -1082,6 +1082,19 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .runchecks p{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:var(--sp-1) 0}
 .runchecks .ok .ic{color:var(--ok)}
 .runchecks .bad .ic{color:var(--dng)}
+.difffiles{list-style:none;margin:var(--sp-2) 0 var(--sp-4);padding:0;display:flex;flex-direction:column;gap:var(--sp-1)}
+.difffile{display:flex;align-items:center;gap:var(--sp-2);min-height:36px}
+.difffile .textlink{display:flex;align-items:center;gap:var(--sp-1);flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;text-decoration:none;font-family:var(--mono);font-size:var(--t-xs)}
+.difffile .added{color:var(--ok)}
+.difffile .removed{color:var(--dng)}
+.difffiles .runlog{margin:var(--sp-1) 0}
+.diffline{display:block;width:100%;min-height:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;white-space:pre;cursor:pointer}
+@media(hover:hover) and (pointer:fine){.diffline:hover{background:var(--s1)}}
+.diffline.add{color:var(--ok)}
+.diffline.del{color:var(--dng)}
+.runlog.diff .noted{margin:var(--sp-1) 0;padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);background:var(--s1);font-family:var(--sans);white-space:pre-wrap}
+.noteform{display:flex;align-items:flex-end;gap:var(--sp-2);margin:var(--sp-1) 0;white-space:normal;font-family:var(--sans)}
+.noteform .field{flex:1;margin:0}
 .kdetail .field{margin:var(--sp-2) 0}
 .runlog{max-height:340px;overflow:auto;margin:var(--sp-2) 0 var(--sp-4);padding:12px;font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--s2);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .runlog .tool{color:var(--ink3)}

@@ -38,6 +38,8 @@ type Workspace struct {
 	Permission string `json:"permission,omitempty"`
 	// Checks run after the harness, such as "go test ./...". Words only, no shell.
 	Checks []string `json:"checks,omitempty"`
+	// Push lets an approved branch of a card be pushed to "origin".
+	Push bool `json:"push,omitempty"`
 }
 
 var (
@@ -250,7 +252,7 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks)})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -420,10 +422,19 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Even
 	return end
 }
 
-// Review keeps or drops the work of a card, when the owner has looked at it.
-func (r *Runner) Review(ctx context.Context, workspace, card, action, title string) (map[string]any, error) {
+// Verdict is what the owner says about the work of a card.
+type Verdict struct {
+	Action  string // approve, discard or push
+	Title   string
+	Message string   // of the commit; Orbit's own when empty
+	Paths   []string // files to keep; all when nil
+	Push    bool     // after an approval
+}
+
+// Review keeps, drops or pushes the work of a card, when the owner has looked at it.
+func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) (map[string]any, error) {
 	w, ok := r.workspace(workspace)
-	if !ok || !cardRe.MatchString(card) || (action != "approve" && action != "discard") {
+	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "discard" && v.Action != "push") {
 		return nil, &Error{Code: "not_shared"}
 	}
 	r.mu.Lock()
@@ -440,7 +451,8 @@ func (r *Runner) Review(ctx context.Context, workspace, card, action, title stri
 		r.busy[key] = false
 		r.next()
 	}()
-	if action == "discard" {
+	switch v.Action {
+	case "discard":
 		if t, ok := r.trees.load(w.ID, card); ok {
 			if err := r.trees.remove(ctx, w.ID, card, t); err != nil {
 				return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
@@ -448,12 +460,29 @@ func (r *Runner) Review(ctx context.Context, workspace, card, action, title stri
 			_, _ = r.trees.git.run(ctx, t.Repo, "branch", "-D", t.Branch)
 		}
 		return map[string]any{}, nil
+	case "push":
+		return r.push(ctx, w, card)
 	}
-	branch, commit, err := r.trees.keep(ctx, w.ID, card, strings.TrimSpace(cut(strings.ReplaceAll(title, "\n", " "), 200)))
+	message := strings.TrimSpace(cut(v.Message, 2000))
+	if message == "" {
+		message = "orbit: " + strings.TrimSpace(cut(strings.ReplaceAll(v.Title, "\n", " "), 200))
+	}
+	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths)
 	if err != nil {
 		return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
 	}
-	return map[string]any{"branch": branch, "commit": commit}, nil
+	out := map[string]any{"branch": branch, "commit": commit}
+	if v.Push && branch != "" {
+		// The commit is made either way. A push that fails is said along with it.
+		if pushed, err := r.push(ctx, w, card); err != nil {
+			e := errFailed
+			errors.As(err, &e)
+			out["push_error"] = e.Code
+		} else {
+			out["pushed"], out["compare"] = true, pushed["compare"]
+		}
+	}
+	return out, nil
 }
 
 // emit gathers text into pieces, so that a stream of words is not a stream of messages.

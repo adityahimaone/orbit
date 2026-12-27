@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { act, send } from '../actions'
+import { send } from '../actions'
 import { api, ApiError, reason } from '../api'
 import { places, targeted, targetOf, type Target } from '../delegate'
-import { said, startCard } from '../delegateRun'
 import { age, number } from '../format'
 import { t, tx } from '../i18n'
 import { reload, useLive } from '../live'
@@ -11,8 +10,9 @@ import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { TextArea } from '../ui/form'
 import { Icon } from '../ui/icons'
-import { Confirm, Load } from '../ui/kit'
+import { Load } from '../ui/kit'
 import { HarnessTag } from './HarnessTag'
+import { Diff, NO_MARKS, Review, type Marks, type Reviewing, Shipped } from './KanbanShip'
 import { SkillPick } from './KanbanExtras'
 import { fitTarget, KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
 
@@ -116,7 +116,7 @@ function Checks({ events }: { events: KanbanRunEvent[] }) {
 
 const stepIcon = { completed: 'check', in_progress: 'sync', pending: 'right' } as const
 
-function Output({ run }: { run: Run }) {
+function Output({ run, review }: { run: Run; review?: Reviewing }) {
   const { events, online, read } = useOutput(run)
   const box = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -146,23 +146,8 @@ function Output({ run }: { run: Run }) {
         {!lines.length && <p className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</p>}
       </div>
       <Checks events={events} />
-      {diff && <Diff text={diff} />}
+      {diff && <Diff text={diff} review={review} />}
       {!diff && read && !active(run) && run.branch && <p className="m">{t('kanban.run.unchanged')}</p>}
-    </>
-  )
-}
-
-/** The changes on the branch of the card, coloured by line. */
-function Diff({ text }: { text: string }) {
-  const lines = text.split('\n')
-  const mark = (l: string) => (/^(diff |index |\+\+\+|---)/.test(l) ? 'head' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : l.startsWith('@@') ? 'tool' : '')
-  return (
-    <>
-      <h4>{t('kanban.run.changes')}</h4>
-      <div className="runlog diff" tabIndex={0} role="region" aria-label={t('kanban.run.changes')}>
-        {lines.slice(0, 4000).map((l, i) => <span key={i} className={mark(l)}>{`${l}\n`}</span>)}
-        {lines.length > 4000 && <span className="tool">{t('kanban.run.longDiff')}</span>}
-      </div>
     </>
   )
 }
@@ -186,49 +171,13 @@ function Question({ card, run }: { card: KanbanDetail; run: Run }) {
   )
 }
 
-/** Keep the changes, send them back, or throw them away. */
-function Review({ card }: { card: KanbanDetail }) {
-  const [words, setWords] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [dropping, setDropping] = useState(false)
-  const does = async (what: string, body: unknown, done: string) => {
-    setBusy(true)
-    if (await send(`${base}/cards/${card.id}/${what}`, 'POST', body, done)) setWords('')
-    setBusy(false)
-  }
-  const branch = card.runs.find((r) => r.branch && !r.approved_at)?.branch
-  /** Where it ran before, unless the card says where to. */
-  const again = targeted(card) ? targetOf(card) : card.runs[0] && targetOf(card.runs[0])
-  const sendBack = async () => {
-    setBusy(true)
-    if (await send(`${base}/cards/${card.id}/reject`, 'POST', { comment: words }, t('kanban.run.rejected'))) {
-      setWords('')
-      let after = { waiting: false }
-      if (again) await act(async () => { after = await startCard(card.id, again, true) }, () => said(after))
-    }
-    setBusy(false)
-  }
-  return (
-    <form className="ask" onSubmit={(e) => { e.preventDefault(); if (!busy && words.trim()) void sendBack() }}>
-      <p className="m">{branch ? t('kanban.run.reviewBranch', { branch }) : t('kanban.run.reviewPlain')}</p>
-      <TextArea label={t('kanban.run.wrong')} placeholder={t('kanban.run.wrongHint')} value={words} onChange={setWords} rows={2} />
-      <div className="row end">
-        {branch && <Button type="button" className="btn" disabled={busy} onClick={() => setDropping(true)}>{t('kanban.run.discard')}</Button>}
-        <Button type="submit" className="btn" disabled={busy || !words.trim()}>{t('kanban.run.reject')}</Button>
-        <Button type="button" className="btn" disabled={busy} onClick={() => does('approve', undefined, t('kanban.run.approved'))}>{t('kanban.run.approve')}</Button>
-      </div>
-      {dropping && <Confirm title={t('kanban.run.discardTitle')} text={t('kanban.run.discardText')} action={t('kanban.run.discard')} onClose={() => setDropping(false)} onYes={() => { setDropping(false); void does('discard', undefined, t('kanban.run.discarded')) }} />}
-    </form>
-  )
-}
-
-function Start({ card }: { card: KanbanDetail }) {
+function Start({ card, opinion }: { card: KanbanDetail; opinion: boolean }) {
   const q = useLive<KanbanTargets>(`${base}/targets`)
   const last = targeted(card) ? card : card.runs[0]
   const [chosen, setChosen] = useState<Target>(() => (last ? targetOf(last) : lastTarget()))
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(opinion ? t('kanban.ship.opinionNote') : '')
   const [skills, setSkills] = useState(card.skills)
-  const [resume, setResume] = useState(card.status === 'review')
+  const [resume, setResume] = useState(card.status === 'review' && !opinion)
   const [busy, setBusy] = useState(false)
   return (
     <Load q={q}>
@@ -265,6 +214,10 @@ export function KanbanRun({ card, readOnly }: { card: KanbanDetail; readOnly: bo
   const last = card.runs[0]
   // null: nothing was chosen. In review the newest output, with its changes, is what there is to read.
   const [open, setOpen] = useState<string | null>(null)
+  const [marks, setMarks] = useState<Marks>(NO_MARKS)
+  const [opinion, setOpinion] = useState(0)
+  const review = { marks, set: setMarks }
+  const reviewing = !readOnly && !card.runs.some(active) && card.status === 'review' && card.mode === 'managed' && !!card.runs.length
   const [now] = useState(Date.now)
   const going = card.runs.find(active)
   const shown = going?.id ?? open ?? (card.status === 'review' || card.status === 'waiting_input' ? last?.id : '')
@@ -290,10 +243,11 @@ export function KanbanRun({ card, readOnly }: { card: KanbanDetail; readOnly: bo
           ))}
         </ul>
       )}
-      {card.runs.filter((r) => r.id === shown).map((r) => <Output key={r.id} run={r} />)}
+      {card.runs.filter((r) => r.id === shown).map((r) => <Output key={r.id} run={r} review={reviewing && r.id === last.id ? review : undefined} />)}
       {!readOnly && !going && card.status === 'waiting_input' && last?.question && <Question card={card} run={last} />}
-      {!readOnly && !going && card.status === 'review' && card.mode === 'managed' && !!card.runs.length && <Review card={card} />}
-      {startable && <Start card={card} />}
+      {reviewing && <Review card={card} review={review} onOpinion={() => setOpinion((n) => n + 1)} />}
+      {!readOnly && !going && <Shipped card={card} />}
+      {startable && <Start key={opinion} card={card} opinion={opinion > 0} />}
     </>
   )
 }

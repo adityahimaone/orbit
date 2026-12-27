@@ -52,8 +52,11 @@ type call struct {
 	Seq int  `json:"seq"`
 	On  bool `json:"on"`
 	// For the review of a card.
-	Action string `json:"action"`
-	Title  string `json:"title"`
+	Action  string   `json:"action"`
+	Title   string   `json:"title"`
+	Message string   `json:"message"`
+	Paths   []string `json:"paths"`
+	Push    bool     `json:"push"`
 	// For power.
 	Target string `json:"target"`
 	// For terminals.
@@ -233,9 +236,9 @@ func (c *Client) once(ctx context.Context) error {
 			}()
 		case m.Type == "review":
 			go func() {
-				work, cancel := context.WithTimeout(ctx, time.Minute)
+				work, cancel := context.WithTimeout(ctx, 3*time.Minute)
 				defer cancel()
-				res, err := c.Runs.Review(work, m.Workspace, m.Card, m.Action, m.Title)
+				res, err := c.Runs.Review(work, m.Workspace, m.Card, Verdict{Action: m.Action, Title: m.Title, Message: m.Message, Paths: m.Paths, Push: m.Push})
 				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
 				if err != nil {
 					e := errFailed

@@ -70,6 +70,20 @@ beforeEach(async () => {
 afterEach(async () => { vi.unstubAllGlobals(); await h?.close() })
 
 describe('runs', () => {
+  it('keeps with the owner\'s message and files, pushes, and links only to GitHub', async () => {
+    const c = await card()
+    await finish((await start(c)).data.id as string)
+    await h.db.prepare("UPDATE runs SET branch = 'sy/x'").run()
+    const approve = h.call('POST', `${K}/cards/${c}/approve`, { message: 'Fix it well', paths: ['a.go'], push: true })
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(1))
+    expect(sent('review')[0]).toMatchObject({ action: 'approve', message: 'Fix it well', paths: ['a.go'], push: true })
+    await say({ type: 'result', id: sent('review')[0].id, result: { branch: 'sy/x', commit: 'abc', pushed: true, compare: 'https://evil.example/x' } })
+    expect((await approve).data).toEqual({ ok: true })
+    expect((await read(c)).runs[0]).toMatchObject({ compare: '' })
+    expect((await h.call('POST', `${K}/cards/${c}/push`)).data.error).toBe('move_not_allowed')
+    expect((await h.call('POST', `${K}/cards/${c}/approve`, { paths: 'all' })).status).toBeGreaterThanOrEqual(400)
+  })
+
   it('adds the skills of a card to its first run, keeps workspace defaults and lists files', async () => {
     await h.db.prepare("INSERT INTO skills (name, description, body, enabled, updated_at) VALUES ('tidy', 'd', 'Keep it small.', 1, 1), ('off', 'd', 'Secret.', 0, 1)").run()
     expect((await start(await card({ skills: ['off'] }))).data.error).toBe('unknown_skill')

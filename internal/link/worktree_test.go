@@ -79,7 +79,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"W
 		t.Fatal("the checkout of the owner was touched")
 	}
 
-	res, err := r.Review(context.Background(), "app", card, "approve", "Add two")
+	res, err := r.Review(context.Background(), "app", card, Verdict{Action: "approve", Title: "Add two"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"W
 	if d := diffOf(until(t, r, s.ID)); !strings.Contains(d, "+two") {
 		t.Fatalf("second diff %q", d)
 	}
-	if _, err := r.Review(context.Background(), "app", card, "discard", ""); err != nil {
+	if _, err := r.Review(context.Background(), "app", card, Verdict{Action: "discard"}); err != nil {
 		t.Fatal(err)
 	}
 	if out(t, dir, "branch", "--list", "sy/*") != "" {
@@ -142,6 +142,55 @@ func TestOtherHarnesses(t *testing.T) {
 		}
 		if in, _ := os.ReadFile(filepath.Join(dir, "stdin")); string(in) != s.Prompt {
 			t.Fatalf("%s reads the task from stdin", c.name)
+		}
+	}
+}
+
+func TestKeepSomeAndPush(t *testing.T) {
+	fakeClaude(t, `echo two >> main.txt; echo new > extra.txt; printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"ok"}'`)
+	dir := repo(t)
+	bare := t.TempDir()
+	out(t, bare, "init", "-q", "--bare")
+	out(t, dir, "remote", "add", "origin", bare)
+	app := filepath.Join(dir, "app")
+	r, _ := runner(t, Runs{Workspaces: []Workspace{{ID: "app", Path: app, Harness: []string{"claude"}}}})
+	s := spec("r_aaaaaaaaaaa")
+	s.Card = card
+	r.Start(s)
+	until(t, r, s.ID)
+
+	// Only main.txt is kept, with the owner's own message.
+	res, err := r.Review(context.Background(), "app", card, Verdict{Action: "approve", Message: "Two lines", Paths: []string{"app/main.txt"}, Push: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res["push_error"] != "push_off" || out(t, bare, "branch", "--list") != "" {
+		t.Fatalf("pushed without being allowed: %+v", res)
+	}
+	if files := out(t, dir, "ls-tree", "-r", "--name-only", "sy/"+card); files != "app/main.txt" || out(t, dir, "log", "-1", "--format=%s", "sy/"+card) != "Two lines" {
+		t.Fatalf("committed %q", files)
+	}
+	if _, err := r.Review(context.Background(), "app", card, Verdict{Action: "push"}); err == nil {
+		t.Fatal("push must be off by default")
+	}
+	r.cfg.Workspaces[0].Push = true
+	if res, err = r.Review(context.Background(), "app", card, Verdict{Action: "push"}); err != nil || res["pushed"] != true {
+		t.Fatal(res, err)
+	}
+	if got := out(t, bare, "branch", "--list", "--format=%(refname:short)"); got != "sy/"+card {
+		t.Fatalf("remote has %q", got)
+	}
+}
+
+func TestCompareURL(t *testing.T) {
+	for remote, want := range map[string]string{
+		"git@github.com:a/b.git":          "https://github.com/a/b/compare/sy/x?expand=1",
+		"https://x:token@github.com/a/b":  "https://github.com/a/b/compare/sy/x?expand=1",
+		"https://gitlab.com/a/b":          "",
+		"https://evil.com/github.com/a/b": "",
+	} {
+		if got := compareURL(remote, "sy/x"); got != want {
+			t.Fatal(remote, got)
 		}
 	}
 }

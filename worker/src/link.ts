@@ -14,13 +14,13 @@ import { flush, retry } from './run-queue.ts'
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
-export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number }[] }
+export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean }[] }
 export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
 export type Step = { text: string; state: string }
 export type Usage = { in: number; out: number; turns: number; cost: number }
 export type RunEvent = { steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
 export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; effort: string; files: { name: string; data: string }[] }
-export type Review = { workspace: string; card: string; action: 'approve' | 'discard'; title: string }
+export type Review = { workspace: string; card: string; action: 'approve' | 'discard' | 'push'; title: string; message?: string; paths?: string[]; push?: boolean }
 
 /** The computer sends "ping" every 25 seconds. Longer silence than this means it is gone. */
 const SILENT = 70_000
@@ -62,7 +62,7 @@ export function runOffer(v: unknown): RunOffer | null {
   const workspaces: RunOffer['workspaces'] = []
   for (const w of o.workspaces) {
     if (typeof w?.id !== 'string' || !NAME.test(w.id) || !PERMISSIONS.includes(w.permission) || !Array.isArray(w.harness) || !w.harness.length || w.harness.length > 6 || !w.harness.every((h) => typeof h === 'string' && NAME.test(h)) || workspaces.some((x) => x.id === w.id)) return null
-    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}) })
+    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}) })
   }
   return { parallel: o.parallel, workspaces }
 }
@@ -164,7 +164,7 @@ export class LinkHub {
       case '/config': return Response.json(await this.ask({ type: 'config', ...(await req.json<Record<string, unknown>>()) }, 20_000))
       case '/review': {
         const { id, ...c } = await req.json<Review & { id?: string }>()
-        return Response.json(await this.ask({ type: 'review', ...c }, 60_000))
+        return Response.json(await this.ask({ type: 'review', ...c }, 200_000))
       }
       case '/files': return Response.json(await this.ask({ type: 'files', ...(await req.json<{ workspace: string }>()) }, 20_000))
       case '/log': {
