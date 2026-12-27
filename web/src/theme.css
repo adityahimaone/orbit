@@ -1553,3 +1553,32 @@ td .spark{position:static;display:block;width:90px;height:28px}
 .findlist .option>span{min-width:0}
 .findlist .option>.check{flex:none}
 .findbar+[role=status]>p{margin:var(--sp-2) 0 0}
+
+/* Context: vault tree, reader and graph */
+.filterrow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.filterrow>:first-child{flex:1 1 220px}
+.vaultgrid{display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,2fr);gap:16px;align-items:start}
+.vaultgrid>.card:first-child .well{max-height:70vh;overflow:auto}
+.list.tree>li,.list.sub>li{padding:0;display:block;min-height:0}
+.list.sub>li{border:0;padding-left:16px}
+.treerow{display:flex;gap:8px;align-items:center;width:100%;min-height:32px;padding:4px var(--pad);text-align:left;background:none;border:0;border-radius:8px;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+.treerow.folder>span:nth-child(2){flex:1;min-width:0}
+.treerow.on{background:var(--s2);font-weight:600}
+.treerow:focus-visible{outline:2px solid var(--act);outline-offset:-2px}
+.treerow:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.treerow:hover{background:var(--s2)}}
+@media(pointer:coarse){.treerow{min-height:40px}}
+.notetext{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:8px 0 0;max-height:60vh;overflow:auto}
+.graph{position:relative;border-top:1px solid var(--line)}
+.graph canvas{display:block;width:100%;height:360px;touch-action:none;cursor:grab;font-family:inherit}
+.graphtools{position:absolute;right:8px;bottom:8px}
+.onlyphone{display:none}
+@media(max-width:800px){
+.vaultgrid{grid-template-columns:minmax(0,1fr)}
+.vaultgrid.reading>.card:first-child{display:none}
+.vaultgrid:not(.reading)>.card:last-child{display:none}
+.vaultgrid>.card:first-child .well{max-height:none}
+.onlyphone{display:inline-flex}
+}
+button.treerow{justify-content:flex-start}
+.list:not(.tree):not(.sub)>li>button.treerow{flex:1 1 200px;width:auto;padding:4px 8px;margin-inline:-8px}

@@ -4,7 +4,7 @@ export default {
   app: { loading: 'Loading', skip: 'Skip to content', mainNav: 'Main menu', bottomNav: 'Bottom menu', demo: 'Demo data', offline: 'You are offline. What you see is the last data received.', retry: 'Retry', crashTitle: 'This page stopped working', crashText: 'Reload to continue. Your data on the server is not affected.', reload: 'Reload', stale: 'Older code is live ({{commit}}); the last deploy was {{latest}}. Run the deploy workflow again, unless you rolled back on purpose.' },
   nav: {
     context: 'Context',
-    today: 'Today', hub: 'Hub', security: 'Security', checks: 'Checks', playbooks: 'Playbooks', kanban: 'Kanban', work: 'Work', boards: 'Boards', runs: 'Runs', harness: 'Harness', workspaces: 'Workspaces', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Accounts', mailRules: 'Rules', digest: 'Digest', inbox: 'Inbox', mail: 'Mail', notices: 'Notifications', databases: 'Databases', overview: 'Overview', callLog: 'Calls', playground: 'Playground', github: 'GitHub', renewal: 'Renewal', costs: 'Costs', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
+    today: 'Today', hub: 'Hub', security: 'Security', checks: 'Checks', playbooks: 'Playbooks', kanban: 'Kanban', work: 'Work', boards: 'Boards', runs: 'Runs', harness: 'Harness', workspaces: 'Workspaces', apps: 'Apps', devices: 'Devices', cloudflare: 'Cloudflare', usage: 'Usage', jev: 'Jev', mailAccounts: 'Accounts', mailRules: 'Rules', digest: 'Digest', ctxMemory: 'Memory', ctxVault: 'Vault', ctxSync: 'Sync', inbox: 'Inbox', mail: 'Mail', notices: 'Notifications', databases: 'Databases', overview: 'Overview', callLog: 'Calls', playground: 'Playground', github: 'GitHub', renewal: 'Renewal', costs: 'Costs', vault: 'Passwords', tools: 'MCP hub', t3: 'T3 Code', logs: 'Log', settings: 'Settings',
     monitor: 'Infrastructure', agents: 'Agents', records: 'Records', manage: 'Manage', plane: 'Personal control plane', menu: 'Orbit menu', resize: 'Resize the menu', connected: 'Connected', disconnected: 'Not refreshing', more: 'More', moreTitle: 'More menu', collapse: 'Collapse menu', expand: 'Expand menu',
     unread_one: '{{count}} new notice', unread_other: '{{count}} new notices',
     needsAttention_one: '{{count}} item needs attention', needsAttention_other: '{{count}} items need attention',
@@ -31,11 +31,13 @@ export default {
   tools: {
     error: { view_not_allowed: 'Not run, because the tool no longer only reads or your rules do not allow it', tool_error: 'The tool returned an error', sign_in_needed: 'Not signed in yet', sign_in_again: 'The sign-in ended, sign in again', machine_offline: 'The computer is offline', machine_off: 'The computer is switched off', link_lost: 'The connection broke during the call, so it may have run', not_shared: 'The computer does not share this', server_changed: 'The computer runs this server differently now, accept the change first', server_failed: 'The server on the computer does not start or answer', too_busy: 'Too many calls at once', no_answer: 'No answer', unauthorized: 'Token refused', redirected: 'Address redirects elsewhere', refused: 'Request refused', not_mcp: 'Not an MCP server', too_large: 'Answer too large', vault_not_configured: 'Vault key missing', vault_key_changed: 'Vault key changed, enter the token again', vault_damaged: 'Stored token is damaged, enter it again', failed: 'Check failed' },
   },
-  palette: {
+  palette: { notes: 'Notes', 
     work: 'Work', digest: 'Open the mail digest', syncMail: 'Sync mail now', mailSynced: 'Mail synced', cutJev: 'Cut off Jev', jevCut: 'Jev is cut off. Settings, Sources brings it back.', title: 'Search or run', label: 'Search commands', placeholder: 'Type a page, device or action', empty: 'Nothing matches.', open: 'Open {{page}}',
     pages: 'Pages', devices: 'Devices', actions: 'Actions', appearance: 'Appearance', theme: 'Switch theme', widgets: 'Edit Hub widgets', refetch: 'Fetch all pulled sources again', refetched: 'All pulled sources fetched again.',
   },
   attention: {
+    vault_conflicts_one: '{{count}} note conflict waits in Living Brain', vault_conflicts_other: '{{count}} note conflicts wait in Living Brain',
+    vault_proposals_one: '{{count}} proposed edit waits in Living Brain', vault_proposals_other: '{{count}} proposed edits wait in Living Brain',
     context_waiting_one: '{{count}} memory suggestion waits for you', context_waiting_other: '{{count}} memory suggestions wait for you',
     agents_paused: 'All agents are paused',
     usage_high: '{{name}} is at {{pct}}% of the free limit',
