@@ -99,6 +99,18 @@ export default {
   apps: {
     title: 'Apps', lead: 'Each app is checked every minute from outside, and compared with what the VPS says.',
     upPaused_one: '{{up}} up, {{count}} paused', upPaused_other: '{{up}} up, {{count}} paused', allUp_one: '{{count}} app is up', allUp_other: 'All {{count}} apps are up', someBad_one: '{{count}} app needs attention', someBad_other: '{{count}} apps need attention', someUnknown_one: '{{count}} app has no result yet', someUnknown_other: '{{count}} apps have no result yet',
+    script: 'Cloudflare Worker behind it', noScript: 'None',
+    panel: {
+      details: 'Edit, incidents and table', title: 'Usage and events', cpu: 'CPU', netIn: 'Network in', netOut: 'Network out', disk: 'Disk traffic', tasks: 'Processes',
+      requests: 'Worker requests', errors: 'Worker errors', cpuTime50: 'Worker CPU time, median', cpuTime99: 'Worker CPU time, p99', zoneRequests: 'Requests to the hostname', zoneBytes: 'Data sent',
+      nowPeak: 'last {{now}}, highest {{peak}}', budget: 'Error budget, 30 days', budgetNote: 'target {{target}}', minutesLeft: '{{n}} min left', minutesOver: '{{n}} min over',
+      peak: 'highest {{value}}', average24: 'average of 24 hours', last24: 'last 24 hours', deploy: 'Last deploy', cert: 'Certificate', daysLeft_one: '{{count}} day left', daysLeft_other: '{{count}} days left',
+      wholeVps: 'Whole VPS', vpsCpu: 'VPS CPU', vpsMemory: 'VPS memory', heaviest: 'Who uses the VPS', heaviestNote: 'average of the last 24 hours, CPU as a share of one core',
+      usageFailed: 'The usage of this app could not be read.', edgeFailed: 'Cloudflare numbers could not be read.', partFailed: '{{part}}: {{why}}', parts: { worker: 'Worker', traffic: 'Traffic', deploys: 'Deploys' },
+      noUsage: 'No numbers for {{unit}} in this range. The VPS agent has to list this service.', memoryOnly: 'Only memory is measured. CPU and traffic need the newer VPS agent.', noUnit: 'Name the systemd service of this app to see its CPU and memory.',
+      noToken: 'Cloudflare numbers need ORBIT_CF_ANALYTICS_TOKEN on the Worker.', noScript: 'Choose the Worker of this app to see its requests, errors and deploys.',
+      happened: 'What happened', happenedNote: 'outages, restarts and deploys in this range', nothing: 'Nothing happened in this range.', kind: { incident: 'Outage or slow period', restart: 'Service restarted', deploy: 'Deployed' }, after: { restart: 'Began {{time}} after a restart.', deploy: 'Began {{time}} after a deploy.' },
+    },
     state: { up: 'Up', degraded: 'Degraded', down: 'Down', unknown: 'Unknown', paused: 'Paused' },
     groups: { vps: 'On the VPS', cloudflare: 'On Cloudflare', other: 'Elsewhere' },
     cause: {

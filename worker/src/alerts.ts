@@ -145,7 +145,9 @@ async function briefings(reg: Registry, lang: Lang, now: number, quiet: boolean)
     if (!m.briefing || (await reg.setting(m.briefing.at)) !== hourOf(now) || !(await reg.enabled(m.id))) continue
     const key = `briefing:${m.id}`
     if ((await reg.db.prepare('SELECT value FROM meta WHERE key = ?').bind(key).first<{ value: number }>())?.value === day) continue
-    await send(reg, await m.briefing.text(reg, lang), quiet)
+    // Some have nothing to say today.
+    const text = await m.briefing.text(reg, lang)
+    if (text) await send(reg, text, quiet)
     await reg.db.prepare('INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, day).run()
   }
 }

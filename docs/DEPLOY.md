@@ -115,6 +115,20 @@ ORBIT_TIMERS=vps-backup,vps-verify-backup,vps-idx-collect,vps-idx-eod,vps-idx-al
 Check it with `journalctl -u orbit-agent -n 20`: `push services: status 403` means the scope from step 1 is missing.
 Without these steps the public checks still work; Orbit then cannot tell a stopped app from a broken route.
 
+### App graphs (optional)
+
+Memory and restarts are graphed with any agent that reports the services above. CPU, processes and the whole-VPS
+numbers need the newer agent binary (`deploy/install-agent.sh`, as when it was first installed). Network and disk
+traffic are counted by systemd only where accounting is on. For each service whose traffic you want:
+
+```sh
+sudo systemctl set-property vps-9router.service IPAccounting=yes IOAccounting=yes
+```
+
+For Worker apps, edit the app under Apps and choose its Worker. Requests, errors, CPU time and hostname traffic use
+`ORBIT_CF_ANALYTICS_TOKEN` (see Usage below). Hostname traffic also needs **Zone > Analytics: Read** on that token;
+without it the panel says so and shows the rest.
+
 ### Usage (optional)
 
 The Usage page shows how much of the free limits is used. Make a Cloudflare API token with **Account > Account

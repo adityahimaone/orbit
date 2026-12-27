@@ -13,7 +13,7 @@ const MAX_HOSTS = 30
 const notice = choice('modules.cloudflare.cert', { options: [7, 14, 21, 30], default: 14, unit: 'days' })
 
 export type Account = {
-  zones: { name: string; status: string }[]
+  zones: { id?: string; name: string; status: string }[]
   hostnames: string[]
   workers: { name: string; deployed_at?: string }[]
   buckets: string[]
@@ -49,7 +49,7 @@ async function all<T>(reg: Registry, path: string) {
 async function account(reg: Registry) {
   const a: Account = { zones: [], hostnames: [], workers: [], buckets: [], certs: [] }
   for (const z of await all<{ id: string; name: string; status: string }>(reg, '/zones')) {
-    a.zones.push({ name: z.name, status: z.status })
+    a.zones.push({ id: z.id, name: z.name, status: z.status })
     const zone = encodeURIComponent(z.id)
     for (const r of await all<{ name: string; type: string; proxied: boolean }>(reg, `/zones/${zone}/dns_records`)) {
       if (r.proxied && ['A', 'AAAA', 'CNAME'].includes(r.type) && !r.name.includes('*')) a.hostnames.push(r.name)

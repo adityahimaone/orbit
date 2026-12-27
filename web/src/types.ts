@@ -26,8 +26,10 @@ export type AppMonitor = {
   expect: { field?: string; equals?: string; word?: string; date?: string; days?: number }
   state: AppState; cause: string; detail: string; since: number; at: number; ms: number | null; fails: number; inside: Unit | null
   uptime: { pct: number | null; coverage: number }; p95: number | null; days: Slot[]; recent: Slot[]
+  script: string | null; budget: { target: number; allowed: number; used: number } | null
+  day: { cpu: number | null; mem: number | null; mem_max: number | null; restarts: number } | null; deployed_at: string | null; cert_expires: number | null
 }
-export type Apps = { monitors: AppMonitor[]; units: Unit[]; timers: Timer[]; maintenance: { id: number; monitor: string; starts_at: number; ends_at: number; note: string }[]; max_monitors: number; slow_ms: number; sources: SourceState[] }
+export type Apps = { monitors: AppMonitor[]; units: Unit[]; timers: Timer[]; maintenance: { id: number; monitor: string; starts_at: number; ends_at: number; note: string }[]; max_monitors: number; slow_ms: number; workers: string[]; sources: SourceState[] }
 export type AppSeries = { step: number; points: [at: number, ms: number | null, good: number, degraded: number, down: number, maintenance: number][]; avg: number | null; p95: number | null; pct: number | null; coverage: number }
 export type Incident = { id: number; state: 'degraded' | 'down'; cause: string; detail: string; opened_at: number; closed_at: number | null }
 export type Devices = { nodes: Node[]; sources: SourceState[]; disk_limit: number; power?: import('./parts/Power').Target[]; terminals?: import('./parts/Terminals').Host[] }
@@ -82,7 +84,7 @@ export type Module = { id: string; enabled: boolean }
 export type VaultCheck = { at: number; total: number; reused: number; weak: number; old: number; no_totp: number; plain_http: number; leaked: number | null }
 type One = string | number | boolean
 /** A setting as the server defines it, with its current value. `ignored`: the stored value is not a choice any more. `max`: a list of names, drawn by its own page. */
-export type Setting = { key: string; options: One[]; default: One | string[]; value: One | string[]; max?: number; unit?: 'duration' | 'days' | 'hour' | 'percent' | 'ms' | 'count'; safer?: 'first' | 'last'; ignored: boolean }
+export type Setting = { key: string; options: One[]; default: One | string[]; value: One | string[]; max?: number; unit?: 'duration' | 'days' | 'hour' | 'percent' | 'ms' | 'count' | 'mb'; safer?: 'first' | 'last'; ignored: boolean }
 export type Rotation = { id: number; url: string; label: string; due: string; every: number; days: number }
 type ByMetric<T> = Partial<Record<'leaked' | 'reused' | 'weak' | 'old' | 'plain_http' | 'no_totp', T>>
 export type Vault = {
@@ -194,3 +196,8 @@ export type SecurityData = {
   secrets: { id: number; name: string; place: string; exposed_at: number; rotated_at: number }[]
   steps: { playbook: string; step: string }[]; tripwires: { id: string; label: string; hit_at: number }[]
 }
+
+/** Points are [time, cpu, memory, tasks, disk, in, out, restarts]; the VPS has only cpu and memory. */
+export type AppUsage = { unit: string | null; points: (number | null)[][] | null; host: (number | null)[][] }
+/** Worker points are [time, requests, errors, CPU ms p50, p99]; traffic points [time, requests, visits, bytes]. */
+export type AppEdge = { configured: boolean; script: string | null; worker: (number | null)[][] | null; traffic: (number | null)[][] | null; deploys: number[]; errors: Record<string, string> }

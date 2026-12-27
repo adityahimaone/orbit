@@ -17,7 +17,7 @@ const KEYS = [
   ...['security', 'system', 'email', 'data', 'agents'].flatMap((c) => [`notifications.bell.${c}`, `notifications.bell.tg${c}`]),
   'notifications.push.problems', 'notifications.push.approvals',
   'notifications.quiet.on', 'notifications.quiet.from', 'notifications.quiet.to',
-  'modules.apps.slow', 'modules.devices.disk', 'modules.cloudflare.cert', 'modules.github.ignore', 'modules.renewal.monthly', 'modules.renewal.yearly',
+  'modules.apps.slow', 'modules.apps.memory', 'modules.apps.cpu', 'modules.apps.errors', 'modules.apps.slo', 'modules.apps.weekly', 'modules.devices.disk', 'modules.cloudflare.cert', 'modules.github.ignore', 'modules.renewal.monthly', 'modules.renewal.yearly',
   'modules.jev.calls', 'modules.jev.tokens', 'modules.jev.sure',
   'modules.today.start', 'modules.today.end', 'modules.today.minutes', 'modules.today.remind', 'modules.today.jev', 'modules.today.morning', 'modules.security.jev',
   'agents.approvals.wait', 'agents.careful.length', 'data.retention.events', 'data.retention.calls',

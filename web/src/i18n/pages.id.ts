@@ -100,6 +100,18 @@ export default {
   apps: {
     title: 'Aplikasi', lead: 'Tiap aplikasi dicek setiap menit dari luar, lalu dibandingkan dengan laporan VPS.',
     upPaused_one: '{{up}} menyala, {{count}} dijeda', upPaused_other: '{{up}} menyala, {{count}} dijeda', allUp_one: '{{count}} aplikasi menyala', allUp_other: 'Semua {{count}} aplikasi menyala', someBad_one: '{{count}} aplikasi butuh perhatian', someBad_other: '{{count}} aplikasi butuh perhatian', someUnknown_one: '{{count}} aplikasi belum ada hasil', someUnknown_other: '{{count}} aplikasi belum ada hasil',
+    script: 'Cloudflare Worker di belakangnya', noScript: 'Tidak ada',
+    panel: {
+      details: 'Edit, insiden, dan tabel', title: 'Pemakaian dan kejadian', cpu: 'CPU', netIn: 'Jaringan masuk', netOut: 'Jaringan keluar', disk: 'Lalu lintas disk', tasks: 'Proses',
+      requests: 'Request Worker', errors: 'Error Worker', cpuTime50: 'CPU time Worker, median', cpuTime99: 'CPU time Worker, p99', zoneRequests: 'Request ke hostname', zoneBytes: 'Data terkirim',
+      nowPeak: 'terakhir {{now}}, tertinggi {{peak}}', budget: 'Error budget, 30 hari', budgetNote: 'target {{target}}', minutesLeft: 'sisa {{n}} mnt', minutesOver: 'lewat {{n}} mnt',
+      peak: 'tertinggi {{value}}', average24: 'rata-rata 24 jam', last24: '24 jam terakhir', deploy: 'Deploy terakhir', cert: 'Sertifikat', daysLeft_one: 'sisa {{count}} hari', daysLeft_other: 'sisa {{count}} hari',
+      wholeVps: 'Seluruh VPS', vpsCpu: 'CPU VPS', vpsMemory: 'Memory VPS', heaviest: 'Pemakai VPS', heaviestNote: 'rata-rata 24 jam terakhir, CPU sebagai porsi satu core',
+      usageFailed: 'Pemakaian app ini tidak bisa dibaca.', edgeFailed: 'Angka Cloudflare tidak bisa dibaca.', partFailed: '{{part}}: {{why}}', parts: { worker: 'Worker', traffic: 'Traffic', deploys: 'Deploy' },
+      noUsage: 'Belum ada angka untuk {{unit}} di rentang ini. Agent VPS harus mendaftarkan service ini.', memoryOnly: 'Baru memory yang terukur. CPU dan jaringan butuh agent VPS versi baru.', noUnit: 'Isi nama service systemd app ini untuk melihat CPU dan memory.',
+      noToken: 'Angka Cloudflare butuh ORBIT_CF_ANALYTICS_TOKEN di Worker.', noScript: 'Pilih Worker app ini untuk melihat request, error, dan deploy.',
+      happened: 'Yang terjadi', happenedNote: 'gangguan, restart, dan deploy di rentang ini', nothing: 'Tidak ada kejadian di rentang ini.', kind: { incident: 'Gangguan atau lambat', restart: 'Service restart', deploy: 'Deploy' }, after: { restart: 'Mulai {{time}} setelah restart.', deploy: 'Mulai {{time}} setelah deploy.' },
+    },
     state: { up: 'Menyala', degraded: 'Terganggu', down: 'Mati', unknown: 'Tidak diketahui', paused: 'Dijeda' },
     groups: { vps: 'Di VPS', cloudflare: 'Di Cloudflare', other: 'Di tempat lain' },
     cause: {

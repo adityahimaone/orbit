@@ -37,13 +37,26 @@ func DemoServices() ServiceReport {
 	up := func(name string, days time.Duration, mem int64) Unit {
 		return Unit{Name: name, Active: "active", Sub: "running", Since: at(-days * 24 * time.Hour), Restarts: &zero, Memory: mb(mem)}
 	}
+	// Counters that grow with the clock, so that the charts have something to draw.
+	units := []Unit{
+		up("vps-9router", 9, 212), up("vps-idx-gateway", 3, 96), up("vps-social-vault", 21, 38), up("vps-switchyard-studio", 5, 61), up("vps-tailmon", 21, 24),
+		{Name: "vps-job-agent", Active: "failed", Sub: "failed", Restarts: &twelve},
+		up("caddy", 40, 47), up("syncthing", 40, 88), up("vps-node-agent", 12, 15), up("nouride", 8, 52),
+	}
+	for i := range units {
+		if units[i].Active != "active" {
+			continue
+		}
+		count := func(per int64) *int64 { n := (now.Unix() % 1_000_000) * per * int64(i+1); return &n }
+		tasks := int64(8 + i)
+		units[i].CPU, units[i].Tasks, units[i].NetIn, units[i].NetOut = count(2_000_000), &tasks, count(900), count(2400)
+	}
+	ticks, total := (now.Unix()%1_000_000)*30, (now.Unix()%1_000_000)*200
+	used, all := int64(2300)<<20, int64(4096)<<20
 	return ServiceReport{
+		Host:        &Host{CPUBusy: &ticks, CPUTotal: &total, MemUsed: &used, MemTotal: &all},
 		CollectedAt: now.UTC().Format(time.RFC3339Nano),
-		Units: []Unit{
-			up("vps-9router", 9, 212), up("vps-idx-gateway", 3, 96), up("vps-social-vault", 21, 38), up("vps-switchyard-studio", 5, 61), up("vps-tailmon", 21, 24),
-			{Name: "vps-job-agent", Active: "failed", Sub: "failed", Restarts: &twelve},
-			up("caddy", 40, 47), up("syncthing", 40, 88), up("vps-node-agent", 12, 15), up("nouride", 8, 52),
-		},
+		Units:       units,
 		Timers: []Timer{
 			{Name: "vps-backup", Active: "active", Result: "success", Last: at(-4 * 24 * time.Hour), Next: at(3 * 24 * time.Hour)},
 			{Name: "vps-verify-backup", Active: "active", Result: "success", Last: at(-23 * 24 * time.Hour), Next: at(8 * 24 * time.Hour)},

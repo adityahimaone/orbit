@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
-import { age, appMark, bytes, causeText, dateTime, duration, ms, percent, rank } from '../format'
+import { age, appMark, bytes, causeText, dateTime, duration, ms, number, percent, rank } from '../format'
 import { locale, netWords, t } from '../i18n'
 import { useLive } from '../live'
 import type { AppMonitor, Apps as Data } from '../types'
@@ -15,6 +15,7 @@ import { type Row as Bar, Rows, Segments } from '../ui/plot'
 import { ThresholdAreaChart } from '../ui/viz'
 
 const AppDetail = lazy(() => import('../parts/AppDetail'))
+const AppPanel = lazy(() => import('../parts/AppPanel'))
 const AppForm = lazy(() => import('../parts/AppForm'))
 
 function headline(monitors: AppMonitor[]) {
@@ -28,12 +29,13 @@ function headline(monitors: AppMonitor[]) {
   return paused ? t('apps.upPaused', { up: on.length, count: paused }) : t('apps.allUp', { count: on.length })
 }
 
-function Row({ m, open }: { m: AppMonitor; open: () => void }) {
+function Row({ m, sources, now, details }: { m: AppMonitor; sources: Data['sources']; now: number; details: () => void }) {
+  const [open, setOpen] = useState(false)
   return (
     <li className="app">
       <div>
         <Status s={appMark[m.state]} label={t(`apps.state.${m.state}`)} />
-        <Button type="button" className="link" onClick={open}><Brand name={m.name} mark />{m.name}</Button>
+        <Button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}><Brand name={m.name} mark />{m.name}<Icon name="down" size={16} /></Button>
         {m.cause && <p className="m">{causeText(m.cause, m.detail)}</p>}
       </div>
       <Strip slots={m.recent} label={t('apps.stripRecent', { uptime: percent(m.uptime.pct), coverage: percent(m.uptime.coverage) })} />
@@ -42,6 +44,12 @@ function Row({ m, open }: { m: AppMonitor; open: () => void }) {
         <dt>{t('apps.p95')}</dt><dd>{ms(m.p95)}</dd>
         <dt>{t('apps.now')}</dt><dd>{ms(m.ms)}</dd>
       </dl>
+      {open && (
+        <div className="appmore">
+          <Suspense fallback={<Skeleton rows={5} />}><AppPanel monitor={m} sources={sources} now={now} /></Suspense>
+          <Button type="button" className="btn" onClick={details}>{t('apps.panel.details')}</Button>
+        </div>
+      )}
     </li>
   )
 }
@@ -56,7 +64,7 @@ export default function Apps({ go, url }: PageProps) {
   const now = Date.now()
   const wanted = new URLSearchParams(url.split('?')[1]).get('a')
   const chosen = q.data?.monitors.find((m) => m.id === wanted)
-  if (chosen) return <Suspense fallback={<Skeleton rows={6} />}><AppDetail key={chosen.id} monitor={chosen} now={now} back={() => go('/apps')} /></Suspense>
+  if (chosen) return <Suspense fallback={<Skeleton rows={6} />}><AppDetail key={chosen.id} monitor={chosen} sources={q.data!.sources} workers={q.data!.workers} now={now} back={() => go('/apps')} /></Suspense>
 
   return (
     <>
@@ -81,6 +89,13 @@ export default function Apps({ go, url }: PageProps) {
               id: m.id, name: m.name, value: m.ms!, text: ms(m.ms), open: () => go(`/apps?a=${m.id}`),
               mark: m.state === 'down' ? 'danger' : m.state === 'degraded' || m.ms! >= (m.slow_ms || slow_ms) ? 'warn' : undefined,
             }))
+
+          const heavy = (value: (m: AppMonitor) => number | null | undefined, text: (v: number) => string) => monitors
+            .filter((m) => value(m) != null)
+            .sort((a, b) => value(b)! - value(a)!)
+            .map((m): Bar => ({ id: m.id, name: m.name, value: value(m)!, text: text(value(m)!), open: () => go(`/apps?a=${m.id}`) }))
+          const memory = heavy((m) => m.day?.mem, bytes)
+          const cpu = heavy((m) => m.day?.cpu, (v) => `${number(Math.round(v * 10) / 10)}%`)
 
           const maxDays = monitors.reduce((acc, m) => Math.max(acc, m.days.length), 0)
           const dailySeries: { date: Date; uptime: number }[] = []
@@ -140,12 +155,22 @@ export default function Apps({ go, url }: PageProps) {
                   </div>
                 </Card>
               )}
+              {memory.length > 0 && (
+                <Card title={t('apps.panel.heaviest')} note={t('apps.panel.heaviestNote')}>
+                  <div className="pageviz">
+                    <div className="pageviz-grid">
+                      <div className="pageviz-pane"><p className="m">{t('apps.memory')}</p><Rows rows={memory} label={t('apps.memory')} mode="flow" limit={6} /></div>
+                      {cpu.length > 0 && <div className="pageviz-pane"><p className="m">{t('apps.panel.cpu')}</p><Rows rows={cpu} label={t('apps.panel.cpu')} mode="flow" limit={6} /></div>}
+                    </div>
+                  </div>
+                </Card>
+              )}
               {!monitors.length && <Empty>{t('apps.empty')}</Empty>}
               {(['vps', 'cloudflare', 'other'] as const).map((g) => {
                 const rows = monitors.filter((m) => m.grp === g).sort((a, b) => rank[appMark[a.state]] - rank[appMark[b.state]] || a.position - b.position)
                 return rows.length > 0 && (
                   <Card key={g} title={t(`apps.groups.${g}`)} note={t('apps.stripNote')}>
-                    <ul className="apps">{rows.map((m) => <Row key={m.id} m={m} open={() => go(`/apps?a=${m.id}`)} />)}</ul>
+                    <ul className="apps">{rows.map((m) => <Row key={m.id} m={m} sources={sources} now={now} details={() => go(`/apps?a=${m.id}`)} />)}</ul>
                   </Card>
                 )
               })}
@@ -189,7 +214,7 @@ export default function Apps({ go, url }: PageProps) {
           )
         }}
       </Load>
-      {adding && <Suspense fallback={null}><AppForm monitor={null} slow={q.data?.slow_ms} onClose={() => setAdding(false)} /></Suspense>}
+      {adding && <Suspense fallback={null}><AppForm monitor={null} slow={q.data?.slow_ms} workers={q.data?.workers} onClose={() => setAdding(false)} /></Suspense>}
     </>
   )
 }

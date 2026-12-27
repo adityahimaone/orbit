@@ -15,7 +15,7 @@ func fake(answers map[string]string) show {
 
 func TestServices(t *testing.T) {
 	run := fake(map[string]string{
-		"MemoryCurrent": "LoadState=loaded\nActiveState=active\nSubState=running\nActiveEnterTimestamp=Thu 2026-12-24 03:00:00 UTC\nNRestarts=2\nMemoryCurrent=52428800\n\n" +
+		"MemoryCurrent": "LoadState=loaded\nActiveState=active\nSubState=running\nActiveEnterTimestamp=Thu 2026-12-24 03:00:00 UTC\nNRestarts=2\nCPUUsageNSec=9000000000\nTasksCurrent=7\nIPIngressBytes=[not set]\nIPEgressBytes=18446744073709551615\nMemoryCurrent=52428800\n\n" +
 			"LoadState=not-found\nActiveState=inactive\nSubState=dead\nActiveEnterTimestamp=\nNRestarts=0\nMemoryCurrent=[not set]\n",
 		"NextElapseUSecRealtime": "LoadState=loaded\nActiveState=active\nLastTriggerUSec=Sat 2026-12-19 20:00:00 UTC\nNextElapseUSecRealtime=n/a\n",
 		"Result":                 "Result=exit-code\n",
@@ -26,6 +26,9 @@ func TestServices(t *testing.T) {
 	}
 	if u := r.Units[0]; u.Name != "caddy" || u.Active != "active" || *u.Since != 1798081200 || *u.Restarts != 2 || *u.Memory != 52428800 {
 		t.Fatalf("unit: %+v", u)
+	}
+	if u := r.Units[0]; *u.CPU != 9000000000 || *u.Tasks != 7 || u.NetIn != nil || u.NetOut != nil {
+		t.Fatalf("counters: %+v", u)
 	}
 	if u := r.Units[1]; u.Active != "not-found" || u.Since != nil || u.Memory != nil {
 		t.Fatalf("missing unit: %+v", u)

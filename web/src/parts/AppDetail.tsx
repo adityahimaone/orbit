@@ -3,6 +3,7 @@ import { send } from '../actions'
 import { appMark, bytes, causeText, dateTime, duration, ms, percent } from '../format'
 import { locale, t } from '../i18n'
 import { useLive } from '../live'
+import type { SourceState } from '../format'
 import type { AppMonitor, AppSeries, Incident } from '../types'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
@@ -11,6 +12,7 @@ import { ExtLink } from '../ui/link'
 import { Strip } from '../ui/strip'
 import * as Table from '../ui/table'
 import AppForm from './AppForm'
+import AppPanel from './AppPanel'
 
 const TimeChart = lazy(() => import('../ui/charts'))
 const RANGES = ['1h', '24h', '7d', '30d', '90d'] as const
@@ -96,7 +98,7 @@ function Incidents({ monitor, now }: { monitor: AppMonitor; now: number }) {
   )
 }
 
-export default function AppDetail({ monitor: m, now, back }: { monitor: AppMonitor; now: number; back: () => void }) {
+export default function AppDetail({ monitor: m, sources, workers, now, back }: { monitor: AppMonitor; sources: SourceState[]; workers: string[]; now: number; back: () => void }) {
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState(false)
   const pause = () => send(`/api/m/apps/monitors/${m.id}`, 'PUT', { ...m, enabled: !m.enabled }, m.enabled ? t('apps.pausedToast') : t('apps.resumedToast'))
@@ -112,6 +114,7 @@ export default function AppDetail({ monitor: m, now, back }: { monitor: AppMonit
       </PageHeader>
       {m.cause && <p className={`fault ${m.state}`} role="status">{causeText(m.cause, m.detail)}</p>}
       <History monitor={m} />
+      <Card title={t('apps.panel.title')}><div className="appframe"><AppPanel monitor={m} sources={sources} now={now} response={false} /></div></Card>
       <div className="cols">
         <Incidents monitor={m} now={now} />
         <Card title={t('apps.twoViews')} note={t('apps.twoViewsNote')}>
@@ -131,7 +134,7 @@ export default function AppDetail({ monitor: m, now, back }: { monitor: AppMonit
           </dl>
         </Card>
       </div>
-      {editing && <AppForm monitor={m} onClose={() => setEditing(false)} />}
+      {editing && <AppForm monitor={m} workers={workers} onClose={() => setEditing(false)} />}
       {removing && <Confirm title={t('apps.removeTitle', { name: m.name })} text={t('apps.removeText')} action={t('common.delete')} onClose={() => setRemoving(false)} onYes={async () => { if (await send(`/api/m/apps/monitors/${m.id}`, 'DELETE', undefined, t('apps.removed'))) back() }} />}
     </>
   )

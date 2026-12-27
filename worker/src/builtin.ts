@@ -10,6 +10,7 @@ import { MODERN } from './mcp.ts'
 import type { apps } from './modules/apps.ts'
 import type { Registry, State } from './registry.ts'
 import { kanbanTools } from './kanban-tools.ts'
+import { history, HOST } from './unit-usage.ts'
 import { listSkills, readSkill, readSkillFile } from './skills.ts'
 import { HttpError } from './util.ts'
 
@@ -51,6 +52,13 @@ const tools: Record<string, Tool> = {
       .bind(a.app === undefined ? null : String(a.app), Number.isInteger(a.limit) ? Math.min(100, Math.max(1, a.limit as number)) : 20).all<{ opened_at: number; closed_at: number | null }>()).results
       .map(({ opened_at, closed_at, ...i }) => ({ ...i, opened: iso(opened_at), closed: iso(closed_at) })),
   }) },
+  app_metrics: { module: 'apps', description: 'CPU (% of one core), memory (bytes), tasks, disk and network bytes per second and restarts of one app over time, and of the whole VPS. Each point is [time, cpu, memory, tasks, disk, in, out, restarts]; null means not measured.', input: { app: { type: 'string', description: 'The id that `apps` returned.' }, range: { type: 'string', enum: ['1h', '24h', '7d', '30d'], description: 'Default 24h.' } }, required: ['app'], run: async (reg, a) => {
+    const m = await reg.db.prepare('SELECT id, unit FROM monitors WHERE id = ?').bind(String(a.app)).first<{ id: string; unit: string | null }>()
+    if (!m) return null
+    const range = ['1h', '24h', '7d', '30d'].includes(String(a.range)) ? String(a.range) : '24h'
+    const s = (await view<AppsView>(reg, 'apps')).sources
+    return { app: m.id, service: m.unit, range, points: m.unit ? await history(reg.db, reg.now(), m.unit, range) : null, vps: await history(reg.db, reg.now(), HOST, range), sources: sources(s) }
+  } },
   devices: { module: 'devices', description: 'Computers and servers in the private network: online or not, load, memory, disk, and when their key ends. Addresses are left out.', input: NAMED, run: async (reg, a) => {
     const v = await view<{ nodes: NodeRow[]; sources: State[] }>(reg, 'devices')
     return { devices: v.nodes.filter((n) => named(a, n.name)).map((n) => ({ name: n.name, os: n.os, online: n.online, load: n.load_avg, memory_pct: n.mem_pct, disk_pct: n.disk_pct, last_seen: n.last_seen ?? null, key_expiry: n.key_expiry ?? null })), sources: sources(v.sources) }
