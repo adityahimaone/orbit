@@ -93,6 +93,9 @@ func run(args []string) error {
 	switch command {
 	case "":
 		return serve(p)
+	// Claude Code starts this during a run, to ask the owner about a tool.
+	case "approve-prompt":
+		return link.ApprovePrompt(context.Background(), os.Stdin, os.Stdout)
 	case "key":
 		return printKey(p)
 	case "check":

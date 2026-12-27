@@ -1099,6 +1099,11 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .limit .row{flex-wrap:wrap;gap:var(--sp-2)}
 .limit .row .btn{margin-left:auto}
 .limit form{margin-top:var(--sp-3)}
+.runask{margin:var(--sp-2) 0;padding:var(--sp-3);border:1px solid var(--wrn);border-radius:var(--r-md)}
+.runask p{display:flex;align-items:center;gap:var(--sp-2);margin:0}
+.runask p .ic{color:var(--wrn)}
+.runask .runlog{margin:var(--sp-2) 0;max-height:200px}
+.runask .row{flex-wrap:wrap}
 .kdetail .field{margin:var(--sp-2) 0}
 .runlog{max-height:340px;overflow:auto;margin:var(--sp-2) 0 var(--sp-4);padding:12px;font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--s2);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .runlog .tool{color:var(--ink3)}

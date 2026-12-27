@@ -218,16 +218,20 @@ func (t *tail) Write(p []byte) (int, error) {
 }
 
 // execute runs a harness in dir to its end and says how it went.
-func execute(ctx context.Context, dir string, w Workspace, s Spec, strip []string, emit func(Event)) Event {
+func execute(ctx context.Context, dir string, w Workspace, s Spec, strip []string, emit func(Event), extra ...string) Event {
 	bin := HarnessPath(s.Harness)
 	if bin == "" {
 		return Event{Code: "not_installed"}
 	}
-	cmd := exec.CommandContext(ctx, bin, arguments(w, s)...)
+	cmd := exec.CommandContext(ctx, bin, append(arguments(w, s), extra...)...)
 	cmd.Dir = dir
 	cmd.Env = harnessEnv(bin, strip)
 	if s.Harness == "dsh" {
 		cmd.Env = append(cmd.Env, dshEnv(s)...)
+	}
+	if len(extra) > 0 {
+		// Claude Code must wait as long as the owner has to answer.
+		cmd.Env = append(cmd.Env, "MCP_TOOL_TIMEOUT="+strconv.FormatInt((askWait+2*time.Minute).Milliseconds(), 10))
 	}
 	cmd.Stdin = strings.NewReader(input(s))
 	var read reader = &claudeReader{emit: emit}

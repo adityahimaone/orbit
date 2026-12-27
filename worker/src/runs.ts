@@ -314,6 +314,17 @@ export async function stopRun(reg: Registry, actor: string, key: string) {
   if (r.waiting || !(await tell(reg, r.machine, 'stop', { id: r.id }))) await finishRun(reg.db, r.id, { ok: false, code: 'stopped', summary: '', denied: [] }, reg.now())
 }
 
+/** The owner's word on something a running harness asks to do. */
+async function allow(reg: Registry, key: string, b: Record<string, unknown>) {
+  const ask = string(b.ask, 20), decision = string(b.decision, 10)
+  if (!/^a_[a-f0-9]{12}$/.test(ask) || !['once', 'run', 'deny'].includes(decision)) throw new HttpError(400, 'invalid_input')
+  const r = await reg.db.prepare("SELECT id, machine, workspace FROM runs WHERE card_id = ? AND state = 'running'").bind(key).first<{ id: string; machine: string; workspace: string }>()
+  if (!r) throw new HttpError(409, 'no_run')
+  if (decision !== 'deny' && (await reg.paused())) throw new HttpError(409, 'agents_paused')
+  await record(reg.db, reg.now(), OWNER, 'kanban.run.allow', `${r.machine}/${r.workspace} ${decision}: ${r.id} ${ask}`)
+  if (!(await tell(reg, r.machine, 'allow', { id: r.id, ask, decision }))) throw new HttpError(409, 'machine_offline')
+}
+
 export async function runLog(reg: Registry, id: string, after: number, wait: boolean) {
   const find = () => reg.db.prepare('SELECT * FROM runs WHERE id = ?').bind(id).first<Run>()
   const r = await find()
@@ -340,6 +351,9 @@ export const runReads: Read[] = [
 ]
 
 export const runWrites: Write[] = [
+  // Letting a command run needs the passkey. Refusing it does not.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/allow$`), own: true, fresh: true, run: async (reg, [key], req) => { await allow(reg, key, await body(req, 1024)); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/deny$`), own: true, run: async (reg, [key], req) => { await allow(reg, key, { ...(await body(req, 1024)), decision: 'deny' }); return json({ ok: true }) } },
   // Loosening a limit lets more run on a computer, so this asks for the passkey.
   { method: 'PUT', path: /^harness\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, fresh: true, run: async (reg, [machine, harness], req) => {
     if (!(await reg.db.prepare('SELECT 1 FROM machines WHERE id = ?').bind(machine).first())) throw new HttpError(404, 'not_found')

@@ -4,6 +4,7 @@
 import { poke } from './board-hub.ts'
 import { readings, saveMetrics } from './metrics.ts'
 import { host, spec } from './net.ts'
+import { noticeStmt } from './notices.ts'
 import { powerOffer } from './power.ts'
 import { computerScan } from './security/store.ts'
 import { termSocket, Terminals, terminalOffer } from './terminal.ts'
@@ -14,11 +15,11 @@ import { flush, retry } from './run-queue.ts'
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
-export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean }[] }
+export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; ask?: boolean }[] }
 export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
 export type Step = { text: string; state: string }
 export type Usage = { in: number; out: number; turns: number; cost: number }
-export type RunEvent = { steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
+export type RunEvent = { ask?: string; steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
 export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; effort: string; minutes?: number; turns?: number; budget?: number; files: { name: string; data: string }[] }
 export type Review = { workspace: string; card: string; action: 'approve' | 'discard' | 'push'; title: string; message?: string; paths?: string[]; push?: boolean }
 
@@ -33,7 +34,7 @@ const seconds = () => Math.floor(now() / 1000)
 
 const RUN = /^r_[\w-]{11}$/
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
-const KINDS = new Set(['queued', 'started', 'text', 'tool', 'plan', 'check', 'note', 'diff', 'done'])
+const KINDS = new Set(['queued', 'started', 'text', 'tool', 'plan', 'check', 'ask', 'answered', 'note', 'diff', 'done'])
 const PERMISSIONS = ['default', 'accept-edits', 'plan', 'full']
 /** The computer stops at 20 MB of output; this is the net below it. */
 const MAX_RUN = 25 * 1024 * 1024
@@ -62,7 +63,7 @@ export function runOffer(v: unknown): RunOffer | null {
   const workspaces: RunOffer['workspaces'] = []
   for (const w of o.workspaces) {
     if (typeof w?.id !== 'string' || !NAME.test(w.id) || !PERMISSIONS.includes(w.permission) || !Array.isArray(w.harness) || !w.harness.length || w.harness.length > 6 || !w.harness.every((h) => typeof h === 'string' && NAME.test(h)) || workspaces.some((x) => x.id === w.id)) return null
-    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}) })
+    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}), ...(w.ask === true ? { ask: true } : {}) })
   }
   return { parallel: o.parallel, workspaces }
 }
@@ -92,6 +93,7 @@ function event(v: any): RunEvent | null {
   if (typeof v.tool === 'string') e.tool = v.tool.slice(0, 100)
   if (typeof v.code === 'string') e.code = v.code.slice(0, 40)
   if (v.ok === true) e.ok = true
+  if (typeof v.ask === 'string' && /^a_[a-f0-9]{12}$/.test(v.ask)) e.ask = v.ask
   if (Array.isArray(v.steps)) e.steps = v.steps.filter((s: any) => typeof s?.text === 'string').slice(0, 30).map((s: any) => ({ text: s.text.slice(0, 310), state: ['in_progress', 'completed'].includes(s.state) ? s.state : 'pending' }))
   if (v.usage && typeof v.usage === 'object') {
     const n = (x: unknown) => (typeof x === 'number' && x >= 0 && x < 1e10 ? x : 0)
@@ -149,6 +151,7 @@ export class LinkHub {
         if (this.live()) await flush(this.env.DB, machine, this.job, seconds())
         return Response.json({ ok: true })
       }
+      case '/allow': return Response.json({ ok: this.send({ type: 'allow', ...(await req.json<{ id: string; ask: string; decision: string }>()) }) })
       case '/stop': return Response.json({ ok: this.send({ type: 'stop', id: (await req.json<{ id: string }>()).id }) })
       case '/ticket': {
         const t = await req.json<{ machine: string; target: string }>()
@@ -252,6 +255,11 @@ export class LinkHub {
     const end = fresh.find((e) => e.kind === 'done')
     if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], usage: end.usage, session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
 
+    // A run that waits for a yes is news: it stops until there is one.
+    if (!end && fresh.some((e) => e.kind === 'ask')) {
+      const c = await db.prepare('SELECT c.id, c.title FROM runs r JOIN cards c ON c.id = r.card_id WHERE r.id = ?').bind(m.id).first<{ id: string; title: string }>()
+      if (c) await db.batch([noticeStmt(db, seconds(), { category: 'agents', module: 'kanban', level: 'warn', code: 'run_allow', params: { title: c.title }, key: `allow:${c.id}`, href: '/kanban/runs' }), changed(db)])
+    }
     if (end && !end.ok) await retry(db, m.id, this.job, seconds())
 
     const size = seen.size + fresh.reduce((n, e) => n + (e.text?.length ?? 0) + 40, 0)
@@ -259,7 +267,7 @@ export class LinkHub {
     await this.state.storage.put({ [`n:${m.id}`]: { seq: last, size }, ...(seen.size < MAX_RUN || end ? { [`e:${m.id}:${at(last)}`]: fresh } : {}) })
     confirm()
     for (const done of this.readers.get(m.id) ?? []) done()
-    if (started || end) await poke(this.env)
+    if (started || end || fresh.some((e) => e.kind === 'ask' || e.kind === 'answered')) await poke(this.env)
   }
 
   private async drop(code: number, reason: string) {

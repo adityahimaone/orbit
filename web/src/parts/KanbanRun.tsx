@@ -95,6 +95,33 @@ function Stats({ run, tools }: { run: Run; tools: number }) {
   )
 }
 
+/** What the harness waits for a yes on. The whole of it is shown, so that the yes is informed. */
+function Asks({ card, events }: { card: string; events: KanbanRunEvent[] }) {
+  const [busy, setBusy] = useState(false)
+  const done = new Set(events.filter((e) => e.kind === 'answered').map((e) => e.ask))
+  const open = events.filter((e) => e.kind === 'ask' && !done.has(e.ask))
+  const say = async (ask: string, decision: 'once' | 'run' | 'deny') => {
+    setBusy(true)
+    await send(`${base}/cards/${card}/${decision === 'deny' ? 'deny' : 'allow'}`, 'POST', { ask, decision }, t(decision === 'deny' ? 'kanban.ask.denied' : 'kanban.ask.allowed'))
+    setBusy(false)
+  }
+  return (
+    <>
+      {open.map((e) => (
+        <section key={e.seq} className="runask" role="alert">
+          <p><Icon name="alert" size={16} /><strong>{t('kanban.ask.title', { tool: e.tool ?? '' })}</strong></p>
+          <pre className="runlog" tabIndex={0}>{e.text}</pre>
+          <div className="row end">
+            <Button type="button" className="btn" disabled={busy} onClick={() => say(e.ask!, 'deny')}>{t('kanban.ask.deny')}</Button>
+            <Button type="button" className="btn" disabled={busy} onClick={() => say(e.ask!, 'run')}>{t('kanban.ask.forRun')}</Button>
+            <Button type="button" className="primary" disabled={busy} onClick={() => say(e.ask!, 'once')}>{t('kanban.ask.once')}</Button>
+          </div>
+        </section>
+      ))}
+    </>
+  )
+}
+
 /** What the workspace's own commands said after the harness. */
 function Checks({ events }: { events: KanbanRunEvent[] }) {
   const checks = events.filter((e) => e.kind === 'check')
@@ -116,7 +143,7 @@ function Checks({ events }: { events: KanbanRunEvent[] }) {
 
 const stepIcon = { completed: 'check', in_progress: 'sync', pending: 'right' } as const
 
-function Output({ run, review }: { run: Run; review?: Reviewing }) {
+function Output({ card, run, review }: { card: string; run: Run; review?: Reviewing }) {
   const { events, online, read } = useOutput(run)
   const box = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -127,6 +154,7 @@ function Output({ run, review }: { run: Run; review?: Reviewing }) {
   return (
     <>
       {active(run) && !online && <p className="m">{t('kanban.run.away')}</p>}
+      {run.state === 'running' && <Asks card={card} events={events} />}
       <Stats run={run} tools={events.filter((e) => e.kind === 'tool').length} />
       {!!steps?.length && (
         <ol className="runplan" aria-label={t('kanban.run.plan')}>
@@ -243,7 +271,7 @@ export function KanbanRun({ card, readOnly }: { card: KanbanDetail; readOnly: bo
           ))}
         </ul>
       )}
-      {card.runs.filter((r) => r.id === shown).map((r) => <Output key={r.id} run={r} review={reviewing && r.id === last.id ? review : undefined} />)}
+      {card.runs.filter((r) => r.id === shown).map((r) => <Output key={r.id} card={card.id} run={r} review={reviewing && r.id === last.id ? review : undefined} />)}
       {!readOnly && !going && card.status === 'waiting_input' && last?.question && <Question card={card} run={last} />}
       {reviewing && <Review card={card} review={review} onOpinion={() => setOpinion((n) => n + 1)} />}
       {!readOnly && !going && <Shipped card={card} />}

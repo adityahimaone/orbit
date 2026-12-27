@@ -57,6 +57,9 @@ type call struct {
 	Message string   `json:"message"`
 	Paths   []string `json:"paths"`
 	Push    bool     `json:"push"`
+	// For the answer to a question of a run.
+	Ask      string `json:"ask"`
+	Decision string `json:"decision"`
 	// For power.
 	Target string `json:"target"`
 	// For terminals.
@@ -251,6 +254,8 @@ func (c *Client) once(ctx context.Context) error {
 			spec := m.Spec
 			spec.ID = m.ID
 			c.Runs.Start(spec)
+		case m.Type == "allow":
+			c.Runs.Answer(m.ID, m.Ask, m.Decision)
 		case m.Type == "stop":
 			c.Runs.Stop(m.ID)
 		case m.Type == "ack":

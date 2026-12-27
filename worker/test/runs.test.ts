@@ -70,6 +70,23 @@ beforeEach(async () => {
 afterEach(async () => { vi.unstubAllGlobals(); await h?.close() })
 
 describe('runs', () => {
+  it('passes on a yes only for a running run, after a passkey, and writes it down', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    const ask = 'a_0123456789ab'
+    expect((await h.call('POST', `${K}/cards/${c}/allow`, { ask, decision: 'once' })).data.error).toBe('no_run')
+    await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'ask', ask, tool: 'Bash', text: 'rm -rf x' }])
+    expect((await h.call('POST', `${K}/cards/${c}/allow`, { ask, decision: 'always' })).data.error).toBe('invalid_input')
+    expect((await h.call('POST', `${K}/cards/${c}/allow`, { ask, decision: 'once' })).status).toBe(200)
+    expect(sent('allow')).toEqual([{ type: 'allow', id, ask, decision: 'once' }])
+    h.advance(360)
+    expect((await h.call('POST', `${K}/cards/${c}/allow`, { ask, decision: 'run' })).data.error).toBe('reauth')
+    expect((await h.call('POST', `${K}/cards/${c}/deny`, { ask })).status).toBe(200)
+    expect(sent('allow').at(-1)).toMatchObject({ decision: 'deny' })
+    const audit = await h.db.prepare("SELECT target FROM audit WHERE action = 'kanban.run.allow' ORDER BY seq").all<{ target: string }>()
+    expect(audit.results.map((a) => a.target.split(' ')[1])).toEqual(['once:', 'deny:'])
+  })
+
   it('holds a harness to its switch and limits', async () => {
     const set = (v: object) => h.call('PUT', `${K}/harness/mac/claude`, { enabled: true, ...v })
     expect((await set({ quiet_from: '25:00', quiet_to: '01:00' })).data.error).toBe('invalid_input')
@@ -313,7 +330,7 @@ describe('runs', () => {
     const [a, b] = [await card(), await card()]
     const lost = (await start(a)).data.id as string
     const known = (await start(b)).data.id as string
-    h.advance(3600)
+    h.advance(360)
     // The computer comes back and remembers one of the two. The clock of the object is the real one.
     await join([known])
     await h.login(key)

@@ -40,6 +40,8 @@ type Workspace struct {
 	Checks []string `json:"checks,omitempty"`
 	// Push lets an approved branch of a card be pushed to "origin".
 	Push bool `json:"push,omitempty"`
+	// Ask lets Claude Code ask the owner in Orbit instead of being refused.
+	Ask bool `json:"ask,omitempty"`
 }
 
 var (
@@ -140,10 +142,12 @@ type Spec struct {
 // Event is one thing that happened in a run. They are numbered, so that Orbit gets each once.
 type Event struct {
 	Seq  int    `json:"seq"`
-	Kind string `json:"kind"` // queued, started, text, tool, plan, check, note, diff, done
+	Kind string `json:"kind"` // queued, started, text, tool, plan, check, ask, answered, note, diff, done
 	At   int64  `json:"at"`
 	Text string `json:"text,omitempty"`
 	Tool string `json:"tool,omitempty"`
+	// For ask and answered.
+	Ask string `json:"ask,omitempty"`
 	// For plan: the steps the harness gave itself.
 	Steps []Step `json:"steps,omitempty"`
 	// For done.
@@ -212,6 +216,8 @@ type Runner struct {
 	closed  bool
 	news    chan struct{}
 	wg      sync.WaitGroup
+	gates   map[string]*gate // runs that may ask the owner
+	asker   []string         // how this program is started as the tool that asks
 
 	cat       sync.Mutex
 	catalog   []Harness
@@ -223,7 +229,10 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	r := &Runner{cfg: cfg, dir: dir, strip: strip, runs: map[string]*run{}, busy: map[string]bool{}, news: make(chan struct{}, 1)}
+	r := &Runner{cfg: cfg, dir: dir, strip: strip, runs: map[string]*run{}, busy: map[string]bool{}, gates: map[string]*gate{}, news: make(chan struct{}, 1)}
+	if exe, err := os.Executable(); err == nil {
+		r.asker = []string{exe, "approve-prompt"}
+	}
 	r.trees = trees{dir: filepath.Join(filepath.Dir(dir), "worktrees"), git: git{strip}}
 	files, err := filepath.Glob(filepath.Join(dir, "r_*.jsonl"))
 	if err != nil {
@@ -256,7 +265,7 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "ask": w.Ask})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -408,7 +417,16 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Even
 		s.Prompt += "\n\nFiles that belong to this task:\n" + strings.Join(names, "\n")
 		defer os.RemoveAll(filepath.Join(dir, attachDir))
 	}
-	end := execute(ctx, dir, w, s, r.strip, say)
+	var extra []string
+	if w.Ask && s.Harness == "claude" && (w.Permission == "default" || w.Permission == "accept-edits") {
+		g, err := r.openGate(ctx, s.ID, r.asker, say)
+		if err != nil {
+			return Event{Code: "failed", Text: cut(err.Error(), 500)}
+		}
+		defer r.closeGate(s.ID, g)
+		extra = []string{"--permission-prompt-tool", "mcp__orbit__approve", "--mcp-config", g.config}
+	}
+	end := execute(ctx, dir, w, s, r.strip, say, extra...)
 	// A harness that asks something is not done yet.
 	if end.OK && end.Question == "" {
 		for _, line := range w.Checks {
@@ -500,7 +518,7 @@ func (r *Runner) emit(u *run, e Event) {
 		return
 	}
 	// The diff comes last and has its own limit: it must not be cut away with the chatter.
-	if e.Kind == "diff" || e.Kind == "check" || e.Kind == "started" || e.Kind == "note" {
+	if e.Kind == "diff" || e.Kind == "check" || e.Kind == "ask" || e.Kind == "answered" || e.Kind == "started" || e.Kind == "note" {
 		r.add(u, e)
 		return
 	}
