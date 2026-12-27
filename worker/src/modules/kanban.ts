@@ -3,7 +3,7 @@
 import { record } from '../audit.ts'
 import type { Item, Module, Read, Registry, Write } from '../registry.ts'
 import { body, HttpError, json, token } from '../util.ts'
-import { busy, forgetRuns, type Run, runReads, runWrites, shownRun } from '../runs.ts'
+import { busy, faces, forgetRuns, type Run, runReads, runWrites, shownRun } from '../runs.ts'
 import { studioWrites } from '../studio.ts'
 import { canMove, type CardMode, type CardStatus, MAX_LABELS, modes, startable, statuses } from '../../../web/src/kanban.ts'
 import { parse, today } from './renewal.ts'
@@ -18,10 +18,10 @@ export const OWNER = 'owner'
 const BOARD = '(b_[\\w-]{11})'
 const CARD = '(c_[\\w-]{11})'
 
-type Row = { id: string; board_id: string; parent_id: string | null; pos: number; title: string; status: CardStatus; mode: CardMode; machine: string; workspace: string; harness: string; model: string; effort: string; priority: number; due: string; labels: string; skills: string; version: number; created_at: number; updated_at: number }
+type Row = { id: string; board_id: string; parent_id: string | null; pos: number; title: string; status: CardStatus; mode: CardMode; machine: string; workspace: string; harness: string; model: string; effort: string; priority: number; due: string; labels: string; skills: string; interview: number; version: number; created_at: number; updated_at: number }
 type Full = Row & { prompt: string; acceptance: string }
 export const MAX_SKILLS = 5
-const COLUMNS = 'id, board_id, parent_id, pos, title, status, mode, machine, workspace, harness, model, effort, priority, due, labels, skills, version, created_at, updated_at'
+const COLUMNS = 'id, board_id, parent_id, pos, title, status, mode, machine, workspace, harness, model, effort, priority, due, labels, skills, interview, version, created_at, updated_at'
 
 export type Actor = string // 'owner', or 'agent:<id>'
 
@@ -61,6 +61,7 @@ const fields: Record<string, (v: unknown) => string | number> = {
     if (!Array.isArray(v) || v.length > MAX_SKILLS || !v.every((s) => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(s))) throw invalid()
     return JSON.stringify([...new Set(v as string[])])
   },
+  interview: (v) => { if (typeof v !== 'boolean') throw invalid(); return v ? 1 : 0 },
   labels: (v) => {
     if (!Array.isArray(v)) throw invalid()
     const all = [...new Set(v.map((l) => text(l, 30, true)))]
@@ -69,7 +70,7 @@ const fields: Record<string, (v: unknown) => string | number> = {
   },
 }
 /** Where a card runs is the owner's choice. What an agent says about it is not listened to. */
-const TARGET = new Set(['machine', 'workspace', 'harness', 'model', 'effort', 'skills'])
+const TARGET = new Set(['machine', 'workspace', 'harness', 'model', 'effort', 'skills', 'interview'])
 const given = (b: Record<string, unknown>, actor: Actor) => Object.entries(fields).filter(([k]) => b[k] !== undefined && (actor === OWNER || !TARGET.has(k))).map(([k, check]) => [k, check(b[k])] as const)
 
 export const board = async (reg: Registry, id: string) => {
@@ -82,7 +83,7 @@ export const card = async (reg: Registry, id: string) => {
   if (!c) throw new HttpError(404, 'not_found')
   return c
 }
-export const shown = <T extends Row>({ pos: _, labels, skills, ...c }: T) => ({ ...c, labels: JSON.parse(labels) as string[], skills: JSON.parse(skills) as string[] })
+export const shown = <T extends Row>({ pos: _, labels, skills, interview, ...c }: T) => ({ ...c, interview: !!interview, labels: JSON.parse(labels) as string[], skills: JSON.parse(skills) as string[] })
 
 /** Runs right after an UPDATE in the same batch and writes nothing when that changed no row. */
 const eventIfChanged = (reg: Registry, actor: Actor, id: string, kind: string, data: string, ...args: unknown[]) =>
@@ -128,10 +129,11 @@ const reads: Read[] = [
       reg.db.prepare('SELECT m.card_id AS id, COUNT(*) AS n FROM card_comments m JOIN cards c ON c.id = m.card_id WHERE c.board_id = ? GROUP BY m.card_id').bind(id),
       reg.db.prepare("SELECT r.card_id AS id FROM runs r JOIN cards c ON c.id = r.card_id WHERE c.board_id = ? AND r.state = 'queued' AND r.waiting = 1").bind(id),
     ])
+    const runs = await faces(reg, id)
     const waiting = new Set((held.results as { id: string }[]).map((r) => r.id))
     const needs = Map.groupBy(deps.results as { card_id: string; needs_id: string }[], (d) => d.card_id)
     const talk = new Map((comments.results as { id: string; n: number }[]).map((r) => [r.id, r.n]))
-    return { board: b, cards: (cards.results as Row[]).map((c) => ({ ...shown(c), needs: (needs.get(c.id) ?? []).map((d) => d.needs_id), comments: talk.get(c.id) ?? 0, waiting: waiting.has(c.id) })) }
+    return { board: b, cards: (cards.results as Row[]).map((c) => ({ ...shown(c), needs: (needs.get(c.id) ?? []).map((d) => d.needs_id), comments: talk.get(c.id) ?? 0, waiting: waiting.has(c.id), run: runs.get(c.id) ?? null })) }
   } },
   { path: new RegExp(`^cards/${CARD}$`), run: async (reg, [id]) => {
     const c = await card(reg, id)
@@ -184,10 +186,10 @@ export async function createCard(reg: Registry, actor: Actor, key: string, b: Re
   if (parent && (await card(reg, parent)).board_id !== key) throw invalid()
   const c = id('c'), now = reg.now()
   const [r] = await reg.db.batch([
-    reg.db.prepare(`INSERT INTO cards (id, board_id, parent_id, pos, title, prompt, acceptance, status, mode, priority, due, labels, created_at, updated_at, machine, workspace, harness, model, effort, skills)
-      SELECT ?1, ?2, ?3, (SELECT COALESCE(MAX(pos), 0) + 1 FROM cards WHERE board_id = ?2 AND status = ?4), ?5, ?6, ?7, ?4, ?8, ?9, ?10, ?11, ?12, ?12, ?14, ?15, ?16, ?17, ?18, ?19
+    reg.db.prepare(`INSERT INTO cards (id, board_id, parent_id, pos, title, prompt, acceptance, status, mode, priority, due, labels, created_at, updated_at, machine, workspace, harness, model, effort, skills, interview)
+      SELECT ?1, ?2, ?3, (SELECT COALESCE(MAX(pos), 0) + 1 FROM cards WHERE board_id = ?2 AND status = ?4), ?5, ?6, ?7, ?4, ?8, ?9, ?10, ?11, ?12, ?12, ?14, ?15, ?16, ?17, ?18, ?19, ?20
       WHERE (SELECT COUNT(*) FROM cards WHERE board_id = ?2) < ?13`)
-      .bind(c, key, parent, status, values.title, values.prompt ?? '', values.acceptance ?? '', values.mode ?? 'tracker', values.priority ?? 0, values.due ?? '', values.labels ?? '[]', now, MAX_CARDS, values.machine ?? '', values.workspace ?? '', values.harness ?? '', values.model ?? '', values.effort ?? '', values.skills ?? '[]'),
+      .bind(c, key, parent, status, values.title, values.prompt ?? '', values.acceptance ?? '', values.mode ?? 'tracker', values.priority ?? 0, values.due ?? '', values.labels ?? '[]', now, MAX_CARDS, values.machine ?? '', values.workspace ?? '', values.harness ?? '', values.model ?? '', values.effort ?? '', values.skills ?? '[]', values.interview ?? 0),
     eventIfChanged(reg, actor, c, 'created', "json_object('to', ?)", status),
   ])
   if (!r.meta.changes) throw new HttpError(409, 'too_many_cards')

@@ -11,7 +11,7 @@ export default {
     session: 'Passkey session', autoLock: 'Locks itself when you stop using it.', set: { general: 'General', security: 'Security', notifications: 'Notifications', modules: 'Modules', agents: 'Agents', data: 'Data', appearance: 'Appearance' }, lockNow: 'Lock now', signOut: 'Sign out',
     search: 'Quick search', theme: 'Switch theme',
   },
-  common: { cancel: 'Cancel', save: 'Save', add: 'Add', edit: 'Edit', delete: 'Delete', close: 'Close', saved: 'Saved.', name: 'Name', show: 'Show', hide: 'Hide', none: '—', chosen: '{{label}}: {{value}}', searchIn: 'Search {{label}}', searchHint: 'Type to search', noMatch: 'No match.', useTyped: 'Use “{{value}}”' },
+  common: { cancel: 'Cancel', save: 'Save', add: 'Add', edit: 'Edit', delete: 'Delete', close: 'Close', saved: 'Saved.', name: 'Name', show: 'Show', hide: 'Hide', none: '—', chosen: '{{label}}: {{value}}', searchIn: 'Search {{label}}', searchHint: 'Type to search', searchOrType: 'Search, or type a name', removeOne: 'Remove {{name}}', noMatch: 'No match.', useTyped: 'Use “{{value}}”' },
   gate: {
     locked: 'Orbit is locked', signIn: 'Sign in to Orbit', enroll: 'Register the first passkey', pin: 'PIN', unlock: 'Unlock', usePasskey: 'Use passkey',
     tag: 'Private control plane', tagLocked: 'Locked', lead: 'Every device, app and agent you run, in one orbit.', leadLocked: 'Your session is still open. Enter your PIN to go on.',

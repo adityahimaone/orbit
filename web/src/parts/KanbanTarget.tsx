@@ -1,30 +1,32 @@
-import { harnessInfo, places, type Target } from '../delegate'
+import { foreign, type Habits, harnessInfo, places, retarget, type Target } from '../delegate'
 import { harnessName } from '../harness'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
+import { familyOf, type Model } from '../models'
 import type { KanbanTargets } from '../types'
 import { TextField } from '../ui/form'
-import { Picker } from '../ui/picker'
+import { type Choice, Picker } from '../ui/picker'
 import { HarnessDot } from './HarnessTag'
 
-export const NO_TARGET: Target = { machine: '', workspace: '', harness: '', model: '', effort: '' }
 const LAST = 'orbit.run.target'
+const HABITS = 'orbit.run.habits'
+const kept = <T,>(key: string, none: T): T => { try { return { ...none, ...JSON.parse(localStorage.getItem(key) ?? '{}') } } catch { return none } }
 
 /** What was chosen last time, to start from. */
-export function lastTarget(): Target {
-  try { return { ...NO_TARGET, ...JSON.parse(localStorage.getItem(LAST) ?? '{}') } } catch { return NO_TARGET }
-}
-export const keepTarget = (v: Target) => localStorage.setItem(LAST, JSON.stringify(v))
+export const lastTarget = (): Target => kept(LAST, { machine: '', workspace: '', harness: '', model: '', effort: '' })
+const remember = (v: Target) => v.harness && localStorage.setItem(HABITS, JSON.stringify({ ...kept<Habits>(HABITS, {}), [v.harness]: { model: v.model, effort: v.effort } }))
+export const keepTarget = (v: Target) => { localStorage.setItem(LAST, JSON.stringify(v)); remember(v) }
 
-/** Takes what is offered now: the chosen value where it still fits, else the first that does. */
-export function fitTarget(machines: KanbanTargets['machines'], v: Target): Target {
-  const all = places(machines)
-  const at = all.find((x) => x.id === v.machine && x.w.id === v.workspace)
-    ?? all.find((x) => x.id === v.machine) ?? all.find((x) => x.online) ?? all[0]
-  if (!at) return NO_TARGET
-  const harness = at.w.harness.includes(v.harness) ? v.harness : at.w.harness[0]
-  const same = harness === v.harness
-  return { machine: at.id, workspace: at.w.id, harness, model: same ? v.model : '', effort: same ? v.effort : '' }
+/** The models of a harness as choices: the name, with the id under it, under the family they belong to. */
+export function modelChoices(harness: string, models: Model[]): Choice[] {
+  const families = new Set(models.map((m) => familyOf(harness, m)))
+  const grouped = models.length > 7 && families.size > 1
+  return [['', t('kanban.run.byDefault')], ...models.map((m): Choice => {
+    const family = familyOf(harness, m)
+    // The short names of Claude move along with each new version.
+    const note = harness === 'claude' && !family ? t('kanban.run.newest', { id: m.id }) : m.label && m.label !== m.id ? m.id : undefined
+    return [m.id, m.label || m.id, { note, group: grouped ? family : '' }]
+  })]
 }
 
 /**
@@ -37,47 +39,46 @@ export function KanbanTarget({ value, onChange, optional }: { value: Target; onC
   const all = places(machines)
   if (!all.length && !value.machine) return q.data ? <p className="m">{t('kanban.run.none')}</p> : null
 
-  const computers = [...new Map(all.map((x) => [x.id, x.id === 'auto' ? t('kanban.run.any') : `${x.name}${x.online ? '' : ` (${t('kanban.run.offline')})`}`])).entries()]
+  const computers = [...new Map(all.map((x) => [x.id, x])).values()].map((x): Choice => [x.id, x.id === 'auto' ? t('kanban.run.any') : x.name ?? x.id, x.id === 'auto' ? undefined : { note: t(x.online ? 'kanban.run.online' : 'kanban.run.offline') }])
   const folders = all.filter((x) => x.id === value.machine)
   const at = folders.find((x) => x.w.id === value.workspace)
   const own = machines.find((m) => m.id === value.machine)
   const info = harnessInfo(machines, value.machine, value.harness)
   const installed = (h: string) => !own?.harnesses?.length || own.harnesses.some((x) => x.id === h)
+  const wrong = foreign(machines, value)
   /** A choice that is not offered right now stays as it was made. */
-  const keep = <T extends readonly (readonly [string, string])[]>(list: T, v: string, text = v) => (v && !list.some(([x]) => x === v) ? [...list, [v, text] as const] : list)
+  const keep = (list: Choice[], v: string, text = v): Choice[] => (v && !list.some(([x]) => x === v) ? [...list, [v, text]] : list)
+  const change = (next: Partial<Target>) => onChange(retarget(machines, value, next, kept<Habits>(HABITS, {})))
+  const tune = (next: Partial<Target>) => { const to = { ...value, ...next }; remember(to); onChange(to) }
 
-  const change = (next: Partial<Target>) => {
-    if (next.machine === '') return onChange(NO_TARGET)
-    const to = fitTarget(machines, { ...value, ...next })
-    // Another workspace starts from what was set for it.
-    const d = to.workspace !== value.workspace || to.machine !== value.machine ? places(machines).find((x) => x.id === to.machine && x.w.id === to.workspace)?.w.defaults : undefined
-    onChange(d?.harness ? fitTarget(machines, { ...to, ...d }) : to)
-  }
-  const harnesses = keep((at?.w.harness ?? []).map((h) => [h, own?.off?.includes(h) ? `${harnessName(h)} (${t('kanban.limits.isOff')})` : installed(h) ? harnessName(h) : `${harnessName(h)} (${t('kanban.run.notInstalled')})`] as const), value.harness, harnessName(value.harness))
-  const byDefault = ['', t('kanban.run.byDefault')] as const
+  const harnesses = keep((at?.w.harness ?? []).map((h): Choice => {
+    const note = own?.off?.includes(h) ? t('kanban.limits.isOff') : !installed(h) ? t('kanban.run.notInstalled') : ''
+    return [h, harnessName(h), note ? { note } : undefined]
+  }), value.harness, harnessName(value.harness))
 
   return (
     <div className="runwith">
       <Picker label={t('kanban.run.computer')} value={value.machine} onChange={(machine) => change({ machine })}
-        options={keep(optional ? [['', t('kanban.target.none')] as const, ...computers] : computers, value.machine)} />
+        options={keep(optional ? [['', t('kanban.target.none')], ...computers] : computers, value.machine)} />
       {value.machine && (
         <>
           <Picker label={t('kanban.run.folder')} value={value.workspace} onChange={(workspace) => change({ workspace })}
-            options={keep(folders.map((x) => [x.w.id, x.w.id] as const), value.workspace)} />
+            options={keep(folders.map((x): Choice => [x.w.id, x.w.id]), value.workspace)} />
           <Picker label={t('kanban.run.harness')} value={value.harness} onChange={(harness) => change({ harness })} options={harnesses} mark={(h) => <HarnessDot id={h} />} />
-          {info?.models.length || info?.efforts.length || value.harness !== 'dsh' ? (
+          {info || value.harness !== 'dsh' ? (
             info ? (
-              <Picker label={t('kanban.run.model')} custom value={value.model} onChange={(model) => onChange({ ...value, model })}
-                options={keep([byDefault, ...info.models.map((m) => [m.id, m.label ? `${m.label} · ${m.id}` : m.id] as const)], value.model)} />
-            ) : <TextField label={t('kanban.run.model')} value={value.model} onChange={(model) => onChange({ ...value, model })} maxLength={60} autoComplete="off" />
+              // Another harness has another list, so the field starts anew with it.
+              <Picker key={value.harness} label={t('kanban.run.model')} custom value={value.model} onChange={(model) => tune({ model })}
+                options={keep(modelChoices(value.harness, info.models), value.model)} error={wrong && t('kanban.run.foreign', { other: harnessName(wrong), harness: harnessName(value.harness) })} />
+            ) : <TextField label={t('kanban.run.model')} value={value.model} onChange={(model) => tune({ model })} maxLength={60} autoComplete="off" />
           ) : null}
           {!!info?.efforts.length && (
-            <Picker label={t('kanban.run.effort')} value={value.effort} onChange={(effort) => onChange({ ...value, effort })}
-              options={[byDefault, ...info.efforts.map((e) => [e, e] as const)]} />
+            <Picker label={t('kanban.run.effort')} value={value.effort} onChange={(effort) => tune({ effort })}
+              options={[['', t('kanban.run.byDefault')], ...info.efforts.map((e): Choice => [e, tx(`kanban.effort.${e}`, e)])]} />
           )}
         </>
       )}
-      {at && <p className="m wide">{tx(`kanban.run.permission.${at.w.permission}`, at.w.permission)}{!info && ` ${t('kanban.run.old')}`}</p>}
+      {at && <p className="m wide">{!at.online && value.machine !== 'auto' && `${t('kanban.run.later')} `}{tx(`kanban.run.permission.${at.w.permission}`, at.w.permission)}{!info && ` ${t('kanban.run.old')}`}</p>}
     </div>
   )
 }

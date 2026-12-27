@@ -3,6 +3,7 @@ import type { PageProps } from '../App'
 import { age, number } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
+import { Questions } from '../parts/KanbanQuestion'
 import { endStep, flow, runName, runParts, runState } from '../parts/summaries'
 import type { KanbanListedRun, KanbanOverview } from '../types'
 import { reason } from '../api'
@@ -36,7 +37,7 @@ function RunsFlow({ runs }: { runs: KanbanListedRun[] }) {
   )
 }
 
-function Group({ title, runs, now, go }: { title: string; runs: KanbanListedRun[]; now: number; go: PageProps['go'] }) {
+function Group({ title, runs, now, go, answer }: { title: string; runs: KanbanListedRun[]; now: number; go: PageProps['go']; answer: (card: string) => void }) {
   if (!runs.length) return null
   return (
     <Card title={title}>
@@ -52,6 +53,7 @@ function Group({ title, runs, now, go }: { title: string; runs: KanbanListedRun[
               </p>
               {r.question && r.status === 'waiting_input' && <p className="cardtext">{t('kanban.all.question', { question: r.question })}</p>}
             </div>
+            {r.question && r.status === 'waiting_input' && <Button type="button" className="primary small" onClick={() => answer(r.card_id)}>{t('kanban.face.answer')}</Button>}
             <Button type="button" className="btn small" onClick={() => go(`/kanban?b=${r.board_id}&c=${r.card_id}`)}>{t('kanban.all.open')}</Button>
           </li>
         ))}
@@ -64,6 +66,7 @@ function Group({ title, runs, now, go }: { title: string; runs: KanbanListedRun[
 export default function Runs({ go }: PageProps) {
   const q = useLive<KanbanOverview>('/api/m/kanban/runs')
   const [now] = useState(Date.now)
+  const [asked, setAsked] = useState<string | null>(null)
   return (
     <>
       <PageHeader title={t('nav.runs')} lead={t('kanban.all.lead')} />
@@ -71,10 +74,11 @@ export default function Runs({ go }: PageProps) {
         {({ waiting, active, recent }) => {
           const all = [...waiting, ...active, ...recent]
           return all.length
-            ? <><RunsFlow runs={all} /><Group title={t('kanban.all.waiting')} runs={waiting} now={now} go={go} /><Group title={t('kanban.all.active')} runs={active} now={now} go={go} /><Group title={t('kanban.all.recent')} runs={recent} now={now} go={go} /></>
+            ? <><RunsFlow runs={all} /><Group title={t('kanban.all.waiting')} runs={waiting} now={now} go={go} answer={setAsked} /><Group title={t('kanban.all.active')} runs={active} now={now} go={go} answer={setAsked} /><Group title={t('kanban.all.recent')} runs={recent} now={now} go={go} answer={setAsked} /></>
             : <Card><Empty>{t('kanban.all.none')}</Empty></Card>
         }}
       </Load>
+      <Questions quiet={false} wanted={asked} onClose={() => setAsked(null)} open={(x) => go(`/kanban?b=${x.board_id}&c=${x.card_id}`)} />
     </>
   )
 }
