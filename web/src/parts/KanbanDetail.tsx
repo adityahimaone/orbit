@@ -1,7 +1,8 @@
+import { lazy, Suspense } from 'react'
 import { useState, type FormEvent } from 'react'
 import { send } from '../actions'
 import { age, date } from '../format'
-import { t, tx } from '../i18n'
+import { t, t3Words, tx } from '../i18n'
 import { canMove, type CardStatus, statuses } from '../kanban'
 import { useLive } from '../live'
 import type { KanbanDetail as Detail, KanbanView } from '../types'
@@ -15,6 +16,7 @@ import { CardForm } from './KanbanForms'
 import { KanbanRun } from './KanbanRun'
 
 type Cards = KanbanView['cards']
+const KanbanT3 = lazy(async () => (await Promise.all([import('./KanbanT3'), t3Words()]))[0])
 const at = '/api/m/kanban/cards'
 const column = (s?: string) => tx(`kanban.status.${s}`, s ?? '')
 const who = (actor: string) => (actor === 'owner' ? t('kanban.you') : actor === 'orbit' ? t('kanban.orbit') : actor === 'import' ? t('kanban.imported') : actor.replace(/^(agent|studio):/, ''))
@@ -51,6 +53,7 @@ function Body({ card: c, cards, open, move, readOnly }: { card: Detail; cards: C
       <KanbanFiles card={c} readOnly={readOnly} />
 
       <KanbanRun card={c} readOnly={readOnly} />
+      {!readOnly && c.status !== 'done' && <Suspense fallback={null}><KanbanT3 card={c} /></Suspense>}
 
       <h3>{t('kanban.needs')}</h3>
       {c.needs.length ? (
