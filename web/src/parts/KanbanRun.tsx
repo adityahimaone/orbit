@@ -3,13 +3,14 @@ import { act, send } from '../actions'
 import { api, ApiError, reason } from '../api'
 import { places, targeted, targetOf, type Target } from '../delegate'
 import { said, startCard } from '../delegateRun'
-import { age } from '../format'
+import { age, number } from '../format'
 import { t, tx } from '../i18n'
 import { reload, useLive } from '../live'
 import type { KanbanDetail, KanbanRunEvent, KanbanRunLog, KanbanTargets } from '../types'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { TextArea } from '../ui/form'
+import { Icon } from '../ui/icons'
 import { Confirm, Load } from '../ui/kit'
 import { HarnessTag } from './HarnessTag'
 import { fitTarget, KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
@@ -55,20 +56,74 @@ function useOutput(run: Run) {
   return { events, online, read }
 }
 
+/** Text that came in pieces is one block; each tool call is a step of its own. */
+function timeline(events: KanbanRunEvent[]) {
+  const out: (KanbanRunEvent & { text: string })[] = []
+  for (const e of events) {
+    if (e.kind !== 'text' && e.kind !== 'tool' && e.kind !== 'note') continue
+    const last = out[out.length - 1]
+    if (e.kind === 'text' && last?.kind === 'text') last.text += e.text ?? ''
+    else out.push({ ...e, text: e.text ?? '' })
+  }
+  return out.filter((e) => e.kind !== 'text' || e.text.trim())
+}
+
+/** How long it has been going, or took. */
+function Clock({ run }: { run: Run }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!active(run)) return
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [run.state])
+  if (!run.started_at) return null
+  const s = Math.max(0, Math.floor((active(run) ? now / 1000 : run.ended_at) - run.started_at))
+  return <span className="num">{`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}</span>
+}
+
+function Stats({ run, tools }: { run: Run; tools: number }) {
+  const u = run.usage
+  return (
+    <dl className="runstats">
+      {!!run.started_at && <div><dt>{t('kanban.run.took')}</dt><dd><Clock run={run} /></dd></div>}
+      <div><dt>{t('kanban.run.tools')}</dt><dd className="num">{number(tools)}</dd></div>
+      {!!u?.turns && <div><dt>{t('kanban.run.turns')}</dt><dd className="num">{number(u.turns)}</dd></div>}
+      {!!(u?.in || u?.out) && <div><dt>{t('kanban.run.tokens')}</dt><dd className="num">{t('kanban.run.inOut', { in: number(u.in), out: number(u.out) })}</dd></div>}
+      {!!u?.cost && <div><dt>{t('kanban.run.cost')}</dt><dd className="num">{`$${u.cost.toFixed(2)}`}</dd></div>}
+    </dl>
+  )
+}
+
+const stepIcon = { completed: 'check', in_progress: 'sync', pending: 'right' } as const
+
 function Output({ run }: { run: Run }) {
   const { events, online, read } = useOutput(run)
   const box = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   useEffect(() => { if (follow.current && box.current) box.current.scrollTop = box.current.scrollHeight }, [events])
   const diff = events.filter((e) => e.kind === 'diff').map((e) => e.text).join('')
+  const steps = events.filter((e) => e.kind === 'plan').at(-1)?.steps
+  const lines = timeline(events)
   return (
     <>
       {active(run) && !online && <p className="m">{t('kanban.run.away')}</p>}
-      <div className="runlog" ref={box} tabIndex={0} role="log" aria-label={t('kanban.run.output')} onScroll={(e) => { const b = e.currentTarget; follow.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40 }}>
-        {events.map((e) => e.kind === 'text' ? <span key={e.seq}>{e.text}</span>
-          : e.kind === 'tool' ? <span key={e.seq} className="tool">{`\n› ${e.tool}${e.text ? `: ${e.text}` : ''}\n`}</span>
-          : e.kind === 'note' ? <span key={e.seq} className="tool">{`\n${tx(`kanban.run.code.${e.code}`, e.code ?? '')}\n`}</span> : null)}
-        {!events.some((e) => e.kind === 'text' || e.kind === 'tool') && <span className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</span>}
+      <Stats run={run} tools={events.filter((e) => e.kind === 'tool').length} />
+      {!!steps?.length && (
+        <ol className="runplan" aria-label={t('kanban.run.plan')}>
+          {steps.map((s, i) => (
+            <li key={i} className={s.state}>
+              <Icon name={stepIcon[s.state as keyof typeof stepIcon] ?? 'right'} size={14} />
+              <span className="sr">{tx(`kanban.run.step.${s.state}`, s.state)}</span>
+              <span>{s.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="runlog timeline" ref={box} tabIndex={0} role="log" aria-label={t('kanban.run.output')} onScroll={(e) => { const b = e.currentTarget; follow.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40 }}>
+        {lines.map((e) => e.kind === 'text' ? <p key={e.seq} className="said">{e.text.trim()}</p>
+          : e.kind === 'tool' ? <p key={e.seq} className="did"><b>{e.tool}</b> {e.text}</p>
+          : <p key={e.seq} className="tool">{tx(`kanban.run.code.${e.code}`, e.code ?? '')}</p>)}
+        {!lines.length && <p className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</p>}
       </div>
       {diff && <Diff text={diff} />}
       {!diff && read && !active(run) && run.branch && <p className="m">{t('kanban.run.unchanged')}</p>}

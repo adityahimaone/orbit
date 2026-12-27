@@ -129,11 +129,14 @@ type Spec struct {
 // Event is one thing that happened in a run. They are numbered, so that Orbit gets each once.
 type Event struct {
 	Seq  int    `json:"seq"`
-	Kind string `json:"kind"` // queued, started, text, tool, note, diff, done
+	Kind string `json:"kind"` // queued, started, text, tool, plan, note, diff, done
 	At   int64  `json:"at"`
 	Text string `json:"text,omitempty"`
 	Tool string `json:"tool,omitempty"`
+	// For plan: the steps the harness gave itself.
+	Steps []Step `json:"steps,omitempty"`
 	// For done.
+	Usage   *Usage   `json:"usage,omitempty"`
 	OK      bool     `json:"ok,omitempty"`
 	Code    string   `json:"code,omitempty"`
 	Session string   `json:"session,omitempty"`
@@ -141,6 +144,20 @@ type Event struct {
 	// A decision the harness wants from the owner before it goes on.
 	Question string   `json:"question,omitempty"`
 	Options  []string `json:"options,omitempty"`
+}
+
+// Step is one line of a harness's own list of what it will do.
+type Step struct {
+	Text  string `json:"text"`
+	State string `json:"state"` // pending, in_progress, completed
+}
+
+// Usage is what a run took, as far as the harness says.
+type Usage struct {
+	In    int     `json:"in,omitempty"`
+	Out   int     `json:"out,omitempty"`
+	Turns int     `json:"turns,omitempty"`
+	Cost  float64 `json:"cost,omitempty"` // US dollars, as the harness estimates it
 }
 
 const (

@@ -25,6 +25,7 @@ export default {
     run: {
       held: 'The run starts when the computer connects.', startLater: 'Start when it connects', waitingFor: 'Waiting for the computer', attempt: 'retry {{count}}',
       title: 'Runs', start: 'Start run', started: 'Run started.', stop: 'Stop', stopping: 'Asked to stop.', show: 'Show output', hide: 'Hide output', output: 'Output of the run',
+      took: 'Time', tools: 'Steps', turns: 'Turns', tokens: 'Tokens', inOut: '{{in}} in, {{out}} out', cost: 'Cost', plan: 'Plan of the harness', step: { completed: 'Done:', in_progress: 'Now:', pending: 'Next:' },
       computer: 'Computer', folder: 'Workspace', harness: 'Harness', model: 'Model', effort: 'Effort', byDefault: 'Harness default', notInstalled: 'not installed', old: 'This computer does not list its models. Update orbit-link to choose them here.', note: 'Extra instruction (optional)', noteHint: 'Sent along with the task', resume: 'Go on with the last session', offline: 'offline',
       none: 'No computer offers to run anything yet. Add "runs" to link.json of Orbit Link on your computer, see docs/DEPLOY.md.', managed: 'To let a harness work on this card, set how it moves to In steps.',
       away: 'The computer is away. The output arrives when it is back.', waiting: 'Waiting for output…', silent: 'No output was kept.', denied: 'Not allowed during this run:',

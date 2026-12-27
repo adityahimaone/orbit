@@ -1,6 +1,7 @@
 // Orbit Link, the Cloudflare half: one Durable Object per computer holds the connection that
 // the computer opened. It passes a request down and an answer up, and decides nothing.
 // The computer has the last word on what it runs: Orbit can name a server, never a command.
+import { poke } from './board-hub.ts'
 import { readings, saveMetrics } from './metrics.ts'
 import { host, spec } from './net.ts'
 import { powerOffer } from './power.ts'
@@ -15,7 +16,9 @@ export type Answer = { type: 'result'; result: Record<string, unknown> } | { typ
 export type Offer = { name: string; kind: string; hash: string }
 export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string }[] }
 export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
-export type RunEvent = { seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
+export type Step = { text: string; state: string }
+export type Usage = { in: number; out: number; turns: number; cost: number }
+export type RunEvent = { steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
 export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; model: string; effort: string; files: { name: string; data: string }[] }
 export type Review = { workspace: string; card: string; action: 'approve' | 'discard'; title: string }
 
@@ -30,7 +33,7 @@ const seconds = () => Math.floor(now() / 1000)
 
 const RUN = /^r_[\w-]{11}$/
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
-const KINDS = new Set(['queued', 'started', 'text', 'tool', 'note', 'diff', 'done'])
+const KINDS = new Set(['queued', 'started', 'text', 'tool', 'plan', 'note', 'diff', 'done'])
 const PERMISSIONS = ['default', 'accept-edits', 'plan', 'full']
 /** The computer stops at 20 MB of output; this is the net below it. */
 const MAX_RUN = 25 * 1024 * 1024
@@ -89,6 +92,11 @@ function event(v: any): RunEvent | null {
   if (typeof v.tool === 'string') e.tool = v.tool.slice(0, 100)
   if (typeof v.code === 'string') e.code = v.code.slice(0, 40)
   if (v.ok === true) e.ok = true
+  if (Array.isArray(v.steps)) e.steps = v.steps.filter((s: any) => typeof s?.text === 'string').slice(0, 30).map((s: any) => ({ text: s.text.slice(0, 310), state: ['in_progress', 'completed'].includes(s.state) ? s.state : 'pending' }))
+  if (v.usage && typeof v.usage === 'object') {
+    const n = (x: unknown) => (typeof x === 'number' && x >= 0 && x < 1e10 ? x : 0)
+    e.usage = { in: Math.round(n(v.usage.in)), out: Math.round(n(v.usage.out)), turns: Math.round(n(v.usage.turns)), cost: n(v.usage.cost) }
+  }
   if (typeof v.session === 'string' && /^[A-Za-z0-9][\w-]{7,79}$/.test(v.session)) e.session = v.session
   if (typeof v.question === 'string' && v.question.trim()) {
     e.question = v.question.slice(0, 2100)
@@ -241,7 +249,7 @@ export class LinkHub {
     const started = fresh.find((e) => e.kind === 'started')
     if (started) await db.batch([db.prepare("UPDATE runs SET state = 'running', started_at = ?, branch = ? WHERE id = ? AND state = 'queued'").bind(seconds(), (started.text ?? '').slice(0, 100), m.id), changed(db)])
     const end = fresh.find((e) => e.kind === 'done')
-    if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
+    if (end) await finishRun(db, m.id, { ok: !!end.ok, code: end.code ?? 'failed', summary: (end.text ?? '').slice(0, 8200), denied: end.denied ?? [], usage: end.usage, session: end.session, question: end.question ? { question: end.question, options: end.options ?? [] } : null }, seconds())
 
     if (end && !end.ok) await retry(db, m.id, this.job, seconds())
 
@@ -250,6 +258,7 @@ export class LinkHub {
     await this.state.storage.put({ [`n:${m.id}`]: { seq: last, size }, ...(seen.size < MAX_RUN || end ? { [`e:${m.id}:${at(last)}`]: fresh } : {}) })
     confirm()
     for (const done of this.readers.get(m.id) ?? []) done()
+    if (started || end) await poke(this.env)
   }
 
   private async drop(code: number, reason: string) {
@@ -307,7 +316,7 @@ export class LinkHub {
     const db = this.env.DB
     const next = JSON.stringify(list)
     const r = await db.prepare('UPDATE machines SET catalog = ? WHERE id = ? AND catalog <> ?').bind(next, machine, next).run()
-    if (r.meta.changes) await changed(db).run()
+    if (r.meta.changes) { await changed(db).run(); await poke(this.env) }
   }
 
   /** Each save is a row written, so a computer can not send more often than it should. */
@@ -359,6 +368,7 @@ export class LinkHub {
       await retry(db, r.id, this.job, seconds())
     }
     await flush(db, machine, this.job, seconds())
+    await poke(this.env)
   }
 
   async webSocketClose(ws: WebSocket) {
@@ -370,6 +380,7 @@ export class LinkHub {
     const { machine } = ws.deserializeAttachment() as { machine: string }
     const db = this.env.DB
     await db.batch([db.prepare('UPDATE machines SET seen_at = ? WHERE id = ?').bind(seconds(), machine), changed(db)])
+    await poke(this.env)
   }
 
   webSocketError(ws: WebSocket) { return this.webSocketClose(ws) }

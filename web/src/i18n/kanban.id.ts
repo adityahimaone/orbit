@@ -26,6 +26,7 @@ export default {
     run: {
       held: 'Run dimulai saat komputernya tersambung.', startLater: 'Jalankan saat tersambung', waitingFor: 'Menunggu komputer', attempt: 'ulangan {{count}}',
       title: 'Run', start: 'Jalankan', started: 'Run dimulai.', stop: 'Hentikan', stopping: 'Diminta berhenti.', show: 'Lihat output', hide: 'Sembunyikan output', output: 'Output run',
+      took: 'Waktu', tools: 'Langkah', turns: 'Giliran', tokens: 'Token', inOut: '{{in}} masuk, {{out}} keluar', cost: 'Biaya', plan: 'Rencana harness', step: { completed: 'Selesai:', in_progress: 'Sekarang:', pending: 'Berikutnya:' },
       computer: 'Komputer', folder: 'Workspace', harness: 'Harness', model: 'Model', effort: 'Effort', byDefault: 'Bawaan harness', notInstalled: 'belum terpasang', old: 'Komputer ini tidak mengirim daftar model. Perbarui orbit-link supaya bisa dipilih di sini.', note: 'Instruksi tambahan (opsional)', noteHint: 'Ikut dikirim bersama tugas', resume: 'Lanjutkan sesi terakhir', offline: 'offline',
       none: 'Belum ada komputer yang menawarkan run. Tambahkan "runs" di link.json Orbit Link di komputermu, lihat docs/DEPLOY.md.', managed: 'Supaya harness bisa mengerjakan kartu ini, ubah cara pindahnya ke Bertahap.',
       away: 'Komputernya sedang tidak tersambung. Output menyusul setelah kembali.', waiting: 'Menunggu output…', silent: 'Tidak ada output yang tersimpan.', denied: 'Tidak diizinkan selama run ini:',

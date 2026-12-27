@@ -74,9 +74,12 @@ type claudeLine struct {
 	Message struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
-	IsError bool   `json:"is_error"`
-	Result  string `json:"result"`
-	Subtype string `json:"subtype"`
+	Turns   int     `json:"num_turns"`
+	Cost    float64 `json:"total_cost_usd"`
+	Usage   tokens  `json:"usage"`
+	IsError bool    `json:"is_error"`
+	Result  string  `json:"result"`
+	Subtype string  `json:"subtype"`
 	Denials []struct {
 		Tool  string         `json:"tool_name"`
 		Input map[string]any `json:"tool_input"`
@@ -114,6 +117,12 @@ func (r *claudeReader) line(b []byte) {
 			return
 		}
 		for _, c := range blocks {
+			if c.Type == "tool_use" && c.Name == "TodoWrite" && m.Parent == nil {
+				if list := steps(c.Input["todos"]); list != nil {
+					r.emit(Event{Kind: "plan", Steps: list})
+					continue
+				}
+			}
 			if c.Type == "tool_use" {
 				r.emit(Event{Kind: "tool", Tool: c.Name, Text: about(c.Input)})
 			}
@@ -137,6 +146,7 @@ func (r *claudeReader) line(b []byte) {
 			}
 		}
 		r.end = ending(!m.IsError, code, m.Session, m.Result, denied)
+		r.end.Usage = m.Usage.usage(m.Turns, m.Cost)
 	}
 }
 
@@ -276,6 +286,8 @@ func (r *agyReader) line(b []byte) {
 			Status       string `json:"status"`
 			Response     string `json:"response"`
 			Error        string `json:"error"`
+			Turns        int    `json:"num_turns"`
+			Usage        tokens `json:"usage"`
 		} `json:"result"`
 	}
 	if json.Unmarshal(bytes.TrimSpace(b), &m) != nil {
@@ -325,7 +337,42 @@ func (r *agyReader) line(b []byte) {
 			}
 		}
 		r.end = ending(ok, code, r.session, answer, nil)
+		r.end.Usage = res.Usage.usage(res.Turns, 0)
 	}
+}
+
+// tokens as Claude Code and Antigravity count them. What was read from a cache counts as input.
+type tokens struct {
+	In      int `json:"input_tokens"`
+	Out     int `json:"output_tokens"`
+	Created int `json:"cache_creation_input_tokens"`
+	Read    int `json:"cache_read_input_tokens"`
+}
+
+func (t tokens) usage(turns int, cost float64) *Usage {
+	u := Usage{In: t.In + t.Created + t.Read, Out: t.Out, Turns: turns, Cost: cost}
+	if u == (Usage{}) {
+		return nil
+	}
+	return &u
+}
+
+// steps reads the list of a TodoWrite call.
+func steps(v any) []Step {
+	var list []struct {
+		Content string `json:"content"`
+		Status  string `json:"status"`
+	}
+	if json.Unmarshal(raw(v), &list) != nil {
+		return nil
+	}
+	var out []Step
+	for _, s := range list {
+		if len(out) < 30 && strings.TrimSpace(s.Content) != "" {
+			out = append(out, Step{Text: cut(s.Content, 300), State: s.Status})
+		}
+	}
+	return out
 }
 
 // about is the one line that says what a tool was used on.

@@ -1054,6 +1054,21 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .composer form{display:flex;flex-direction:column;gap:var(--sp-3)}
 .composer .runwith{margin:0;padding:var(--sp-3);background:var(--s2);border-radius:var(--r-md)}
 .composerfoot{position:sticky;bottom:-20px;background:var(--s1);padding:var(--sp-3) 0;margin-bottom:-20px;border-top:1px solid var(--line)}
+.panel:has(.kdetail){width:min(720px,100%)}
+.runstats{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);margin:var(--sp-2) 0}
+.runstats dt{font-size:var(--t-xs);color:var(--ink3)}
+.runstats dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.runplan{list-style:none;margin:var(--sp-2) 0;padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);background:var(--s2);border-radius:var(--r-md)}
+.runplan li{display:flex;gap:var(--sp-2);align-items:flex-start;overflow-wrap:anywhere}
+.runplan li .ic{flex:none;margin-top:3px;color:var(--ink3)}
+.runplan li.completed{color:var(--ink3)}
+.runplan li.completed .ic{color:var(--ok)}
+.runplan li.in_progress{font-weight:600}
+.runlog.timeline{white-space:normal;max-height:min(440px,50vh)}
+.runlog.timeline p{margin:0 0 var(--sp-2);white-space:pre-wrap}
+.runlog.timeline .said{font-family:var(--sans);font-size:var(--t-sm)}
+.runlog.timeline .did{position:relative;padding-left:var(--sp-4);color:var(--ink2)}
+.runlog.timeline .did::before{content:'';position:absolute;left:2px;top:6px;width:6px;height:6px;border-radius:2px;background:var(--act2)}
 .kdetail .field{margin:var(--sp-2) 0}
 .runlog{max-height:340px;overflow:auto;margin:var(--sp-2) 0 var(--sp-4);padding:12px;font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--s2);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .runlog .tool{color:var(--ink3)}

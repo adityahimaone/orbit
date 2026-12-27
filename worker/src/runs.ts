@@ -1,7 +1,7 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
 import { record } from './audit.ts'
-import type { Harness, RunEvent, RunOffer } from './link.ts'
+import type { Harness, RunEvent, RunOffer, Usage } from './link.ts'
 import { addComment, board, card, moveCard, OWNER } from './modules/kanban.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { ACTIVE, finishRun } from './run-state.ts'
@@ -19,7 +19,7 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/
 /** The one form of a question that the computer reads, so that nothing is guessed. */
 const ASK = 'If you need a decision from the owner before you can go on, do not guess. End your answer with a block in exactly this form, and stop:\n```question\n{"question": "...", "options": ["...", "..."]}\n```'
 
-export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number }
+export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number; usage: string }
 
 const link = (reg: Registry, machine: string) => reg.env.LINK?.get(reg.env.LINK.idFromName(machine))
 
@@ -30,7 +30,7 @@ const tell = async (reg: Registry, machine: string, path: string, what: unknown)
   try { return !!(await (await link(reg, machine)!.fetch(`https://link/${path}`, { method: 'POST', body: JSON.stringify(what) })).json<{ ok: boolean }>()).ok } catch { return false }
 }
 
-export const shownRun = ({ denied, question, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
+export const shownRun = ({ denied, usage, question, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], usage: usage ? (JSON.parse(usage) as Usage) : null, question: question ? (JSON.parse(question) as { question: string; options: string[] }) : null })
 
 const catalogued = (s: string) => (s ? (JSON.parse(s) as Harness[]) : [])
 

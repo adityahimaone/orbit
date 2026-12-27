@@ -6,7 +6,7 @@ export const ACTIVE = "('queued', 'running')"
 /** A card that failed this many times in a row is moved to Failed, to be looked at. */
 export const MAX_FAILS = 3
 
-export type End = { ok: boolean; code: string; summary: string; denied: string[]; session?: string; question?: { question: string; options: string[] } | null }
+export type End = { ok: boolean; code: string; summary: string; denied: string[]; usage?: object; session?: string; question?: { question: string; options: string[] } | null }
 
 /** Tells open pages to read again, as Registry.changed does. */
 export const changed = (db: D1Database) => db.prepare("INSERT INTO meta VALUES ('rev', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1")
@@ -16,8 +16,8 @@ export async function finishRun(db: D1Database, id: string, end: End, now: numbe
   const state = end.ok ? 'done' : end.code === 'stopped' ? 'stopped' : 'failed'
   const asks = end.ok && end.question ? JSON.stringify(end.question) : ''
   // Claude Code takes the session id it is given; the other harnesses say theirs at the end.
-  const r = await db.prepare(`UPDATE runs SET state = ?, code = ?, summary = ?, denied = ?, question = ?, session = CASE WHEN ? <> '' THEN ? ELSE session END, ended_at = ? WHERE id = ? AND state IN ${ACTIVE}`)
-    .bind(state, end.ok ? '' : end.code, asks ? end.summary.replace(/```question[ \t]*\n[\s\S]*?\n[ \t]*```/g, '').trim() : end.summary, JSON.stringify(end.denied), asks, end.session ?? '', end.session ?? '', now, id).run()
+  const r = await db.prepare(`UPDATE runs SET state = ?, code = ?, summary = ?, denied = ?, usage = ?, question = ?, session = CASE WHEN ? <> '' THEN ? ELSE session END, ended_at = ? WHERE id = ? AND state IN ${ACTIVE}`)
+    .bind(state, end.ok ? '' : end.code, asks ? end.summary.replace(/```question[ \t]*\n[\s\S]*?\n[ \t]*```/g, '').trim() : end.summary, JSON.stringify(end.denied), end.usage ? JSON.stringify(end.usage) : '', asks, end.session ?? '', end.session ?? '', now, id).run()
   if (!r.meta.changes) return
   const run = (await db.prepare('SELECT r.card_id, c.title FROM runs r JOIN cards c ON c.id = r.card_id WHERE r.id = ?').bind(id).first<{ card_id: string; title: string }>())!
   const { results } = await db.prepare('SELECT state FROM runs WHERE card_id = ? ORDER BY created_at DESC, started_at DESC LIMIT ?').bind(run.card_id, MAX_FAILS).all<{ state: string }>()

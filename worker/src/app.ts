@@ -1,5 +1,6 @@
 // Guards and routes. Order for every request: Cloudflare Access JWT, then for the API:
 // passkey session, origin check on writes, module switch, audit.
+import { poke } from './board-hub.ts'
 import { accessClaims } from './access.ts'
 import { version } from './version.ts'
 import { pushDevices, pushServices, pushAI, pushUsage, pushVault, sendVault } from './agent.ts'
@@ -477,6 +478,14 @@ export function createApp(deps: Deps = realDeps) {
       if (state !== 'ok') throw new HttpError(401, 'unauthorized')
     }
 
+    if (url.pathname === '/api/live') {
+      await requireSession()
+      if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket' || req.headers.get('Origin') !== origin) throw new HttpError(403, 'bad_origin')
+      const hub = env.BOARD?.get(env.BOARD.idFromName('owner'))
+      if (!hub) throw new HttpError(404, 'not_found')
+      return hub.fetch('https://board/connect', { headers: { Upgrade: 'websocket' } })
+    }
+
     // A terminal is a WebSocket, so it has no method that the checks above would see.
     const terminal = /^\/api\/terminal\/([a-z0-9-]+)$/.exec(url.pathname)
     if (terminal) {
@@ -495,7 +504,10 @@ export function createApp(deps: Deps = realDeps) {
     const m = /^\/api\/m\/([^/]+)\/(.*)$/.exec(url.pathname)
     if (m) {
       await requireSession()
-      return moduleRoute(c, m[1], m[2])
+      const res = await moduleRoute(c, m[1], m[2])
+      // Another open page of the board shows the change at once.
+      if (m[1] === 'kanban' && req.method !== 'GET' && res.ok) await poke(env)
+      return res
     }
     for (const r of routes) {
       const match = r.method === req.method && r.path.exec(url.pathname)

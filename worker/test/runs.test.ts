@@ -70,6 +70,18 @@ beforeEach(async () => {
 afterEach(async () => { vi.unstubAllGlobals(); await h?.close() })
 
 describe('runs', () => {
+  it('opens the live socket only for a signed-in page of this origin', async () => {
+    const up = { Upgrade: 'websocket' }
+    expect((await h.call('GET', '/api/live', undefined, { ...up, Cookie: '' })).status).toBe(401)
+    expect((await h.call('GET', '/api/live', undefined, { ...up, Origin: 'https://evil.example' })).data.error).toBe('bad_origin')
+    expect((await h.call('GET', '/api/live', undefined, up)).data.error).toBe('bad_origin')
+    const poked: string[] = []
+    h.env.BOARD = { idFromName: (n: string) => n, get: () => ({ fetch: async (url: string) => { poked.push(new URL(url).pathname); return new Response('{}') } }) } as unknown as DurableObjectNamespace
+    const id = await card()
+    await finish((await start(id)).data.id as string)
+    expect(poked).toContain('/poke')
+  })
+
   it('takes an effort and a model for dsh only from a computer that listed them', async () => {
     await join([], { parallel: 2, workspaces: [{ id: 'orbit', harness: ['claude', 'dsh'], permission: 'plan' }] })
     expect((await start(await card(), { effort: 'high' })).data.error).toBe('invalid_input')

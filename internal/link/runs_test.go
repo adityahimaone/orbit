@@ -246,3 +246,17 @@ func TestStateChangesAreSentAtOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanAndUsage(t *testing.T) {
+	var got []Event
+	r := &claudeReader{emit: func(e Event) { got = append(got, e) }}
+	r.line([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"Read it","status":"completed"},{"content":"Fix it","status":"pending"}]}}]}}`))
+	r.line([]byte(`{"type":"result","subtype":"success","result":"ok","num_turns":3,"total_cost_usd":0.12,"usage":{"input_tokens":10,"cache_read_input_tokens":90,"output_tokens":5}}`))
+	end, _ := r.result()
+	if len(got) != 1 || got[0].Kind != "plan" || len(got[0].Steps) != 2 || got[0].Steps[1].State != "pending" {
+		t.Fatalf("%+v", got)
+	}
+	if end.Usage == nil || *end.Usage != (Usage{In: 100, Out: 5, Turns: 3, Cost: 0.12}) {
+		t.Fatalf("%+v", end.Usage)
+	}
+}
