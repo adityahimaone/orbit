@@ -22,6 +22,8 @@ export type Item = {
   score: number
   reasons: Reason[]
   minutes: number
+  /** The minutes are what such things really took, by the timer. */
+  measured?: boolean
   severity?: 'danger' | 'warn'
   pinned: boolean
   /** Arrived after the plan was accepted. */

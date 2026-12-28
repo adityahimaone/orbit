@@ -199,3 +199,33 @@ main>.trouble{padding:0 32px 8px}
 .strip-view .hold{background:#4A1C10;color:#FFC0B0}
 .logotile{display:grid;place-items:center;flex:none;color:#fff;background:linear-gradient(#5B78FF,#1B2FC8)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Timer, questions, setup */
+.timer{padding:16px;border-bottom:1px solid var(--line)}
+.timer .t{font-size:15px}
+.timer .wrn{font-size:12px}
+.timer .track{height:4px;margin-top:12px;border-radius:2px;background:var(--s2);overflow:hidden}
+.timer .track i{display:block;height:100%;background:var(--act);transform-origin:left;transition:transform .2s ease-out}
+.timer .acts{margin-top:12px}
+.strip.mid{align-items:center}
+.asked+.asked{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.asked h2{font-size:14px;color:var(--ink);font-weight:600}
+.asked p,.inside form p{margin-top:8px;font-size:13px;color:var(--ink2)}
+.asked .options{margin-top:12px}
+.line{margin-top:12px}
+.line label{display:block;margin-bottom:4px;font-size:12px;color:var(--ink2)}
+.line input{width:100%;height:36px;padding:0 12px;border:1px solid var(--ink3);border-radius:var(--r-sm);background:var(--s1);font-size:14px;-webkit-user-select:text;user-select:text}
+.line input::placeholder{color:var(--ink3)}
+.steps{margin:0;list-style:none;counter-reset:step}
+.steps li{position:relative;padding:16px 0 24px 40px;border-top:1px solid var(--line);counter-increment:step}
+.steps li::before{content:counter(step);position:absolute;left:0;top:14px;display:grid;place-items:center;width:24px;height:24px;border:1px solid var(--line2);border-radius:50%;font-size:12px;color:var(--ink2)}
+.steps li[data-done]::before{content:'✓';border-color:var(--ok);color:var(--ok)}
+.steps li[aria-disabled] h2{color:var(--ink3)}
+.steps h2{font-size:14px;font-weight:600;color:var(--ink)}
+.steps .n{font-size:13px;max-width:560px}
+.steps form{max-width:420px}
+.steps .acts{align-items:center;margin-top:12px}
+.steps form>.b{margin-top:16px}
+.key{display:block;max-width:560px;margin-top:12px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.timer h2{margin-bottom:4px}
+.options .tick.one{border-radius:50%}

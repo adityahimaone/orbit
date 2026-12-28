@@ -25,6 +25,10 @@ export type Candidate = {
   level?: 'urgent' | 'important'
   since: number
   minutes: number
+  /** The minutes come from the timer. */
+  measured?: boolean
+  /** The owner wrote a size on the card. */
+  sized?: boolean
   canDone: boolean
   canCard: boolean
 }
@@ -88,7 +92,7 @@ export function rank(all: Candidate[], choices: Choices, now: number, accepted: 
     if (pinned) add('pinned')
     out.push({
       key: c.key, kind: c.kind, module: c.module, code: c.code, params: c.params, title: c.title, context: c.context, href: c.href,
-      severity: c.severity, minutes: c.minutes, canDone: c.canDone, canCard: c.canCard, pinned, since: c.since,
+      severity: c.severity, minutes: c.minutes, ...(c.measured && { measured: true }), canDone: c.canDone, canCard: c.canCard, pinned, since: c.since,
       fresh: !!accepted && !accepted.has(c.key),
       score: why.reduce((n, r) => n + r.points, 0),
       reasons: why.sort((a, b) => b.points - a.points).map((r) => r.reason),
@@ -167,6 +171,28 @@ export function estimate(labels: string[], fallback: number) {
     if (m) return Math.min(480, Math.max(5, Math.round(Number(m[1]) * (m[2].toLowerCase() === 'h' ? 60 : 1))))
   }
   return fallback
+}
+
+/** What the timer has to know of a thing: a review of a card is other work than the card. */
+export const sortOf = (c: Pick<Candidate, 'kind' | 'pattern' | 'status'>) => `${c.status === 'review' || c.status === 'waiting_input' ? 'review ' : ''}${c.pattern || c.kind}`
+
+/** Finished things of one sort before their time counts more than the setting. */
+export const MEASURED = 3
+
+/** The usual minutes per sort. The middle one is taken, so a single long day changes nothing. */
+export function measured(sessions: { key: string; kind: string; minutes: number; done: number }[]) {
+  const things = new Map<string, { kind: string; minutes: number; done: boolean }>()
+  for (const s of sessions) {
+    const id = `${s.kind} ${s.key}`, was = things.get(id)
+    things.set(id, { kind: s.kind, minutes: s.minutes + (was?.minutes ?? 0), done: !!s.done || !!was?.done })
+  }
+  const sorts = new Map<string, number[]>()
+  for (const x of things.values()) if (x.done) sorts.set(x.kind, [...(sorts.get(x.kind) ?? []), x.minutes])
+  return new Map([...sorts].filter(([, all]) => all.length >= MEASURED).map(([kind, all]) => {
+    all.sort((a, b) => a - b)
+    const middle = (all[(all.length - 1) >> 1] + all[all.length >> 1]) / 2
+    return [kind, Math.min(480, Math.max(5, Math.round(middle / 5) * 5))] as const
+  }))
 }
 
 /** Days with the same kind of choice before Orbit asks whether it should be a rule. */

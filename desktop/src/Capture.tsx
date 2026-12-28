@@ -1,5 +1,5 @@
-import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
-import { call, tell, useAbout, useDoing } from './api'
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { call, on as heard, tell, useAbout, useDoing } from './api'
 import { cardPath, dueDays } from './logic'
 import type { View } from './types'
 import { Button, Choice, Field, Icon, IconButton, Kbd, Trouble, useEscape } from './ui'
@@ -10,6 +10,7 @@ export function Capture({ view }: { view: View }) {
   const boards = view.snapshot?.today?.boards ?? []
   const [title, setTitle] = useState('')
   const [note, setNote] = useState('')
+  const [from, setFrom] = useState<'copied' | 'selected'>('copied')
   const [board, setBoard] = useState('')
   const [due, setDue] = useState('')
   const [priority, setPriority] = useState(0)
@@ -23,6 +24,12 @@ export function Capture({ view }: { view: View }) {
     const watch = new ResizeObserver(() => tell('fit', { height: el.offsetHeight }))
     watch.observe(el)
     return () => watch.disconnect()
+  }, [])
+  // The key was pressed with text selected. What is already in the note is not thrown away.
+  useEffect(() => {
+    const take = () => { call<string | null>('picked').then((text) => { if (text) { setNote((n) => n || text); setFrom('selected') } }, () => {}) }
+    take()
+    return heard('picked', take)
   }, [])
   useEscape(() => (part ? show('') : tell('close')))
 
@@ -38,7 +45,7 @@ export function Capture({ view }: { view: View }) {
   }
   const paste = async () => {
     const got = { text: '' }
-    if (await run('paste', async () => { got.text = await call<string>('clipboard') })) setNote(got.text)
+    if (await run('paste', async () => { got.text = await call<string>('clipboard') })) { setNote(got.text); setFrom('copied') }
   }
   const keys = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(true) } }
   const days = dueDays()
@@ -50,7 +57,7 @@ export function Capture({ view }: { view: View }) {
     <form className="capture" ref={root} onKeyDown={keys} onSubmit={(e) => { e.preventDefault(); save(false) }}>
       <div className="write" data-tauri-drag-region>
         <Field label={t.newCard} value={title} hint={t.titleHint} onChange={(v) => { setTitle(v); clear() }} />
-        {note && <div className="clip"><Icon name="copy" size={16} /><div className="words"><div className="lines">{note}</div><div className="n">{t.copied}</div></div><IconButton label={t.leaveOut} icon="x" onClick={() => setNote('')} /></div>}
+        {note && <div className="clip"><Icon name="copy" size={16} /><div className="words"><div className="lines">{note}</div><div className="n">{t[from]}</div></div><IconButton label={t.leaveOut} icon="x" onClick={() => setNote('')} /></div>}
         <div className="acts">
           {picker('board', 'board', t.boardPick, boards.find((b) => b.id === on)?.name ?? t.firstBoard)}
           {picker('due', 'ren', t.due, dueText(due))}

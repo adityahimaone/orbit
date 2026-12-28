@@ -90,6 +90,17 @@ export const approvalReads: Read[] = [
 
 const risky = (reg: Registry, id: string) => reg.db.prepare('SELECT t.dangerous FROM approvals p JOIN tools t ON t.connection = p.connection AND t.name = p.tool WHERE p.id = ?').bind(id).first<{ dangerous: number }>()
 
+/** What waits, without the arguments: those are only shown where the owner is signed in. */
+export const pending = async (reg: Registry) => (await reg.db.prepare(`SELECT p.id, a.name AS agent, p.connection || '/' || p.tool AS tool, COALESCE(t.dangerous, 0) AS dangerous, p.created_at AS at, p.expires_at AS until
+  FROM approvals p JOIN agents a ON a.id = p.agent LEFT JOIN tools t ON t.connection = p.connection AND t.name = p.tool WHERE p.state = 'pending' AND p.expires_at > ? ORDER BY p.expires_at LIMIT 10`).bind(reg.now())
+  .all<{ id: string; agent: string; tool: string; dangerous: number; at: number; until: number }>()).results.map((a) => ({ ...a, dangerous: !!a.dangerous, href: approvalPath(a.id) }))
+
+/** A no needs no passkey anywhere, so the desktop app may say it too. */
+export async function deny(reg: Registry, id: unknown) {
+  if (typeof id !== 'string' || !/^[\w-]{12}$/.test(id)) throw new HttpError(400, 'invalid_input')
+  await decide(reg, id, false)
+}
+
 async function decide(reg: Registry, id: string, approve: boolean) {
   const now = reg.now()
   const a = await reg.db.prepare("SELECT * FROM approvals WHERE id = ? AND state = 'pending' AND expires_at > ?").bind(id, now).first<Approval>()

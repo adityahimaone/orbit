@@ -106,6 +106,12 @@ export const Field = ({ label, value, onChange, hint }: { label: string; value: 
   return <><label className="eyebrow" htmlFor={id}>{label}</label><input id={id} className="big" value={value} maxLength={200} placeholder={hint} autoFocus autoComplete="off" onChange={(e) => onChange(e.target.value)} /></>
 }
 
+/** One line of text. A secret is not shown and not remembered. */
+export const Line = ({ label, value, onChange, hint, secret, autoFocus }: { label: string; value: string; onChange: (v: string) => void; hint?: string; secret?: boolean; autoFocus?: boolean }) => {
+  const id = useId()
+  return <div className="line"><label htmlFor={id}>{label}</label><input id={id} type={secret ? 'password' : 'text'} value={value} maxLength={2000} placeholder={hint} autoFocus={autoFocus} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => onChange(e.target.value)} /></div>
+}
+
 export const Chip = ({ children, tone = '' }: { children: ReactNode; tone?: string }) => <span className={`chip ${tone}`}>{children}</span>
 export const Dot = ({ tone }: { tone: string }) => <span className={`dot ${tone}`} aria-hidden="true" />
 

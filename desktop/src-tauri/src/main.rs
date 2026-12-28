@@ -2,14 +2,21 @@
 //! Orbit in the status bar. See docs/DESKTOP.md.
 mod commands;
 mod core;
+mod engine;
+mod exit;
+mod focus;
 mod link;
 mod model;
 mod modules;
+mod notes;
 mod os;
+mod press;
 mod settings;
 #[cfg(target_os = "macos")]
 mod touchbar;
 mod tray;
+mod updates;
+mod vault;
 mod windows;
 mod words;
 
@@ -28,6 +35,7 @@ pub fn show(app: &AppHandle) {
     tray::update(app, &core);
     #[cfg(target_os = "macos")]
     touchbar::update(app);
+    notes::update(app, &core);
 }
 
 pub fn set_hotkey(app: &AppHandle, core: &Core) -> Result<(), String> {
@@ -39,7 +47,7 @@ pub fn set_hotkey(app: &AppHandle, core: &Core) -> Result<(), String> {
     }
     keys.on_shortcut(s.hotkey.as_str(), |app, _, e| {
         if e.state == ShortcutState::Pressed {
-            windows::capture(app);
+            windows::capture_selection(app);
         }
     })
     // Another program has it.
@@ -55,6 +63,9 @@ fn watch(app: AppHandle, core: Arc<Core>) {
         let now = clock();
         // The clock jumped: the computer slept, which is a break too.
         let slept = if now - before > 60 { u64::MAX } else { 0 };
+        if slept > 0 {
+            core.slept(before);
+        }
         before = now;
         core.away(os::idle().max(slept));
         let every = if core.state().looking { 15 } else { 60 };
@@ -63,7 +74,9 @@ fn watch(app: AppHandle, core: Arc<Core>) {
             core.look();
         }
         awake.set(core.stay_awake(os::battery()));
+        updates::daily(&app);
         show(&app);
+        core.keep();
         windows::tidy(&app);
         core.rest(TICK);
     }
@@ -83,9 +96,12 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let file = app.path().app_config_dir()?.join("settings.json");
             let first = !file.exists();
-            let core = Arc::new(Core::new(file, Box::new(link::ask)));
+            let vault = vault::File(file.with_file_name("kept.bin"));
+            let core = Arc::new(Core::new(file, Box::new(vault), Box::new(link::ask)));
             app.manage(core.clone());
             app.manage(windows::Places::default());
+            app.manage(windows::Picked::default());
+            app.manage(updates::Next::default());
             app.manage(commands::Asking::default());
             let handle = app.handle().clone();
             tray::make(&handle)?;
@@ -94,17 +110,17 @@ fn main() {
             let _ = set_hotkey(&handle, &core);
             if first {
                 let _ = core.save(Default::default());
-                windows::main(&handle, "computer");
+                windows::main(&handle, if os::link_installed() { "computer" } else { "setup" });
             }
             std::thread::spawn(move || watch(handle, core));
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("the app did not start");
-    app.run(|_, e| {
+    app.run(|app, e| match e {
         // It lives in the status bar, so closing the last window ends nothing.
-        if let RunEvent::ExitRequested { api, code: None, .. } = e {
-            api.prevent_exit();
-        }
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::Exit => app.state::<Arc<Core>>().keep(),
+        _ => {}
     });
 }

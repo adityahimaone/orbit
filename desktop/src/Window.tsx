@@ -1,15 +1,15 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Badge } from '../../web/src/Logo'
 import { call, on, tell, useAbout, useDoing } from './api'
-import { diff } from './logic'
+import { diff, newerLink } from './logic'
 import { useNow } from './Popover'
-import type { About, Settings, View, Waiting } from './types'
-import { Button, Chip, Choice, Dot, Icon, type IconName, Kbd, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
+import type { About, SetUp, Settings, View, Waiting } from './types'
+import { Button, Chip, Choice, Dot, Icon, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w } from './words'
 
-const PAGES = ['computer', 'changes', 'modules', 'touchbar', 'general'] as const
+const PAGES = ['setup', 'computer', 'changes', 'modules', 'touchbar', 'general'] as const
 type Page = (typeof PAGES)[number]
-const ICON: Record<Page, IconName> = { computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const ICON: Record<Page, IconName> = { setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
 
 type Shared = { view: View; about: About | null; reread: () => void }
@@ -20,12 +20,14 @@ export function Main({ view }: { view: View }) {
   const [about, reread] = useAbout()
   useEffect(() => on<string>('page', (p) => go(asPage(p))), [])
   const shared = { view, about, reread }
-  const Body = { computer: Computer, changes: Changes, modules: Modules, touchbar: Touch, general: General }[page]
+  // Once the computer is set up, the page is only listed while it is open.
+  const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
+  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, modules: Modules, touchbar: Touch, general: General }[page]
   return (
     <div className="main">
       <nav aria-label={t.settings}>
         <div className="brand"><Badge size={24} /><span>{'Orbit'}</span></div>
-        {PAGES.filter((p) => p !== 'touchbar' || about?.os === 'macos').map((p) => (
+        {pages.map((p) => (
           <button key={p} type="button" aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}><Icon name={ICON[p]} size={17} /><span className="fill">{t[p]}</span>{p === 'changes' && view.link?.waiting && <span className="count">{'1'}</span>}</button>
         ))}
         <span className="fill" />
@@ -39,7 +41,7 @@ export function Main({ view }: { view: View }) {
 const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
 const Fact = ({ label, value, note, children }: { label: string; value: ReactNode; note?: ReactNode; children?: ReactNode }) => <div className="fact"><dt>{label}</dt><dd><div>{value}</div>{note && <div className="n">{note}</div>}</dd>{children}</div>
 
-function Computer({ view, about }: Shared) {
+function Computer({ view, about, reread }: Shared) {
   const t = w(), now = useNow(), l = view.link
   const { busy, error, run } = useDoing()
   const [log, setLog] = useState<string[] | null>(null)
@@ -54,8 +56,12 @@ function Computer({ view, about }: Shared) {
   }, [up])
   const local = (op: string) => run(op, () => call('local', { op, args: {} }))
   if (view.reach === 'starting') return <Skeleton />
-  if (!l) return <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={error && (error === 'stopped' ? t.stillDown : problem(error))}><Button tone="primary" busy={!!busy} onClick={() => run('start', async () => { await call('start'); await call('local', { op: 'log', args: {} }) })}>{t.start}</Button></Notice>
+  if (!l && about && !about.installed) return <Notice icon="plug" title={t.notSetUp} text={t.notSetUpText}><Button tone="primary" onClick={() => tell('window', { page: 'setup' })}>{t.setUp}</Button></Notice>
+  const upgrade = () => run('engine', async () => { await call('set_up', { op: 'install', args: {} }); reread(); say(t.linkUpdated) })
+  if (!l) return <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={error && (error === 'stopped' ? t.stillDown : problem(error))}><Button tone="primary" busy={!!busy} onClick={() => run('start', async () => { await call('start'); await call('local', { op: 'log', args: {} }) })}>{t.start}</Button>{about?.engine && <Button busy={busy === 'engine'} onClick={upgrade}>{t.updateLink}</Button>}</Notice>
   const access = view.snapshot?.access
+  const u = view.update, fresh = newerLink(about, l)
+  const look = async () => { if (await run('update', () => call('update', { install: false }))) { say(t.looked); setTimeout(() => say(''), 4000) } }
   const refused = !['live', 'offline', 'paused', 'starting', 'stopped'].includes(view.reach)
   return (
     <>
@@ -66,12 +72,64 @@ function Computer({ view, about }: Shared) {
       <div className="pad"><Trouble text={error && problem(error)} /><div role="status" className="n">{said}</div></div>
       <dl className="pad">
         <Fact label={t.connection} value={l.paused ? t.paused : l.connected ? t.connectedFor(since(l.since, now)) : t.waitsFor(since(l.since, now))} note={l.connected || l.paused ? undefined : t.trying} />
-        <Fact label={t.access} value={access === 'write' ? t.accessWrite : access === 'read' ? t.accessRead : refused ? problem(view.reach) : t.accessNone} note={t.accessNote}>{l.origin && <Button small icon="external" onClick={() => tell('go', { to: '/tools/computers' })}>{t.change}</Button>}</Fact>
+        <Fact label={t.access} value={access === 'words' ? t.accessWords : access === 'write' ? t.accessWrite : access === 'read' ? t.accessRead : refused ? problem(view.reach) : t.accessNone} note={t.accessNote}>{l.origin && <Button small icon="external" onClick={() => tell('go', { to: '/tools/computers' })}>{t.change}</Button>}</Fact>
         <Fact label={t.shared} value={t.sharedCount(l.workspaces?.length ?? 0, l.servers ?? 0, l.terminals ?? 0)} note={t.fromFile} />
         <Fact label={t.stay} value={view.settings.off.includes('awake') ? t.stayOff : t.stayOn} note={t.stayNote(l.runs.length)} />
-        <Fact label={t.version} value={t.versions(about?.version ?? '', l.version)}><Button small icon="external" onClick={() => tell('go', { to: 'https://github.com/adityahimaone/orbit/releases' })}>{t.releases}</Button></Fact>
+        <Fact label={t.version} value={t.versions(about?.version ?? '', l.version)} note={fresh ? t.newerLink : u ? (u.stage === 'busy' ? t.installing : u.stage === 'failed' ? t.notInstalled : t.ready(u.version)) : undefined}>
+          {fresh ? <Button small busy={busy === 'engine'} onClick={upgrade}>{t.updateLink}</Button>
+            : u ? <Button small tone="primary" busy={busy === 'update' || u.stage === 'busy'} onClick={() => run('update', () => call('update', { install: true }))}>{t.install}</Button>
+            : view.settings.off.includes('updates') ? <Button small icon="external" onClick={() => tell('go', { to: 'https://github.com/adityahimaone/orbit/releases' })}>{t.releases}</Button>
+            : <Button small busy={busy === 'update'} onClick={look}>{t.look}</Button>}
+        </Fact>
       </dl>
       <div className="log" role="log" aria-label={t.log} tabIndex={0}>{log === null ? '' : log.length ? [...log].reverse().map((x, i) => <div key={i}>{x}</div>) : t.noLog}</div>
+    </>
+  )
+}
+
+/** Sets up orbit-link on a computer that has none, in the order in which the steps need each other. */
+function SetUpPage({ view, about, reread }: Shared) {
+  const t = w()
+  const [s, set] = useState<SetUp | null | undefined>()
+  const [url, setUrl] = useState('')
+  const [id, setId] = useState('')
+  const [secret, setSecret] = useState('')
+  const [copied, setCopied] = useState(false)
+  const saving = useDoing(), starting = useDoing()
+  useEffect(() => { call<SetUp>('set_up', { op: 'about', args: {} }).then((r) => { set(r); setUrl(r.url) }, () => set(null)) }, [])
+  if (s === undefined) return <Skeleton />
+  if (!s) return <Notice icon="plug" title={t.noEngine} text={t.noEngineText}><Button icon="external" onClick={() => tell('go', { to: 'https://github.com/adityahimaone/orbit/blob/main/docs/DEPLOY.md' })}>{t.guide}</Button></Notice>
+  const saved = !!s.key && !!s.url && s.id && s.secret, on = !!view.link?.connected
+  const save = () => saving.run('save', async () => { set(await call<SetUp>('set_up', { op: 'setup', args: { url, id, secret } })); setId(''); setSecret('') })
+  const page = <Button icon="external" onClick={() => tell('go', { to: `${s.url}/tools/computers` })}>{t.openComputers}</Button>
+  return (
+    <>
+      <Head title={t.setUp} text={t.setUpText} />
+      <ol className="pad steps">
+        <li data-done={saved || undefined}>
+          <h2>{t.stepAddress}</h2><p className="n">{t.stepAddressText}</p>
+          <form onSubmit={(e) => { e.preventDefault(); void save() }}>
+            <Line label={t.address} value={url} hint="https://orbit.example.com" autoFocus={!saved} onChange={setUrl} />
+            <Line label={t.accessId} value={id} hint={s.id ? t.isSaved : ''} onChange={setId} />
+            <Line label={t.accessSecret} value={secret} hint={s.secret ? t.isSaved : ''} secret onChange={setSecret} />
+            <Trouble text={saving.error && problem(saving.error)} />
+            <Button type="submit" tone={saved ? 'plain' : 'primary'} busy={!!saving.busy} disabled={!url.trim() || (!id.trim() && !s.id) || (!secret.trim() && !s.secret)}>{t.saveValues}</Button>
+          </form>
+        </li>
+        <li aria-disabled={!saved || undefined}>
+          <h2>{t.stepKey}</h2><p className="n">{t.stepKeyText}</p>
+          {saved && <><code className="key">{s.key}</code><div className="acts"><Button icon="copy" onClick={() => { call('copy', { text: s.key }).then(() => setCopied(true), () => {}) }}><span aria-live="polite">{copied ? t.keyCopied : t.copyKey}</span></Button>{page}</div></>}
+        </li>
+        <li aria-disabled={!saved || undefined} data-done={on || undefined}>
+          <h2>{t.stepStart}</h2><p className="n">{t.stepStartText}</p>
+          <Trouble text={starting.error && problem(starting.error)} />
+          {saved && <div className="acts"><Button tone={on ? 'plain' : 'primary'} busy={!!starting.busy} onClick={() => starting.run('install', async () => { await call('set_up', { op: 'install', args: {} }); reread() })}>{t.startLink}</Button><span className="n" role="status">{on ? t.connected : view.link ? t.waitsForOrbit : ''}</span></div>}
+        </li>
+        <li aria-disabled={!on || undefined}>
+          <h2>{t.stepAllow}</h2><p className="n">{t.stepAllowText}</p>
+          {on && <div className="acts">{page}</div>}
+        </li>
+      </ol>
     </>
   )
 }
@@ -117,7 +175,7 @@ function useSettings({ view, reread }: Shared) {
   return { s: view.settings, save, error: doing.error && problem(doing.error) }
 }
 
-const MODULE_ICON: Record<string, IconName> = { today: 'today', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
+const MODULE_ICON: Record<string, IconName> = { today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
 
 function Modules(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p)
@@ -180,6 +238,8 @@ function General(p: Shared) {
         <Setting label={t.language}><Choice label={t.language} value={s.lang} options={[{ id: 'en', label: 'English' }, { id: 'id', label: 'Bahasa Indonesia' }]} onPick={(lang) => save({ lang })} /></Setting>
         <Setting label={t.theme}><Choice label={t.theme} value={s.theme} options={(['system', 'dark', 'light'] as const).map((id) => ({ id, label: t.themes[id] }))} onPick={(theme) => save({ theme })} /></Setting>
         <Setting label={t.hotkey} note={t.hotkeyNote}><Menu label={t.hotkey} value={key(s.hotkey)} items={HOTKEYS.map((k) => ({ label: key(k), on: k === s.hotkey, run: () => save({ hotkey: k }) }))} /></Setting>
+        <Setting label={t.selection} note={s.selection && a && !a.selection ? t.selectionAsk : t.selectionNote[a?.os ?? 'linux']}><Switch label={t.selection} on={s.selection} onChange={async (on) => { await save({ selection: on }); if (on) { await call('allow_selection').catch(() => {}); p.reread() } }} /></Setting>
+        <Setting label={t.keep} note={t.keepNote}><Switch label={t.keep} on={s.keep} onChange={(keep) => save({ keep })} /></Setting>
         <Setting label={t.hide} note={t.hideNote}><Menu label={t.hide} value={hide(s.hide_after)} items={HIDE.map((n) => ({ label: hide(n), on: n === s.hide_after, run: () => save({ hide_after: n }) }))} /></Setting>
         {program(t.editorPick, a?.editors, s.editor, 'editor')}
         {program(t.terminalPick, a?.terminals, s.terminal, 'terminal')}

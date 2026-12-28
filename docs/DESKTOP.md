@@ -4,20 +4,24 @@ Orbit in the status bar of a Mac or the tray of Windows: Today and Hub, a new ca
 your editor. On a MacBook Pro with a Touch Bar it also has a button there. The code is in `desktop/`: Rust with Tauri 2, and
 pages in React that share colours, icons and some words with `web/`.
 
-![Today, Hub and hidden titles](screenshots/desktop-app.png)
+![Today with the timer, Hub and hidden titles](screenshots/desktop-app.png)
 
 ## Install
 
-The app has no sign-in and no token. It talks to `orbit-link` on the same computer, so that comes first.
+The app has no sign-in and no token. It talks to `orbit-link` on the same computer, and brings one along.
 
-1. Install Orbit Link **5** or newer ([DEPLOY.md](DEPLOY.md#on-a-mac-or-a-windows-pc)) and run `orbit-link install`.
-2. Download the `.dmg` (Mac with Apple silicon) or `-setup.exe` (Windows) of the newest `desktop-v*` release and compare it with
+1. Download the `.dmg` (Mac with Apple silicon) or `-setup.exe` (Windows) of the newest `desktop-v*` release and compare it with
    `SHA256SUMS`.
-3. The app is not signed by Apple or Microsoft, so the first start needs a yes:
+2. The app is not signed by Apple or Microsoft, so the first start needs a yes:
    - Mac: open it once, then System Settings > Privacy & Security > **Open Anyway**.
    - Windows: SmartScreen > More info > **Run anyway**.
-4. In Orbit: MCP hub > Computers > this computer > **Desktop app**: Read, or Read and act. This needs your passkey. Taking it
-   back does not.
+3. On a new computer the app opens **Set up**. It asks for the address of Orbit and the Access service token, shows the public
+   key to add in MCP hub > Computers, and starts Orbit Link now and at every login. The token goes to `orbit-link` and from there
+   into the Keychain (Mac) or a file that only your Windows user can decrypt. The app keeps no copy.
+   Where Orbit Link is installed already, **This computer** offers to replace it when the one in the app is newer. It says no while
+   an agent works.
+4. In Orbit: MCP hub > Computers > this computer > **Desktop app**: Read, Read and act, or Act and write. This needs your passkey. Taking
+   it back does not.
 
 ## How it works
 
@@ -29,16 +33,36 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
   one line of JSON, and so is the answer.
 - The Worker checks each request again: the computer is on and allowed, agents are not paused, the module is on. Every change is
   in the log as `desktop:<computer>`. **Emergency** and deleting a passkey take the permission away from every computer.
-- Nothing from Orbit is written to disk. The settings of the app are.
+- One file, `kept.bin` in the settings folder, holds the last thing the app read, what waits to be sent and the timer. It is
+  encrypted: on a Mac with a key in the Keychain, on Windows by DPAPI. What was read is dropped after seven days, and when Orbit
+  takes the permission away. General > **Remember when Orbit quits** turns it off and deletes it.
 - Subjects and senders of mail never reach the app.
-- Offline, "later", "done" and new cards wait in memory and are sent later. An answer or a stop is never sent later, because by
-  then it could be about something else. Quitting shows how many are not sent.
+- Offline, "later", "done" and new cards wait and are sent later. An answer or a stop is never sent later, because by
+  then it could be about something else. Quitting warns only when the file above is off.
 - After five minutes without input, or after sleep, the pages, the status bar and the Touch Bar get counts and no titles until
   Touch ID or Windows Hello. This keeps an open desk private. It does not protect against a program that runs as your user,
   because that can ask `orbit-link` too.
-- An agent's question can be answered here without a passkey, but only with one of the answers that the agent offered. Your own
-  words, and starting a run, need Orbit in the browser.
+- With **Read and act**, an agent's questions can be answered with the answers that it offered. Your own words need **Act and write**,
+  because words can tell an agent to do anything its run allows, and nobody asks for a passkey here. The log says when an
+  answer had own words, not what they were. Starting a run needs Orbit in the browser.
 - A change of `link.json` that waits for a yes can be applied here after Touch ID or Windows Hello.
+
+## What else it does
+
+- **Focus**: a timer for one item of Today, in the popover, the status bar and the Touch Bar. It pauses during sleep. Orbit gets the
+  key of the item and the minutes. After three finished items of one sort, Today plans with their median instead of its guess. A
+  size on the card (`2h`) wins.
+- **Approvals**: a call of an agent that waits for a yes shows in Hub, the status bar and the Touch Bar, with the agent and the tool but
+  without its arguments. Deny works from the app. A yes is given in Orbit, where the arguments are.
+- **Notifications** for an approval, a question, a run that ended, an urgent problem, a meeting, a change of `link.json`, a new version and the end of the timer, with buttons.
+  While titles are hidden they name nothing. If the browser on the same computer has Orbit's notifications too, you get both:
+  turn that device off in Orbit.
+- **Selected text** (off by default): the key for a new card brings the selected text along. A Mac asks for Accessibility access,
+  and again after each update, because the app is not signed by Apple.
+- **Exit node**: which one Tailscale uses on this computer. Only the local `tailscale` program is asked. Orbit does not hear of it.
+- **Updates**: once a day the app asks GitHub for the newest `desktop-v*` release. Nothing is installed until you press Install.
+  The download has to match `SHA256SUMS` of the same release. That protects against a broken download, not against someone who can
+  publish releases in this repository.
 
 ## Modules
 
@@ -70,7 +94,9 @@ pnpm test && (cd src-tauri && cargo clippy --all-targets && cargo test)
 ## Releases
 
 `.github/workflows/desktop-app.yml` runs only when something in `desktop/` changes. A pull request gets installers as artifacts. A
-merge to `main` makes the release `desktop-v<version>`. The version is in `desktop/src-tauri/tauri.conf.json`: raise it with
+merge to `main` makes the release `desktop-v<version>`, with `orbit-link` built from the same commit inside
+(`tauri.release.conf.json`). A build on your own computer has none, unless you put it in `src-tauri/binaries/` or name one in
+`ORBIT_LINK_BIN` (debug builds only). The version is in `desktop/src-tauri/tauri.conf.json`: raise it with
 each change of the app, or the check of the pull request fails.
 
 Orbit Link has its own releases (`v*`): Actions > release > Run workflow, with the version.

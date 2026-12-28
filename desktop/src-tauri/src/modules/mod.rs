@@ -4,14 +4,19 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))] // the Touch Bar
 pub mod awake;
 mod capture;
+mod exit;
+mod focus;
 mod hub;
 mod link;
+mod notify;
 mod open;
 pub mod today;
 mod touchbar;
+mod updates;
 
 use crate::{
-    model::Snapshot,
+    focus::{Do, Focus},
+    model::{Item, Snapshot},
     settings::Settings,
     words::{Lang, short},
 };
@@ -39,12 +44,14 @@ pub struct Module {
     pub ops: &'static [&'static str],
     pub say: fn(&Now) -> Option<Say>,
     pub bar: fn(&Now) -> Option<Bar>,
+    pub notes: fn(&Now, &mut Vec<Note>),
     pub mac_only: bool,
 }
 
-const MODULE: Module = Module { id: "", scope: Scope::Reads, ops: &[], say: |_| None, bar: |_| None, mac_only: false };
+const MODULE: Module = Module { id: "", scope: Scope::Reads, ops: &[], say: |_| None, bar: |_| None, notes: |_, _| {}, mac_only: false };
 
-pub const MODULES: &[Module] = &[today::MODULE, hub::MODULE, capture::MODULE, open::MODULE, awake::MODULE, link::MODULE, touchbar::MODULE];
+pub const MODULES: &[Module] =
+    &[today::MODULE, focus::MODULE, hub::MODULE, capture::MODULE, open::MODULE, awake::MODULE, notify::MODULE, exit::MODULE, link::MODULE, updates::MODULE, touchbar::MODULE];
 
 /// How far the app gets right now.
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
@@ -76,6 +83,11 @@ pub struct Now<'a> {
     pub closed: &'a [String],
     /// The Hub button of the Touch Bar was pressed.
     pub on_hub: bool,
+    /// A change of link.json waits for a yes.
+    pub waiting: bool,
+    pub focus: Option<&'a Focus>,
+    /// A newer version of this app.
+    pub update: Option<&'a str>,
 }
 
 /// What the status bar says. The lowest rank wins.
@@ -117,9 +129,32 @@ pub enum Press {
     Go(String),
     Orbit(&'static str, serde_json::Value),
     CloseMeeting(String),
+    /// Starts the timer for an item of Today.
+    Start(String),
+    Focus(Do),
     Capture,
     Hub,
+    HubTab,
+    Today,
+    /// A page of the window.
+    Window(&'static str),
+    Update,
     Unlock,
+}
+
+/// A notification of the system.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    /// The same thing has the same id, so it is shown once.
+    pub id: String,
+    /// The title without a name, for after a break.
+    pub plain: String,
+    pub title: String,
+    pub body: String,
+    /// At most three fit.
+    pub keys: Vec<Key>,
+    /// A click on the notification itself.
+    pub open: Press,
 }
 
 impl Key {
@@ -158,6 +193,23 @@ pub fn bar(s: &Settings, now: &Now) -> Option<Bar> {
     active(s).filter_map(|m| (m.bar)(now)).min_by_key(|x| x.rank)
 }
 
+pub fn notes(s: &Settings, now: &Now) -> Vec<Note> {
+    let mut all = vec![];
+    active(s).for_each(|m| (m.notes)(now, &mut all));
+    for n in &mut all {
+        n.keys.truncate(3);
+        if now.hidden {
+            *n = Note { title: n.plain.clone(), body: String::new(), keys: vec![], open: Press::Unlock, ..n.clone() };
+        }
+    }
+    all
+}
+
+/// Mail comes without its words.
+pub fn title(lang: Lang, i: &Item) -> String {
+    if i.kind == "mail" { crate::say!(lang, "A mail that matters", "Email penting") } else { i.title.clone() }
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -178,7 +230,7 @@ pub mod tests {
     }
 
     pub fn now<'a>(s: &'a Snapshot, reach: &'a Reach) -> Now<'a> {
-        Now { at: 1000, lang: Lang::En, reach, hidden: false, snapshot: Some(s), here: &[], closed: &[], on_hub: false }
+        Now { at: 1000, lang: Lang::En, reach, hidden: false, snapshot: Some(s), here: &[], closed: &[], on_hub: false, waiting: false, focus: None, update: None }
     }
 
     fn text(set: &Settings, n: &Now) -> String {
@@ -237,12 +289,20 @@ pub mod tests {
         assert_eq!(labels(&bar(&set, &now(&s, &Reach::Live)).unwrap()), ["Open"]);
         s.agents.as_mut().unwrap().asks.clear();
         let b = bar(&set, &now(&s, &Reach::Live)).unwrap();
-        assert_eq!((b.title.as_str(), labels(&b)), ("Ship the Today page", vec!["Open".into(), "Later".into(), "Tomorrow".into(), "+ Card".into(), "Hub 2".into()]));
+        assert_eq!((b.title.as_str(), labels(&b)), ("Ship the Today page", vec!["Open".into(), "Focus".into(), "Later".into(), "Tomorrow".into(), "+ Card".into(), "Hub 2".into()]));
         let here = ["c_1".to_string()];
         assert_eq!(labels(&bar(&set, &Now { here: &here, ..now(&s, &Reach::Live) }).unwrap())[0], "Open here");
         let b = bar(&set, &Now { on_hub: true, ..now(&s, &Reach::Live) }).unwrap();
         assert_eq!(b.title, "Fix backup retention");
         assert_eq!(b.keys.last().unwrap().look, Look::Hold);
+        // The timer goes before Today, and a change of link.json before both.
+        let f = Focus::new("card:c_1", "Ship the Today page", 25, 1000);
+        let with = Now { focus: Some(&f), ..now(&s, &Reach::Live) };
+        assert_eq!(labels(&bar(&set, &with).unwrap()), ["Pause", "Done", "Hub"]);
+        assert_eq!(status(&set, &with).unwrap().text, "Ship the Today… 25m");
+        assert_eq!(labels(&bar(&set, &Now { at: 1000 + 1500, ..with }).unwrap())[..2], ["Done", "10 more min"]);
+        let b = bar(&set, &Now { waiting: true, ..now(&s, &Reach::Live) }).unwrap();
+        assert_eq!((labels(&b), b.keys[0].press.clone()), (vec!["Review".into(), "Hub 2".into()], Press::Window("changes")));
         // Nothing that has a name is left after a break.
         let b = bar(&set, &Now { hidden: true, ..now(&s, &Reach::Live) }).unwrap();
         assert_eq!((b.title.as_str(), b.keys[0].press.clone()), ("Titles are hidden", Press::Unlock));

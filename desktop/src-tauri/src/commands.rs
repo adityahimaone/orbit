@@ -1,6 +1,6 @@
 //! What the pages may ask for. They name a card, a path of Orbit or a program from a list, never
 //! a command or a folder.
-use crate::{core::Core, os, say, settings::Settings, show, windows};
+use crate::{core::Core, engine, exit, focus::Do, link, os, say, settings::Settings, show, updates, windows};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -21,7 +21,35 @@ type Done<T = ()> = Result<T, String>;
 pub struct Asking(pub AtomicBool);
 
 pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![view, look, act, settle, about, save, autostart, local, unlock, go, go_here, start, sleep, fit, capture, window, close, clipboard]
+    tauri::generate_handler![
+        view,
+        look,
+        act,
+        settle,
+        about,
+        save,
+        autostart,
+        local,
+        unlock,
+        go,
+        go_here,
+        start,
+        sleep,
+        fit,
+        capture,
+        window,
+        close,
+        clipboard,
+        picked,
+        focus,
+        focus_do,
+        update,
+        exits,
+        exit_to,
+        set_up,
+        allow_selection,
+        copy
+    ]
 }
 
 #[tauri::command]
@@ -42,6 +70,7 @@ fn act(app: AppHandle, core: Kept, op: String, args: Value) -> Done<Value> {
         return Err("hidden".into());
     }
     let done = core.act(&op, args);
+    core.keep();
     show(&app);
     done
 }
@@ -49,6 +78,7 @@ fn act(app: AppHandle, core: Kept, op: String, args: Value) -> Done<Value> {
 #[tauri::command(async)]
 fn settle(app: AppHandle, core: Kept, id: u64, again: bool) {
     core.settle(id, again);
+    core.keep();
     show(&app);
 }
 
@@ -59,6 +89,7 @@ fn about(app: AppHandle, core: Kept) -> Value {
         "version": app.package_info().version.to_string(), "os": std::env::consts::OS,
         "editors": os::editors(), "terminals": os::terminals(), "touch": touch(),
         "modules": crate::modules::MODULES.iter().filter(|m| !m.mac_only || cfg!(target_os = "macos")).map(|m| json!({ "id": m.id, "scope": m.scope, "on": core.state().settings.on(m.id) })).collect::<Vec<_>>(),
+        "engine": engine::own(), "installed": os::link_installed(), "selection": os::may_select(false),
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
     })
 }
@@ -229,6 +260,101 @@ fn clipboard() -> Done<String> {
     let text = arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|_| "no_text")?;
     let text = text.trim();
     if text.is_empty() { Err("no_text".into()) } else { Ok(text.chars().take(8000).collect()) }
+}
+
+/// The text that was selected when the key was pressed. Given out once.
+#[tauri::command]
+fn picked(picked: State<windows::Picked>) -> Option<String> {
+    picked.0.lock().ok()?.take()
+}
+
+#[tauri::command(async)]
+fn focus(app: AppHandle, core: Kept, key: String) -> Done {
+    if core.state().hidden {
+        return Err("hidden".into());
+    }
+    let done = core.focus(&key);
+    show(&app);
+    done
+}
+
+#[tauri::command(async)]
+fn focus_do(app: AppHandle, core: Kept, what: Do) -> Done {
+    let done = core.focus_do(what);
+    show(&app);
+    done
+}
+
+/// Looks for a newer version, or installs the one that was found.
+#[tauri::command(async)]
+fn update(app: AppHandle, core: Kept, install: bool) -> Done {
+    if !core.state().settings.on("updates") {
+        return Err("module_off".into());
+    }
+    let done = if install { updates::install(&app) } else { updates::check(&app) };
+    show(&app);
+    done
+}
+
+fn may_exit(core: &Core) -> Done {
+    let s = core.state();
+    if s.hidden {
+        return Err("hidden".into());
+    }
+    if s.settings.on("exit") { Ok(()) } else { Err("module_off".into()) }
+}
+
+#[tauri::command(async)]
+fn exits(core: Kept) -> Done<exit::Exits> {
+    may_exit(&core)?;
+    Ok(exit::read())
+}
+
+#[tauri::command(async)]
+fn exit_to(core: Kept, id: String) -> Done {
+    may_exit(&core)?;
+    exit::set(&id)?;
+    core.kick();
+    Ok(())
+}
+
+/// Sets this computer up with the orbit-link that came with the app, or replaces an older one.
+#[tauri::command(async)]
+fn set_up(core: Kept, op: String, args: Value) -> Done<Value> {
+    if !matches!(op.as_str(), "about" | "setup" | "install") {
+        return Err("bad_request".into());
+    }
+    if !core.state().settings.on("link") {
+        return Err("module_off".into());
+    }
+    if op == "install" {
+        // An agent that works would be cut off. Asked now, because the last look can be a minute old.
+        let busy = link::ask("status", Value::Null).is_ok_and(|s| s["runs"].as_array().is_some_and(|r| !r.is_empty()));
+        if busy {
+            return Err("too_busy".into());
+        }
+    }
+    let done = engine::ask(&op, args)?;
+    if op == "install" {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        core.kick();
+    }
+    Ok(done)
+}
+
+/// Puts the public key of this computer on the clipboard. The pages have nothing else to copy.
+#[tauri::command(async)]
+fn copy(text: String) -> Result<(), String> {
+    if text.len() > 200 {
+        return Err("bad_request".into());
+    }
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).map_err(|_| "not_saved".into())
+}
+
+/// Asks macOS for the permission to read selected text.
+#[tauri::command(async)]
+fn allow_selection() -> bool {
+    os::may_select(true)
 }
 
 #[cfg(test)]

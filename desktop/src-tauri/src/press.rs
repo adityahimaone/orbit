@@ -1,0 +1,76 @@
+//! What a key on the Touch Bar or a button of a notification does.
+#![cfg_attr(target_os = "linux", allow(dead_code))] // it has neither
+use crate::{
+    commands,
+    core::Core,
+    modules::{Press, today},
+    show, updates, windows,
+};
+use std::sync::Arc;
+use tauri::{AppHandle, Manager};
+
+/// Orbit can take a moment to answer, so this never runs on the main thread.
+pub fn act(app: &AppHandle, press: Press) {
+    let app = app.clone();
+    std::thread::spawn(move || run(&app, press));
+}
+
+fn run(app: &AppHandle, press: Press) {
+    let core = app.state::<Arc<Core>>().inner().clone();
+    core.state().on_hub = false;
+    let window = |open: fn(&AppHandle)| {
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || open(&a));
+        Ok(())
+    };
+    let done = match press {
+        Press::OpenHere(card) => commands::open_card(&core, &card, "editor"),
+        Press::Go(to) => {
+            // Joining a meeting is the end of its reminder.
+            let now = core.state().now().at;
+            close_meetings(&core, now);
+            commands::browse(app, &to)
+        }
+        Press::Orbit(op, args) => core.act(op, args).map(drop),
+        Press::CloseMeeting(id) => {
+            core.state().closed.push(id);
+            Ok(())
+        }
+        Press::Start(key) => core.focus(&key),
+        Press::Focus(what) => core.focus_do(what),
+        Press::Update => updates::install(app),
+        Press::Capture => window(windows::capture),
+        Press::Today => window(|a| windows::popover(a, Some("today"))),
+        Press::HubTab => window(|a| windows::popover(a, Some("hub"))),
+        Press::Window(page) => {
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || windows::main(&a, page));
+            Ok(())
+        }
+        Press::Hub => {
+            let busy = {
+                let mut s = core.state();
+                s.on_hub = true;
+                s.snapshot.as_ref().and_then(|x| x.agents.as_ref()).is_some_and(|a| !a.active.is_empty() || !a.asks.is_empty())
+            };
+            if busy {
+                Ok(())
+            } else {
+                core.state().on_hub = false;
+                window(|a| windows::popover(a, Some("hub")))
+            }
+        }
+        Press::Unlock => window(|a| windows::popover(a, None)),
+    };
+    if done.is_err() {
+        // Neither has room to explain, the popover does.
+        let _ = window(|a| windows::popover(a, None));
+    }
+    show(app);
+}
+
+fn close_meetings(core: &Core, now: i64) {
+    let mut s = core.state();
+    let soon: Vec<_> = s.snapshot.iter().filter_map(|x| x.today.as_ref()).flat_map(|t| &t.events).filter(|e| (0..=today::OPENS * 60).contains(&(e.from - now))).map(|e| e.id()).collect();
+    s.closed.extend(soon);
+}

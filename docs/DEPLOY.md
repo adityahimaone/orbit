@@ -376,7 +376,7 @@ Only on your own computer, never on one from the office. The program runs as you
 
 While the computer sleeps, its servers show as offline and calls to them fail at once.
 
-The app for the status bar is described in [DESKTOP.md](DESKTOP.md). It needs version 5.
+The app for the status bar is described in [DESKTOP.md](DESKTOP.md). It can do these steps for you, and needs version 5.
 
 #### T3 Code
 

@@ -1,11 +1,14 @@
 //! Holds what the app knows, asks orbit-link for news, and passes on what the owner does.
 //! It knows nothing of windows, so all of it can be tested.
 use crate::{
+    focus::{self, Focus},
     model::Snapshot,
     modules::{self, Now, Reach, awake},
     settings::Settings,
+    updates::{Stage, Update},
+    vault::Vault,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::{HashSet, VecDeque},
@@ -18,9 +21,11 @@ type Ask = Box<dyn Fn(&str, Value) -> Result<Value, String> + Send + Sync>;
 
 const MAX_QUEUE: usize = 50;
 /// These can be sent later without surprise. An answer or a stop can not: by then it is about something else.
-const LATER: [&str; 3] = ["mark", "snooze", "card"];
+const LATER: [&str; 4] = ["mark", "snooze", "card", "focus"];
+/// A Today that is older than this is not worth showing after a start.
+const OLD: i64 = 7 * 86_400;
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Queued {
     pub id: u64,
     op: String,
@@ -50,13 +55,36 @@ pub struct State {
     pub closed: Vec<String>,
     pub on_hub: bool,
     pub looking: bool,
+    pub focus: Option<Focus>,
+    pub update: Option<Update>,
+    /// Notifications that were shown, so none is shown twice.
+    pub noted: HashSet<String>,
     kick: bool,
+}
+
+/// What the vault holds.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+struct Kept {
+    raw: Value,
+    read_at: i64,
+    saved_at: i64,
+    hidden: bool,
+    queue: VecDeque<Queued>,
+    refused: Vec<Queued>,
+    last: u64,
+    closed: Vec<String>,
+    noted: Vec<String>,
+    focus: Option<Focus>,
 }
 
 pub struct Core {
     state: Mutex<State>,
     bell: Condvar,
     file: PathBuf,
+    vault: Box<dyn Vault>,
+    /// What the vault has, without the time.
+    saved: Mutex<Vec<u8>>,
     ask: Ask,
 }
 
@@ -70,9 +98,48 @@ fn unsent(code: &str) -> bool {
 }
 
 impl Core {
-    pub fn new(file: PathBuf, ask: Ask) -> Core {
-        let state = State { settings: Settings::load(&file), ..Default::default() };
-        Core { state: Mutex::new(state), bell: Condvar::new(), file, ask }
+    pub fn new(file: PathBuf, vault: Box<dyn Vault>, ask: Ask) -> Core {
+        let mut state = State { settings: Settings::load(&file), ..Default::default() };
+        if state.settings.keep {
+            if let Some(k) = vault.load().and_then(|b| serde_json::from_slice(&b).ok()) {
+                state.restore(k, clock());
+            }
+        } else {
+            vault.clear();
+        }
+        Core { state: Mutex::new(state), bell: Condvar::new(), file, vault, saved: Mutex::default(), ask }
+    }
+
+    /// Writes down what should outlive the app, if it is different from the last time.
+    pub fn keep(&self) {
+        let s = self.state();
+        if !s.settings.keep {
+            return;
+        }
+        let mut noted: Vec<_> = s.noted.iter().cloned().collect();
+        noted.sort();
+        let mut k = Kept {
+            raw: s.raw.clone(),
+            read_at: s.read_at,
+            saved_at: 0,
+            hidden: s.hidden,
+            queue: s.queue.clone(),
+            refused: s.refused.clone(),
+            last: s.last,
+            closed: s.closed.clone(),
+            noted,
+            focus: s.focus.clone(),
+        };
+        drop(s);
+        let mut saved = self.saved.lock().unwrap_or_else(|e| e.into_inner());
+        let Ok(now) = serde_json::to_vec(&k) else { return };
+        if *saved == now {
+            return;
+        }
+        k.saved_at = clock();
+        if serde_json::to_vec(&k).is_ok_and(|b| self.vault.save(&b)) {
+            *saved = now;
+        }
     }
 
     pub fn state(&self) -> MutexGuard<'_, State> {
@@ -245,10 +312,73 @@ impl Core {
         if s.settings.lang != next.lang {
             s.snapshot = None; // its titles are in the other language
         }
+        let forget = s.settings.keep && !next.keep;
         s.settings = next;
         drop(s);
+        if forget {
+            self.vault.clear();
+            self.saved.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        }
         self.kick();
         Ok(())
+    }
+
+    /// Starts the timer for an item of Today. One that runs is ended first, and its time counts.
+    pub fn focus(&self, key: &str) -> Result<(), String> {
+        let (title, minutes) = {
+            let s = self.state();
+            if !s.settings.on("focus") {
+                return Err("module_off".into());
+            }
+            let items = s.snapshot.as_ref().and_then(|x| x.today.as_ref()).map(|t| &t.items);
+            let i = items.and_then(|l| l.iter().find(|i| i.key == key)).ok_or("not_found")?;
+            (modules::title(s.settings.lang, i), i.minutes)
+        };
+        let before = self.focus_do(focus::Do::Stop);
+        self.state().focus = Some(Focus::new(key, &title, minutes, clock()));
+        self.keep();
+        // The new one runs, even if Orbit did not take the old one.
+        before.or_else(|e| if e == "not_found" { Ok(()) } else { Err(e) })
+    }
+
+    pub fn focus_do(&self, what: focus::Do) -> Result<(), String> {
+        let now = clock();
+        let ended = {
+            let mut s = self.state();
+            let f = s.focus.as_mut().ok_or("not_found")?;
+            match what {
+                focus::Do::Pause => f.pause(now),
+                focus::Do::Resume => f.resume(now),
+                focus::Do::More => f.more(now),
+                focus::Do::Done | focus::Do::Stop => {}
+            }
+            if matches!(what, focus::Do::Done | focus::Do::Stop) { s.focus.take() } else { None }
+        };
+        let Some(f) = ended else {
+            self.keep();
+            return Ok(());
+        };
+        let done = what == focus::Do::Done;
+        let told = f.report(now, done).map_or(Ok(()), |r| self.act("focus", r).map(drop));
+        if done {
+            let can = {
+                let s = self.state();
+                let items = s.snapshot.as_ref().and_then(|x| x.today.as_ref()).map(|t| &t.items);
+                items.is_some_and(|l| l.iter().any(|i| i.key == f.key && i.can_done)) && modules::allowed(&s.settings, "mark")
+            };
+            if can {
+                self.act("mark", json!({ "key": f.key, "action": "done" }))?;
+            }
+        }
+        self.keep();
+        told
+    }
+
+    /// The computer slept from `at` on, and nobody worked then.
+    pub fn slept(&self, at: i64) {
+        if let Some(f) = self.state().focus.as_mut().filter(|f| f.running()) {
+            f.pause(at);
+        }
     }
 
     /// Whether this computer should be kept awake now.
@@ -276,10 +406,11 @@ impl Core {
         news
     }
 
-    /// Changes that were not sent. They are only in memory, so the owner is told before quitting.
+    /// Changes that were not sent. They would be lost, so the owner is told before quitting.
     pub fn unsent(&self) -> usize {
         let s = self.state();
-        s.queue.len() + s.refused.len()
+        // With the vault they are still there after a start.
+        if s.settings.keep { 0 } else { s.waits() }
     }
 }
 
@@ -295,6 +426,28 @@ fn hides(op: &str, args: &Value) -> Option<String> {
 }
 
 impl State {
+    pub fn waits(&self) -> usize {
+        self.queue.len() + self.refused.len()
+    }
+
+    fn restore(&mut self, k: Kept, now: i64) {
+        if now - k.read_at < OLD && k.raw.is_object() {
+            self.snapshot = serde_json::from_value(k.raw.clone()).ok();
+            self.raw = if self.snapshot.is_some() { k.raw } else { Value::Null };
+            self.read_at = k.read_at;
+        }
+        // Starting the app again is no way around the break.
+        self.hidden = k.hidden || (self.settings.hide_after > 0 && now - k.saved_at >= self.settings.hide_after as i64);
+        self.gone = k.queue.iter().filter_map(|q| hides(&q.op, &q.args)).collect();
+        (self.queue, self.refused, self.last, self.closed) = (k.queue, k.refused, k.last, k.closed);
+        self.noted = k.noted.into_iter().collect();
+        self.focus = k.focus;
+        // It did not run while the app was closed.
+        if let Some(f) = self.focus.as_mut().filter(|f| f.running() && now - k.saved_at > 60) {
+            f.pause(k.saved_at);
+        }
+    }
+
     fn runs_here(&self) -> usize {
         self.link["runs"].as_array().map_or(0, Vec::len)
     }
@@ -341,6 +494,9 @@ impl State {
             here: if self.settings.on("open") { &self.here } else { &[] },
             closed: &self.closed,
             on_hub: self.on_hub,
+            waiting: self.link["waiting"] == true,
+            focus: self.focus.as_ref(),
+            update: self.update.as_ref().filter(|u| u.stage != Stage::Busy).map(|u| u.version.as_str()),
         }
     }
 
@@ -357,7 +513,11 @@ impl State {
             },
             "snapshot": if names { self.raw.clone() } else { Value::Null },
             "trees": if names { json!(self.trees) } else { json!([]) },
-            "queued": self.queue.len(), "refused": if names { json!(self.refused) } else { json!([]) },
+            "focus": self.focus.as_ref().map(|f| json!({
+                "key": if names { &f.key } else { "" }, "title": if names { &f.title } else { "" },
+                "left": f.left(clock()), "worked": f.seconds(clock()) / 60, "planned": f.planned, "running": f.running(),
+            })),
+            "update": self.update, "queued": self.queue.len(), "refused": if names { json!(self.refused) } else { json!([]) },
             "link": self.link, "awake": self.awake, "sleeps": self.let_sleep, "settings": self.settings,
         })
     }
@@ -368,6 +528,21 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
+    #[derive(Clone, Default)]
+    struct Memory(Arc<Mutex<Option<Vec<u8>>>>);
+    impl Vault for Memory {
+        fn load(&self) -> Option<Vec<u8>> {
+            self.0.lock().unwrap().clone()
+        }
+        fn save(&self, b: &[u8]) -> bool {
+            *self.0.lock().unwrap() = Some(b.to_vec());
+            true
+        }
+        fn clear(&self) {
+            *self.0.lock().unwrap() = None;
+        }
+    }
+
     /// A made-up orbit-link: `up` says whether Orbit is reachable.
     struct Fake {
         up: Mutex<bool>,
@@ -377,11 +552,16 @@ mod tests {
     }
 
     fn setup(name: &str) -> (Arc<Fake>, Core) {
+        setup_with(name, Memory::default())
+    }
+
+    fn setup_with(name: &str, vault: Memory) -> (Arc<Fake>, Core) {
         let settings = std::env::temp_dir().join(format!("orbit-core-{}-{name}.json", std::process::id()));
         let f = Arc::new(Fake { up: Mutex::new(true), refuse: Mutex::default(), got: Mutex::default(), settings: settings.clone() });
         let g = f.clone();
         let core = Core::new(
             settings,
+            Box::new(vault),
             Box::new(move |op, args| match op {
                 "status" => Ok(json!({ "connected": *g.up.lock().unwrap(), "paused": false, "runs": [{ "card": "c_3" }] })),
                 "trees" => Ok(json!({ "trees": [{ "card": "c_1", "dir": "/secret/dir" }] })),
@@ -396,7 +576,7 @@ mod tests {
                         return Ok(json!({}));
                     }
                     Ok(
-                        json!({ "now": 5, "rev": 1, "today": { "total": 2, "items": [{ "key": "card:c_1", "title": "Secret plan" }, { "key": "attention:x", "title": "Down" }], "events": [], "boards": [{ "id": "b_1" }] },
+                        json!({ "now": 5, "rev": 1, "today": { "total": 2, "items": [{ "key": "card:c_1", "title": "Secret plan", "minutes": 30 }, { "key": "attention:x", "title": "Down" }], "events": [], "boards": [{ "id": "b_1" }] },
                         "hub": { "problems": 1, "needs": [{ "key": "x", "title": "Down" }] }, "agents": null }),
                     )
                 }
@@ -420,7 +600,7 @@ mod tests {
         assert_eq!(c.state().reach, Reach::Offline);
         assert_eq!(c.act("mark", json!({ "key": "card:c_1", "action": "later" })), Ok(json!({ "queued": true })));
         assert_eq!(c.act("card", json!({ "title": "Idea" })), Ok(json!({ "queued": true })));
-        assert_eq!((keys(&c), c.unsent()), (vec!["attention:x".to_string()], 2));
+        assert_eq!((keys(&c), c.state().waits()), (vec!["attention:x".to_string()], 2));
         // An answer that arrives late could be about another question.
         assert_eq!(c.act("answer", json!({})), Err("offline".into()));
         assert_eq!(c.act("stop", json!({})), Err("offline".into()));
@@ -428,7 +608,7 @@ mod tests {
         c.look();
         c.look();
         assert_eq!(f.got.lock().unwrap().iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["mark", "card"]);
-        assert_eq!(c.unsent(), 0);
+        assert_eq!(c.state().waits(), 0);
     }
 
     #[test]
@@ -438,7 +618,7 @@ mod tests {
         c.act("card", json!({ "title": "Idea" })).unwrap();
         *f.up.lock().unwrap() = true;
         c.look();
-        assert_eq!(c.unsent(), 1);
+        assert_eq!(c.state().waits(), 1);
         c.look();
         assert_eq!(f.got.lock().unwrap()[0].1, json!({ "title": "Idea", "board": "b_1" }));
     }
@@ -469,7 +649,7 @@ mod tests {
         *f.refuse.lock().unwrap() = None;
         c.settle(kept["id"].as_u64().unwrap(), true);
         c.look();
-        assert_eq!((c.unsent(), f.got.lock().unwrap().len()), (0, 1));
+        assert_eq!((c.state().waits(), f.got.lock().unwrap().len()), (0, 1));
     }
 
     #[test]
@@ -526,5 +706,70 @@ mod tests {
         assert!(!c.stay_awake(None));
         c.state().link["runs"] = json!([{}]);
         assert!(c.stay_awake(None));
+    }
+
+    #[test]
+    fn what_waits_and_the_last_today_survive_a_restart() {
+        let v = Memory::default();
+        let (f, c) = setup_with("kept", v.clone());
+        c.look();
+        *f.up.lock().unwrap() = false;
+        c.act("mark", json!({ "key": "card:c_1", "action": "later" })).unwrap();
+        c.keep();
+        let (g, d) = setup_with("kept", v.clone());
+        *g.up.lock().unwrap() = false;
+        d.look();
+        assert_eq!((keys(&d), d.state().waits()), (vec!["attention:x".to_string()], 1));
+        *g.up.lock().unwrap() = true;
+        d.look();
+        assert_eq!((d.state().waits(), g.got.lock().unwrap()[0].0.as_str()), (0, "mark"));
+        // Titles that were hidden stay hidden.
+        d.away(300);
+        d.keep();
+        let (g, d) = setup_with("kept", v.clone());
+        assert!(d.state().hidden && !d.state().view().to_string().contains("Secret plan"));
+        // Orbit took the access back, so nothing of it stays on this computer.
+        *g.refuse.lock().unwrap() = Some("desk_off");
+        d.look();
+        d.keep();
+        assert!(!String::from_utf8(v.load().unwrap()).unwrap().contains("Secret plan"));
+        d.save(Settings { keep: false, ..Default::default() }).unwrap();
+        d.keep();
+        assert_eq!(v.load(), None);
+        std::fs::remove_file(&g.settings).unwrap();
+    }
+
+    #[test]
+    fn an_old_today_is_not_shown_after_a_start() {
+        let mut s = State { settings: Settings { hide_after: 0, ..Default::default() }, ..Default::default() };
+        let k = |read_at| Kept { raw: json!({ "now": 1 }), read_at, saved_at: read_at, focus: Some(Focus::new("k", "t", 25, read_at - 120)), ..Default::default() };
+        s.restore(k(1000), 1000 + OLD);
+        assert!(s.snapshot.is_none());
+        s.restore(k(1000), 5000);
+        assert!(s.snapshot.is_some());
+        assert_eq!(s.focus.as_ref().map(|f| (f.running(), f.seconds(9000))), Some((false, 120)));
+    }
+
+    #[test]
+    fn the_timer_reports_to_orbit_once() {
+        let (f, c) = setup("focus");
+        c.look();
+        assert_eq!(c.focus("card:nothing"), Err("not_found".into()));
+        c.focus("card:c_1").unwrap();
+        let back = |c: &Core, s: i64| c.state().focus.as_mut().unwrap().resume_at(clock() - s);
+        back(&c, 600);
+        assert_eq!(c.state().view()["focus"]["title"], "Secret plan");
+        // Too short to count, and the one before it is told.
+        c.focus("attention:x").unwrap();
+        assert_eq!(f.got.lock().unwrap()[0].0, "focus");
+        assert_eq!(f.got.lock().unwrap()[0].1["minutes"], 10);
+        c.focus_do(focus::Do::Stop).unwrap();
+        assert_eq!(f.got.lock().unwrap().len(), 1);
+        *f.up.lock().unwrap() = false;
+        c.focus("card:c_1").unwrap();
+        back(&c, 120);
+        c.focus_do(focus::Do::Done).unwrap();
+        assert_eq!(c.state().waits(), 1);
+        assert_eq!(c.focus_do(focus::Do::Pause), Err("not_found".into()));
     }
 }

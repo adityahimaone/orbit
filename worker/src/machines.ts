@@ -123,7 +123,7 @@ export const machineWrites = (sync: (reg: Registry, id: string) => Promise<void>
   // The desktop app shows what is in Orbit without signing in, so allowing it needs the passkey. Taking it back does not.
   { method: 'PUT', path: new RegExp(`^machines/${ID}/desk$`), own: true, fresh: true, run: async (reg, [id], req) => {
     const { access } = await body(req)
-    if (access !== 'read' && access !== 'write') throw new HttpError(400, 'invalid_input')
+    if (access !== 'read' && access !== 'write' && access !== 'words') throw new HttpError(400, 'invalid_input')
     await one(reg, id)
     await record(reg.db, reg.now(), 'owner', 'tools.machine_desk', `${id}: ${access}`)
     await reg.db.prepare('UPDATE machines SET desk = ? WHERE id = ?').bind(access, id).run()

@@ -7,6 +7,7 @@ export default {
     phase: { morning: 'Rencanamu hari ini.', day: 'Yang sekarang dan yang berikutnya.', evening: 'Yang selesai, dan yang pindah.' },
     clear: 'Tidak ada yang menunggumu.', clearNote: 'Kartu, email mendesak, persetujuan, dan masalah muncul di sini saat datang.', openBoards: 'Buka board',
     accept: 'Terima rencana', accepted: 'Rencana diterima. Hal baru masuk di akhir.', unaccept: 'Susun ulang', unaccepted: 'Menyusun lagi dari urutan sekarang.',
+    measured: 'biasanya {{time}}',
     fresh: 'Baru', pinnedTag: 'Pertama', why: 'Alasan urutan', all: 'Tampilkan semua ({{count}})', fewer: 'Tampilkan lebih sedikit',
     filter: { all: 'Semua', label: 'Saring antrean', empty: 'Tidak ada yang terbuka untuk jenis ini.', reset: 'Tampilkan semua' },
     pulse: {
