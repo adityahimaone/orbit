@@ -4,7 +4,8 @@ Personal control plane. Apps, Devices, Cloudflare, GitHub, Renewal and a filtera
 
 Runs on Cloudflare: one Worker (UI + API, `worker/`), D1, and a cron trigger. A small agent on the
 VPS (`cmd/orbit-agent`) pushes the Tailscale, Tailmon and systemd snapshots outward. A second one (`cmd/orbit-link`) shares MCP servers
-that have no public address over an outgoing connection, held by a Durable Object.
+that have no public address over an outgoing connection, held by a Durable Object. An app for the status bar of a Mac or Windows PC
+(`desktop/`) uses that connection too: [docs/DESKTOP.md](docs/DESKTOP.md).
 
 ## Run locally with sample data
 

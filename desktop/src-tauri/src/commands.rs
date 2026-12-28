@@ -1,0 +1,248 @@
+//! What the pages may ask for. They name a card, a path of Orbit or a program from a list, never
+//! a command or a folder.
+use crate::{core::Core, os, say, settings::Settings, show, windows};
+use serde_json::{Value, json};
+use std::{
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+use tauri::{AppHandle, Manager, State, WebviewWindow, ipc::Invoke};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_opener::OpenerExt;
+
+type Kept<'a> = State<'a, Arc<Core>>;
+type Done<T = ()> = Result<T, String>;
+
+/// A dialog of the system is open.
+#[derive(Default)]
+pub struct Asking(pub AtomicBool);
+
+pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![view, look, act, settle, about, save, autostart, local, unlock, go, go_here, start, sleep, fit, capture, window, close, clipboard]
+}
+
+#[tauri::command]
+fn view(core: Kept) -> Value {
+    core.state().view()
+}
+
+/// Looks now instead of in a while.
+#[tauri::command]
+fn look(core: Kept) {
+    core.kick();
+}
+
+/// Something in Orbit. Asking it can take a while, so none of these run on the main thread.
+#[tauri::command(async)]
+fn act(app: AppHandle, core: Kept, op: String, args: Value) -> Done<Value> {
+    if core.state().hidden && op != "card" {
+        return Err("hidden".into());
+    }
+    let done = core.act(&op, args);
+    show(&app);
+    done
+}
+
+#[tauri::command(async)]
+fn settle(app: AppHandle, core: Kept, id: u64, again: bool) {
+    core.settle(id, again);
+    show(&app);
+}
+
+/// What does not change while the app runs, or is only of interest in the window.
+#[tauri::command(async)]
+fn about(app: AppHandle, core: Kept) -> Value {
+    json!({
+        "version": app.package_info().version.to_string(), "os": std::env::consts::OS,
+        "editors": os::editors(), "terminals": os::terminals(), "touch": touch(),
+        "modules": crate::modules::MODULES.iter().filter(|m| !m.mac_only || cfg!(target_os = "macos")).map(|m| json!({ "id": m.id, "scope": m.scope, "on": core.state().settings.on(m.id) })).collect::<Vec<_>>(),
+        "autostart": app.autolaunch().is_enabled().unwrap_or(false),
+    })
+}
+
+fn touch() -> Value {
+    #[cfg(target_os = "macos")]
+    return json!({ "model": crate::touchbar::has_one(), "strip": crate::touchbar::strip() });
+    #[cfg(not(target_os = "macos"))]
+    json!({ "model": false, "strip": false })
+}
+
+#[tauri::command(async)]
+fn save(app: AppHandle, core: Kept, settings: Settings) -> Done {
+    let before = core.state().settings.clone();
+    core.save(settings)?;
+    let now = core.state().settings.clone();
+    let mut done = Ok(());
+    if (&before.hotkey, before.on("capture")) != (&now.hotkey, now.on("capture")) {
+        done = crate::set_hotkey(&app, &core);
+    }
+    show(&app);
+    done
+}
+
+#[tauri::command(async)]
+fn autostart(app: AppHandle, on: bool) -> Done {
+    let a = app.autolaunch();
+    if on { a.enable() } else { a.disable() }.map_err(|_| "not_saved".into())
+}
+
+/// About this computer. A change of link.json is only applied after Touch ID or Windows Hello.
+#[tauri::command(async)]
+fn local(app: AppHandle, window: WebviewWindow, core: Kept, op: String, args: Value) -> Done<Value> {
+    if !matches!(op.as_str(), "log" | "tree" | "changes" | "apply" | "discard" | "restart" | "pause" | "resume") {
+        return Err("bad_request".into());
+    }
+    let needs = if op == "tree" { "open" } else { "link" };
+    if !core.state().settings.on(needs) {
+        return Err("module_off".into());
+    }
+    if op == "apply" {
+        let lang = core.state().settings.lang;
+        confirm(&app, &window, say!(lang, "apply a change to what Orbit may reach here", "menerapkan perubahan akses Orbit di sini"))?;
+    }
+    let done = core.local(&op, args)?;
+    if !matches!(op.as_str(), "log" | "tree" | "changes") {
+        core.kick();
+    }
+    Ok(done)
+}
+
+fn confirm(app: &AppHandle, window: &WebviewWindow, why: String) -> Done {
+    #[cfg(windows)]
+    let handle = window.hwnd().ok().map(|h| h.0 as isize);
+    #[cfg(not(windows))]
+    let handle = None;
+    let asking = app.state::<Asking>();
+    asking.0.store(true, Ordering::Relaxed);
+    let done = os::unlock(&why, handle);
+    asking.0.store(false, Ordering::Relaxed);
+    let _ = window.set_focus();
+    done
+}
+
+/// Shows the titles again.
+#[tauri::command(async)]
+fn unlock(app: AppHandle, window: WebviewWindow, core: Kept) -> Done {
+    let lang = core.state().settings.lang;
+    confirm(&app, &window, say!(lang, "show the titles of Orbit", "menampilkan judul di Orbit"))?;
+    core.state().hidden = false;
+    show(&app);
+    Ok(())
+}
+
+/// Opens a page of Orbit, or an https address that came from Orbit, in the browser.
+pub fn browse(app: &AppHandle, to: &str) -> Done {
+    let origin = app.state::<Arc<Core>>().state().link["origin"].as_str().unwrap_or_default().to_string();
+    let url = address(&origin, to).ok_or("bad_request")?;
+    app.opener().open_url(url, None::<&str>).map_err(|_| "not_opened".into())
+}
+
+fn address(origin: &str, to: &str) -> Option<String> {
+    if to.chars().any(char::is_control) {
+        return None;
+    }
+    if to.starts_with('/') && !to.starts_with("//") {
+        return (origin.starts_with("https://") || origin.starts_with("http://localhost")).then(|| format!("{origin}{to}"));
+    }
+    to.starts_with("https://").then(|| to.into())
+}
+
+#[tauri::command]
+fn go(app: AppHandle, to: String) -> Done {
+    browse(&app, &to)
+}
+
+/// Opens the folder of a card. Where that is, only orbit-link says.
+pub fn open_card(core: &Core, card: &str, with: &str) -> Done {
+    if !core.state().settings.on("open") {
+        return Err("module_off".into());
+    }
+    let t = core.local("tree", json!({ "card": card }))?;
+    let dir = t["dir"].as_str().ok_or("not_found")?;
+    let (own, all) = {
+        let s = &core.state().settings;
+        match with {
+            "editor" => (s.editor.clone(), os::editors()),
+            "terminal" => (s.terminal.clone(), os::terminals()),
+            _ => (String::new(), vec![]),
+        }
+    };
+    if with == "files" {
+        return os::open(None, Path::new(dir));
+    }
+    // The chosen one, if it is still installed.
+    let p = all.iter().find(|p| p.id == own).or(all.first()).ok_or("no_program")?;
+    os::open(Some(&p.id), Path::new(dir))
+}
+
+#[tauri::command(async)]
+fn go_here(core: Kept, card: String, with: String) -> Done {
+    open_card(&core, &card, &with)
+}
+
+#[tauri::command(async)]
+fn start(core: Kept) -> Done {
+    if !core.state().settings.on("link") {
+        return Err("module_off".into());
+    }
+    os::start_link()?;
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    core.kick();
+    Ok(())
+}
+
+#[tauri::command]
+fn sleep(core: Kept, on: bool) {
+    core.let_sleep(on);
+}
+
+#[tauri::command]
+fn fit(window: WebviewWindow, height: f64) {
+    windows::fit(&window, height);
+}
+
+#[tauri::command(async)]
+fn capture(app: AppHandle) {
+    windows::capture(&app);
+}
+
+#[tauri::command(async)]
+fn window(app: AppHandle, page: String) {
+    windows::main(&app, &page);
+}
+
+#[tauri::command]
+fn close(window: WebviewWindow) {
+    if window.label() == "popover" {
+        let _ = window.hide();
+    } else {
+        let _ = window.destroy();
+    }
+}
+
+/// The text that was copied last. Read only when the owner presses the button for it.
+#[tauri::command(async)]
+fn clipboard() -> Done<String> {
+    let text = arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|_| "no_text")?;
+    let text = text.trim();
+    if text.is_empty() { Err("no_text".into()) } else { Ok(text.chars().take(8000).collect()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::address;
+
+    #[test]
+    fn only_orbit_and_https_open() {
+        let o = "https://orbit.example.com";
+        assert_eq!(address(o, "/kanban?b=1"), Some(format!("{o}/kanban?b=1")));
+        assert_eq!(address(o, "https://meet.example.com/x"), Some("https://meet.example.com/x".into()));
+        for bad in ["//evil.example", "file:///etc/passwd", "http://plain.example", "javascript:alert(1)", "", "/a\nb"] {
+            assert_eq!(address(o, bad), None, "{bad}");
+        }
+        assert_eq!(address("", "/today"), None);
+    }
+}

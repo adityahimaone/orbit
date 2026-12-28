@@ -1,0 +1,164 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Badge } from '../../web/src/Logo'
+import { call, on, tell, useAbout, useDoing } from './api'
+import { AskPage, HubTab, OpenPage } from './Hub'
+import { clock, mayWrite, screen } from './logic'
+import { TodayTab } from './Today'
+import type { View } from './types'
+import { Button, Dot, Icon, IconButton, Notice, Section, Skeleton, useEscape } from './ui'
+import { problem, since, w } from './words'
+
+export type Sub = { ask: string } | { card: string } | null
+export type Say = (text: string, undo?: () => Promise<unknown>) => void
+const TOAST = 8000
+
+export function Popover({ view }: { view: View }) {
+  const t = w()
+  const [tab, setTab] = useState<'today' | 'hub'>(() => (new URLSearchParams(location.search).get('tab') === 'hub' ? 'hub' : 'today'))
+  const [sub, setSub] = useState<Sub>(null)
+  const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown>; at: number } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const show = screen(view)
+  const say: Say = (text, undo) => setToast({ text, undo, at: Date.now() })
+
+  // The window is as tall as what is in it.
+  useLayoutEffect(() => {
+    const el = root.current!
+    const watch = new ResizeObserver(() => tell('fit', { height: el.offsetHeight }))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  useEffect(() => on<string>('tab', (x) => { setTab(x === 'hub' ? 'hub' : 'today'); setSub(null) }), [])
+  useEffect(() => {
+    if (!toast) return
+    const x = setTimeout(() => setToast(null), TOAST)
+    return () => clearTimeout(x)
+  }, [toast])
+  useEscape(() => (sub ? setSub(null) : tell('close')))
+
+  const ask = sub && 'ask' in sub ? view.snapshot?.agents?.asks.find((a) => a.run === sub.ask) : undefined
+  const tree = sub && 'card' in sub ? view.trees.find((x) => x.card === sub.card) : undefined
+  const inside = show === 'main' && (ask || tree)
+  return (
+    <div className="popover" ref={root}>
+      {inside ? (
+        <header className="top"><IconButton label={t.back} icon="left" onClick={() => setSub(null)} /><h1>{ask ? t.question : t.openHere}</h1></header>
+      ) : (
+        <header className="top">
+          <Badge size={24} />
+          <Tabs tab={tab} count={view.reach === 'live' || view.reach === 'offline' ? view.counts.problems + view.counts.asks : 0} pick={(x) => { setTab(x); setToast(null) }} />
+          <span className="fill" />
+          <IconButton label={t.newCard} icon="plus" onClick={() => tell('capture')} disabled={view.settings.off.includes('capture')} />
+          <IconButton label={t.settings} icon="set" onClick={() => tell('window', { page: 'computer' })} />
+        </header>
+      )}
+      <div className="body" key={inside ? 'inside' : tab}>
+        {show === 'main' ? (
+          ask ? <AskPage ask={ask} write={mayWrite(view)} done={(x) => { setSub(null); say(x) }} />
+          : tree ? <OpenPage view={view} tree={tree} done={(x) => { setSub(null); say(x) }} />
+          : <>
+              {view.reach === 'offline' && <Offline view={view} />}
+              <Refused view={view} />
+              {tab === 'today' ? <TodayTab view={view} say={say} open={setSub} /> : <HubTab view={view} say={say} open={setSub} />}
+            </>
+        ) : show === 'hidden' ? <Hidden view={view} /> : show === 'wait' ? <Skeleton /> : <Stuck view={view} />}
+      </div>
+      {toast && (
+        <div className="toast" role="status" key={toast.at}><span className="ok"><Icon name="okay" size={16} /></span><span className="fill">{toast.text}</span>
+          {toast.undo && <Button small onClick={() => { const undo = toast.undo!; setToast(null); undo().then(() => say(t.web.said.undo), (e) => say(problem(String(e)))) }}>{t.web.do.undo}</Button>}
+        </div>
+      )}
+      <Foot view={view} />
+    </div>
+  )
+}
+
+function Tabs({ tab, count, pick }: { tab: string; count: number; pick: (t: 'today' | 'hub') => void }) {
+  const t = w()
+  return (
+    <div className="seg" role="group" aria-label={t.view}>
+      <button type="button" aria-pressed={tab === 'today'} onClick={() => pick('today')}>{t.today}</button>
+      <button type="button" aria-pressed={tab === 'hub'} onClick={() => pick('hub')}>{t.hub}{count > 0 && <span className="count">{count}</span>}</button>
+    </div>
+  )
+}
+
+function Offline({ view }: { view: View }) {
+  const t = w()
+  return (
+    <div className="strip" role="status"><span className="wrn"><Icon name="cloud" size={17} /></span>
+      <div><strong>{t.offline(clock(view.read_at))}</strong><div className="n">{view.queued ? t.waits(view.queued) : t.nothingWaits}</div></div>
+    </div>
+  )
+}
+
+/** What Orbit refused after it was made offline. The words are the owner's, so they stay until the owner decides. */
+function Refused({ view }: { view: View }) {
+  const t = w()
+  if (!view.refused.length) return null
+  return (
+    <Section title={t.refused}>
+      {view.refused.slice(0, 3).map((r) => (
+        <div className="row" key={r.id}><div className="words"><div className="t">{typeof r.args.title === 'string' ? r.args.title : t.op[r.op]}</div><div className="n">{problem(r.code)}</div></div>
+          <Button small onClick={() => tell('settle', { id: r.id, again: true })}>{t.retry}</Button><Button small tone="ghost" onClick={() => tell('settle', { id: r.id, again: false })}>{t.dismiss}</Button></div>
+      ))}
+    </Section>
+  )
+}
+
+function Hidden({ view }: { view: View }) {
+  const t = w(), { today, asks, problems } = view.counts
+  const [about] = useAbout()
+  const { busy, error, run } = useDoing()
+  return (
+    <>
+      <Notice icon="lock" title={t.hidden} text={t.hiddenText} error={error && problem(error)}>
+        <Button tone="primary" icon="key" busy={!!busy} autoFocus onClick={() => run('unlock', () => call('unlock'))}>{t.show[about?.os ?? 'linux']}</Button>
+      </Notice>
+      <div className="three"><div><b>{today}</b>{t.countToday}</div><div><b>{asks}</b>{t.countAsks(asks)}</div><div><b>{problems}</b>{t.countProblems(problems)}</div></div>
+    </>
+  )
+}
+
+/** Nothing can be shown: orbit-link is off or paused, there is no connection, or Orbit said no. */
+function Stuck({ view }: { view: View }) {
+  const t = w()
+  const { busy, error, run } = useDoing()
+  const log = <Button onClick={() => tell('window', { page: 'computer' })}>{t.showLog}</Button>
+  switch (screen(view)) {
+    case 'stopped':
+      return (
+        <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={error && (error === 'stopped' ? t.stillDown : problem(error))}>
+          <Button tone="primary" busy={!!busy} onClick={() => run('start', async () => { await call('start'); await call('local', { op: 'log', args: {} }) })}>{t.start}</Button>{log}
+        </Notice>
+      )
+    case 'paused':
+      return <Notice icon="plug" tone="wrn" title={t.paused} text={t.pausedText} error={error && problem(error)}><Button tone="primary" busy={!!busy} onClick={() => run('resume', () => call('local', { op: 'resume', args: {} }))}>{t.resume}</Button></Notice>
+    case 'offline':
+      return <Notice icon="cloud" tone="wrn" title={t.offlineTitle} text={t.offlineText}>{log}</Notice>
+    default:
+      return <Notice icon="shield" tone="wrn" title={t.refusedTitle} text={problem(view.reach)}><Button tone="primary" icon="external" onClick={() => tell('go', { to: '/tools/computers' })}>{t.openOrbit}</Button></Notice>
+  }
+}
+
+function Foot({ view }: { view: View }) {
+  const t = w(), now = useNow(10)
+  const show = screen(view), live = view.reach === 'live', old = now - view.read_at
+  const text = live ? (view.snapshot?.access === 'read' ? `${t.readOnly}, ${t.read(old < 60 ? t.justNow : t.ago(since(view.read_at, now)))}` : t.read(old < 60 ? t.justNow : t.ago(since(view.read_at, now)))) : view.reach === 'starting' ? t.reading : view.reach === 'offline' && view.read_at ? t.offlineSince(clock(view.read_at)) : show === 'refused' ? t.noAccess : show === 'paused' ? t.paused : t.noConnection
+  return (
+    <footer><Dot tone={live ? 'ok' : view.reach === 'offline' || view.reach === 'paused' ? 'wrn' : view.reach === 'starting' ? 'off' : 'dng'} /><span className="fill">{text}</span>
+      {view.reach === 'offline' ? <Button small tone="ghost" icon="sync" onClick={() => tell('look')}>{t.again}</Button> : view.link?.origin && <Button small tone="ghost" icon="external" onClick={() => tell('go', { to: '/' })}>{t.openOrbit}</Button>}
+    </footer>
+  )
+}
+
+/** The time in seconds, new every `every` seconds. */
+export function useNow(every = 20) {
+  const [now, set] = useState(() => Math.floor(Date.now() / 1000))
+  useEffect(() => {
+    const x = setInterval(() => set(Math.floor(Date.now() / 1000)), every * 1000)
+    return () => clearInterval(x)
+  }, [every])
+  return now
+}
+
