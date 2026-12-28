@@ -194,3 +194,38 @@ func TestCompareURL(t *testing.T) {
 		}
 	}
 }
+
+func TestDeskShowsWorktrees(t *testing.T) {
+	dir := repo(t)
+	s := trees{dir: t.TempDir()}
+	card := "c_abcdefghijk"
+	w, _, err := s.open(context.Background(), Workspace{ID: "orbit", Path: dir}, card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Client{Runs: &Runner{trees: s, active: 1, runs: map[string]*run{"r_1": {spec: Spec{Card: card, Harness: "claude"}, running: true}, "r_2": {done: true}}}}
+	_, ask := newDesk(t, c, Places{})
+	if err := os.WriteFile(filepath.Join(w.work(), "new file.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list := ask("trees", nil)["result"].(map[string]any)["trees"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["branch"] != "sy/"+card {
+		t.Fatal(list)
+	}
+	one := ask("tree", map[string]any{"card": card})["result"].(map[string]any)
+	if one["changed"] != 1.0 || one["dir"] != w.work() {
+		t.Fatal(one)
+	}
+	if m := ask("tree", map[string]any{"card": "c_../../../x"}); m["code"] != "not_found" {
+		t.Fatal(m)
+	}
+	if runs := ask("status", nil)["result"].(map[string]any)["runs"].([]any); len(runs) != 1 {
+		t.Fatal(runs)
+	}
+	// Starting again would cut the run off.
+	for _, op := range []string{"pause", "restart"} {
+		if m := ask(op, nil); m["code"] != "too_busy" {
+			t.Fatal(op, m)
+		}
+	}
+}

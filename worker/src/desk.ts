@@ -1,0 +1,133 @@
+// The desktop app. It has no sign-in and no token of its own: it asks orbit-link on the same
+// computer, which passes the question on over its connection. So a computer that is switched
+// off, or that the owner did not allow, gets nothing. What needs a passkey in the browser is
+// not here, with one exception: picking one of the answers that a run of the owner offers.
+import { snoozeFor, title } from './alerts.ts'
+import { record } from './audit.ts'
+import { poke } from './board-hub.ts'
+import { apps } from './modules/apps.ts'
+import { devices } from './modules/devices.ts'
+import { createCard, OWNER } from './modules/kanban.ts'
+import { decide, glance, toCard } from './modules/today.ts'
+import type { Registry } from './registry.ts'
+import { answerRun, overview, questions, stopRun } from './runs.ts'
+import { itemPath } from '../../web/src/paths.ts'
+import { HttpError } from './util.ts'
+
+type Args = Record<string, unknown>
+type Lang = 'en' | 'id'
+export type DeskReply = { ok: true; result: unknown } | { ok: false; code: string }
+
+const DAY = 86_400
+/** A certificate that ends within this many days is worth a line. */
+const CERT_DAYS = 14
+/** An unchanged Orbit is read again after this long, because time alone changes Today. */
+const REREAD = 60
+const CARD = /^c_[\w-]{11}$/
+const invalid = () => new HttpError(400, 'invalid_input')
+
+const text = (v: unknown, max: number) => {
+  if (typeof v !== 'string' || v.length > max) throw invalid()
+  return v
+}
+const cardOf = (v: unknown) => {
+  if (typeof v !== 'string' || !CARD.test(v)) throw invalid()
+  return v
+}
+
+async function hubPart(reg: Registry, off: Set<string>, lang: Lang) {
+  const [open, v, a] = await Promise.all([reg.open(), off.has('devices') ? null : devices.read(reg), off.has('apps') ? null : apps.read(reg)]) as
+    [Awaited<ReturnType<Registry['open']>>, { nodes: { name: string; online: boolean | null; disk_pct: number | null; host?: string }[]; sources: { state: string; ok_at: number }[] } | null, { monitors: { name: string; state: string; cert_expires: number | null }[]; sources: { state: string; ok_at: number }[] } | null]
+  const soon = reg.now() + CERT_DAYS * DAY
+  return {
+    needs: open.slice(0, 12).map((i) => ({ key: i.key, module: i.module, severity: i.severity, title: title(lang, i.code, JSON.stringify(i.params)), href: itemPath(i) })),
+    problems: open.length, urgent: open.filter((i) => i.severity === 'danger').length,
+    devices: v && { nodes: v.nodes.map((n) => ({ name: n.name, host: n.host ?? '', online: n.online, disk: n.disk_pct })), sources: v.sources.map((s) => ({ state: s.state, ok_at: s.ok_at })) },
+    apps: a && {
+      up: a.monitors.filter((m) => m.state === 'up' || m.state === 'degraded').length, down: a.monitors.filter((m) => m.state === 'down').length,
+      unknown: a.monitors.filter((m) => m.state === 'unknown').length,
+      certs: a.monitors.filter((m) => m.cert_expires && m.cert_expires < soon).map((m) => ({ name: m.name, at: m.cert_expires! })),
+      sources: a.sources.map((s) => ({ state: s.state, ok_at: s.ok_at })),
+    },
+  }
+}
+
+async function agentsPart(reg: Registry, machine: string) {
+  const [{ active, waiting }, asked] = [await overview(reg), await questions(reg)]
+  return {
+    asks: asked.questions.map((r) => ({
+      run: r.id, card: r.card_id, board: r.board_id, title: r.title, harness: r.harness, at: r.ended_at, question: r.question.question, why: r.question.why ?? '',
+      options: r.question.options, recommended: r.question.recommended ?? '', multiple: !!r.question.multiple, more: r.question.more?.length ?? 0,
+    })),
+    active: active.map((r) => ({ run: r.id, card: r.card_id, board: r.board_id, title: r.title, harness: r.harness, state: r.state, at: r.created_at, machine: r.machine_name, here: r.machine === machine })),
+    reviews: waiting.filter((r) => r.status === 'review').length,
+  }
+}
+
+async function state(reg: Registry, machine: string, access: string, a: Args) {
+  const now = reg.now(), rev = await reg.rev()
+  if (a.rev === rev && typeof a.at === 'number' && now - a.at < REREAD) return { same: true, now }
+  const lang: Lang = a.lang === 'id' ? 'id' : 'en'
+  const off = await reg.disabled()
+  return {
+    now, rev, access, origin: reg.env.ORBIT_ORIGIN,
+    today: off.has('today') ? null : await glance(reg, lang),
+    hub: await hubPart(reg, off, lang),
+    agents: off.has('kanban') ? null : await agentsPart(reg, machine),
+  }
+}
+
+const need = async (reg: Registry, module: string) => { if (!(await reg.enabled(module))) throw new HttpError(403, 'module_off') }
+
+/** Each write says what it is about for the audit log, before anything happens. */
+const writes: Record<string, { module?: string; about: (a: Args) => string; run: (reg: Registry, a: Args) => Promise<unknown> }> = {
+  mark: { module: 'today', about: (a) => `${text(a.action, 20)} ${text(a.key, 300)}`, run: (reg, a) => decide(reg, a) },
+  snooze: {
+    about: (a) => text(a.key, 300),
+    run: async (reg, a) => { if (!(await reg.snooze(a.key as string, reg.now() + (await reg.setting(snoozeFor))))) throw new HttpError(404, 'not_found') },
+  },
+  tocard: { module: 'today', about: (a) => text(a.key, 300), run: async (reg, a) => ({ id: await toCard(reg, a) }) },
+  // Only these fields: which harness works on it is chosen in the browser.
+  card: {
+    module: 'kanban', about: (a) => text(a.title, 200),
+    run: async (reg, a) => ({ id: await createCard(reg, OWNER, text(a.board, 20), { status: 'todo', title: a.title, prompt: a.note ?? '', due: a.due ?? '', priority: a.priority ?? 0 }) }),
+  },
+  answer: {
+    module: 'kanban', about: (a) => cardOf(a.card),
+    run: async (reg, a) => {
+      const card = cardOf(a.card), picked = a.options
+      const q = (await questions(reg)).questions.find((r) => r.card_id === card)
+      // What was on screen is what gets answered.
+      if (!q || q.id !== a.run) throw new HttpError(409, 'no_question')
+      // Only the offered words go to the harness. Own words and longer forms need the browser and its passkey.
+      if (q.question.more?.length || !Array.isArray(picked) || !picked.length || (picked.length > 1 && !q.question.multiple) || new Set(picked).size !== picked.length || !picked.every((o) => q.question.options.includes(o))) throw new HttpError(400, 'answer_in_orbit')
+      return { id: await answerRun(reg, OWNER, card, { answer: picked.join(', ') }) }
+    },
+  },
+  stop: { module: 'kanban', about: (a) => cardOf(a.card), run: (reg, a) => stopRun(reg, OWNER, cardOf(a.card)) },
+}
+
+export async function desk(reg: Registry, machine: string, m: Record<string, unknown>): Promise<DeskReply> {
+  try {
+    const row = await reg.db.prepare('SELECT desk FROM machines WHERE id = ? AND enabled = 1').bind(machine).first<{ desk: string }>()
+    if (!row?.desk) throw new HttpError(403, 'desk_off')
+    await need(reg, 'tools')
+    if (await reg.paused()) throw new HttpError(403, 'agents_paused')
+    const args = (m.args && typeof m.args === 'object' ? m.args : {}) as Args
+    if (m.op === 'state') return { ok: true, result: await state(reg, machine, row.desk, args) }
+    const w = Object.hasOwn(writes, String(m.op)) ? writes[String(m.op)] : undefined
+    if (!w) throw invalid()
+    if (row.desk !== 'write') throw new HttpError(403, 'desk_read_only')
+    if (w.module) await need(reg, w.module)
+    await record(reg.db, reg.now(), `desktop:${machine}`, `desk.${String(m.op)}`, w.about(args))
+    const result = await w.run(reg, args)
+    for (const id of new Set([w.module ?? 'today', 'kanban'])) if (await reg.enabled(id)) await reg.settle(reg.module(id)!, 'user')
+    await reg.changed()
+    await poke(reg.env)
+    return { ok: true, result: result instanceof Response ? {} : result ?? {} }
+  } catch (e) {
+    if (e instanceof HttpError) return { ok: false, code: e.message }
+    console.error('desktop request failed', e)
+    return { ok: false, code: 'internal' }
+  }
+}

@@ -8,8 +8,9 @@ import (
 
 // Places are the files of this program. A server keeps them in system folders, a laptop in
 // the folders of its user.
-// Owner holds the passkeys that may change Config from Orbit.
-type Places struct{ Key, Config, Log, Owner string }
+// Owner holds the passkeys that may change Config from Orbit. Desk is the socket where the
+// desktop app of the same user asks, or "" on a server.
+type Places struct{ Key, Config, Log, Owner, Desk string }
 
 const systemConfig = "/etc/orbit/link.json"
 
@@ -33,7 +34,7 @@ func Where() (Places, error) {
 			return p, err
 		}
 		dir = filepath.Join(dir, "orbit-link")
-		p = Places{Key: filepath.Join(dir, "key"), Config: filepath.Join(dir, "link.json"), Log: filepath.Join(dir, "link.log"), Owner: filepath.Join(dir, "owner.json")}
+		p = Places{Key: filepath.Join(dir, "key"), Config: filepath.Join(dir, "link.json"), Log: filepath.Join(dir, "link.log"), Owner: filepath.Join(dir, "owner.json"), Desk: filepath.Join(dir, "desk.sock")}
 	}
 	if v := os.Getenv("ORBIT_LINK_KEY"); v != "" {
 		p.Key = v
@@ -43,6 +44,9 @@ func Where() (Places, error) {
 	}
 	if v := os.Getenv("ORBIT_LINK_OWNER"); v != "" {
 		p.Owner = v
+	}
+	if v := os.Getenv("ORBIT_LINK_DESK"); v != "" {
+		p.Desk = v
 	}
 	return p, nil
 }

@@ -5,7 +5,7 @@ import { t } from '../i18n'
 import type { Machine, Tools } from '../types'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
-import { Card, Confirm, Empty, Status } from '../ui/kit'
+import { Card, Confirm, Empty, Segmented, Status } from '../ui/kit'
 
 const MachineForm = lazy(() => import('./MachineForm'))
 
@@ -38,6 +38,11 @@ export default function Machines({ data }: { data: Tools }) {
                     <Button type="button" className="btn small" onClick={() => send(`${base}/${m.id}/${m.enabled ? 'off' : 'on'}`, 'POST')}>{m.enabled ? t('machines.switchOff') : t('machines.switchOn')}</Button>
                     <Button type="button" className="btn small danger" onClick={() => setRemoving(m)}>{t('common.delete')}</Button>
                   </div>
+                </div>
+                <div className="machinehead">
+                  <div><strong>{t('machines.desk')}</strong><p className="m">{t(`machines.deskNotes.${m.desk || 'off'}`)}</p></div>
+                  <Segmented label={`${t('machines.desk')}: ${m.name}`} value={m.desk || 'off'} options={[['off', t('tools.off')], ['read', t('machines.deskRead')], ['write', t('machines.deskWrite')]] as const}
+                    onChange={(v) => v !== (m.desk || 'off') && send(`${base}/${m.id}/desk`, v === 'off' ? 'DELETE' : 'PUT', v === 'off' ? undefined : { access: v })} />
                 </div>
                 {m.servers.length > 0 && (
                   <ul className="offers" aria-label={t('machines.shares', { count: m.servers.length })}>

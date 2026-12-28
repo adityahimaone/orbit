@@ -1,5 +1,6 @@
 // Command orbit-link shares MCP servers of this computer with Orbit. It opens one outgoing
-// connection and listens on nothing. Run "orbit-link help" for its commands.
+// connection and listens on no port; on a Mac or a Windows PC the desktop app of the same user
+// can ask it over a local socket. Run "orbit-link help" for its commands.
 package main
 
 import (
@@ -321,7 +322,20 @@ func serve(p link.Places) error {
 	var editor *link.Editor
 	var from link.Places
 	go keepSendingUsage(ctx, p)
+	var desk *link.Desk
+	if p.Desk != "" {
+		// Kept over a new start too: the app must hear that Orbit Link is paused.
+		var err error
+		if desk, err = link.OpenDesk(p.Desk); err != nil {
+			slog.Warn("the desktop app can not ask here", "error", err)
+		} else {
+			defer desk.Close()
+		}
+	}
 	for ctx.Err() == nil {
+		if !desk.Wait(ctx) {
+			return nil
+		}
 		slog.Info("reading " + p.Config)
 		stamp := link.Stamp(p)
 		c, end, err := client(p, &secrets)
@@ -333,6 +347,7 @@ func serve(p link.Places) error {
 		}
 		c.Edit = editor
 		work, again := context.WithCancel(ctx)
+		desk.Use(c, p, again)
 		go func() {
 			if link.Changed(work, p, stamp, c.Idle) {
 				slog.Info("link.json changed, starting again with it")

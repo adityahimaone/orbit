@@ -299,7 +299,7 @@ const routes: Route[] = [
     if (result === 'unknown') throw new HttpError(404, 'not_found')
     await c.sessions.revokeOthers(c.token)
     // Or the removed device could register itself again with the PIN.
-    await c.reg.db.batch([c.reg.db.prepare('DELETE FROM pin'), c.reg.db.prepare('DELETE FROM push_devices')])
+    await c.reg.db.batch([c.reg.db.prepare('DELETE FROM pin'), c.reg.db.prepare('DELETE FROM push_devices'), c.reg.db.prepare("UPDATE machines SET desk = ''")])
     return ok()
   }),
   route('DELETE', 'account/sessions/([0-9a-f]{16})', async (c) => {

@@ -41,6 +41,8 @@ const KEEP = 60 * 86400
 /** A visit is over after this much quiet; the next one shows what happened in between. */
 const VISIT = 1800
 const WIB = '+07:00'
+/** The items that the desktop app gets. */
+const GLANCE = 20
 
 type CardRow = { id: string; board_id: string; board: string; title: string; status: string; priority: number; due: string; labels: string; updated_at: number }
 type MailRow = Sealed & { account: string; thread: string; at: number; level: 'urgent' | 'important'; unread: number }
@@ -489,8 +491,7 @@ const mailOf = (key: string) => {
   return { account, thread }
 }
 
-async function decide(reg: Registry, req: Request) {
-  const { key, action } = await body(req)
+export async function decide(reg: Registry, { key, action }: Record<string, unknown>) {
   if (typeof key !== 'string') throw bad()
   const now = reg.now(), today = dayOf(now)
   if (action === 'unpin' || action === 'undo') {
@@ -515,8 +516,7 @@ async function decide(reg: Registry, req: Request) {
   return ok()
 }
 
-async function toCard(reg: Registry, req: Request) {
-  const b = await body(req)
+export async function toCard(reg: Registry, b: Record<string, unknown>) {
   if (!(await reg.enabled('kanban'))) throw new HttpError(403, 'module_off')
   const c = await find(reg, b.key)
   if (!c.canCard || typeof b.board !== 'string') throw bad()
@@ -525,7 +525,7 @@ async function toCard(reg: Registry, req: Request) {
   const id = await createCard(reg, OWNER, b.board, { status: 'todo', title: title.slice(0, 200) || '—', prompt })
   // The card carries it from here.
   await reg.db.batch([mark(reg, c.key, 'done', '', { kind: c.kind, label: title.slice(0, 200) } satisfies Words)])
-  return json({ ok: true, id })
+  return id
 }
 
 async function accept(reg: Registry) {
@@ -642,8 +642,8 @@ async function pruneCache(reg: Registry, removeId: string) {
 
 const reads: Read[] = [{ path: /^calendar$/, run: (reg, _, query) => days(reg, query) }]
 const writes: Write[] = [
-  { method: 'POST', path: /^marks$/, own: true, run: (reg, _, req) => decide(reg, req) },
-  { method: 'POST', path: /^card$/, own: true, run: (reg, _, req) => toCard(reg, req) },
+  { method: 'POST', path: /^marks$/, own: true, run: async (reg, _, req) => decide(reg, await body(req)) },
+  { method: 'POST', path: /^card$/, own: true, run: async (reg, _, req) => json({ ok: true, id: await toCard(reg, await body(req)) }) },
   { method: 'POST', path: /^accept$/, own: true, run: (reg) => accept(reg) },
   { method: 'DELETE', path: /^accept$/, own: true, run: async (reg) => {
     await reg.db.prepare("DELETE FROM today_marks WHERE key = 'plan' AND day = ?").bind(dayOf(reg.now())).run()
@@ -712,6 +712,21 @@ export async function briefing(reg: Registry, lang: 'en' | 'id') {
     b.plan.overflow.length ? w.over.replace('{{n}}', String(b.plan.overflow.length)) : '',
   ].filter(Boolean)
   return [`☀️ ${w.title}`, top.length ? top.join('\n') : w.clear, facts.join('\n'), `${reg.env.ORBIT_ORIGIN}/today`].filter(Boolean).join('\n\n')
+}
+
+/** Today for the desktop app: ranked and named, but never a word of a mail, and it is no visit of the page. */
+export async function glance(reg: Registry, lang: 'en' | 'id') {
+  const b = await build(reg)
+  return {
+    phase: b.phase, hours: b.hours, total: b.items.length, plan: b.plan, calendar: { state: b.cal.state, ok_at: b.cal.ok_at },
+    problems: await problems(reg, b.off, b.cal.state),
+    items: b.items.slice(0, GLANCE).map((i) => ({
+      key: i.key, kind: i.kind, href: i.href, reasons: i.reasons, minutes: i.minutes, severity: i.severity, pinned: i.pinned, canDone: i.canDone, canCard: i.canCard,
+      title: i.kind === 'mail' ? '' : i.title ?? attentionWords(lang, i.code!, JSON.stringify(i.params)), context: i.kind === 'mail' ? '' : i.context ?? '',
+    })),
+    events: b.meetings.filter((e) => !e.allDay && !e.free).map((e) => ({ from: e.from, to: e.to, title: e.title, where: e.where ?? '', join: /^https:\/\//.test(e.join ?? '') ? e.join! : '' })),
+    boards: b.boards,
+  }
 }
 
 export const today: Module = {
