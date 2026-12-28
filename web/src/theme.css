@@ -335,24 +335,30 @@ path.area{fill:var(--act);opacity:.16}
 .ekg .p95{stroke:var(--ink2);stroke-width:1;opacity:.45}
 .ekg .lost{stroke:var(--dng);stroke-width:2}
 .ekg .cursor{stroke:var(--line);stroke-width:1}
-.dock{position:sticky;bottom:0;z-index:9;display:flex;flex-direction:column;background:var(--s1);color:var(--ink);border-top:1px solid var(--line);border-radius:0 0 18px 18px;min-height:0}
+.dock{position:sticky;bottom:0;z-index:9;display:flex;flex-direction:column;background:var(--s1);color:var(--ink);border-top:1px solid var(--line);border-radius:0 0 var(--r-lg) var(--r-lg);min-height:0}
 .dock.full{position:fixed;inset:0;z-index:60;border:0;border-radius:0}
-.dockgrip{height:10px;cursor:ns-resize;touch-action:none;display:flex;justify-content:center;align-items:center}
-.dockgrip::after{content:'';width:44px;height:4px;border-radius:2px;background:var(--line)}
-.dockbar{display:flex;align-items:center;gap:4px;padding:4px 8px}
-.docktabs{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;align-items:center}
-.docktab{display:flex;align-items:center;border-radius:8px;border:1px solid transparent;flex:none}
+.dockgrip{position:relative;flex:none;height:var(--sp-4);cursor:ns-resize;touch-action:none;display:flex;justify-content:center;align-items:center}
+.dockgrip::after{content:'';width:40px;height:4px;border-radius:var(--r-full);background:var(--ink3)}
+.dockgrip:focus-visible{outline-offset:-2px}
+.dockgrip:focus-visible::after,.dockgrip:active::after{background:var(--act2)}
+@media(hover:hover) and (pointer:fine){.dockgrip:hover::after{background:var(--ink2)}}
+.dockbar{display:flex;align-items:center;gap:var(--sp-1);padding:var(--sp-1) var(--sp-2)}
+.docktabs{display:flex;gap:var(--sp-1);padding:var(--sp-1);flex:1;min-width:0;overflow-x:auto;align-items:center}
+.docktab{display:flex;align-items:center;border-radius:var(--r-sm);border:1px solid transparent;flex:none}
 .docktab.on{border-color:var(--line);background:var(--bg)}
-.docktab .dead{opacity:.5;text-decoration:line-through}
-.dockbody{flex:1;min-height:0;position:relative;margin:0 8px 8px}
+.docktab .dead{color:var(--ink3);text-decoration:line-through}
+.dockbody{flex:1;min-height:0;position:relative;margin:0 var(--sp-2) var(--sp-2)}
 .dock.min .dockbody{position:absolute;visibility:hidden;height:0;overflow:hidden}
-.termpane{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;visibility:hidden}
+.termpane{position:absolute;inset:0;display:flex;flex-direction:column;gap:var(--sp-2);visibility:hidden}
 .termpane.on{visibility:visible}
 .dock.min .termpane.on{visibility:hidden}
-.shellbox{flex:1;min-height:0;background:#000;padding:4px;border-radius:8px;overflow:hidden}
-.shellkeys{flex-wrap:nowrap;overflow-x:auto}
+.shellbox{flex:1;min-height:0;background:#000;padding:var(--sp-1);border-radius:var(--r-sm);overflow:hidden}
+.shellkeys{flex-wrap:nowrap;overflow-x:auto;padding:var(--sp-1)}
 .shellkeys>button{flex:none;white-space:nowrap}
-.hostmenu{display:flex;flex-wrap:wrap;gap:6px;padding:0 8px 8px}
+.hostmenu{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:0 var(--sp-2) var(--sp-2)}
+.hostmenu>.m{margin:0}
+/* The strip is drawn thin, so its touch area reaches above the panel to make 40px. */
+@media(pointer:coarse){.dockgrip::before{content:'';position:absolute;inset:-24px 0 0}.dock .btn,.dock .icon{min-height:40px;min-width:40px}}
 @media(min-width:801px) and (pointer:fine){.shellkeys{display:none}}
 .ekgread{font-family:var(--mono);font-size:12px}
 
