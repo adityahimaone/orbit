@@ -1,25 +1,100 @@
 use super::Program;
 use std::{
+    ffi::OsStr,
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
+
+#[path = "windows_notify.rs"]
+pub mod notify;
+
 use windows::{
     Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier},
     Win32::{
-        Foundation::HWND,
+        Foundation::{HLOCAL, HWND, LocalFree},
+        Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
         System::{
+            Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
             Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, GetSystemPowerStatus, SYSTEM_POWER_STATUS, SetThreadExecutionState},
             SystemInformation::GetTickCount,
             WinRT::IUserConsentVerifierInterop,
         },
-        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+        UI::{
+            Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationTextPattern, UIA_TextPatternId},
+            Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+        },
     },
     core::{HSTRING, factory},
 };
 use windows_future::IAsyncOperation;
 
 const NO_WINDOW: u32 = 0x0800_0000;
+
+pub const CURL: &str = r"C:\Windows\System32\curl.exe";
+pub const INSTALLER: &str = "-setup.exe";
+
+/// Without a black window of its own.
+pub fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut c = Command::new(program);
+    c.creation_flags(NO_WINDOW);
+    c
+}
+
+pub fn tailscale() -> Option<PathBuf> {
+    Some(PathBuf::from(r"C:\Program Files\Tailscale\tailscale.exe")).filter(|p| p.exists())
+}
+
+/// The installer closes this app if it still runs, and opens the new one.
+pub fn replace(installer: &Path, _version: &str) -> Result<(), String> {
+    Command::new(installer).args(["/P", "/R", "/UPDATE"]).spawn().map(drop).map_err(|_| "not_started".into())
+}
+
+/// Encrypts or decrypts with a key that Windows keeps for this user.
+fn protect(b: &[u8], close: bool) -> Option<Vec<u8>> {
+    let from = CRYPT_INTEGER_BLOB { cbData: b.len().try_into().ok()?, pbData: b.as_ptr().cast_mut() };
+    let mut to = CRYPT_INTEGER_BLOB::default();
+    unsafe {
+        if close {
+            CryptProtectData(&from, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut to).ok()?;
+        } else {
+            CryptUnprotectData(&from, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut to).ok()?;
+        }
+        let out = std::slice::from_raw_parts(to.pbData, to.cbData as usize).to_vec();
+        LocalFree(Some(HLOCAL(to.pbData.cast())));
+        Some(out)
+    }
+}
+pub fn seal(plain: &[u8]) -> Option<Vec<u8>> {
+    protect(plain, true)
+}
+pub fn unseal(sealed: &[u8]) -> Option<Vec<u8>> {
+    protect(sealed, false)
+}
+
+/// Windows asks for no permission here.
+pub fn may_select(_ask: bool) -> bool {
+    true
+}
+
+/// The text that is selected in the app in front, if that app says it. It gets half a second.
+pub fn selection() -> Option<String> {
+    let read = || -> windows::core::Result<String> {
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+            let ui: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+            let field = ui.GetFocusedElement()?;
+            if field.CurrentIsPassword()?.as_bool() {
+                return Ok(String::new());
+            }
+            let text: IUIAutomationTextPattern = field.GetCurrentPatternAs(UIA_TextPatternId)?;
+            Ok(text.GetSelection()?.GetElement(0)?.GetText(8000)?.to_string())
+        }
+    };
+    let (tell, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tell.send(read().ok()));
+    answer.recv_timeout(std::time::Duration::from_millis(500)).ok().flatten()
+}
 
 pub fn idle() -> u64 {
     let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
@@ -99,10 +174,17 @@ pub fn open(id: Option<&str>, dir: &Path) -> Result<(), String> {
 }
 
 /// Runs what `orbit-link install` entered to be run at login.
+fn link_file() -> Option<String> {
+    let out = command("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "OrbitLink"]).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).split('"').nth(1).map(String::from)
+}
+
+pub fn link_installed() -> bool {
+    link_file().is_some()
+}
+
 pub fn start_link() -> Result<(), String> {
-    let out = Command::new("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "OrbitLink"]).creation_flags(NO_WINDOW).output().map_err(|_| "not_installed")?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let bin = text.split('"').nth(1).ok_or("not_installed")?;
+    let bin = link_file().ok_or("not_installed")?;
     Command::new(bin).arg("start").creation_flags(NO_WINDOW).spawn().map(drop).map_err(|_| "not_started".into())
 }
 
@@ -126,6 +208,9 @@ mod tests {
         let mut a = Awake;
         a.set(true);
         a.set(false);
+        assert_eq!(unseal(&seal(b"plan").unwrap()).unwrap(), b"plan");
+        assert_eq!(unseal(b"damaged"), None);
+        let _ = selection();
         assert!(terminals().iter().any(|t| t.id == "PowerShell"));
     }
 }

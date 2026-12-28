@@ -132,6 +132,36 @@ pub fn capture(app: &AppHandle) {
     }
 }
 
+/// The text that was selected when the key was pressed, until the page asks for it.
+#[derive(Default)]
+pub struct Picked(pub Mutex<Option<String>>);
+
+/// Reads the selected text before the window takes the focus away from it.
+pub fn capture_selection(app: &AppHandle) {
+    let wanted = {
+        let core = app.state::<Arc<Core>>();
+        let s = core.state();
+        s.settings.on("capture") && s.settings.selection
+    };
+    if !wanted {
+        return capture(app);
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let text = crate::os::selection().map(|t| t.trim().chars().take(8000).collect::<String>()).filter(|t| !t.is_empty());
+        let there = text.is_some();
+        *app.state::<Picked>().0.lock().unwrap() = text;
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            capture(&a);
+            // A page that is open already asks only when it is told.
+            if there {
+                let _ = a.emit_to("capture", "picked", ());
+            }
+        });
+    });
+}
+
 pub fn main(app: &AppHandle, page: &str) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.emit("page", page);

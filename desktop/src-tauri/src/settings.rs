@@ -1,4 +1,4 @@
-//! What the owner chose on this computer. Nothing from Orbit is ever written to disk.
+//! What the owner chose on this computer. What comes from Orbit is in vault.rs.
 use crate::{modules::MODULES, words::Lang};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
@@ -17,6 +17,10 @@ pub struct Settings {
     pub terminal: String,
     /// Always in the Control Strip, or only while Orbit is in front.
     pub touch_always: bool,
+    /// Keep the last Today and what waits, encrypted, when the app quits.
+    pub keep: bool,
+    /// The key for a new card brings the selected text along.
+    pub selection: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -32,7 +36,18 @@ pub const HIDE: [u64; 5] = [60, 300, 900, 1800, 0];
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { lang: Lang::En, theme: Theme::System, hotkey: HOTKEYS[0].into(), hide_after: 300, off: vec![], editor: String::new(), terminal: String::new(), touch_always: true }
+        Settings {
+            lang: Lang::En,
+            theme: Theme::System,
+            hotkey: HOTKEYS[0].into(),
+            hide_after: 300,
+            off: vec![],
+            editor: String::new(),
+            terminal: String::new(),
+            touch_always: true,
+            keep: true,
+            selection: false,
+        }
     }
 }
 

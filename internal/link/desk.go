@@ -213,7 +213,7 @@ func (d *Desk) status() map[string]any {
 	defer d.mu.Unlock()
 	host, _ := os.Hostname()
 	out := map[string]any{
-		"version": Version, "host": strings.TrimSuffix(host, ".local"), "connected": d.send != nil, "paused": d.paused,
+		"version": Version, "built": Built(), "host": strings.TrimSuffix(host, ".local"), "connected": d.send != nil, "paused": d.paused,
 		"since": d.since.Unix(), "problem": d.problem, "config": d.places.Config, "log": d.places.Log, "runs": []any{},
 	}
 	c := d.client

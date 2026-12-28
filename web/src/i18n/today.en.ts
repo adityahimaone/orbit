@@ -8,6 +8,7 @@ export default {
     phase: { morning: 'Your plan for the day.', day: 'What is now and what comes next.', evening: 'What got done, and what moves on.' },
     clear: 'Nothing is waiting for you.', clearNote: 'Cards, urgent mail, approvals and problems show up here as they arrive.', openBoards: 'Open the boards',
     accept: 'Accept plan', accepted: 'Plan accepted. New things go to the end.', unaccept: 'Re-plan', unaccepted: 'Planning again from the current order.',
+    measured: 'usually {{time}}',
     fresh: 'New', pinnedTag: 'First', why: 'Why here', all: 'Show all {{count}}', fewer: 'Show fewer',
     filter: { all: 'All', label: 'Filter queue', empty: 'Nothing of this kind is open right now.', reset: 'Show all items' },
     pulse: {

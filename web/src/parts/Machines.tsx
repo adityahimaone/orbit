@@ -41,7 +41,7 @@ export default function Machines({ data }: { data: Tools }) {
                 </div>
                 <div className="machinehead">
                   <div><strong>{t('machines.desk')}</strong><p className="m">{t(`machines.deskNotes.${m.desk || 'off'}`)}</p></div>
-                  <Segmented label={`${t('machines.desk')}: ${m.name}`} value={m.desk || 'off'} options={[['off', t('tools.off')], ['read', t('machines.deskRead')], ['write', t('machines.deskWrite')]] as const}
+                  <Segmented label={`${t('machines.desk')}: ${m.name}`} value={m.desk || 'off'} options={[['off', t('tools.off')], ['read', t('machines.deskRead')], ['write', t('machines.deskWrite')], ['words', t('machines.deskWords')]] as const}
                     onChange={(v) => v !== (m.desk || 'off') && send(`${base}/${m.id}/desk`, v === 'off' ? 'DELETE' : 'PUT', v === 'off' ? undefined : { access: v })} />
                 </div>
                 {m.servers.length > 0 && (

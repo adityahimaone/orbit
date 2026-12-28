@@ -1,15 +1,17 @@
 // The desktop app. It has no sign-in and no token of its own: it asks orbit-link on the same
 // computer, which passes the question on over its connection. So a computer that is switched
 // off, or that the owner did not allow, gets nothing. What needs a passkey in the browser is
-// not here, with one exception: picking one of the answers that a run of the owner offers.
+// not here, with one exception: answering a run of the owner. Offered answers come with "act",
+// the owner's own words are a step of their own, because they can tell an agent anything.
 import { snoozeFor, title } from './alerts.ts'
 import { record } from './audit.ts'
 import { poke } from './board-hub.ts'
 import { apps } from './modules/apps.ts'
 import { devices } from './modules/devices.ts'
 import { createCard, OWNER } from './modules/kanban.ts'
-import { decide, glance, toCard } from './modules/today.ts'
+import { decide, glance, timed, toCard } from './modules/today.ts'
 import type { Registry } from './registry.ts'
+import type { Asked } from './questions.ts'
 import { answerRun, overview, questions, stopRun } from './runs.ts'
 import { itemPath } from '../../web/src/paths.ts'
 import { HttpError } from './util.ts'
@@ -57,7 +59,7 @@ async function agentsPart(reg: Registry, machine: string) {
   return {
     asks: asked.questions.map((r) => ({
       run: r.id, card: r.card_id, board: r.board_id, title: r.title, harness: r.harness, at: r.ended_at, question: r.question.question, why: r.question.why ?? '',
-      options: r.question.options, recommended: r.question.recommended ?? '', multiple: !!r.question.multiple, more: r.question.more?.length ?? 0,
+      options: r.question.options, recommended: r.question.recommended ?? '', multiple: !!r.question.multiple, more: r.question.more?.length ?? 0, rest: r.question.more ?? [], interview: r.interview,
     })),
     active: active.map((r) => ({ run: r.id, card: r.card_id, board: r.board_id, title: r.title, harness: r.harness, state: r.state, at: r.created_at, machine: r.machine_name, here: r.machine === machine })),
     reviews: waiting.filter((r) => r.status === 'review').length,
@@ -77,15 +79,25 @@ async function state(reg: Registry, machine: string, access: string, a: Args) {
   }
 }
 
+type Answer = { options: string[]; words: string }
+
+/** One answer of the app: options that were offered, and own words. */
+function answerTo(q: Asked, v: unknown): Answer {
+  const { options, words } = (v && typeof v === 'object' ? v : {}) as Args
+  if (!Array.isArray(options) || new Set(options).size !== options.length || (options.length > 1 && !q.multiple) || !options.every((o) => q.options.includes(o))) throw invalid()
+  return { options, words: text(words ?? '', 2000).trim() }
+}
+
 const need = async (reg: Registry, module: string) => { if (!(await reg.enabled(module))) throw new HttpError(403, 'module_off') }
 
 /** Each write says what it is about for the audit log, before anything happens. */
-const writes: Record<string, { module?: string; about: (a: Args) => string; run: (reg: Registry, a: Args) => Promise<unknown> }> = {
+const writes: Record<string, { module?: string; about: (a: Args) => string; run: (reg: Registry, a: Args, access: string) => Promise<unknown> }> = {
   mark: { module: 'today', about: (a) => `${text(a.action, 20)} ${text(a.key, 300)}`, run: (reg, a) => decide(reg, a) },
   snooze: {
     about: (a) => text(a.key, 300),
     run: async (reg, a) => { if (!(await reg.snooze(a.key as string, reg.now() + (await reg.setting(snoozeFor))))) throw new HttpError(404, 'not_found') },
   },
+  focus: { module: 'today', about: (a) => `${Number(a.minutes)} min ${text(a.key, 300)}`, run: timed },
   tocard: { module: 'today', about: (a) => text(a.key, 300), run: async (reg, a) => ({ id: await toCard(reg, a) }) },
   // Only these fields: which harness works on it is chosen in the browser.
   card: {
@@ -93,15 +105,20 @@ const writes: Record<string, { module?: string; about: (a: Args) => string; run:
     run: async (reg, a) => ({ id: await createCard(reg, OWNER, text(a.board, 20), { status: 'todo', title: a.title, prompt: a.note ?? '', due: a.due ?? '', priority: a.priority ?? 0 }) }),
   },
   answer: {
-    module: 'kanban', about: (a) => cardOf(a.card),
-    run: async (reg, a) => {
-      const card = cardOf(a.card), picked = a.options
+    module: 'kanban', about: (a) => `${cardOf(a.card)}${Array.isArray(a.answers) && a.answers.some((x) => x?.words) ? ' own words' : ''}`,
+    run: async (reg, a, access) => {
+      const card = cardOf(a.card)
       const q = (await questions(reg)).questions.find((r) => r.card_id === card)
       // What was on screen is what gets answered.
       if (!q || q.id !== a.run) throw new HttpError(409, 'no_question')
-      // Only the offered words go to the harness. Own words and longer forms need the browser and its passkey.
-      if (q.question.more?.length || !Array.isArray(picked) || !picked.length || (picked.length > 1 && !q.question.multiple) || new Set(picked).size !== picked.length || !picked.every((o) => q.question.options.includes(o))) throw new HttpError(400, 'answer_in_orbit')
-      return { id: await answerRun(reg, OWNER, card, { answer: picked.join(', ') }) }
+      const all = [q.question, ...(q.question.more ?? [])]
+      // Version 0.1 of the app sends the options of a single question.
+      const answers = a.answers ?? [{ options: a.options }]
+      if (!Array.isArray(answers) || answers.length !== all.length) throw invalid()
+      const given = all.map((x, i) => answerTo(x, answers[i]))
+      if (access !== 'words' && given.some((g) => g.words)) throw new HttpError(403, 'desk_no_words')
+      // As the form in the browser puts it.
+      return { id: await answerRun(reg, OWNER, card, { answers: given.map((g) => [g.options.join(', '), g.words].filter(Boolean).join('. ')), enough: a.enough === true && q.interview }) }
     },
   },
   stop: { module: 'kanban', about: (a) => cardOf(a.card), run: (reg, a) => stopRun(reg, OWNER, cardOf(a.card)) },
@@ -117,10 +134,10 @@ export async function desk(reg: Registry, machine: string, m: Record<string, unk
     if (m.op === 'state') return { ok: true, result: await state(reg, machine, row.desk, args) }
     const w = Object.hasOwn(writes, String(m.op)) ? writes[String(m.op)] : undefined
     if (!w) throw invalid()
-    if (row.desk !== 'write') throw new HttpError(403, 'desk_read_only')
+    if (row.desk !== 'write' && row.desk !== 'words') throw new HttpError(403, 'desk_read_only')
     if (w.module) await need(reg, w.module)
     await record(reg.db, reg.now(), `desktop:${machine}`, `desk.${String(m.op)}`, w.about(args))
-    const result = await w.run(reg, args)
+    const result = await w.run(reg, args, row.desk)
     for (const id of new Set([w.module ?? 'today', 'kanban'])) if (await reg.enabled(id)) await reg.settle(reg.module(id)!, 'user')
     await reg.changed()
     await poke(reg.env)

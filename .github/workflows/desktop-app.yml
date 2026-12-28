@@ -46,8 +46,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: mac, files: dmg/*.dmg }
-          - { os: windows-latest, name: windows, files: nsis/*.exe }
+          - { os: macos-latest, name: mac, files: dmg/*.dmg, link: orbit-link-aarch64-apple-darwin }
+          - { os: windows-latest, name: windows, files: nsis/*.exe, link: orbit-link-x86_64-pc-windows-msvc.exe }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -56,6 +56,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - uses: actions/setup-node@v4
@@ -67,7 +70,13 @@ jobs:
       - run: pnpm install --frozen-lockfile && pnpm test && pnpm build
       - run: cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
         working-directory: desktop/src-tauri
-      - run: pnpm tauri build -- --locked
+      # Orbit Link comes inside the app. It says when its own code changed last, so that the app offers it only when it is newer.
+      - run: |
+          built=$(git log -1 --format=%ct -- cmd/orbit-link internal go.mod)
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/adityahimaone/orbit/internal/link.built=$built" -o "desktop/src-tauri/binaries/${{ matrix.link }}" ./cmd/orbit-link
+          echo '{"op":"version"}' | "desktop/src-tauri/binaries/${{ matrix.link }}" desk | grep "$built"
+        working-directory: .
+      - run: pnpm tauri build --config src-tauri/tauri.release.conf.json -- --locked
       - uses: actions/upload-artifact@v4
         with:
           name: orbit-desktop-${{ matrix.name }}

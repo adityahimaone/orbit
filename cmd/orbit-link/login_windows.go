@@ -25,6 +25,23 @@ func install(bin string, p link.Places) error {
 	return background(bin, p)
 }
 
+// installed is the program that starts at login, or "".
+func installed() string {
+	out, err := exec.Command("reg", "query", runKey, "/v", "OrbitLink").Output()
+	if parts := strings.Split(string(out), `"`); err == nil && len(parts) > 2 {
+		return parts[1]
+	}
+	return ""
+}
+
+// home is where the desktop app puts the program on a computer that has none.
+func home(p link.Places) string {
+	if dir, err := os.UserCacheDir(); err == nil { // %LocalAppData%
+		return filepath.Join(dir, "orbit-link", "orbit-link.exe")
+	}
+	return filepath.Join(filepath.Dir(p.Config), "orbit-link.exe")
+}
+
 func uninstall(p link.Places) error {
 	_ = exec.Command("reg", "delete", runKey, "/v", "OrbitLink", "/f").Run()
 	return end(p)

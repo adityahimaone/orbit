@@ -6,7 +6,7 @@ use crate::{
 };
 use serde_json::json;
 
-pub const MODULE: Module = Module { id: "hub", scope: Scope::Writes, ops: &["snooze", "answer", "stop"], say, bar, ..super::MODULE };
+pub const MODULE: Module = Module { id: "hub", scope: Scope::Writes, ops: &["snooze", "answer", "stop"], say, bar, notes, ..super::MODULE };
 
 fn say(n: &Now) -> Option<Say> {
     if *n.reach != Reach::Live {
@@ -24,6 +24,25 @@ fn say(n: &Now) -> Option<Say> {
     (runs > 0).then(|| Say { rank: 50, text: if runs > 1 { say!(n.lang, "{n} runs", "{n} run", n = runs) } else { "1 run".into() }, calls: false })
 }
 
+fn answers(a: &crate::model::Ask) -> Vec<Key> {
+    let few = if a.quick() { &a.options[..] } else { &[] };
+    few.iter()
+        .take(4)
+        .enumerate()
+        .map(|(i, o)| Key::new(o.clone(), if i == 0 { Look::Main } else { Look::Plain }, Press::Orbit("answer", json!({ "card": a.card, "run": a.run, "options": [o] }))))
+        .collect()
+}
+
+fn notes(n: &Now, out: &mut Vec<Note>) {
+    let Some(s) = n.snapshot else { return };
+    for a in s.agents.iter().flat_map(|a| &a.asks) {
+        let plain = say!(n.lang, "{who} asks", "{who} bertanya", who = harness_name(&a.harness));
+        // When not all answers fit, a part of them would mislead.
+        let keys = if a.options.len() <= 3 && s.access != "read" { answers(a) } else { vec![] };
+        out.push(Note { id: format!("ask:{}", a.run), title: plain.clone(), plain, body: short(&a.question, 200), keys, open: Press::HubTab });
+    }
+}
+
 fn bar(n: &Now) -> Option<Bar> {
     if *n.reach != Reach::Live {
         return None;
@@ -31,12 +50,7 @@ fn bar(n: &Now) -> Option<Bar> {
     let agents = n.snapshot?.agents.as_ref()?;
     let open = |href: String| Key::new(say!(n.lang, "Open", "Buka"), Look::Plain, Press::Go(href));
     if let Some(a) = agents.asks.first() {
-        let mut keys = vec![];
-        if a.quick() {
-            for (i, o) in a.options.iter().take(4).enumerate() {
-                keys.push(Key::new(o.clone(), if i == 0 { Look::Main } else { Look::Plain }, Press::Orbit("answer", json!({ "card": a.card, "run": a.run, "options": [o] }))));
-            }
-        }
+        let mut keys = answers(a);
         keys.push(open(a.href()));
         return Some(Bar { rank: 20, title: short(&a.question, 60), note: harness_name(&a.harness).into(), keys });
     }

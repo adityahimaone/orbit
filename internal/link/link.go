@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +18,30 @@ import (
 )
 
 // Version is sent to Orbit.
-const Version = "5"
+const Version = "6"
+
+// built is set by the build of the desktop app, which is made more often than this program changes.
+var built string
+
+// Built is when the code of this program was committed, in seconds, or 0 when that is not known.
+// The desktop app compares it, to offer the newer one of two.
+func Built() int64 {
+	if n, err := strconv.ParseInt(built, 10, 64); err == nil {
+		return n
+	}
+	b, _ := debug.ReadBuildInfo()
+	if b == nil {
+		return 0
+	}
+	for _, s := range b.Settings {
+		if s.Key == "vcs.time" {
+			if t, err := time.Parse(time.RFC3339, s.Value); err == nil {
+				return t.Unix()
+			}
+		}
+	}
+	return 0
+}
 
 const (
 	pingEvery = 25 * time.Second

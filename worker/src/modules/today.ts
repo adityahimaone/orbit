@@ -11,7 +11,7 @@ import { askJev, hasKey as hasJev, sure } from '../jev.ts'
 import type { Module, Read, Registry, Reminder, Source, Write } from '../registry.ts'
 import { ruleQuery, type Rule as ToolRules } from '../rules.ts'
 import { choice } from '../settings.ts'
-import { addDays, type Busy, type Candidate, CLOSE, dayOf, estimate, HABIT_DAYS, habits, midnight, phaseOf, plan, rank } from '../today-engine.ts'
+import { addDays, type Busy, type Candidate, CLOSE, dayOf, estimate, HABIT_DAYS, habits, measured, midnight, phaseOf, plan, rank, sortOf } from '../today-engine.ts'
 import { CutOff } from '../upstreams.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { seal, type Sealed, unseal } from '../vault.ts'
@@ -284,7 +284,7 @@ async function candidates(reg: Registry, off: Set<string>) {
   const today = dayOf(now)
   const fallback = await reg.setting(cardMinutes)
   const out: Candidate[] = []
-  const [cards, mails, approvals, github, boards] = await reg.db.batch<any>([
+  const [cards, mails, approvals, github, boards, sessions] = await reg.db.batch<any>([
     reg.db.prepare(`SELECT c.id, c.board_id, b.name AS board, c.title, c.status, c.priority, c.due, c.labels, c.updated_at FROM cards c JOIN boards b ON b.id = c.board_id
       WHERE b.archived_at = 0 AND (c.status IN ('todo', 'in_progress', 'review', 'waiting_input') OR (c.status = 'backlog' AND c.due <> '' AND c.due <= ?)) ORDER BY c.updated_at DESC LIMIT 200`).bind(today),
     // Work mail stays out: its attention item says how many, and nothing else leaves the Mail page.
@@ -293,7 +293,9 @@ async function candidates(reg: Registry, off: Set<string>) {
     reg.db.prepare("SELECT p.id, p.tool, p.connection, p.created_at, a.name FROM approvals p LEFT JOIN agents a ON a.id = p.agent WHERE p.state = 'pending' AND p.expires_at > ? ORDER BY p.created_at").bind(now),
     reg.db.prepare("SELECT payload, ok_at FROM source_state WHERE source = 'github'"),
     reg.db.prepare('SELECT id, name FROM boards WHERE archived_at = 0 ORDER BY created_at'),
+    reg.db.prepare('SELECT key, kind, minutes, done FROM today_focus WHERE at >= ? ORDER BY at DESC LIMIT 500').bind(now - KEEP),
   ])
+  const usual = measured(sessions.results as { key: string; kind: string; minutes: number; done: number }[])
   const first = new Map((await reg.db.prepare('SELECT key, first_seen FROM attention WHERE resolved_at IS NULL').all<{ key: string; first_seen: number }>()).results.map((r) => [r.key, r.first_seen]))
   for (const i of await reg.open()) {
     // These are listed one by one below.
@@ -307,10 +309,11 @@ async function candidates(reg: Registry, off: Set<string>) {
   }
   if (!off.has('kanban')) {
     for (const c of cards.results as CardRow[]) {
+      const labels = JSON.parse(c.labels) as string[]
       out.push({
         key: `card:${c.id}`, kind: 'card', module: 'kanban', pattern: `card:${c.board_id}`, title: c.title, context: c.board, href: `/kanban?b=${c.board_id}&c=${c.id}`,
         due: c.due || undefined, priority: c.priority, status: c.status, since: c.updated_at,
-        minutes: c.status === 'review' || c.status === 'waiting_input' ? 20 : estimate(JSON.parse(c.labels) as string[], fallback), canDone: false, canCard: false,
+        minutes: c.status === 'review' || c.status === 'waiting_input' ? 20 : estimate(labels, fallback), sized: estimate(labels, 0) > 0, canDone: false, canCard: false,
       })
     }
   }
@@ -340,6 +343,11 @@ async function candidates(reg: Registry, off: Set<string>) {
         since: now, minutes: 20, canDone: true, canCard: true,
       })
     }
+  }
+  // A size that the owner wrote on the card wins over what others took.
+  for (const c of out) {
+    const minutes = c.sized && c.status !== 'review' && c.status !== 'waiting_input' ? undefined : usual.get(sortOf(c))
+    if (minutes) Object.assign(c, { minutes, measured: true })
   }
   return { all: out, boards: off.has('kanban') ? [] : (boards.results as { id: string; name: string }[]) }
 }
@@ -514,6 +522,21 @@ export async function decide(reg: Registry, { key, action }: Record<string, unkn
     reg.db.prepare('DELETE FROM today_marks WHERE at < ?').bind(now - KEEP),
   ])
   return ok()
+}
+
+/** What the timer of the desktop app counted. The same session twice, such as after a lost answer, counts once. */
+export async function timed(reg: Registry, { key, started, minutes, done }: Record<string, unknown>) {
+  const now = reg.now()
+  const whole = (v: unknown, from: number, to: number): v is number => Number.isInteger(v) && (v as number) >= from && (v as number) <= to
+  if (typeof key !== 'string' || !whole(started, now - KEEP, now + 300) || !whole(minutes, 1, 480) || typeof done !== 'boolean') throw bad()
+  const c = (await candidates(reg, await reg.disabled())).all.find((x) => x.key === key)
+  // The card may be done already, which is when its time is known best.
+  const card = !c && key.startsWith('card:') ? await reg.db.prepare('SELECT board_id FROM cards WHERE id = ?').bind(key.slice(5)).first<{ board_id: string }>() : null
+  if (!c && !card) throw new HttpError(404, 'not_found')
+  await reg.db.batch([
+    reg.db.prepare('INSERT OR IGNORE INTO today_focus (key, started, kind, minutes, done, at) VALUES (?,?,?,?,?,?)').bind(key, started, c ? sortOf(c) : `card:${card!.board_id}`, minutes, Number(done), now),
+    reg.db.prepare('DELETE FROM today_focus WHERE at < ?').bind(now - KEEP),
+  ])
 }
 
 export async function toCard(reg: Registry, b: Record<string, unknown>) {
@@ -721,7 +744,7 @@ export async function glance(reg: Registry, lang: 'en' | 'id') {
     phase: b.phase, hours: b.hours, total: b.items.length, plan: b.plan, calendar: { state: b.cal.state, ok_at: b.cal.ok_at },
     problems: await problems(reg, b.off, b.cal.state),
     items: b.items.slice(0, GLANCE).map((i) => ({
-      key: i.key, kind: i.kind, href: i.href, reasons: i.reasons, minutes: i.minutes, severity: i.severity, pinned: i.pinned, canDone: i.canDone, canCard: i.canCard,
+      key: i.key, kind: i.kind, href: i.href, reasons: i.reasons, minutes: i.minutes, measured: !!i.measured, severity: i.severity, pinned: i.pinned, canDone: i.canDone, canCard: i.canCard,
       title: i.kind === 'mail' ? '' : i.title ?? attentionWords(lang, i.code!, JSON.stringify(i.params)), context: i.kind === 'mail' ? '' : i.context ?? '',
     })),
     events: b.meetings.filter((e) => !e.allDay && !e.free).map((e) => ({ from: e.from, to: e.to, title: e.title, where: e.where ?? '', join: /^https:\/\//.test(e.join ?? '') ? e.join! : '' })),

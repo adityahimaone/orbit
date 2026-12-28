@@ -38,6 +38,7 @@ pub struct Item {
     pub href: String,
     pub reasons: Vec<String>,
     pub can_done: bool,
+    pub minutes: i64,
 }
 
 impl Item {
@@ -87,6 +88,7 @@ pub struct Ask {
     pub options: Vec<String>,
     pub multiple: bool,
     pub more: usize,
+    pub at: i64,
 }
 
 impl Ask {

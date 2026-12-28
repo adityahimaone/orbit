@@ -55,7 +55,7 @@ describe('who may ask', () => {
   it('refuses writes with read access, and leaves no trace of an action that did not happen', async () => {
     await allow('read')
     const before = (await log()).length
-    for (const op of ['mark', 'snooze', 'tocard', 'card', 'answer', 'stop']) expect(await code(op)).toBe('desk_read_only')
+    for (const op of ['mark', 'focus', 'snooze', 'tocard', 'card', 'answer', 'stop']) expect(await code(op)).toBe('desk_read_only')
     expect((await log()).length).toBe(before)
   })
 
@@ -103,7 +103,7 @@ describe('what it does', () => {
   it('answers only with what the agent offered, and only the question on screen', async () => {
     const { card, run } = await asking('Branch', { question: 'Which branch?', options: ['main', 'dev'], recommended: 'main' })
     expect((await ask('state')).result.agents.asks).toMatchObject([{ card, run, question: 'Which branch?', options: ['main', 'dev'], more: 0 }])
-    for (const options of [['rm -rf'], [], ['main', 'dev'], ['main', 'main'], 'main', undefined]) expect(await code('answer', { card, run, options })).toBe('answer_in_orbit')
+    for (const options of [['rm -rf'], [], ['main', 'dev'], ['main', 'main'], 'main', undefined]) expect(await code('answer', { card, run, options })).toBe('invalid_input')
     expect(await code('answer', { card, run: 'r_other', options: ['main'] })).toBe('no_question')
     expect((await ask('answer', { card, run, options: ['main'] })).ok).toBe(true)
     expect(told.find((x) => x.startsWith('/run'))).toContain('The owner answers: main')
@@ -113,9 +113,44 @@ describe('what it does', () => {
     expect(told.some((x) => x.startsWith('/stop'))).toBe(true)
   })
 
-  it('leaves a longer form to the browser', async () => {
-    const { card, run } = await asking('Form', { question: 'A?', options: ['x', 'y'], more: [{ question: 'B?', options: [] }] })
-    expect(await code('answer', { card, run, options: ['x'] })).toBe('answer_in_orbit')
+  it('answers a form, and in own words only where the owner allowed that', async () => {
+    const { card, run } = await asking('Form', { question: 'A?', options: ['x', 'y'], more: [{ question: 'B?', options: ['1', '2'], multiple: true }, { question: 'C?', options: [] }] })
+    const none = { options: [], words: '' }
+    expect((await ask('state')).result.agents.asks[0]).toMatchObject({ more: 2, rest: [{ question: 'B?' }, { question: 'C?' }], interview: false })
+    expect(await code('answer', { card, run, options: ['x'] })).toBe('invalid_input')
+    expect(await code('answer', { card, run, answers: [{ options: ['x'] }, none] })).toBe('invalid_input')
+    expect(await code('answer', { card, run, answers: [none, none, none] })).toBe('invalid_input')
+    expect(await code('answer', { card, run, answers: [{ options: ['x'] }, none, { options: [], words: 'delete it' }] })).toBe('desk_no_words')
+    expect(told.some((x) => x.startsWith('/run'))).toBe(false)
+    await allow('words')
+    expect((await ask('state')).result.access).toBe('words')
+    expect((await ask('answer', { card, run, answers: [{ options: ['x'] }, { options: ['1', '2'], words: 'both' }, { options: [], words: 'as before' }] })).ok).toBe(true)
+    const sent = told.find((x) => x.startsWith('/run'))!
+    for (const s of ['The owner answers: x', 'The owner answers: 1, 2. both', 'The owner answers: as before']) expect(sent).toContain(s)
+    expect((await log()).at(-1)).toMatchObject({ action: 'desk.answer', target: `${card} own words` })
+  })
+
+  it('learns from the timer how long things take', async () => {
+    const cards: string[] = []
+    for (const title of ['One', 'Two', 'Three', 'Four']) cards.push((await ask('card', { board, title })).result.id)
+    const sized = (await ask('card', { board, title: 'Sized' })).result.id
+    await h.db.prepare("UPDATE cards SET labels = '[\"2h\"]' WHERE id = ?").bind(sized).run()
+    const minutes = async (id: string) => (await ask('state')).result.today.items.find((i: any) => i.key === `card:${id}`)
+    const time = (id: string, started: number, n: number, done = true) => ask('focus', { key: `card:${id}`, started: Math.floor(h.clock.now / 1000) - started, minutes: n, done })
+    expect(await minutes(cards[3])).toMatchObject({ minutes: 60, measured: false })
+    await time(cards[0], 900, 20, false)
+    await time(cards[0], 800, 20)
+    expect(await time(cards[0], 800, 20)).toMatchObject({ ok: true }) // the same one again
+    await time(cards[1], 700, 25)
+    expect((await minutes(cards[3])).measured).toBe(false)
+    // Its card can be done by the time the answer arrives.
+    await h.db.prepare("UPDATE cards SET status = 'done' WHERE id = ?").bind(cards[2]).run()
+    await time(cards[2], 600, 480)
+    expect(await minutes(cards[3])).toMatchObject({ minutes: 40, measured: true })
+    expect(await minutes(sized)).toMatchObject({ minutes: 120, measured: false })
+    const at = Math.floor(h.clock.now / 1000)
+    for (const bad of [{ minutes: 0 }, { minutes: 1.5 }, { minutes: 481 }, { started: at + 999 }, { done: 1 }, { key: 5 }]) expect(await code('focus', { key: `card:${cards[1]}`, started: at, minutes: 5, done: true, ...bad })).toBe('invalid_input')
+    expect(await code('focus', { key: 'card:c_00000000000', started: at, minutes: 5, done: true })).toBe('not_found')
   })
 
   it('reads again only when something changed or a minute passed', async () => {

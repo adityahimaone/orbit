@@ -1,4 +1,4 @@
-import type { Block, Item, Meeting, Snapshot, Source, Today, View } from './types'
+import type { About, Block, Item, LinkState, Meeting, Snapshot, Source, Today, View } from './types'
 
 export const HARNESS: Record<string, string> = { claude: 'Claude', codex: 'Codex', agy: 'Antigravity', dsh: 'DSH', cmd: 'Command Code' }
 export const harness = (id: string) => HARNESS[id] ?? id
@@ -12,7 +12,15 @@ export const clock = (at: number) => new Date(at * 1000).toLocaleTimeString('en-
 export const nextMeeting = (events: Meeting[], now: number) => events.filter((e) => e.to > now).sort((a, b) => a.from - b.from)[0]
 
 /** What this computer may do in Orbit. Offline, only what can be sent later. */
-export const mayWrite = (v: View) => v.snapshot?.access === 'write' && (v.reach === 'live' || v.reach === 'offline')
+export const mayWrite = (v: View) => (v.snapshot?.access === 'write' || v.snapshot?.access === 'words') && (v.reach === 'live' || v.reach === 'offline')
+
+/** True when the app has a newer orbit-link than the one that runs. An old one does not say when it was built. */
+export const newerLink = (a: About | null, l: LinkState | null) => !!a?.engine?.built && !!l && a.engine.built > (l.built ?? 0)
+
+export type Reply = { options: string[]; words: string }
+/** A click on an option: it replaces the other one, or joins it where several may be picked. Again takes it back. */
+export const pick = (r: Reply, o: string, multiple = false): Reply => ({ ...r, options: r.options.includes(o) ? r.options.filter((x) => x !== o) : multiple ? [...r.options, o] : [o] })
+export const filled = (r: Reply) => r.options.length > 0 || r.words.trim() !== ''
 
 /** Which of the screens the popover shows. */
 export function screen(v: View): 'wait' | 'hidden' | 'stopped' | 'paused' | 'refused' | 'offline' | 'main' {

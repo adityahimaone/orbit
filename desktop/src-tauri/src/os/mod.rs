@@ -12,3 +12,12 @@ pub struct Program {
     pub id: String,
     pub name: String,
 }
+
+/// A new folder that only this user can open. An error when it is there already.
+pub fn own_folder(dir: &std::path::Path) -> std::io::Result<()> {
+    #[cfg_attr(windows, allow(unused_mut))] // the folder for temporary files is the user's there
+    let mut b = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(dir)
+}

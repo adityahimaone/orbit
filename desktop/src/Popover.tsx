@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Badge } from '../../web/src/Logo'
 import { call, on, tell, useAbout, useDoing } from './api'
 import { AskPage, HubTab, OpenPage } from './Hub'
-import { clock, mayWrite, screen } from './logic'
+import { clock, screen } from './logic'
 import { TodayTab } from './Today'
 import type { View } from './types'
 import { Button, Dot, Icon, IconButton, Notice, Section, Skeleton, useEscape } from './ui'
@@ -53,8 +53,9 @@ export function Popover({ view }: { view: View }) {
         </header>
       )}
       <div className="body" key={inside ? 'inside' : tab}>
+        {!inside && show !== 'wait' && <News view={view} />}
         {show === 'main' ? (
-          ask ? <AskPage ask={ask} write={mayWrite(view)} done={(x) => { setSub(null); say(x) }} />
+          ask ? <AskPage ask={ask} view={view} done={(x) => { setSub(null); say(x) }} />
           : tree ? <OpenPage view={view} tree={tree} done={(x) => { setSub(null); say(x) }} />
           : <>
               {view.reach === 'offline' && <Offline view={view} />}
@@ -80,6 +81,23 @@ function Tabs({ tab, count, pick }: { tab: string; count: number; pick: (t: 'tod
       <button type="button" aria-pressed={tab === 'today'} onClick={() => pick('today')}>{t.today}</button>
       <button type="button" aria-pressed={tab === 'hub'} onClick={() => pick('hub')}>{t.hub}{count > 0 && <span className="count">{count}</span>}</button>
     </div>
+  )
+}
+
+/** What waits for a yes on this computer. It names nothing from Orbit, so it is there after a break too. */
+function News({ view }: { view: View }) {
+  const t = w(), u = view.update
+  const { busy, error, run } = useDoing()
+  return (
+    <>
+      {view.link?.waiting && !view.settings.off.includes('link') && <div className="strip mid"><span className="wrn"><Icon name="alert" size={17} /></span><div className="fill"><strong>{t.wantsChange}</strong><div className="n">{t.wantsChangeText}</div></div><Button small onClick={() => tell('window', { page: 'changes' })}>{t.review}</Button></div>}
+      {u && (
+        <div className="strip mid"><span className="act"><Icon name="out" size={17} /></span>
+          <div className="fill"><strong>{t.ready(u.version)}</strong><div className="n">{error ? problem(error) : u.stage === 'busy' ? t.installing : u.stage === 'failed' ? t.notInstalled : t.readyText}</div></div>
+          <Button small busy={!!busy || u.stage === 'busy'} onClick={() => run('update', () => call('update', { install: true }))}>{t.install}</Button>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -123,10 +141,12 @@ function Hidden({ view }: { view: View }) {
 /** Nothing can be shown: orbit-link is off or paused, there is no connection, or Orbit said no. */
 function Stuck({ view }: { view: View }) {
   const t = w()
+  const [about] = useAbout()
   const { busy, error, run } = useDoing()
   const log = <Button onClick={() => tell('window', { page: 'computer' })}>{t.showLog}</Button>
   switch (screen(view)) {
     case 'stopped':
+      if (about && !about.installed) return <Notice icon="plug" title={t.notSetUp} text={t.notSetUpText}><Button tone="primary" onClick={() => tell('window', { page: 'setup' })}>{t.setUp}</Button></Notice>
       return (
         <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={error && (error === 'stopped' ? t.stillDown : problem(error))}>
           <Button tone="primary" busy={!!busy} onClick={() => run('start', async () => { await call('start'); await call('local', { op: 'log', args: {} }) })}>{t.start}</Button>{log}

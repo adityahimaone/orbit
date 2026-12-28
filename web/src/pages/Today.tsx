@@ -76,7 +76,7 @@ const Meta = ({ item }: { item: Item }) => (
   <p className="m todaymeta">
     <span className="kindpill"><Icon name={kindIcon[item.kind]} size={13} />{t(`today.kind.${item.kind}`)}</span>
     {item.context && <span className="metacontext">{item.context}</span>}
-    <span className="metatime">{minutes(item.minutes)}</span>
+    <span className="metatime">{item.measured ? t('today.measured', { time: minutes(item.minutes) }) : minutes(item.minutes)}</span>
   </p>
 )
 

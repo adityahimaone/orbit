@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { call, tell, useAbout, useDoing } from './api'
-import { cardPath, clock, harness, mayWrite, stale, urgentFirst } from './logic'
+import { cardPath, clock, filled, harness, mayWrite, pick, type Reply, stale, urgentFirst } from './logic'
 import { type Say, type Sub, useNow } from './Popover'
-import type { Ask, Source, Tree, View } from './types'
-import { Button, Chip, Dot, Icon, IconButton, type IconName, Notice, Row, Section, Sure, Trouble } from './ui'
+import type { Ask, Asked, Exits, Source, Tree, View } from './types'
+import { Button, Chip, Dot, Icon, IconButton, type IconName, Line, Menu, Notice, Row, Section, Sure, Trouble } from './ui'
 import { problem, since, w } from './words'
 
 const FEW = 4
-const quick = (a: Ask) => a.options.length > 0 && a.more === 0
+/** Whether at least one of the questions can be answered here. */
+const here = (a: Ask, own: boolean) => own || a.options.length > 0 || a.rest.some((q) => q.options.length > 0)
 
 export function HubTab({ view, say, open }: { view: View; say: Say; open: (s: Sub) => void }) {
   const t = w(), now = useNow(), s = view.snapshot!
@@ -36,7 +37,7 @@ export function HubTab({ view, say, open }: { view: View; say: Say; open: (s: Su
           {a.asks.length + a.active.length === 0 && <p className="n">{t.noAgents}</p>}
           {a.asks.map((q) => (
             <Row key={q.run} icon="chat" tone="act" title={q.question} note={<><span className="act">{t.asks}</span>, {harness(q.harness)}, {since(q.at, now)}</>}>
-              {quick(q) && write && live ? <Button small tone="primary" onClick={() => open({ ask: q.run })}>{t.answer}</Button> : <Button small onClick={() => tell('go', { to: cardPath(q.board, q.card) })}>{t.open}</Button>}
+              {here(q, s.access === 'words') && write && live ? <Button small tone="primary" onClick={() => open({ ask: q.run })}>{t.answer}</Button> : <Button small onClick={() => tell('go', { to: cardPath(q.board, q.card) })}>{t.open}</Button>}
             </Row>
           ))}
           {a.active.map((r) => (
@@ -56,6 +57,7 @@ export function HubTab({ view, say, open }: { view: View; say: Say; open: (s: Su
           </div>
         </Section>
       )}
+      {!view.settings.off.includes('exit') && <Exit say={say} />}
       {apps && (
         <Section title={t.apps} side={<Side sources={apps.sources} text={[t.up(apps.up), apps.down && t.downN(apps.down), apps.unknown && t.unknownN(apps.unknown)].filter(Boolean).join(', ')} />}>
           {apps.certs.slice(0, 3).map((c) => {
@@ -74,29 +76,68 @@ function Side({ sources, text }: { sources: Source[]; text: string }) {
   return <>{text}{at !== null && <span className="wrn">, {at ? w().asOf(clock(at)) : w().never}</span>}</>
 }
 
-export function AskPage({ ask, write, done }: { ask: Ask; write: boolean; done: (say: string) => void }) {
+const NONE: Reply = { options: [], words: '' }
+
+/** All that an agent asks at once. One question with offered answers needs a single click. */
+export function AskPage({ ask, view, done }: { ask: Ask; view: View; done: (say: string) => void }) {
   const t = w()
-  const [picked, pick] = useState<string[]>([])
+  const all: Asked[] = [ask, ...ask.rest]
+  const write = mayWrite(view) && view.reach === 'live', own = view.snapshot?.access === 'words'
+  const [replies, set] = useState<Reply[]>(() => all.map(() => NONE))
   const { busy, error, run } = useDoing()
-  const send = async (options: string[]) => { if (await run('send', () => call('act', { op: 'answer', args: { card: ask.card, run: ask.run, options } }))) done(t.answered) }
+  const send = async (answers: Reply[], enough = false) => { if (await run('send', () => call('act', { op: 'answer', args: { card: ask.card, run: ask.run, answers, enough } }))) done(t.answered) }
+  const at = (i: number, r: Reply) => set(replies.map((x, j) => (j === i ? r : x)))
+  const click = all.length === 1 && !ask.multiple
+  const open = replies.filter((r) => !filled(r)).length
   return (
-    <div className="inside">
-      <h1>{ask.question}</h1>
-      <div className="n">{harness(ask.harness)}, {ask.title}</div>
-      {ask.why && <p>{ask.why}</p>}
-      <div className="options" role="group" aria-label={ask.question}>
-        {ask.options.map((o, i) => (
-          <button key={o} type="button" autoFocus={i === 0} disabled={!write || !!busy} aria-pressed={ask.multiple ? picked.includes(o) : undefined} onClick={() => (ask.multiple ? pick(picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o]) : send([o]))}>
-            {ask.multiple && <span className="tick">{picked.includes(o) && <Icon name="check" size={15} />}</span>}<span className="fill">{o}</span>{o === ask.recommended && <Chip>{t.recommended}</Chip>}
-          </button>
-        ))}
-      </div>
+    <form className="inside" onSubmit={(e) => { e.preventDefault(); if (write && open < all.length) void send(replies) }}>
+      {all.map((q, i) => (
+        <div className="asked" key={i}>
+          {i === 0 ? <><h1>{q.question}</h1><div className="n">{harness(ask.harness)}, {ask.title}</div></> : <h2>{q.question}</h2>}
+          {q.why && <p>{q.why}</p>}
+          {q.options.length > 0 && <div className="options" role="group" aria-label={q.question}>
+            {q.options.map((o, j) => (
+              <button key={o} type="button" autoFocus={click && j === 0} disabled={!write || !!busy} aria-pressed={click ? undefined : replies[i].options.includes(o)} onClick={() => (click ? send([{ options: [o], words: replies[0].words }]) : at(i, pick(replies[i], o, q.multiple)))}>
+                {!click && <span className={q.multiple ? 'tick' : 'tick one'}>{replies[i].options.includes(o) && <Icon name="check" size={15} />}</span>}<span className="fill">{o}</span>{o === q.recommended && <Chip>{t.recommended}</Chip>}
+              </button>
+            ))}
+          </div>}
+          {own ? <Line label={q.options.length ? t.orWords : t.yourWords} value={replies[i].words} onChange={(words) => at(i, { ...replies[i], words })} /> : !q.options.length && <p>{t.noWords}</p>}
+        </div>
+      ))}
       <Trouble text={error && problem(error)} />
+      {all.length > 1 && open > 0 && open < all.length && <p>{t.leftOpen(open)}</p>}
       <div className="acts">
-        {ask.multiple && <Button tone="primary" busy={!!busy} disabled={!picked.length || !write} onClick={() => send(ask.options.filter((o) => picked.includes(o)))}>{t.send}</Button>}
-        <Button tone="ghost" icon="external" onClick={() => tell('go', { to: cardPath(ask.board, ask.card) })}>{t.own}</Button>
+        {(!click || own) && <Button tone="primary" type="submit" busy={!!busy} disabled={open === all.length || !write}>{t.send}</Button>}
+        {ask.interview && <Button busy={!!busy} disabled={!write} onClick={() => send(replies, true)}>{t.enough}</Button>}
+        {!own && <Button tone="ghost" icon="external" onClick={() => tell('go', { to: cardPath(ask.board, ask.card) })}>{t.own}</Button>}
       </div>
-    </div>
+    </form>
+  )
+}
+
+/** Which way the traffic of this computer leaves. Only Tailscale on this computer is asked. */
+function Exit({ say }: { say: Say }) {
+  const t = w()
+  const [x, set] = useState<Exits | null>(null)
+  const { busy, run } = useDoing()
+  const read = () => call<Exits>('exits').then(set, () => {})
+  useEffect(() => {
+    void read()
+    const again = setInterval(read, 15_000)
+    return () => clearInterval(again)
+  }, [])
+  if (!x || x.state === 'none' || (x.state === 'on' && !x.nodes.length)) return null
+  const used = x.nodes.find((n) => n.used)
+  const go = (id: string, name: string) => async () => { say(await run('exit', () => call('exit_to', { id })) ? (id ? t.exitVia(name) : t.exitDirect) : t.error.exit_refused); void read() }
+  return (
+    <Section title={t.exit} side={x.state === 'off' ? t.tailscaleOff : undefined}>
+      {x.state === 'on' && (
+        <div className="row"><div className="words"><div className="t">{used ? used.name : t.exitNone}</div><div className="n">{used ? (used.online ? t.exitAll : <span className="wrn">{t.exitDown}</span>) : t.exitOwn}</div></div>
+          <Menu label={t.exit} value={busy ? t.changing : t.change} items={[{ label: t.exitNone, on: !used, run: go('', '') }, ...x.nodes.filter((n) => n.online || n.used).map((n) => ({ label: n.name, on: n.used, run: go(n.id, n.name) }))]} />
+        </div>
+      )}
+    </Section>
   )
 }
 

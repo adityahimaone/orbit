@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { check } from '../../web/src/lint.test'
-import { cardOf, day, diff, dueDays, mayWrite, nextMeeting, screen, stale } from './logic'
-import type { Item, Today, View } from './types'
+import { cardOf, day, diff, dueDays, filled, mayWrite, newerLink, nextMeeting, pick, screen, stale } from './logic'
+import type { About, Item, LinkState, Today, View } from './types'
 import { all } from './words'
 
 const view = (v: Partial<View>) => ({ reach: 'live', hidden: false, snapshot: { access: 'write' }, ...v }) as View
@@ -19,6 +19,7 @@ describe('what the popover shows', () => {
   })
   it('offers changes only with the permission for them', () => {
     expect(mayWrite(view({}))).toBe(true)
+    expect(mayWrite(view({ snapshot: { access: 'words' } as View['snapshot'] }))).toBe(true)
     expect(mayWrite(view({ reach: 'offline' }))).toBe(true)
     expect(mayWrite(view({ reach: 'desk_off' }))).toBe(false)
     expect(mayWrite(view({ snapshot: { access: 'read' } as View['snapshot'] }))).toBe(false)
@@ -49,6 +50,22 @@ describe('Today', () => {
     expect(stale([])).toBeNull()
   })
   it('counts days over the end of a month', () => expect(dueDays(new Date(2026, 11, 30), 3)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']))
+})
+
+it('collects the answers of a form', () => {
+  const none = { options: [], words: '' }
+  expect(pick(pick(none, 'a'), 'b').options).toEqual(['b'])
+  expect(pick(pick(none, 'a', true), 'b', true).options).toEqual(['a', 'b'])
+  expect(pick(pick(none, 'a'), 'a').options).toEqual([])
+  expect([none, { ...none, words: ' ' }, { ...none, words: 'x' }, pick(none, 'a')].map(filled)).toEqual([false, false, true, true])
+})
+
+it('offers the orbit-link of the app only when it is newer', () => {
+  const about = (built?: number) => ({ engine: built === undefined ? null : { version: '6', built } }) as About
+  const link = (built?: number) => ({ built }) as LinkState
+  expect(newerLink(about(5), link(4))).toBe(true)
+  expect(newerLink(about(5), link())).toBe(true) // from before it could say so
+  expect([newerLink(about(5), link(5)), newerLink(about(0), link()), newerLink(about(), link()), newerLink(about(5), null)]).toEqual([false, false, false, false])
 })
 
 it('shows what a change of link.json adds and takes away', () => {

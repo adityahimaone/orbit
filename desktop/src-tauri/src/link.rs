@@ -46,7 +46,7 @@ pub fn ask(op: &str, args: Value) -> Result<Value, String> {
     parse(&answer)
 }
 
-fn parse(answer: &str) -> Result<Value, String> {
+pub fn parse(answer: &str) -> Result<Value, String> {
     let mut v: Value = serde_json::from_str(answer).map_err(|_| "link_lost")?;
     if v["ok"] == true {
         return Ok(v["result"].take());

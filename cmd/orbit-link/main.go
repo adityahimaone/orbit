@@ -119,6 +119,9 @@ func run(args []string) error {
 		return useHub(p, command, args[1:])
 	case "skills":
 		return syncSkills(p, args[1:])
+	// The desktop app asks this way, see desk.go.
+	case "desk":
+		return deskOnce(p, os.Stdin, os.Stdout)
 	case "setup":
 		return setup(p)
 	case "set":

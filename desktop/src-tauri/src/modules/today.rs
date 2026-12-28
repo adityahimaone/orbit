@@ -1,9 +1,9 @@
 //! What to do next, and the next meeting.
 use super::*;
-use crate::{model::Item, say, words::reason};
+use crate::{say, words::reason};
 use serde_json::json;
 
-pub const MODULE: Module = Module { id: "today", scope: Scope::Writes, ops: &["mark", "tocard"], say, bar, ..super::MODULE };
+pub const MODULE: Module = Module { id: "today", scope: Scope::Writes, ops: &["mark", "tocard"], say, bar, notes, ..super::MODULE };
 
 /// Minutes before a meeting that the status bar counts down, and that the Touch Bar opens.
 const COUNT: i64 = 30;
@@ -19,7 +19,7 @@ fn say(n: &Now) -> Option<Say> {
     }
     let e = n.snapshot?.today.as_ref()?.events.iter().find(|e| (1..=COUNT).contains(&minutes(e.from, n.at)))?;
     let title = if e.title.is_empty() { say!(n.lang, "Meeting", "Rapat") } else { short(&e.title, 20) };
-    Some(Say { rank: 20, text: format!("{title} {}m", minutes(e.from, n.at)), calls: false })
+    Some(Say { rank: if minutes(e.from, n.at) <= OPENS { 12 } else { 20 }, text: format!("{title} {}m", minutes(e.from, n.at)), calls: false })
 }
 
 /// The meeting that is about to start and was not closed.
@@ -28,9 +28,23 @@ pub fn soon<'a>(n: &Now<'a>) -> Option<&'a crate::model::Meeting> {
     s.today.as_ref()?.events.iter().find(|e| (1..=OPENS).contains(&minutes(e.from, n.at)) && !n.closed.contains(&e.id()))
 }
 
-/// Mail comes without its words.
-fn title(n: &Now, i: &Item) -> String {
-    if i.kind == "mail" { say!(n.lang, "A mail that matters", "Email penting") } else { i.title.clone() }
+fn meeting_keys(n: &Now, e: &crate::model::Meeting) -> Vec<Key> {
+    let mut keys = vec![];
+    if !e.join.is_empty() {
+        keys.push(Key::new(say!(n.lang, "Join", "Gabung"), Look::Main, Press::Go(e.join.clone())));
+    }
+    keys.push(Key::new(say!(n.lang, "Not now", "Nanti saja"), Look::Plain, Press::CloseMeeting(e.id())));
+    keys
+}
+
+fn notes(n: &Now, out: &mut Vec<Note>) {
+    if let Some(e) = soon(n) {
+        let plain = say!(n.lang, "A meeting starts soon", "Rapat segera mulai");
+        // The number of minutes would be wrong while it stands there, the time is not.
+        let body = say!(n.lang, "Starts within {m} minutes", "Mulai dalam {m} menit", m = OPENS);
+        let title = if e.title.is_empty() { plain.clone() } else { short(&e.title, 80) };
+        out.push(Note { id: format!("meeting:{}", e.id()), plain, title, body, keys: meeting_keys(n, e), open: Press::Today });
+    }
 }
 
 fn bar(n: &Now) -> Option<Bar> {
@@ -38,11 +52,7 @@ fn bar(n: &Now) -> Option<Bar> {
         return None;
     }
     if let Some(e) = soon(n) {
-        let mut keys = vec![];
-        if !e.join.is_empty() {
-            keys.push(Key::new(say!(n.lang, "Join", "Gabung"), Look::Main, Press::Go(e.join.clone())));
-        }
-        keys.push(Key::new(say!(n.lang, "Not now", "Nanti saja"), Look::Plain, Press::CloseMeeting(e.id())));
+        let keys = meeting_keys(n, e);
         let m = minutes(e.from, n.at);
         return Some(Bar { rank: 10, title: short(&e.title, 40), note: say!(n.lang, "Starts in {m} min", "Mulai {m} menit lagi", m = m), keys });
     }
@@ -57,6 +67,7 @@ fn bar(n: &Now) -> Option<Bar> {
         Some(c) => Key::new(say!(n.lang, "Open here", "Buka di sini"), Look::Main, Press::OpenHere(c.into())),
         None => Key::new(say!(n.lang, "Open", "Buka"), Look::Main, Press::Go(i.href.clone())),
     }];
+    keys.push(Key::new(say!(n.lang, "Focus", "Fokus"), Look::Plain, Press::Start(i.key.clone())));
     if i.can_done {
         keys.push(Key::new(say!(n.lang, "Done", "Selesai"), Look::Plain, mark("done")));
     }
@@ -64,5 +75,5 @@ fn bar(n: &Now) -> Option<Bar> {
     keys.push(Key::new(say!(n.lang, "Tomorrow", "Besok"), Look::Plain, mark("tomorrow")));
     keys.extend([card, hub]);
     let why = i.reasons.iter().map(|r| reason(n.lang, r)).find(|r| !r.is_empty()).unwrap_or_default();
-    Some(Bar { rank: 40, title: short(&title(n, i), 48), note: why, keys })
+    Some(Bar { rank: 40, title: short(&super::title(n.lang, i), 48), note: why, keys })
 }
