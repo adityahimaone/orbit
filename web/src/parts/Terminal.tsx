@@ -1,4 +1,4 @@
-// A shell on a device, through the computer that runs ssh. Loads only when one is opened.
+// One shell in the panel, through the computer that runs ssh. Loads only when one is opened.
 import '@xterm/xterm/css/xterm.css'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
@@ -12,16 +12,22 @@ const KEYS = [['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl C', '\x03'], ['Ctrl D', '\x
 const toBase64 = (s: string) => btoa(Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join(''))
 const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
-export default function Shell({ machine, ticket, name, onClose }: { machine: string; ticket: string; name: string; onClose: () => void }) {
+export default function Pane({ machine, ticket, shown, onEnd }: { machine: string; ticket: string; shown: boolean; onEnd: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const type = useRef<(s: string) => void>(() => {})
   const [ended, setEnded] = useState<string | null>(null)
+  const focus = useRef<() => void>(() => {})
+  const done = useRef(onEnd)
+  done.current = onEnd
   useEffect(() => {
     const term = new Terminal({ fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace', fontSize: 13, cursorBlink: true, scrollback: 5000 })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(box.current!)
-    fit.fit()
+    // A panel that is minimized has no height to measure.
+    const size = () => { if (box.current!.clientHeight > 20) fit.fit() }
+    size()
+    focus.current = () => term.focus()
     const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/${machine}?ticket=${ticket}&cols=${term.cols}&rows=${term.rows}`
     const ws = new WebSocket(url)
     let why = ''
@@ -32,23 +38,21 @@ export default function Shell({ machine, ticket, name, onClose }: { machine: str
       if (m.d) term.write(fromBase64(m.d))
       else if (m.x !== undefined) why = m.x
     }
-    ws.onclose = () => setEnded(why)
+    ws.onclose = () => { setEnded(why); done.current() }
     const input = term.onData((s) => say({ d: toBase64(s) }))
     const resized = term.onResize(({ cols, rows }) => say({ r: [cols, rows] }))
-    const watch = new ResizeObserver(() => fit.fit())
+    const watch = new ResizeObserver(size)
     watch.observe(box.current!)
     term.focus()
     return () => { watch.disconnect(); input.dispose(); resized.dispose(); ws.onclose = null; ws.close(); term.dispose() }
   }, [machine, ticket])
+  useEffect(() => { if (shown) focus.current() }, [shown])
   return (
-    // Not a dialog that Escape closes: the shell needs that key.
-    <div className="shellview" role="dialog" aria-modal="true" aria-label={t('net.term.title', { name })}>
-      <h2>{t('net.term.title', { name })}</h2>
+    <div className={`termpane${shown ? ' on' : ''}`}>
       <div className="shellbox" ref={box} />
       {ended !== null && <p className="m" role="status">{t('net.term.ended')}{ended && `: ${ended}`}</p>}
       <div className="row shellkeys">
-        {KEYS.map(([label, key]) => <Button key={label} type="button" className="btn" disabled={ended !== null} onClick={() => type.current(key)}>{label}</Button>)}
-        <Button type="button" className="danger" onClick={onClose}>{t('net.term.close')}</Button>
+        {KEYS.map(([label, key]) => <Button key={label} type="button" className="btn small" disabled={ended !== null} onClick={() => type.current(key)}>{label}</Button>)}
       </div>
     </div>
   )

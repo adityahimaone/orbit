@@ -3,7 +3,7 @@ import { theme } from './actions'
 import type { Auth } from './App'
 import type { Item } from './format'
 import type { Version } from './types'
-import { bellWords, pageWords, settingsWords, t } from './i18n'
+import { bellWords, netWords, pageWords, settingsWords, t } from './i18n'
 import { groupOfPath } from './groups'
 import { useLive } from './live'
 import { lock } from './lock'
@@ -15,7 +15,9 @@ import { Button } from './ui/button'
 import { Icon } from './ui/icons'
 import { NavLink, SkipLink } from './ui/link'
 import { Toasts } from './ui/toaster'
+import { clearTerms, useTerms } from './terms'
 
+const Dock = lazy(async () => { await netWords(); return import('./parts/Dock') })
 const NavDrawer = lazy(() => import('./parts/NavDrawer'))
 // It also finds single settings, so it needs their words.
 const Bell = lazy(async () => { await Promise.all([bellWords(), pageWords()]); return import('./parts/Bell') })
@@ -37,6 +39,9 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
   const [more, setMore] = useState(false)
   const attention = useLive<Item[]>('/api/attention')
   const version = useLive<Version>('/api/version').data
+  const shells = useTerms().list.length > 0
+  // Locking or signing out takes this away, and the shells with it.
+  useEffect(() => clearTerms, [])
   const online = useSyncExternalStore(onConnection, () => navigator.onLine)
   const main = useRef<HTMLElement>(null)
   const { entry, child } = locate(url)
@@ -94,6 +99,7 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
           {version?.stale && <p role="alert" className="banner">{t('app.stale', { commit: version.commit, latest: version.latest })}</p>}
           {children}
         </main>
+        {shells && <Suspense fallback={null}><Dock /></Suspense>}
       </div>
 
       <nav className="tabbar" aria-label={t('app.bottomNav')}>

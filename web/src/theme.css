@@ -335,10 +335,25 @@ path.area{fill:var(--act);opacity:.16}
 .ekg .p95{stroke:var(--ink2);stroke-width:1;opacity:.45}
 .ekg .lost{stroke:var(--dng);stroke-width:2}
 .ekg .cursor{stroke:var(--line);stroke-width:1}
-.shellview{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--s1);color:var(--ink)}
-.shellview h2{margin:0;font-size:16px;font-weight:500}
+.dock{position:sticky;bottom:0;z-index:9;display:flex;flex-direction:column;background:var(--s1);color:var(--ink);border-top:1px solid var(--line);border-radius:0 0 18px 18px;min-height:0}
+.dock.full{position:fixed;inset:0;z-index:60;border:0;border-radius:0}
+.dockgrip{height:10px;cursor:ns-resize;touch-action:none;display:flex;justify-content:center;align-items:center}
+.dockgrip::after{content:'';width:44px;height:4px;border-radius:2px;background:var(--line)}
+.dockbar{display:flex;align-items:center;gap:4px;padding:4px 8px}
+.docktabs{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;align-items:center}
+.docktab{display:flex;align-items:center;border-radius:8px;border:1px solid transparent;flex:none}
+.docktab.on{border-color:var(--line);background:var(--bg)}
+.docktab .dead{opacity:.5;text-decoration:line-through}
+.dockbody{flex:1;min-height:0;position:relative;margin:0 8px 8px}
+.dock.min .dockbody{position:absolute;visibility:hidden;height:0;overflow:hidden}
+.termpane{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;visibility:hidden}
+.termpane.on{visibility:visible}
+.dock.min .termpane.on{visibility:hidden}
 .shellbox{flex:1;min-height:0;background:#000;padding:4px;border-radius:8px;overflow:hidden}
-.shellkeys{flex-wrap:wrap}
+.shellkeys{flex-wrap:nowrap;overflow-x:auto}
+.shellkeys>button{flex:none;white-space:nowrap}
+.hostmenu{display:flex;flex-wrap:wrap;gap:6px;padding:0 8px 8px}
+@media(min-width:801px) and (pointer:fine){.shellkeys{display:none}}
 .ekgread{font-family:var(--mono);font-size:12px}
 
 .anchor{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,8fr);gap:16px;align-items:start}
@@ -717,6 +732,8 @@ ul.plotlegend{list-style:none;margin:0;padding:0;font-size:var(--t-xs);font-vari
   .hero::after{background:linear-gradient(transparent 15%,rgba(3,7,26,.78) 62%)}
   .hero{margin:-8px -10px 0;min-height:320px;padding:20px 18px}
   .kpi strong{font-size:26px}
+  .dock{bottom:calc(60px + max(8px,env(safe-area-inset-bottom)));border-radius:0}
+  .column:has(>.dock)>main{padding-bottom:16px}
   .tabbar{display:flex;position:fixed;z-index:10;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--frame) 88%,transparent);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:4px 4px max(8px,env(safe-area-inset-bottom))}
   .tabbar a,.tabbar button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:0;font-size:12px;font-weight:500;color:var(--ink2);text-decoration:none;position:relative}
   .tabbar .ic{padding:3px 15px;width:52px;height:28px;border-radius:9px;transition:background-color .2s,color .2s}
