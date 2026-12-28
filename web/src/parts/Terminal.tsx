@@ -16,6 +16,7 @@ export default function Pane({ machine, ticket, shown, onEnd }: { machine: strin
   const box = useRef<HTMLDivElement>(null)
   const type = useRef<(s: string) => void>(() => {})
   const [ended, setEnded] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
   const focus = useRef<() => void>(() => {})
   const done = useRef(onEnd)
   done.current = onEnd
@@ -33,6 +34,7 @@ export default function Pane({ machine, ticket, shown, onEnd }: { machine: strin
     let why = ''
     const say = (m: object) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)) }
     type.current = (s) => { say({ d: toBase64(s) }); term.focus() }
+    ws.onopen = () => setOpen(true)
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as { d?: string; x?: string }
       if (m.d) term.write(fromBase64(m.d))
@@ -50,6 +52,7 @@ export default function Pane({ machine, ticket, shown, onEnd }: { machine: strin
   return (
     <div className={`termpane${shown ? ' on' : ''}`}>
       <div className="shellbox" ref={box} />
+      {!open && ended === null && <p className="m" role="status">{t('net.term.opening')}</p>}
       {ended !== null && <p className="m" role="status">{t('net.term.ended')}{ended && `: ${ended}`}</p>}
       <div className="row shellkeys">
         {KEYS.map(([label, key]) => <Button key={label} type="button" className="btn small" disabled={ended !== null} onClick={() => type.current(key)}>{label}</Button>)}
