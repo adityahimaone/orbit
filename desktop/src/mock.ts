@@ -31,6 +31,7 @@ const snapshot: Snapshot = {
     devices: { sources: [{ state: 'live', ok_at: now }], nodes: [{ name: 'Singapore', host: '', online: true, disk: 71 }, { name: 'Tokyo', host: '', online: true, disk: 38 }, { name: 'Germany', host: '', online: true, disk: 44 }, { name: 'MacBook', host: '', online: true, disk: null }, { name: 'Windows PC', host: '', online: false, disk: null }, { name: 'US sandbox', host: '', online: null, disk: null }] },
     apps: { up: 10, down: 1, unknown: 0, certs: [{ name: 'Notes', at: now + 6.5 * 86_400 }], sources: [{ state: 'live', ok_at: now }] },
   },
+  approvals: state === 'approval' ? [{ id: 'aaaaaaaaaaaa', agent: 'Muse', tool: 'vercel/deploy_project', dangerous: true, at: now - 60, until: now + 840, href: '/tools?approval=aaaaaaaaaaaa' }] : [],
   agents: {
     reviews: 1,
     asks: [{ run: 'r_1', card: 'c_3', board: 'b_1', title: 'Clean up old branches', harness: 'codex', at: now - 180, question: 'Which branch should this target?', why: 'Both exist, and the card names neither.', options: ['main', 'develop'], recommended: 'main', multiple: false, interview: false, rest: [] }],
@@ -39,7 +40,7 @@ const snapshot: Snapshot = {
 }
 if (state === 'empty') { snapshot.today = { ...snapshot.today!, items: [], total: 0 }; snapshot.hub = { ...snapshot.hub, needs: [], problems: 0 }; snapshot.agents = { asks: [], active: [], reviews: 0 } }
 
-const reach = ['', 'hidden', 'empty', 'news', 'focus', 'over', 'form'].includes(state) ? 'live' : state
+const reach = ['', 'hidden', 'empty', 'news', 'focus', 'over', 'form', 'approval'].includes(state) ? 'live' : state
 const read = !['stopped', 'paused', 'desk_off', 'starting', 'hidden'].includes(state)
 let view: View = {
   reach, hidden: state === 'hidden', read_at: reach === 'offline' ? now - 3000 : now - 20, counts: { today: 21, asks: 1, problems: state === 'empty' ? 0 : 2 }, snapshot: read ? snapshot : null,

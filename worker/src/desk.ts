@@ -4,6 +4,7 @@
 // not here, with one exception: answering a run of the owner. Offered answers come with "act",
 // the owner's own words are a step of their own, because they can tell an agent anything.
 import { snoozeFor, title } from './alerts.ts'
+import { deny, pending } from './approvals.ts'
 import { record } from './audit.ts'
 import { poke } from './board-hub.ts'
 import { apps } from './modules/apps.ts'
@@ -12,7 +13,7 @@ import { createCard, OWNER } from './modules/kanban.ts'
 import { decide, glance, timed, toCard } from './modules/today.ts'
 import type { Registry } from './registry.ts'
 import type { Asked } from './questions.ts'
-import { answerRun, overview, questions, stopRun } from './runs.ts'
+import { answerRun, ended, overview, questions, stopRun } from './runs.ts'
 import { itemPath } from '../../web/src/paths.ts'
 import { HttpError } from './util.ts'
 
@@ -23,6 +24,8 @@ export type DeskReply = { ok: true; result: unknown } | { ok: false; code: strin
 const DAY = 86_400
 /** A certificate that ends within this many days is worth a line. */
 const CERT_DAYS = 14
+/** For how long the end of a run is news. */
+const NEWS = 1800
 /** An unchanged Orbit is read again after this long, because time alone changes Today. */
 const REREAD = 60
 const CARD = /^c_[\w-]{11}$/
@@ -42,7 +45,8 @@ async function hubPart(reg: Registry, off: Set<string>, lang: Lang) {
     [Awaited<ReturnType<Registry['open']>>, { nodes: { name: string; online: boolean | null; disk_pct: number | null; host?: string }[]; sources: { state: string; ok_at: number }[] } | null, { monitors: { name: string; state: string; cert_expires: number | null }[]; sources: { state: string; ok_at: number }[] } | null]
   const soon = reg.now() + CERT_DAYS * DAY
   return {
-    needs: open.slice(0, 12).map((i) => ({ key: i.key, module: i.module, severity: i.severity, title: title(lang, i.code, JSON.stringify(i.params)), href: itemPath(i) })),
+    // The urgent ones first, so that none of them falls off the end.
+    needs: [...open.filter((i) => i.severity === 'danger'), ...open.filter((i) => i.severity !== 'danger')].slice(0, 12).map((i) => ({ key: i.key, module: i.module, severity: i.severity, title: title(lang, i.code, JSON.stringify(i.params)), href: itemPath(i) })),
     problems: open.length, urgent: open.filter((i) => i.severity === 'danger').length,
     devices: v && { nodes: v.nodes.map((n) => ({ name: n.name, host: n.host ?? '', online: n.online, disk: n.disk_pct })), sources: v.sources.map((s) => ({ state: s.state, ok_at: s.ok_at })) },
     apps: a && {
@@ -62,6 +66,7 @@ async function agentsPart(reg: Registry, machine: string) {
       options: r.question.options, recommended: r.question.recommended ?? '', multiple: !!r.question.multiple, more: r.question.more?.length ?? 0, rest: r.question.more ?? [], interview: r.interview,
     })),
     active: active.map((r) => ({ run: r.id, card: r.card_id, board: r.board_id, title: r.title, harness: r.harness, state: r.state, at: r.created_at, machine: r.machine_name, here: r.machine === machine })),
+    ended: (await ended(reg, reg.now() - NEWS)).map((r) => ({ run: r.id, card: r.card_id, board: r.board_id, title: r.title, harness: r.harness, state: r.state, at: r.ended_at })),
     reviews: waiting.filter((r) => r.status === 'review').length,
   }
 }
@@ -75,6 +80,7 @@ async function state(reg: Registry, machine: string, access: string, a: Args) {
     now, rev, access, origin: reg.env.ORBIT_ORIGIN,
     today: off.has('today') ? null : await glance(reg, lang),
     hub: await hubPart(reg, off, lang),
+    approvals: await pending(reg),
     agents: off.has('kanban') ? null : await agentsPart(reg, machine),
   }
 }
@@ -121,6 +127,8 @@ const writes: Record<string, { module?: string; about: (a: Args) => string; run:
       return { id: await answerRun(reg, OWNER, card, { answers: given.map((g) => [g.options.join(', '), g.words].filter(Boolean).join('. ')), enough: a.enough === true && q.interview }) }
     },
   },
+  // Only no. A yes needs the arguments in view and, for a dangerous tool, the passkey.
+  deny: { module: 'tools', about: (a) => text(a.approval, 20), run: (reg, a) => deny(reg, a.approval) },
   stop: { module: 'kanban', about: (a) => cardOf(a.card), run: (reg, a) => stopRun(reg, OWNER, cardOf(a.card)) },
 }
 

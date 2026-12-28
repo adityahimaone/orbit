@@ -11,6 +11,18 @@ pub struct Snapshot {
     pub today: Option<Today>,
     pub hub: Hub,
     pub agents: Option<Agents>,
+    pub approvals: Vec<Approval>,
+}
+
+/// A call of an agent that waits for a yes, without its arguments.
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct Approval {
+    pub id: String,
+    pub agent: String,
+    pub tool: String,
+    pub until: i64,
+    pub href: String,
 }
 
 #[derive(Deserialize, Default, Clone, Debug)]
@@ -68,6 +80,16 @@ impl Meeting {
 pub struct Hub {
     pub problems: usize,
     pub urgent: usize,
+    pub needs: Vec<Need>,
+}
+
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct Need {
+    pub key: String,
+    pub severity: String,
+    pub title: String,
+    pub href: String,
 }
 
 #[derive(Deserialize, Default, Clone, Debug)]
@@ -75,6 +97,8 @@ pub struct Hub {
 pub struct Agents {
     pub asks: Vec<Ask>,
     pub active: Vec<Run>,
+    /// Those that came to an end a short while ago.
+    pub ended: Vec<Run>,
 }
 
 #[derive(Deserialize, Default, Clone, Debug)]
@@ -104,6 +128,8 @@ impl Ask {
 #[derive(Deserialize, Default, Clone, Debug)]
 #[serde(default)]
 pub struct Run {
+    pub run: String,
+    pub state: String,
     pub card: String,
     pub board: String,
     pub title: String,

@@ -54,6 +54,31 @@ mod tests {
     }
 
     #[test]
+    fn tells_what_the_browser_would() {
+        let mut s = tests::snapshot();
+        s.approvals = serde_json::from_value(
+            serde_json::json!([{ "id": "a1", "agent": "Muse", "tool": "vercel/deploy", "until": 1100, "href": "/tools?approval=a1" }, { "id": "a2", "agent": "Muse", "tool": "x/y", "until": 1000 }]),
+        )
+        .unwrap();
+        s.hub.needs = serde_json::from_value(serde_json::json!([{ "key": "apps:down", "severity": "danger", "title": "Vault is down" }, { "key": "w", "severity": "warn", "title": "Old" }])).unwrap();
+        let agents = s.agents.as_mut().unwrap();
+        agents.asks.clear();
+        agents.ended = serde_json::from_value(serde_json::json!([{ "run": "r1", "card": "c_9", "board": "b", "title": "Tidy up", "harness": "codex", "state": "failed" }])).unwrap();
+        let (reach, here) = (Reach::Live, ["c_9".to_string()]);
+        let told = |s: &crate::model::Snapshot| {
+            let now = modules::Now { here: &here, ..tests::now(s, &reach) };
+            modules::notes(&Default::default(), &now).into_iter().map(|n| (n.id, n.title, n.keys.into_iter().map(|k| k.label).collect::<Vec<_>>().join(","))).collect::<Vec<_>>()
+        };
+        let line = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        let mut want =
+            vec![line("approval:a1", "Muse waits for your approval", "Review,Deny"), line("need:apps:down", "Something is broken", "Open"), line("ended:r1", "Codex failed", "Review,Open here")];
+        assert_eq!(told(&s), want);
+        s.access = "read".into();
+        want[0].2 = "Review".into();
+        assert_eq!(told(&s), want);
+    }
+
+    #[test]
     fn says_no_names_after_a_break() {
         let (s, reach) = (tests::snapshot(), Reach::Live);
         let set = Default::default();

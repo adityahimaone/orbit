@@ -4,7 +4,7 @@ import { cardPath, clock, filled, harness, mayWrite, pick, type Reply, stale, ur
 import { type Say, type Sub, useNow } from './Popover'
 import type { Ask, Asked, Exits, Source, Tree, View } from './types'
 import { Button, Chip, Dot, Icon, IconButton, type IconName, Line, Menu, Notice, Row, Section, Sure, Trouble } from './ui'
-import { problem, since, w } from './words'
+import { problem, since, span, w } from './words'
 
 const FEW = 4
 /** Whether at least one of the questions can be answered here. */
@@ -16,16 +16,29 @@ export function HubTab({ view, say, open }: { view: View; say: Say; open: (s: Su
   const os = about?.os ?? 'linux'
   if (view.settings.off.includes('hub')) return <Notice icon="home" title={t.modOff}><Button onClick={() => tell('window', { page: 'modules' })}>{t.turnOn}</Button></Notice>
   const live = view.reach === 'live', write = mayWrite(view)
-  const { needs, problems, devices, apps } = s.hub, a = s.agents
+  const { problems, devices, apps } = s.hub, a = s.agents
+  const waits = (s.approvals ?? []).filter((x) => x.until > now)
+  // Orbit lists those among the problems too.
+  const needs = urgentFirst(s).filter((n) => !waits.length || !n.key.startsWith('tools:approval:'))
   const act = (op: string, args: object, done: string) => { call<{ queued?: boolean }>('act', { op, args }).then((r) => say(r.queued ? t.kept : done), (e) => say(problem(String(e)))) }
   const more = (n: number, to: string) => n > 0 && <button type="button" className="link" onClick={() => tell('go', { to })}>{t.more(n)}</button>
   const runs = view.link?.runs.length ?? 0
   const online = devices?.nodes.filter((d) => d.online).length ?? 0
   return (
     <>
+      {waits.length > 0 && (
+        <Section title={t.approvals} side={more(waits.length - FEW, '/tools')}>
+          {waits.slice(0, FEW).map((x) => (
+            <Row key={x.id} icon="shield" tone={x.dangerous ? 'dng' : 'act'} title={x.tool} note={<><span className={x.dangerous ? 'dng' : 'act'}>{x.dangerous ? t.risky : t.waitsForYou}</span>, {x.agent}, {t.endsIn(span(Math.max(1, Math.floor((x.until - now) / 60))))}</>}>
+              {write && live && <Sure small label={t.deny} sure={t.denySure} onYes={() => act('deny', { approval: x.id }, t.denied)} />}
+              <Button small tone="primary" onClick={() => tell('go', { to: x.href })}>{t.review}</Button>
+            </Row>
+          ))}
+        </Section>
+      )}
       <Section title={t.needs} side={more(problems - Math.min(FEW, needs.length), '/')}>
         {needs.length === 0 && <p className="n">{t.noNeeds}</p>}
-        {urgentFirst(s).slice(0, FEW).map((n) => (
+        {needs.slice(0, FEW).map((n) => (
           <Row key={n.key} icon={n.severity === 'danger' ? 'fail' : 'alert'} tone={n.severity === 'danger' ? 'dng' : 'wrn'} title={n.title} note={<span className={n.severity === 'danger' ? 'dng' : 'wrn'}>{n.severity === 'danger' ? t.urgent : t.warn}</span>}>
             {write && <IconButton label={`${t.snooze}: ${n.title}`} icon="clock" onClick={() => act('snooze', { key: n.key }, t.snoozed)} />}
             <Button small onClick={() => tell('go', { to: n.href })}>{t.open}</Button>

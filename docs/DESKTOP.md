@@ -52,7 +52,9 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
 - **Focus**: a timer for one item of Today, in the popover, the status bar and the Touch Bar. It pauses during sleep. Orbit gets the
   key of the item and the minutes. After three finished items of one sort, Today plans with their median instead of its guess. A
   size on the card (`2h`) wins.
-- **Notifications** for a question, a meeting, a change of `link.json`, a new version and the end of the timer, with buttons.
+- **Approvals**: a call of an agent that waits for a yes shows in Hub, the status bar and the Touch Bar, with the agent and the tool but
+  without its arguments. Deny works from the app. A yes is given in Orbit, where the arguments are.
+- **Notifications** for an approval, a question, a run that ended, an urgent problem, a meeting, a change of `link.json`, a new version and the end of the timer, with buttons.
   While titles are hidden they name nothing. If the browser on the same computer has Orbit's notifications too, you get both:
   turn that device off in Orbit.
 - **Selected text** (off by default): the key for a new card brings the selected text along. A Mac asks for Accessibility access,

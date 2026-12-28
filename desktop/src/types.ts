@@ -14,6 +14,8 @@ export type Ask = Asked & {
   rest: Asked[]; interview: boolean
 }
 export type Run = { run: string; card: string; board: string; title: string; harness: string; state: string; at: number; machine: string; here: boolean }
+/** A call of an agent that waits for a yes. Its arguments are shown in Orbit only. */
+export type Approval = { id: string; agent: string; tool: string; dangerous: boolean; at: number; until: number; href: string }
 export type Need = { key: string; module: string; severity: 'danger' | 'warn'; title: string; href: string }
 export type Today = {
   phase: 'morning' | 'day' | 'evening'; hours: [number, number]; total: number; plan: { blocks: Block[]; overflow: string[]; free: number; need: number }
@@ -24,7 +26,7 @@ export type Hub = {
   devices: { nodes: { name: string; host: string; online: boolean | null; disk: number | null }[]; sources: Source[] } | null
   apps: { up: number; down: number; unknown: number; certs: { name: string; at: number }[]; sources: Source[] } | null
 }
-export type Snapshot = { now: number; access: 'read' | 'write' | 'words'; origin: string; today: Today | null; hub: Hub; agents: { asks: Ask[]; active: Run[]; reviews: number } | null }
+export type Snapshot = { now: number; access: 'read' | 'write' | 'words'; origin: string; today: Today | null; hub: Hub; agents: { asks: Ask[]; active: Run[]; reviews: number } | null; approvals?: Approval[] }
 export type Tree = { card: string; workspace: string; branch: string; dir: string; changed: number }
 export type Settings = {
   lang: 'en' | 'id'; theme: 'system' | 'dark' | 'light'; hotkey: string; hide_after: number; off: string[]; editor: string; terminal: string; touch_always: boolean; keep: boolean; selection: boolean

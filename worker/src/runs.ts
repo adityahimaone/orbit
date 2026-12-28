@@ -109,6 +109,10 @@ export async function overview(reg: Registry) {
   return { waiting, active, recent: (await list(`r.state NOT IN ${ACTIVE}`)).filter((r) => !held.has(r.id)) }
 }
 
+/** Runs that came to an end since then without a question, and whose cards the owner has not touched. */
+export const ended = async (reg: Registry, since: number) => (await reg.db.prepare(`${LISTED.replace('r.question,', 'r.question, r.ended_at,')} WHERE b.archived_at = 0 AND r.state IN ('done', 'failed') AND r.question = '' AND r.ended_at > ?
+  AND c.status IN ('review', 'failed') AND ${NEWEST} ORDER BY r.ended_at DESC LIMIT 5`).bind(since).all<Listed & { ended_at: number }>()).results
+
 /** How far back the counts of a harness look. */
 const COUNTED = 30 * 86_400
 

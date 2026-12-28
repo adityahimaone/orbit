@@ -153,6 +153,41 @@ describe('what it does', () => {
     expect(await code('focus', { key: 'card:c_00000000000', started: at, minutes: 5, done: true })).toBe('not_found')
   })
 
+  it('shows approvals without their arguments, and may only say no', async () => {
+    const at = Math.floor(h.clock.now / 1000)
+    await h.db.prepare("INSERT INTO agents (id, name, token_hash, created_at) VALUES ('muse', 'Muse', 'h', 1)").run()
+    const add = (id: string, until: number) => h.db.prepare("INSERT INTO approvals (id, agent, connection, tool, hash, url, args_hash, secret, nonce, key_id, created_at, expires_at, caution) VALUES (?,'muse','vercel','deploy','h','u','ah','SEALED','n','k',?,?,0)").bind(id, at, until).run()
+    await add('aaaaaaaaaaaa', at + 600)
+    await add('bbbbbbbbbbbb', at)
+    const { approvals } = (await ask('state')).result
+    expect(approvals).toEqual([{ id: 'aaaaaaaaaaaa', agent: 'Muse', tool: 'vercel/deploy', dangerous: false, at, until: at + 600, href: '/tools?approval=aaaaaaaaaaaa' }])
+    await allow('read')
+    expect(await code('deny', { approval: 'aaaaaaaaaaaa' })).toBe('desk_read_only')
+    await allow('write')
+    for (const op of ['approve', 'approval']) expect(await code(op, { approval: 'aaaaaaaaaaaa' })).toBe('invalid_input')
+    for (const approval of ["x' OR 1", '', 5]) expect(await code('deny', { approval })).toBe('invalid_input')
+    expect((await ask('deny', { approval: 'aaaaaaaaaaaa', approve: true })).ok).toBe(true)
+    expect(await h.db.prepare("SELECT state, secret FROM approvals WHERE id = 'aaaaaaaaaaaa'").first()).toEqual({ state: 'denied', secret: '' })
+    expect((await log()).at(-1)).toMatchObject({ actor: 'desktop:mac', action: 'desk.deny', target: 'aaaaaaaaaaaa' })
+    expect(await code('deny', { approval: 'aaaaaaaaaaaa' })).toBe('approval_gone')
+    expect(await code('deny', { approval: 'bbbbbbbbbbbb' })).toBe('approval_gone')
+  })
+
+  it('tells for a while that a run ended', async () => {
+    const { card, run } = await asking('Ended', { question: 'x', options: [] })
+    const at = Math.floor(h.clock.now / 1000)
+    const ended = async (state: string, status: string, when: number, question = '') => {
+      await h.db.batch([h.db.prepare('UPDATE runs SET state = ?, ended_at = ?, question = ? WHERE id = ?').bind(state, when, question, run), h.db.prepare('UPDATE cards SET status = ? WHERE id = ?').bind(status, card)])
+      return ((await ask('state')).result.agents.ended as { run: string; state: string }[]).filter((r) => r.run === run).map((r) => r.state)
+    }
+    expect(await ended('done', 'review', at - 60)).toEqual(['done'])
+    expect(await ended('failed', 'failed', at - 60)).toEqual(['failed'])
+    expect(await ended('stopped', 'todo', at - 60)).toEqual([])
+    expect(await ended('done', 'done', at - 60)).toEqual([]) // looked at already
+    expect(await ended('done', 'review', at - 1801)).toEqual([])
+    expect(await ended('done', 'waiting_input', at - 60, '{"question":"x","options":[]}')).toEqual([])
+  })
+
   it('reads again only when something changed or a minute passed', async () => {
     const first = (await ask('state')).result
     expect((await ask('state', { rev: first.rev, at: first.now })).result).toEqual({ same: true, now: first.now })
