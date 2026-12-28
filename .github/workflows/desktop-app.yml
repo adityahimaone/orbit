@@ -46,8 +46,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: mac, files: dmg/*.dmg, link: orbit-link-aarch64-apple-darwin }
-          - { os: windows-latest, name: windows, files: nsis/*.exe, link: orbit-link-x86_64-pc-windows-msvc.exe }
+          # An Intel runner builds the app for Apple silicon: GitHub is often out of ARM Macs for free repositories.
+          - { os: macos-26-intel, name: mac, target: aarch64-apple-darwin, arch: arm64, ext: '', files: dmg/*.dmg }
+          - { os: windows-latest, name: windows, target: x86_64-pc-windows-msvc, arch: amd64, ext: .exe, files: nsis/*.exe }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -66,21 +67,22 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: desktop/pnpm-lock.yaml
-      - run: rustup update --no-self-update stable && rustup default stable && rustup component add clippy
+      - run: rustup update --no-self-update stable && rustup default stable && rustup component add clippy && rustup target add ${{ matrix.target }}
       - run: pnpm install --frozen-lockfile && pnpm test && pnpm build
       - run: cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
         working-directory: desktop/src-tauri
       # Orbit Link comes inside the app. It says when its own code changed last, so that the app offers it only when it is newer.
       - run: |
           built=$(git log -1 --format=%ct -- cmd/orbit-link internal go.mod)
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/adityahimaone/orbit/internal/link.built=$built" -o "desktop/src-tauri/binaries/${{ matrix.link }}" ./cmd/orbit-link
-          echo '{"op":"version"}' | "desktop/src-tauri/binaries/${{ matrix.link }}" desk | grep "$built"
+          file="desktop/src-tauri/binaries/orbit-link-${{ matrix.target }}${{ matrix.ext }}"
+          CGO_ENABLED=0 GOARCH=${{ matrix.arch }} go build -trimpath -ldflags="-s -w -X github.com/adityahimaone/orbit/internal/link.built=$built" -o "$file" ./cmd/orbit-link
+          grep -aq "$built" "$file"
         working-directory: .
-      - run: pnpm tauri build --config src-tauri/tauri.release.conf.json -- --locked
+      - run: pnpm tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json -- --locked
       - uses: actions/upload-artifact@v4
         with:
           name: orbit-desktop-${{ matrix.name }}
-          path: desktop/src-tauri/target/release/bundle/${{ matrix.files }}
+          path: desktop/src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.files }}
           if-no-files-found: error
 
   release:
