@@ -2,55 +2,10 @@
  * Orbit design system. A near-black frame holds one inset panel; cards have a double edge (bezel and well);
  * blue is the only accent and rust means trouble. Dark is the main theme, light uses the same roles.
  */
+@import './tokens.css';
 @font-face{font-family:'Inter Tight';src:url('@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2') format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Geist Mono';src:url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2');font-weight:100 900;font-display:swap}
-:root{
-  --frame:#121318;--bg:#0B0C10;--s0:#0B0C10;--s1:#121318;--s2:#1D1E26;--ink:#fff;--ink2:#A6A9B2;--ink3:#898C97;--line:#1F2027;--line2:#30323D;
-  --act:#2C4CFD;--act2:#5B78FF;--actink:#9DB1FF;--onact:#fff;--tint:#0E1540;--glow:rgba(44,76,253,.55);
-  --ok:#4CC38A;--wrn:#F0A04B;--dng:#E5674B;--ondng:#17100E;--dngink:#EE8C74;--dngtint:#2A110B;--land:#49527E;
-  --ch-muted:#5A6079;--ch-track:#1D1E26;--g-infra:#5B78FF;--g-data:#12A5B8;--g-agents:#9B6BF2;--g-work:#E0559A;
-  --cal-0:#5B78FF;--cal-1:#16B8CC;--cal-2:#A77BF6;--cal-3:#EC63A4;--cal-4:#F0A04B;--cal-5:#4CC38A;--cal-c:var(--cal-0);
-  --chart-positive:var(--ok);--chart-negative:var(--dng);
-  --chart-background:var(--card);--chart-foreground:var(--ink);--chart-foreground-muted:var(--ink2);--chart-label:var(--ink3);
-  --chart-grid:var(--line);--chart-brush-border:var(--line);--chart-crosshair:var(--ink2);
-  --chart-tooltip-background:var(--s2);--chart-tooltip-foreground:var(--ink);--chart-tooltip-muted:var(--ink2);
-  --chart-indicator-color:var(--ink);--chart-indicator-secondary-color:var(--s0);
-  --chart-marker-background:var(--s1);--chart-marker-border:var(--line2);--chart-marker-foreground:var(--ink);
-  --chart-marker-badge-background:var(--ink);--chart-marker-badge-foreground:var(--s0);
-  --chart-segment-background:color-mix(in srgb,var(--ink2) 10%,transparent);--chart-segment-line:var(--line2);
-  --chart-link:var(--ink3);
-  --bklit-font-mono:var(--mono);--bklit-radius-lg:var(--r-sm);--bklit-radius-xl:var(--r-md);
-  --bklit-background:var(--card);--bklit-foreground:var(--ink);--bklit-card:var(--card);--bklit-card-foreground:var(--ink);
-  --bklit-popover:var(--s2);--bklit-popover-foreground:var(--ink);--bklit-muted:var(--s2);--bklit-muted-foreground:var(--ink2);--bklit-border:var(--line);--bklit-ring:var(--act2);
-  --legend:var(--card);--legend-foreground:var(--ink);--legend-muted:var(--s1);--legend-muted-foreground:var(--ink2);--legend-track:var(--s2);
-  --shadow:0 24px 60px -12px rgba(0,0,0,.8),0 0 0 1px var(--line2);--edge:0 1px 2px rgba(0,0,0,.3),0 0 0 1px var(--line);
-  --metal:linear-gradient(160deg in oklab,#fff 0%,#b7b9c1 26%,#f7f7f9 48%,#9a9ca5 72%,#e3e4e8 100%);
-  --r-sm:8px;--r-md:12px;--r-lg:16px;--r-full:99px;
-  --card:#121318;--pad:20px;--row:46px;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:28px;
-  --t-xs:12px;--t-sm:13px;--t-md:14px;--t-lg:16px;--t-xl:24px;--t-2xl:32px;--page:1440px;
-  --sans:'Inter Tight',system-ui,sans-serif;--mono:'Geist Mono',ui-monospace,Menlo,monospace;
-  --out:cubic-bezier(.23,1,.32,1);--glide:cubic-bezier(.77,0,.175,1);--move:250ms;
-  --spring:linear(0,.5737 7.6%,.8382 11.87%,.9463 14.19%,1.0292 16.54%,1.0886 18.97%,1.1258 21.53%,1.1424 24.48%,1.1366 27.86%,1.0507 38.62%,.9995 46.99%,.9842 58.77%,1.0011 81.26%,1);
-  color-scheme:dark}
-:root[data-th=siang]{
-  --card:#fff;--frame:#E8EAF1;--bg:#F8F9FC;--s0:#fff;--s1:#EEF0F6;--s2:#E1E4EE;--ink:#0B0C10;--ink2:#4C505E;--ink3:#626675;--line:#DADDE8;--line2:#C3C8D8;
-  --act2:#4A68FF;--actink:#1F39CC;--tint:#DFE5FF;--glow:rgba(44,76,253,.35);
-  --ok:#14804E;--wrn:#9A5B00;--dng:#C2401F;--ondng:#FFF;--dngink:#A83517;--dngtint:#FBE3DC;--land:#A9AFC2;
-  --ch-muted:#8A91A8;--ch-track:#E1E4EE;--g-infra:#2C4CFD;--g-data:#0891A5;--g-agents:#6D28D9;--g-work:#B81F6E;
-  --cal-0:#2C4CFD;--cal-1:#088B9E;--cal-2:#6D28D9;--cal-3:#C22574;--cal-4:#B4690E;--cal-5:#14804E;
-  --shadow:0 24px 60px -16px rgba(20,26,60,.35),0 0 0 1px var(--line2);--edge:0 1px 2px rgba(20,26,60,.06),0 0 0 1px var(--line);color-scheme:light}
-/* Each feature group has one colour, and its parts are shades of it. Green, amber and red are for status only. */
-/* One colour per coding assistant, after its logo. Black and white logos get shades of grey. */
-:root,[data-group]{--agent-claude:#D97757;--agent-dsh:#4D6BFE;--agent-antigravity:#00B95C;--agent-codex:#A59BFF;--agent-muse:#19A7FF;--agent-githubCopilot:#8C48FF;
-  --agent-commandcode:var(--ink);--agent-grok:color-mix(in oklab,var(--ink) 72%,var(--card));--agent-cursor:color-mix(in oklab,var(--ink) 56%,var(--card));--agent-opencode:var(--ch-muted);--agent-pi:color-mix(in oklab,var(--ink) 34%,var(--card));--agent-other:var(--ch-muted)}
 .agent .brandmark svg{fill:var(--agent)}
-:root,[data-group]{--g:var(--g-infra);
-  --g1:var(--g);--g2:color-mix(in oklab,var(--g) 58%,var(--ink));--g3:color-mix(in oklab,var(--g) 58%,var(--card));--g4:color-mix(in oklab,var(--g) 34%,var(--card));
-  --chart-1:var(--g1);--chart-2:var(--g2);--chart-3:var(--g3);--chart-4:var(--g4);--chart-5:var(--ch-muted);--chart-line-primary:var(--g1);--chart-line-secondary:var(--g2);--chart-link-active:var(--g1)}
-[data-group=data]{--g:var(--g-data)}
-[data-group=agents]{--g:var(--g-agents)}
-[data-group=work]{--g:var(--g-work)}
-:root[data-density=padat]{--pad:14px;--row:36px;--sp-4:12px;--sp-5:16px;--sp-6:20px}
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 body{margin:0;background:var(--frame);color:var(--ink);font:400 14px/1.45 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 ::selection{background:var(--act);color:#fff}

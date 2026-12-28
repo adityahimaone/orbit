@@ -376,6 +376,8 @@ Only on your own computer, never on one from the office. The program runs as you
 
 While the computer sleeps, its servers show as offline and calls to them fail at once.
 
+The app for the status bar is described in [DESKTOP.md](DESKTOP.md). It needs version 5.
+
 #### T3 Code
 
 Orbit shows the threads of [T3 Code](https://t3.codes) on your computer, and starts, messages and stops them. It uses T3 Code's own

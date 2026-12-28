@@ -25,6 +25,8 @@ export async function lockEverything(reg: Registry) {
     reg.db.prepare('DELETE FROM pin'),
     // A lost phone must not go on showing what happens here.
     reg.db.prepare('DELETE FROM push_devices'),
+    // Nor a lost laptop. Each computer has to be allowed again.
+    reg.db.prepare("UPDATE machines SET desk = ''"),
     // An answer that was given but not used yet does not count any more either.
     reg.db.prepare("UPDATE approvals SET state = 'denied', secret = '' WHERE state IN ('pending', 'approved')"),
   ])

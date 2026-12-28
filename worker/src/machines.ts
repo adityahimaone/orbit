@@ -7,7 +7,7 @@ import { McpError } from './mcp.ts'
 import type { Registry, Write } from './registry.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 
-type Machine = { id: string; name: string; public_key: string; enabled: number; version: string; offers: string; signed_at: number; seen_at: number; created_at: number }
+type Machine = { id: string; name: string; public_key: string; enabled: number; version: string; desk: string; offers: string; signed_at: number; seen_at: number; created_at: number }
 
 const MAX_MACHINES = 8
 const CLOCK = 5 * 60_000
@@ -71,7 +71,7 @@ const online = async (reg: Registry, m: Machine) => {
 export async function listMachines(reg: Registry, connections: { id: string; url: string }[]) {
   const { results } = await reg.db.prepare('SELECT * FROM machines ORDER BY name').all<Machine>()
   return Promise.all(results.map(async (m) => ({
-    id: m.id, name: m.name, enabled: !!m.enabled, version: m.version, seen_at: m.seen_at, created_at: m.created_at, online: await online(reg, m),
+    id: m.id, name: m.name, enabled: !!m.enabled, version: m.version, desk: m.desk, seen_at: m.seen_at, created_at: m.created_at, online: await online(reg, m),
     servers: (JSON.parse(m.offers) as Offer[]).map((o) => {
       const c = used(connections, m.id, o.name)
       return { ...o, connection: c?.id ?? null, changed: !!c && c.url !== address(m.id, o) }
@@ -118,6 +118,21 @@ export const machineWrites = (sync: (reg: Registry, id: string) => Promise<void>
     await one(reg, id)
     await reg.db.prepare('UPDATE machines SET enabled = 0 WHERE id = ?').bind(id).run()
     await hangUp(reg, id)
+    return ok()
+  } },
+  // The desktop app shows what is in Orbit without signing in, so allowing it needs the passkey. Taking it back does not.
+  { method: 'PUT', path: new RegExp(`^machines/${ID}/desk$`), own: true, fresh: true, run: async (reg, [id], req) => {
+    const { access } = await body(req)
+    if (access !== 'read' && access !== 'write') throw new HttpError(400, 'invalid_input')
+    await one(reg, id)
+    await record(reg.db, reg.now(), 'owner', 'tools.machine_desk', `${id}: ${access}`)
+    await reg.db.prepare('UPDATE machines SET desk = ? WHERE id = ?').bind(access, id).run()
+    return ok()
+  } },
+  { method: 'DELETE', path: new RegExp(`^machines/${ID}/desk$`), own: true, run: async (reg, [id]) => {
+    await one(reg, id)
+    await record(reg.db, reg.now(), 'owner', 'tools.machine_desk', `${id}: off`)
+    await reg.db.prepare("UPDATE machines SET desk = '' WHERE id = ?").bind(id).run()
     return ok()
   } },
   { method: 'DELETE', path: new RegExp(`^machines/${ID}$`), own: true, run: async (reg, [id]) => {

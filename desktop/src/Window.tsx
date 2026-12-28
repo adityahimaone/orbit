@@ -1,0 +1,190 @@
+import { type ReactNode, useEffect, useState } from 'react'
+import { Badge } from '../../web/src/Logo'
+import { call, on, tell, useAbout, useDoing } from './api'
+import { diff } from './logic'
+import { useNow } from './Popover'
+import type { About, Settings, View, Waiting } from './types'
+import { Button, Chip, Choice, Dot, Icon, type IconName, Kbd, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
+import { problem, since, span, w } from './words'
+
+const PAGES = ['computer', 'changes', 'modules', 'touchbar', 'general'] as const
+type Page = (typeof PAGES)[number]
+const ICON: Record<Page, IconName> = { computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
+
+type Shared = { view: View; about: About | null; reread: () => void }
+
+export function Main({ view }: { view: View }) {
+  const t = w()
+  const [page, go] = useState<Page>(() => asPage(new URLSearchParams(location.search).get('page')))
+  const [about, reread] = useAbout()
+  useEffect(() => on<string>('page', (p) => go(asPage(p))), [])
+  const shared = { view, about, reread }
+  const Body = { computer: Computer, changes: Changes, modules: Modules, touchbar: Touch, general: General }[page]
+  return (
+    <div className="main">
+      <nav aria-label={t.settings}>
+        <div className="brand"><Badge size={24} /><span>{'Orbit'}</span></div>
+        {PAGES.filter((p) => p !== 'touchbar' || about?.os === 'macos').map((p) => (
+          <button key={p} type="button" aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}><Icon name={ICON[p]} size={17} /><span className="fill">{t[p]}</span>{p === 'changes' && view.link?.waiting && <span className="count">{'1'}</span>}</button>
+        ))}
+        <span className="fill" />
+        <div className="state"><Dot tone={view.link?.connected ? 'ok' : view.link ? 'wrn' : 'dng'} />{view.link?.connected ? t.connected : view.reach === 'starting' ? t.reading : t.notConnected}</div>
+      </nav>
+      <main key={page}><Body {...shared} /></main>
+    </div>
+  )
+}
+
+const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
+const Fact = ({ label, value, note, children }: { label: string; value: ReactNode; note?: ReactNode; children?: ReactNode }) => <div className="fact"><dt>{label}</dt><dd><div>{value}</div>{note && <div className="n">{note}</div>}</dd>{children}</div>
+
+function Computer({ view, about }: Shared) {
+  const t = w(), now = useNow(), l = view.link
+  const { busy, error, run } = useDoing()
+  const [log, setLog] = useState<string[] | null>(null)
+  const [said, say] = useState('')
+  const up = !!l
+  useEffect(() => {
+    if (!up) return
+    const read = () => { call<{ lines: string[] }>('local', { op: 'log', args: {} }).then((r) => setLog(r.lines), () => setLog([])) }
+    read()
+    const x = setInterval(read, 5000)
+    return () => clearInterval(x)
+  }, [up])
+  const local = (op: string) => run(op, () => call('local', { op, args: {} }))
+  if (view.reach === 'starting') return <Skeleton />
+  if (!l) return <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={error && (error === 'stopped' ? t.stillDown : problem(error))}><Button tone="primary" busy={!!busy} onClick={() => run('start', async () => { await call('start'); await call('local', { op: 'log', args: {} }) })}>{t.start}</Button></Notice>
+  const access = view.snapshot?.access
+  const refused = !['live', 'offline', 'paused', 'starting', 'stopped'].includes(view.reach)
+  return (
+    <>
+      <Head title={l.host} text={t.shares}>
+        <Button icon="sync" busy={busy === 'restart'} onClick={async () => { if (await local('restart')) { say(t.restarted); setTimeout(() => say(''), 4000) } }}>{t.restart}</Button>
+        <Button busy={busy === 'pause' || busy === 'resume'} onClick={() => local(l.paused ? 'resume' : 'pause')}>{l.paused ? t.resume : t.pause}</Button>
+      </Head>
+      <div className="pad"><Trouble text={error && problem(error)} /><div role="status" className="n">{said}</div></div>
+      <dl className="pad">
+        <Fact label={t.connection} value={l.paused ? t.paused : l.connected ? t.connectedFor(since(l.since, now)) : t.waitsFor(since(l.since, now))} note={l.connected || l.paused ? undefined : t.trying} />
+        <Fact label={t.access} value={access === 'write' ? t.accessWrite : access === 'read' ? t.accessRead : refused ? problem(view.reach) : t.accessNone} note={t.accessNote}>{l.origin && <Button small icon="external" onClick={() => tell('go', { to: '/tools/computers' })}>{t.change}</Button>}</Fact>
+        <Fact label={t.shared} value={t.sharedCount(l.workspaces?.length ?? 0, l.servers ?? 0, l.terminals ?? 0)} note={t.fromFile} />
+        <Fact label={t.stay} value={view.settings.off.includes('awake') ? t.stayOff : t.stayOn} note={t.stayNote(l.runs.length)} />
+        <Fact label={t.version} value={t.versions(about?.version ?? '', l.version)}><Button small icon="external" onClick={() => tell('go', { to: 'https://github.com/adityahimaone/orbit/releases' })}>{t.releases}</Button></Fact>
+      </dl>
+      <div className="log" role="log" aria-label={t.log} tabIndex={0}>{log === null ? '' : log.length ? [...log].reverse().map((x, i) => <div key={i}>{x}</div>) : t.noLog}</div>
+    </>
+  )
+}
+
+function Changes({ view, about }: Shared) {
+  const t = w(), now = useNow()
+  const [c, set] = useState<Waiting | null | undefined>()
+  const [said, say] = useState('')
+  const { busy, error, run } = useDoing()
+  const waiting = view.link?.waiting
+  useEffect(() => { call<Waiting | null>('local', { op: 'changes', args: {} }).then(set, () => set(null)) }, [waiting])
+  if (c === undefined) return <Skeleton />
+  if (!c) return <Notice icon="code" title={said || t.noChanges} text={t.noChangesText} />
+  const lines = diff(c.before, c.after)
+  const plus = lines.filter((l) => l?.sign === '+').length, minus = lines.filter((l) => l?.sign === '-').length
+  const settle = async (op: 'apply' | 'discard') => { if (await run(op, () => call('local', { op, args: { hash: c.hash } }))) { say(op === 'apply' ? t.applied : t.discarded); set(null) } }
+  const names = (c.changes ?? []).map((x) => `${t.kind[x.kind]} ${t.part[x.part] ?? x.part}${x.name ? ` ${x.name}` : ''}`)
+  return (
+    <>
+      <Head title={names.length === 1 ? names[0] : t.changesTitle} text={t.asked(since(c.at, now))} />
+      <div className="grow">
+        {names.length > 1 && <ul className="names">{names.map((n) => <li key={n}>{n}</li>)}</ul>}
+        {c.problem ? <div className="alert dng"><Icon name="fail" /><div><strong>{t.noFit}</strong><div>{c.problem}</div></div></div>
+          : c.changes?.some((x) => x.opens) && <div className="alert wrn"><Icon name="alert" /><div><strong>{t.opens}</strong><div>{t.opensText}</div></div></div>}
+        <div className="diff" role="region" aria-label={t.whole} tabIndex={0}>
+          <header><span>{t.whole}</span><span>{[plus && t.added(plus), minus && t.removed(minus)].filter(Boolean).join(', ')}</span></header>
+          <pre>{lines.map((l, i) => (l ? <div key={i} className={l.sign === '+' ? 'plus' : l.sign === '-' ? 'minus' : ''}><span>{l.sign}</span>{l.text}</div> : <div key={i} className="gap">{'⋯ '}{t.skipped}</div>))}</pre>
+        </div>
+      </div>
+      <Trouble text={error && problem(error)} />
+      <footer className="decide">
+        <Sure label={t.discard} sure={t.discardSure} busy={busy === 'discard'} onYes={() => settle('discard')} /><span className="fill" />
+        <Button onClick={() => tell('close')}>{t.later}</Button>{!c.problem && <Button tone="primary" icon="key" busy={busy === 'apply'} onClick={() => settle('apply')}>{t.apply[about?.os ?? 'linux']}</Button>}
+      </footer>
+    </>
+  )
+}
+
+/** Saves a part of the settings and keeps the code when that fails. */
+function useSettings({ view, reread }: Shared) {
+  const doing = useDoing()
+  const save = async (part: Partial<Settings>) => { await doing.run('save', () => call('save', { settings: { ...view.settings, ...part } })); reread() }
+  return { s: view.settings, save, error: doing.error && problem(doing.error) }
+}
+
+const MODULE_ICON: Record<string, IconName> = { today: 'today', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
+
+function Modules(p: Shared) {
+  const t = w(), { s, save, error } = useSettings(p)
+  const toggle = (id: string, on: boolean) => save({ off: on ? s.off.filter((x) => x !== id) : [...s.off, id] })
+  return (
+    <>
+      <Head title={t.modules} text={t.modulesText} />
+      <div className="pad"><Trouble text={error} />
+        {p.about?.modules.map((m) => {
+          const [name, text] = t.module[m.id] ?? [m.id, '']
+          return <div className="module" key={m.id}><Icon name={MODULE_ICON[m.id] ?? 'plug'} size={19} /><div className="words"><div className="t">{name}</div><div className="n">{text}</div></div><Chip tone={m.scope === 'access' || m.scope === 'private' ? 'wrn' : ''}>{t.scope[m.scope]}</Chip><Switch label={name} on={!s.off.includes(m.id)} onChange={(on) => toggle(m.id, on)} /></div>
+        })}
+      </div>
+    </>
+  )
+}
+
+const Setting = ({ label, note, children }: { label: string; note?: string; children: ReactNode }) => <div className="module"><div className="words"><div className="t">{label}</div>{note && <div className="n">{note}</div>}</div>{children}</div>
+
+function Touch(p: Shared) {
+  const t = w(), { s, save, error } = useSettings(p)
+  const touch = p.about?.touch
+  if (!touch) return <Skeleton />
+  if (!touch.model) return <Notice icon="side" title={t.noTouch} text={t.noTouchText} />
+  const on = !s.off.includes('touchbar'), web = t.web.do
+  // The same words as in src-tauri/src/modules, with made-up titles left out.
+  const keys = [[], [t.openHere, web.later, web.tomorrow, t.plusCard, t.hub], [t.join], ['main', 'develop', t.open], [t.open, t.holdStop]]
+  return (
+    <>
+      <Head title={t.touchbar} text={t.touchText} />
+      <div className="pad"><Trouble text={error} />
+        <Setting label={t.touchbar}><Switch label={t.touchbar} on={on} onChange={(x) => save({ off: x ? s.off.filter((m) => m !== 'touchbar') : [...s.off, 'touchbar'] })} /></Setting>
+        <Setting label={t.always} note={touch.strip ? t.alwaysNote : t.noStrip}><Switch label={t.always} on={s.touch_always && touch.strip} disabled={!on || !touch.strip} onChange={(x) => save({ touch_always: x })} /></Setting>
+        {t.bars.map(([name, text], i) => (
+          <div className="bar" key={name}><div><strong>{name}</strong> <span className="n">{text}</span></div>
+            <div className="strip-view" aria-hidden="true"><Kbd keys="esc" /><span className="fill" />{i === 0 ? <kbd className="blue"><Badge size={16} />{p.view.counts.today || 3}</kbd> : keys[i].map((k, j) => <kbd key={k} className={i === 4 ? (j ? 'hold' : '') : j === 0 ? 'blue' : ''}>{k}</kbd>)}</div>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
+const HOTKEYS = ['Ctrl+Alt+O', 'Ctrl+Alt+Space', 'CmdOrCtrl+Shift+Space', '']
+const HIDE = [60, 300, 900, 1800, 0]
+
+function General(p: Shared) {
+  const t = w(), { s, save, error } = useSettings(p), a = p.about, mac = a?.os === 'macos'
+  const auto = useDoing()
+  const key = (k: string) => (k === '' ? t.none : k.split('+').map((x) => (mac ? { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', CmdOrCtrl: '⌘' }[x] : x === 'CmdOrCtrl' ? 'Ctrl' : undefined) ?? x).join(mac ? ' ' : ' + '))
+  const hide = (n: number) => (n ? span(n / 60) : t.neverHide)
+  const program = (label: string, list: { id: string; name: string }[] | undefined, own: string, part: 'editor' | 'terminal') => {
+    const now = list?.find((x) => x.id === own) ?? list?.[0]
+    return list && list.length > 0 && now && <Setting label={label}><Menu label={label} value={now.name} items={list.map((x) => ({ label: x.name, on: x.id === now.id, run: () => save({ [part]: x.id }) }))} /></Setting>
+  }
+  return (
+    <>
+      <Head title={t.general} />
+      <div className="pad"><Trouble text={error || (auto.error && problem(auto.error))} />
+        <Setting label={t.language}><Choice label={t.language} value={s.lang} options={[{ id: 'en', label: 'English' }, { id: 'id', label: 'Bahasa Indonesia' }]} onPick={(lang) => save({ lang })} /></Setting>
+        <Setting label={t.theme}><Choice label={t.theme} value={s.theme} options={(['system', 'dark', 'light'] as const).map((id) => ({ id, label: t.themes[id] }))} onPick={(theme) => save({ theme })} /></Setting>
+        <Setting label={t.hotkey} note={t.hotkeyNote}><Menu label={t.hotkey} value={key(s.hotkey)} items={HOTKEYS.map((k) => ({ label: key(k), on: k === s.hotkey, run: () => save({ hotkey: k }) }))} /></Setting>
+        <Setting label={t.hide} note={t.hideNote}><Menu label={t.hide} value={hide(s.hide_after)} items={HIDE.map((n) => ({ label: hide(n), on: n === s.hide_after, run: () => save({ hide_after: n }) }))} /></Setting>
+        {program(t.editorPick, a?.editors, s.editor, 'editor')}
+        {program(t.terminalPick, a?.terminals, s.terminal, 'terminal')}
+        <Setting label={t.autostart} note={t.autostartNote}><Switch label={t.autostart} on={!!a?.autostart} onChange={async (on) => { await auto.run('auto', () => call('autostart', { on })); p.reread() }} /></Setting>
+      </div>
+    </>
+  )
+}

@@ -16,7 +16,7 @@ import (
 )
 
 // Version is sent to Orbit.
-const Version = "4"
+const Version = "5"
 
 const (
 	pingEvery = 25 * time.Second
@@ -37,6 +37,7 @@ type Client struct {
 	Metrics                      *Metrics // nil: says nothing about itself
 	Scan                         *Scanner // nil: checks nothing for the Security Center
 	Edit                         *Editor  // nil: link.json is changed on this computer only
+	Desk                         *Desk    // nil: no desktop app asks here
 }
 
 type call struct {
@@ -95,6 +96,7 @@ func (c *Client) Run(ctx context.Context) {
 			err = errors.New("another orbit-link uses the key of this computer")
 		}
 		slog.Warn("not connected to Orbit", "error", err, "retry", wait)
+		c.Desk.lost(err)
 		select {
 		case <-ctx.Done():
 		case <-time.After(wait + rand.N(wait/2)):
@@ -163,6 +165,7 @@ func (c *Client) once(ctx context.Context) error {
 		go c.catalogue(connected, conn)
 	}
 	slog.Info("connected to Orbit", "servers", len(offers))
+	defer c.Desk.connected(func(b []byte) error { return conn.Write(connected, websocket.MessageText, b) })()
 	if c.Metrics != nil {
 		go c.report(connected, conn)
 	}
@@ -190,6 +193,10 @@ func (c *Client) once(ctx context.Context) error {
 		}
 		var m call
 		if json.Unmarshal(b, &m) != nil || m.ID == "" {
+			continue
+		}
+		if m.Type == "desk" {
+			c.Desk.answered(m.ID, b)
 			continue
 		}
 		switch {

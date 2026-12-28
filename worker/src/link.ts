@@ -29,6 +29,7 @@ const SILENT = 70_000
 const MAX_FRAME = 2 * 1024 * 1024
 const MAX_OFFERS = 30
 const REPLACED = 4000
+const DESK_PER_MINUTE = 120
 
 const now = () => Date.now()
 const seconds = () => Math.floor(now() / 1000)
@@ -117,6 +118,8 @@ export class LinkHub {
   private readers = new Map<string, Set<() => void>>()
   private watchSent = 0
   private terms: Terminals
+  /** Requests of the desktop app in the running minute. */
+  private asked = { since: 0, n: 0 }
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state
@@ -329,7 +332,18 @@ export class LinkHub {
     else if (m?.type === 'catalog') await this.catalog(ws, m.harnesses)
     else if (m?.type === 'metrics') await this.metrics(ws, m.readings)
     else if (m?.type === 'scan') await this.scan(ws, m)
+    else if (m?.type === 'desk') await this.desk(ws, m)
     else if (m?.type === 'term' || m?.type === 'term-closed') await this.terms.computer(m.id, m.data, m.type === 'term-closed')
+  }
+
+  /** The desktop app on this computer asks something. What it may do is decided in desk.ts. */
+  private async desk(ws: WebSocket, m: Record<string, unknown>) {
+    if (typeof m.id !== 'string' || m.id.length > 64) return
+    if (now() - this.asked.since >= 60_000) this.asked = { since: now(), n: 0 }
+    const { machine } = ws.deserializeAttachment() as { machine: string }
+    // Loaded here because the modules import this file.
+    const reply = ++this.asked.n > DESK_PER_MINUTE ? { ok: false, code: 'too_busy' } : await (await import('./desk.ts')).desk((await import('./app.ts')).registryFor(this.env), machine, m)
+    try { ws.send(JSON.stringify({ type: 'desk', id: m.id, ...reply })) } catch { /* it asks again */ }
   }
 
   /** Follows the hello of a computer that runs harnesses, and again each hour. */

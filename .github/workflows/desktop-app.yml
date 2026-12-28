@@ -1,0 +1,99 @@
+# Builds the desktop app for Mac and Windows, only when something under desktop/ changes.
+# A pull request gets installers to try. A merge to main makes the release desktop-v<version>
+# with the version in desktop/src-tauri/tauri.conf.json, so each change of the app needs a new one.
+name: desktop app
+on:
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop-app.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/**']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-app-${{ github.ref }}
+  # A release that has begun is finished.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.read.outputs.tag }}
+      new: ${{ steps.read.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: read
+        run: |
+          version=$(jq -r .version desktop/src-tauri/tauri.conf.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$version is not a version like 1.2.3"; exit 1; }
+          new=true
+          if git rev-parse -q --verify "refs/tags/desktop-v$version" > /dev/null; then
+            new=false
+            if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --quiet "origin/$GITHUB_BASE_REF...HEAD" -- desktop; then
+              echo "::error file=desktop/src-tauri/tauri.conf.json::Version $version is released already. Raise it for this change."
+              exit 1
+            fi
+          fi
+          echo "tag=desktop-v$version" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: github.event_name == 'pull_request' || needs.version.outputs.new == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: mac, files: dmg/*.dmg }
+          - { os: windows-latest, name: windows, files: nsis/*.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: rustup update --no-self-update stable && rustup default stable && rustup component add clippy
+      - run: pnpm install --frozen-lockfile && pnpm test && pnpm build
+      - run: cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
+        working-directory: desktop/src-tauri
+      - run: pnpm tauri build -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-desktop-${{ matrix.name }}
+          path: desktop/src-tauri/target/release/bundle/${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - run: |
+          (cd files && sha256sum * > SHA256SUMS)
+          before=$(git tag --list 'desktop-v*' --sort=-v:refname | head -n 1)
+          {
+            echo "Mac with Apple silicon: the .dmg. Windows: the -setup.exe. The first start is described in docs/DESKTOP.md."
+            echo
+            git log --no-merges --format='- %s' ${before:+"$before.."}HEAD -- desktop | head -n 30
+          } > notes.md
+          # Not the latest release of the repository: that is Orbit Link.
+          gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "Orbit Desktop ${TAG#desktop-v}" --notes-file notes.md --latest=false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}

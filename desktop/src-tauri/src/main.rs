@@ -1,0 +1,110 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Orbit in the status bar. See docs/DESKTOP.md.
+mod commands;
+mod core;
+mod link;
+mod model;
+mod modules;
+mod os;
+mod settings;
+#[cfg(target_os = "macos")]
+mod touchbar;
+mod tray;
+mod windows;
+mod words;
+
+use crate::core::{Core, clock};
+use std::{sync::Arc, time::Duration};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+/// How often it checks for a break, the time of the next meeting and the battery.
+const TICK: Duration = Duration::from_secs(10);
+
+/// Shows everywhere what the core knows now.
+pub fn show(app: &AppHandle) {
+    let core = app.state::<Arc<Core>>();
+    let _ = app.emit("view", core.state().view());
+    tray::update(app, &core);
+    #[cfg(target_os = "macos")]
+    touchbar::update(app);
+}
+
+pub fn set_hotkey(app: &AppHandle, core: &Core) -> Result<(), String> {
+    let keys = app.global_shortcut();
+    let _ = keys.unregister_all();
+    let s = core.state().settings.clone();
+    if s.hotkey.is_empty() || !s.on("capture") {
+        return Ok(());
+    }
+    keys.on_shortcut(s.hotkey.as_str(), |app, _, e| {
+        if e.state == ShortcutState::Pressed {
+            windows::capture(app);
+        }
+    })
+    // Another program has it.
+    .map_err(|_| "hotkey_taken".into())
+}
+
+/// Looks for news in the background, and at the clock.
+fn watch(app: AppHandle, core: Arc<Core>) {
+    #[allow(clippy::default_constructed_unit_structs)] // it is one only where the tests run
+    let mut awake = os::Awake::default();
+    let (mut looked, mut before) = (0, clock());
+    loop {
+        let now = clock();
+        // The clock jumped: the computer slept, which is a break too.
+        let slept = if now - before > 60 { u64::MAX } else { 0 };
+        before = now;
+        core.away(os::idle().max(slept));
+        let every = if core.state().looking { 15 } else { 60 };
+        if core.take_kick() || now - looked >= every {
+            looked = now;
+            core.look();
+        }
+        awake.set(core.stay_awake(os::battery()));
+        show(&app);
+        windows::tidy(&app);
+        core.rest(TICK);
+    }
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        // A second start shows the one that runs.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| windows::main(app, "computer")))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .invoke_handler(commands::all())
+        .on_window_event(windows::event)
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            let file = app.path().app_config_dir()?.join("settings.json");
+            let first = !file.exists();
+            let core = Arc::new(Core::new(file, Box::new(link::ask)));
+            app.manage(core.clone());
+            app.manage(windows::Places::default());
+            app.manage(commands::Asking::default());
+            let handle = app.handle().clone();
+            tray::make(&handle)?;
+            #[cfg(target_os = "macos")]
+            touchbar::start(&handle);
+            let _ = set_hotkey(&handle, &core);
+            if first {
+                let _ = core.save(Default::default());
+                windows::main(&handle, "computer");
+            }
+            std::thread::spawn(move || watch(handle, core));
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("the app did not start");
+    app.run(|_, e| {
+        // It lives in the status bar, so closing the last window ends nothing.
+        if let RunEvent::ExitRequested { api, code: None, .. } = e {
+            api.prevent_exit();
+        }
+    });
+}
