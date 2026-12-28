@@ -39,6 +39,7 @@ jobs:
           echo "new=$new" >> "$GITHUB_OUTPUT"
 
   build:
+    name: build for ${{ matrix.name }}
     needs: version
     if: github.event_name == 'pull_request' || needs.version.outputs.new == 'true'
     strategy:
