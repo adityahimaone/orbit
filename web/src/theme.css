@@ -849,6 +849,28 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .strip i.warn{height:85%;background:var(--wrn)}
 .strip i.danger{height:100%;background:var(--dng)}
 .strip i.none{height:3px;background:var(--line2)}
+/* The list has a bar per two hours, so bars sit close and a phone keeps all of them. */
+.apps .strip{gap:1px}
+.apps .strip i{border-radius:1px}
+.app .link[aria-expanded]>svg:last-child{transition:transform .16s var(--out)}
+.app .link[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+.appmore{grid-column:1/-1;display:flex;flex-direction:column;gap:var(--sp-3);align-items:flex-start;min-width:0}
+.appmore>.apppanel{align-self:stretch}
+.apppanel{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+.apppanel .row.between{justify-content:space-between;flex-wrap:wrap;gap:var(--sp-2)}
+.apppanel>.stats{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));border-block:1px solid var(--line)}
+.apppanel>.stats li{padding:var(--sp-3) 0;padding-right:var(--sp-3)}
+.apppanel>.stats strong{font-size:var(--t-xl)}
+.appframe{padding:var(--sp-4) var(--pad)}
+.apphappened{border-top:1px solid var(--line);padding-top:var(--sp-3)}
+.apphappened h3{font-size:var(--t-md);margin:0}
+.apphappened .list li{padding-inline:0}
+.appcharts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.appchart{margin:0;min-width:0}
+.appchart figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-1) var(--sp-3)}
+.appchart .bigchart{height:180px;padding:0}
+.appvps{align-self:flex-start}
+@media(max-width:700px){.appcharts{grid-template-columns:minmax(0,1fr)}}
 .understrip{padding:0 calc(var(--pad) + 12px) 18px calc(var(--pad) + 58px)}
 .understrip .strip{height:14px;gap:1px}
 .bigchart{height:280px;width:100%;min-width:0;padding:var(--sp-3) var(--pad) 0}
@@ -887,7 +909,7 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .checks>.row{flex-wrap:nowrap;min-height:40px;min-width:0;overflow-wrap:anywhere}
 @media(max-width:560px){.checks{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}.app dl{grid-template-columns:repeat(3,minmax(0,1fr));text-align:left}}
-@media(max-width:560px){.formgrid{grid-template-columns:minmax(0,1fr)}.strip i:nth-last-child(n+46){display:none}.understrip .strip{gap:0}.understrip .strip i{min-width:0;border-radius:0}.understrip .strip i:nth-last-child(n+46){display:block}}
+@media(max-width:560px){.formgrid{grid-template-columns:minmax(0,1fr)}.strip i:nth-last-child(n+46){display:none}.apps .strip i:nth-last-child(n+46){display:block}.understrip .strip{gap:0}.understrip .strip i{min-width:0;border-radius:0}.understrip .strip i:nth-last-child(n+46){display:block}}
 
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);padding:12px var(--pad)}
 .ruleform{flex-direction:row;align-items:flex-end}

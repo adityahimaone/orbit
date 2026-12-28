@@ -69,6 +69,7 @@ export default {
     mcp_expiry_one: 'Token {{name}} habis {{count}} hari lagi', mcp_expiry_other: 'Token {{name}} habis {{count}} hari lagi', mcp_expired: 'Token {{name}} sudah habis',
     app_app: '{{name}} berhenti di VPS', app_route: '{{name}} jalan, tapi alamat publiknya tidak sampai', app_no_answer: '{{name}} tidak menjawab', app_http: '{{name}} menjawab dengan error',
     app_vps_one: 'VPS tidak bisa dihubungi, {{count}} aplikasi mati', app_vps_other: 'VPS tidak bisa dihubungi, {{count}} aplikasi mati', app_slow: '{{name}} lambat', app_stale: '{{name}} jalan dengan data lama',
+    app_memory: '{{name}} memakai lebih dari {{count}} MB cukup lama', app_cpu: '{{name}} memakai CPU lebih dari {{count}}% cukup lama', app_restarts: '{{name}} restart {{count}} kali atau lebih dalam sejam', app_leak: 'Memory {{name}} naik terus', app_errors: '{{name}} gagal di lebih dari {{count}}% request',
     app_content: 'Jawaban {{name}} tidak sesuai', app_unit: '{{name}} menjawab, tapi service-nya tidak sehat', unit_failed: 'Service {{name}} tidak jalan', timer_failed: '{{name}} gagal saat terakhir jalan', timer_off: 'Timer {{name}} dimatikan',
     source_failed: 'Sumber {{source}} gagal', agent_silent: 'Tidak ada data baru dari {{source}}', key_expiry: 'Kunci Tailscale {{name}} habis {{date}}',
     node_down: '{{name}} mati', disk_high: 'Disk {{name}} terisi {{pct}}%', host_down: '{{name}} tidak menjawab', host_error: '{{name}} menjawab HTTP {{status}}',

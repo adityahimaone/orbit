@@ -68,6 +68,7 @@ export default {
     mcp_expiry_one: 'Token for {{name}} expires in {{count}} day', mcp_expiry_other: 'Token for {{name}} expires in {{count}} days', mcp_expired: 'Token for {{name}} has expired',
     app_app: '{{name}} has stopped on the VPS', app_route: '{{name}} runs, but its public address does not reach it', app_no_answer: '{{name}} is not answering', app_http: '{{name}} answers with an error',
     app_vps_one: 'The VPS cannot be reached, {{count}} app is down', app_vps_other: 'The VPS cannot be reached, {{count}} apps are down', app_slow: '{{name}} is slow', app_stale: '{{name}} works with old data',
+    app_memory: '{{name}} has used over {{count}} MB for a while', app_cpu: '{{name}} has used over {{count}}% CPU for a while', app_restarts: '{{name}} restarted {{count}} times or more in an hour', app_leak: 'The memory of {{name}} keeps rising', app_errors: '{{name}} fails over {{count}}% of requests',
     app_content: '{{name}} gives an unexpected answer', app_unit: '{{name}} answers, but its service is not healthy', unit_failed: 'Service {{name}} is not running', timer_failed: 'The last run of {{name}} failed', timer_off: 'Timer {{name}} is switched off',
     source_failed: 'Source {{source}} is failing', agent_silent: 'No fresh data from {{source}}', key_expiry: 'Tailscale key of {{name}} expires {{date}}',
     node_down: '{{name}} is offline', disk_high: 'Disk of {{name}} is {{pct}}% full', host_down: '{{name}} is not answering', host_error: '{{name}} answers HTTP {{status}}',

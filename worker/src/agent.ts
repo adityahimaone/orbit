@@ -9,6 +9,7 @@ import { parseNet, saveNet, spec, watched } from './net.ts'
 import { counts, type Counts, saveCheck, summary } from './modules/vault.ts'
 import type { Registry } from './registry.ts'
 import { ingest } from './security/store.ts'
+import { store } from './unit-usage.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 
 const MAX_BODY = 256 * 1024
@@ -41,7 +42,7 @@ const MAX_UNITS = 40
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null)
 
 /** Same rule for units and timers: known fields only, so no log line or command can slip in. */
-function services(p: { units?: unknown; timers?: unknown }): Services {
+function services(p: { units?: unknown; timers?: unknown; host?: any }): Services {
   const bad = new HttpError(400, 'bad_snapshot')
   const each = <T>(v: unknown, build: (x: any) => T): T[] => {
     if (!Array.isArray(v) || v.length > MAX_UNITS) throw bad
@@ -51,8 +52,10 @@ function services(p: { units?: unknown; timers?: unknown }): Services {
     })
   }
   return {
-    units: each(p.units, (u): Unit => ({ name: u.name, active: u.active, sub: text(u.sub, 40) ?? '', since: num(u.since), restarts: num(u.restarts), memory: num(u.memory) })),
+    units: each(p.units, (u): Unit => ({ name: u.name, active: u.active, sub: text(u.sub, 40) ?? '', since: num(u.since), restarts: num(u.restarts), memory: num(u.memory),
+      cpu_ns: num(u.cpu_ns), tasks: num(u.tasks), io_read: num(u.io_read), io_write: num(u.io_write), net_in: num(u.net_in), net_out: num(u.net_out) })),
     timers: each(p.timers, (t): Timer => ({ name: t.name, active: t.active, result: text(t.result, 40) ?? '', last: num(t.last), next: num(t.next) })),
+    host: p.host && typeof p.host === 'object' ? { cpu_busy: num(p.host.cpu_busy), cpu_total: num(p.host.cpu_total), mem_used: num(p.host.mem_used), mem_total: num(p.host.mem_total) } : null,
   }
 }
 
@@ -125,8 +128,19 @@ export function pushDevices(reg: Registry, req: Request) {
   }, async () => { if (net) await saveNet(reg, net) }, async () => ({ watch: await watched(reg) }))
 }
 
-export const pushServices = (reg: Registry, req: Request) => push(reg, req, 'apps', 'services', (b) =>
-  (b.services === undefined ? [] : [part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services)]))
+export async function pushServices(reg: Registry, req: Request) {
+  // The report before this one: rates come from the difference of the two.
+  const old = await reg.db.prepare("SELECT payload, ok_at FROM source_state WHERE source = 'services'").first<{ payload: string | null; ok_at: number | null }>()
+  let sent: ReturnType<typeof part> | undefined
+  return push(reg, req, 'apps', 'services',
+    (b) => (b.services === undefined ? [] : [(sent = part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services))]),
+    async () => {
+      if (!sent || !('payload' in sent)) return
+      const now = sent.payload as Services
+      const prev = old?.payload && old.ok_at ? { at: old.ok_at, ...(JSON.parse(old.payload) as Services) } : null
+      await store(reg.db, reg.now(), prev, { at: sent.at!, units: now.units, host: now.host })
+    })
+}
 
 export const pushAI = (reg: Registry, req: Request) => push(reg, req, 'costs', 'ai', (b) =>
   (b.ai === undefined ? [] : [part(reg, AI, b.ai as Part & { days?: unknown; models?: unknown }, report)]))

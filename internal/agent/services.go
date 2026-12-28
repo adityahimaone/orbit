@@ -21,6 +21,13 @@ type Unit struct {
 	Since    *int64 `json:"since"`
 	Restarts *int64 `json:"restarts"`
 	Memory   *int64 `json:"memory"`
+	// Counted by systemd since the service started. Traffic needs IPAccounting=, disk IOAccounting=.
+	CPU     *int64 `json:"cpu_ns"`
+	Tasks   *int64 `json:"tasks"`
+	IORead  *int64 `json:"io_read"`
+	IOWrite *int64 `json:"io_write"`
+	NetIn   *int64 `json:"net_in"`
+	NetOut  *int64 `json:"net_out"`
 }
 
 // Timer is one systemd timer with the result of the service it starts.
@@ -37,6 +44,7 @@ type ServiceReport struct {
 	CollectedAt string  `json:"collected_at,omitempty"`
 	Units       []Unit  `json:"units"`
 	Timers      []Timer `json:"timers"`
+	Host        *Host   `json:"host,omitempty"`
 	Error       string  `json:"error,omitempty"`
 }
 
@@ -129,12 +137,13 @@ func active(m map[string]string) string {
 
 func services(ctx context.Context, run show, units, timers []string) (ServiceReport, error) {
 	r := ServiceReport{Units: []Unit{}, Timers: []Timer{}}
-	states, err := query(ctx, run, "LoadState,ActiveState,SubState,ActiveEnterTimestamp,NRestarts,MemoryCurrent", units, ".service")
+	states, err := query(ctx, run, "LoadState,ActiveState,SubState,ActiveEnterTimestamp,NRestarts,CPUUsageNSec,TasksCurrent,IOReadBytes,IOWriteBytes,IPIngressBytes,IPEgressBytes,MemoryCurrent", units, ".service")
 	if err != nil {
 		return r, err
 	}
 	for i, m := range states {
-		r.Units = append(r.Units, Unit{Name: units[i], Active: active(m), Sub: m["SubState"], Since: when(m["ActiveEnterTimestamp"]), Restarts: number(m["NRestarts"]), Memory: number(m["MemoryCurrent"])})
+		r.Units = append(r.Units, Unit{Name: units[i], Active: active(m), Sub: m["SubState"], Since: when(m["ActiveEnterTimestamp"]), Restarts: number(m["NRestarts"]), Memory: number(m["MemoryCurrent"]),
+			CPU: number(m["CPUUsageNSec"]), Tasks: number(m["TasksCurrent"]), IORead: number(m["IOReadBytes"]), IOWrite: number(m["IOWriteBytes"]), NetIn: number(m["IPIngressBytes"]), NetOut: number(m["IPEgressBytes"])})
 	}
 	plans, err := query(ctx, run, "LoadState,ActiveState,LastTriggerUSec,NextElapseUSecRealtime", timers, ".timer")
 	if err != nil {
@@ -159,5 +168,6 @@ func Services(ctx context.Context, units, timers []string) ServiceReport {
 		return ServiceReport{Error: err.Error()}
 	}
 	r.CollectedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	r.Host = readHost("/proc")
 	return r
 }
