@@ -2,14 +2,15 @@
 // network reaches to Orbit. It is separate from orbit-link on purpose: it has no connection
 // that Orbit can use to ask this computer for anything.
 //
-//	orbit-office set NAME    keep a password or token in the Keychain
-//	orbit-office -dry-run    print what would be sent, and send nothing
-//	orbit-office -once       send once and exit
-//	orbit-office install     start now and at every login (Mac)
-//	orbit-office uninstall   stop, and do not start again
-//	orbit-office             run: reads every 15 minutes while the VPN is connected
+//	orbit-office connect ADDRESS CODE   set everything up; Orbit shows this line, code included
+//	orbit-office connect                check the setup, fill in what is missing, and update the program
+//	orbit-office -dry-run               print what would be sent, and send nothing
+//	orbit-office -once                  send once and exit
+//	orbit-office uninstall              stop, and do not start again
+//	orbit-office                        run: reads every 15 minutes while the VPN is connected
 //
-// Settings are in ~/.config/orbit-office.env, or the file named with -env.
+// It keeps settings in ~/.config/orbit-office.env, or the file named with -env, and secrets in the
+// Keychain. Titles and descriptions are only sent for a plugin that is allowed to in Orbit.
 // Check that your employer allows it before you run it.
 package main
 
@@ -21,11 +22,11 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -73,82 +74,111 @@ func secret(name string) (string, error) {
 // Orbit Link keeps its own secrets in the same place, some under the same name.
 const prefix = "OFFICE_"
 
-var secrets = []string{"ORBIT_OFFICE_TOKEN", "CF_ACCESS_CLIENT_SECRET", "TAIGA_PASSWORD", "GITLAB_TOKEN"}
-
-func store() link.Secrets {
+// A variable, so that a test needs no Keychain.
+var store = func() link.Secrets {
 	p, _ := link.Where()
 	return link.Store(p)
 }
 
-func set(name string) error {
-	if !slices.Contains(secrets, name) {
-		return errors.New("name one of " + strings.Join(secrets, ", "))
+// access finds the service token that opens Cloudflare Access: the one of this program, or the one
+// Orbit Link already has on this computer. That one is read each time and not copied, so it has one
+// place to be replaced. It only goes to the Orbit it was made for.
+func access(address string) (id, key string, err error) {
+	if id = strings.TrimSpace(os.Getenv(link.AccessID)); id != "" {
+		if key, err = secret(link.AccessSecret); key != "" || err != nil {
+			return id, key, err
+		}
 	}
 	if !link.Desktop {
-		return errors.New("this system has no store for secrets: put it in the settings file")
+		return "", "", nil
 	}
-	fmt.Printf("%s: ", name)
-	line, err := quiet(func() (string, error) { return bufio.NewReader(os.Stdin).ReadString('\n') })
-	if line = strings.TrimSpace(line); line == "" {
-		return errors.Join(err, errors.New("no value, nothing saved"))
+	own, _, err := store().Get(link.OrbitURL)
+	if err != nil || !same(own, address) {
+		return "", "", err
 	}
-	return store().Set(prefix+name, line)
+	if id, _, err = store().Get(link.AccessID); err != nil || id == "" {
+		return "", "", err
+	}
+	key, _, err = store().Get(link.AccessSecret)
+	return id, key, err
 }
 
+func same(a, b string) bool {
+	x, errX := url.Parse(link.Address(a))
+	y, errY := url.Parse(link.Address(b))
+	return errX == nil && errY == nil && x.Host != "" && x.Host == y.Host && x.Scheme == y.Scheme
+}
+
+func setting(k string) string { return strings.TrimSpace(os.Getenv(k)) }
+
+// origin is where GitLab lives, from any address of it that names the owner's page.
+func origin(address string) string {
+	base, _, _ := strings.Cut(address, "/users/")
+	return strings.TrimRight(base, "/")
+}
+
+var errSetup = errors.New("not set up yet: run orbit-office connect")
+
+// config reads what connect saved. A plugin without a sign-in is left out, and Orbit says so.
 func config() (orbit office.Orbit, sources []office.Source, route office.Route, err error) {
-	v := func(k string) string { return strings.TrimSpace(os.Getenv(k)) }
-	need := func(k string) string {
-		value, e := secret(k)
-		if value == "" && e == nil {
-			e = fmt.Errorf("%s has no value: run orbit-office set %s", k, k)
-		}
-		err = errors.Join(err, e)
-		return value
-	}
-	if route, err = office.ParseRoute(v("ORBIT_OFFICE_VPN")); err != nil {
+	if route, err = office.ParseRoute(setting("ORBIT_OFFICE_VPN")); err != nil {
 		return
 	}
-	orbit = office.Orbit{URL: v("ORBIT_URL"), Company: v("ORBIT_OFFICE_COMPANY"), AccessClientID: v("CF_ACCESS_CLIENT_ID")}
-	if orbit.Company == "" {
-		err = errors.New("set ORBIT_OFFICE_COMPANY in the settings file")
-		return
-	}
-	titles, client := v("ORBIT_OFFICE_TITLES") == "1", route.Client()
-	if boards := v("TAIGA_BOARDS"); boards != "" {
+	orbit = office.Orbit{URL: setting(link.OrbitURL), Company: setting("ORBIT_OFFICE_COMPANY")}
+	client := route.Client()
+	if boards := setting("TAIGA_BOARDS"); boards != "" {
 		server, projects, e := office.Boards(boards)
 		if e != nil {
 			err = e
 			return
 		}
-		if v("TAIGA_USERNAME") == "" {
-			err = errors.New("set TAIGA_USERNAME in the settings file")
+		password, e := secret("TAIGA_PASSWORD")
+		if e != nil {
+			err = e
 			return
 		}
-		sources = append(sources, office.Taiga{URL: server, Username: v("TAIGA_USERNAME"), Password: need("TAIGA_PASSWORD"), Projects: projects, Titles: titles, Client: client})
+		if password != "" && setting("TAIGA_USERNAME") != "" {
+			sources = append(sources, office.Taiga{URL: server, Username: setting("TAIGA_USERNAME"), Password: password, Projects: projects, Client: client, Known: map[string]office.Known{}})
+		}
 	}
-	if url, _, _ := strings.Cut(v("GITLAB_URL"), "/users/"); url != "" {
-		sources = append(sources, office.GitLab{URL: url, Token: need("GITLAB_TOKEN"), Titles: titles, Client: client})
-	}
-	if len(sources) == 0 {
-		err = errors.New("set TAIGA_BOARDS or GITLAB_URL in the settings file")
+	if server := origin(setting("GITLAB_URL")); server != "" {
+		token, e := secret("GITLAB_TOKEN")
+		if e != nil {
+			err = e
+			return
+		}
+		if token != "" {
+			sources = append(sources, office.GitLab{URL: server, Token: token, Client: client})
+		}
 	}
 	return
 }
 
-// credentials are only needed to send, so a dry run works without them.
+// credentials are only needed to talk to Orbit, so a dry run works without them.
 func credentials(o *office.Orbit) error {
-	if !strings.HasPrefix(o.URL, "https://") && !strings.HasPrefix(o.URL, "http://localhost") {
-		return errors.New("ORBIT_URL must start with https://")
+	if o.Company == "" {
+		return errSetup
 	}
-	var err, more error
-	o.Token, err = secret("ORBIT_OFFICE_TOKEN")
-	if o.AccessClientID != "" {
-		o.AccessSecret, more = secret("CF_ACCESS_CLIENT_SECRET")
+	if err := secure(o.URL); err != nil {
+		return err
 	}
-	if err = errors.Join(err, more); err == nil && o.Token == "" {
-		err = errors.New("ORBIT_OFFICE_TOKEN has no value: run orbit-office set ORBIT_OFFICE_TOKEN")
+	var err error
+	if o.Token, err = secret("ORBIT_OFFICE_TOKEN"); err != nil {
+		return err
 	}
+	if o.Token == "" {
+		return errSetup
+	}
+	o.AccessClientID, o.AccessSecret, err = access(o.URL)
 	return err
+}
+
+func secure(address string) error {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Hostname() != "localhost") {
+		return errors.New("the address of Orbit must start with https://")
+	}
+	return nil
 }
 
 const (
@@ -174,12 +204,6 @@ func run() error {
 	once := flag.Bool("once", false, "send once and exit")
 	dry := flag.Bool("dry-run", false, "print what would be sent")
 	flag.Parse()
-	if flag.Arg(0) == "set" {
-		return set(flag.Arg(1))
-	}
-	if flag.Arg(0) == "uninstall" {
-		return uninstall()
-	}
 	if *env == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -187,75 +211,152 @@ func run() error {
 		}
 		*env = filepath.Join(home, ".config", "orbit-office.env")
 	}
-	if err := load(*env); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	switch flag.Arg(0) {
+	case "":
+	case "uninstall":
+		return uninstall()
+	case "connect":
+		return connect(ctx, *env, flag.Args()[1:], terminal{bufio.NewReader(os.Stdin)})
+	default:
+		return fmt.Errorf("unknown command %q: use connect or uninstall", flag.Arg(0))
+	}
+	if err := load(*env); errors.Is(err, os.ErrNotExist) {
+		return errSetup
+	} else if err != nil {
 		return err
 	}
 	orbit, sources, route, err := config()
 	if err != nil {
 		return err
 	}
-	if !*dry {
-		if err := credentials(&orbit); err != nil {
-			return err
-		}
+	if err := credentials(&orbit); err != nil && !*dry {
+		return err
 	}
-	switch flag.Arg(0) {
-	case "":
-	case "install":
-		// Only after the settings were read, so a mistake shows here and not in a log.
-		return install(*env)
-	default:
-		return fmt.Errorf("unknown command %q", flag.Arg(0))
+	if setting("ORBIT_OFFICE_TITLES") != "" {
+		slog.Info("ORBIT_OFFICE_TITLES is not used any more: Orbit, Office has a switch for each plugin")
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	one := func(s office.Source) (read, sent error) {
-		report, read := office.Collect(ctx, orbit.Company, s, time.Now())
-		if read != nil {
-			slog.Error(s.Kind()+": could not read", "error", read)
-		}
-		if *dry {
-			out := json.NewEncoder(os.Stdout)
-			out.SetIndent("", "  ")
-			return read, out.Encode(report)
-		}
-		if sent = orbit.Push(ctx, report); sent != nil {
-			slog.Error(s.Kind()+": not sent", "error", sent)
-		}
-		return read, sent
+	if *dry {
+		return preview(ctx, orbit, sources, route)
 	}
-	if *once || *dry {
-		var failed error
-		for _, s := range sources {
-			if err := route.Reachable(ctx, s.Address()); err != nil {
-				failed = errors.Join(failed, fmt.Errorf("%s: %w", s.Kind(), err))
-				continue
-			}
-			read, sent := one(s)
-			failed = errors.Join(failed, read, sent)
-		}
-		return failed
+	w := &worker{orbit: orbit, sources: sources, step: route.Step, turns: map[string]*turn{}}
+	if *once {
+		// The first hello is also how it learns which plugins there are.
+		return w.round(ctx)
 	}
-	// Away from the VPN there is nothing to report: Orbit marks the data as old by itself. One
-	// connection a minute finds out when it is back.
-	next := map[string]time.Time{}
+	// Away from the VPN there is nothing to report, only that this computer runs. One connection a
+	// minute finds out when it is back.
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
-	for {
-		for _, s := range sources {
-			// Without the monotonic clock, which stands still while a Mac sleeps.
-			if now := time.Now().Round(0); now.Before(next[s.Kind()]) || route.Reachable(ctx, s.Address()) != nil {
-				continue
-			}
-			read, sent := one(s)
-			next[s.Kind()] = time.Now().Round(0).Add(wait(read, sent))
+	for last := ""; ; {
+		said := ""
+		if err := w.round(ctx); err != nil {
+			said = err.Error()
 		}
+		// The same trouble every minute is one line in the log.
+		if said != last && said != "" && ctx.Err() == nil {
+			slog.Error(said)
+		}
+		last = said
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
 		}
 	}
+}
+
+// preview prints what would leave. Titles and descriptions are in it when Orbit allows them.
+func preview(ctx context.Context, orbit office.Orbit, sources []office.Source, route office.Route) error {
+	allowed := map[string]office.Plugin{}
+	if orbit.Token != "" {
+		var err error
+		if allowed, err = orbit.Hello(ctx, nil); err != nil {
+			fmt.Fprintln(os.Stderr, "Orbit did not answer, so titles and descriptions are left out:", err)
+		}
+	}
+	var failed error
+	for _, s := range sources {
+		if err := route.Reachable(ctx, s.Address()); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("%s: %w", s.Kind(), err))
+			continue
+		}
+		report, err := office.Collect(ctx, orbit.Company, s, allowed[s.Kind()].Content, time.Now())
+		out := json.NewEncoder(os.Stdout)
+		out.SetIndent("", "  ")
+		failed = errors.Join(failed, err, out.Encode(report))
+	}
+	return failed
+}
+
+// turn is what the last read of a plugin was like.
+type turn struct {
+	next    time.Time
+	content bool
+	refused bool
+}
+
+type worker struct {
+	orbit   office.Orbit
+	sources []office.Source
+	step    func(ctx context.Context, address string) string
+	turns   map[string]*turn
+	missing []string // plugins in Orbit that have no sign-in here
+}
+
+// round says hello and reads every source whose time has come.
+func (w *worker) round(ctx context.Context) error {
+	steps := map[string]string{}
+	for _, kind := range w.missing {
+		steps[kind] = "no_setup"
+	}
+	for _, s := range w.sources {
+		steps[s.Kind()] = w.step(ctx, s.Address())
+	}
+	plugins, err := w.orbit.Hello(ctx, steps)
+	if err != nil {
+		// Without an answer it is not known what may be sent, so nothing is.
+		return err
+	}
+	w.missing = nil
+	for kind := range plugins {
+		if steps[kind] == "" || steps[kind] == "no_setup" {
+			w.missing = append(w.missing, kind)
+		}
+	}
+	var failed error
+	for _, s := range w.sources {
+		kind := s.Kind()
+		p, wanted := plugins[kind]
+		if !wanted || steps[kind] != "ready" {
+			continue
+		}
+		t := w.turns[kind]
+		if t == nil {
+			t = &turn{}
+			w.turns[kind] = t
+		}
+		// Allowed since the last read: the items that Orbit has lack their words, so read them now.
+		// Not after a refused password, which must rest.
+		if p.Content != t.content && !t.refused {
+			t.next = time.Time{}
+		}
+		// Without the monotonic clock, which stands still while a Mac sleeps.
+		if time.Now().Round(0).Before(t.next) {
+			continue
+		}
+		report, read := office.Collect(ctx, w.orbit.Company, s, p.Content, time.Now())
+		sent := w.orbit.Push(ctx, report)
+		if read != nil {
+			failed = errors.Join(failed, fmt.Errorf("%s: could not read: %w", kind, read))
+		}
+		if sent != nil {
+			failed = errors.Join(failed, fmt.Errorf("%s: not sent: %w", kind, sent))
+		}
+		*t = turn{time.Now().Round(0).Add(wait(read, sent)), p.Content, errors.Is(read, office.ErrAuth)}
+	}
+	return failed
 }
 
 func main() {

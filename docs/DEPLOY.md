@@ -812,26 +812,40 @@ schema, but shows message codes for alerts until its sources run again.
 **First check that your employer allows a copy of your work items outside the office.** Without that, stop here: the
 page works, it just stays empty.
 
-1. In Orbit, open Office, add the company and add a plugin. The connector can only write for a plugin that was added.
-2. In Cloudflare Access, make a service token for the agent application that only this connector uses, so it can be revoked alone.
-3. On your Mac, follow "Connector setup" on the page: build `orbit-office`, make its token, write
-   `~/.config/orbit-office.env` (`chmod 600`), put the secrets in the Keychain with `orbit-office set NAME`.
-4. Connect the office VPN and run `orbit-office -dry-run`. It prints what would be sent and sends nothing.
-5. `orbit-office install` starts it now and at every login. `orbit-office uninstall` stops it. The log is
-   `~/Library/Logs/orbit-office.log`. After changing a setting or a secret, run `install` again.
+1. In Orbit, open Office, add the company and its tools. For Taiga paste one board, for GitLab your profile page.
+2. Press **Connect your Mac**, then **Make the command**. It needs your passkey. Paste the command into Terminal. That is all.
 
-| Setting | Value |
-| --- | --- |
-| `ORBIT_URL`, `ORBIT_OFFICE_COMPANY`, `CF_ACCESS_CLIENT_ID` | As shown on the page |
-| `TAIGA_USERNAME`, `TAIGA_BOARDS` | Board addresses from the browser, separated by commas, all on one server |
-| `GITLAB_URL` | Address of GitLab, or of your profile there |
-| `ORBIT_OFFICE_TITLES` | `1` also sends titles, branch and commit names |
-| `ORBIT_OFFICE_VPN` | Empty: any VPN except Tailscale. A network such as `10.8.0.0/24`: only the VPN that gives this Mac an address in it, which is stricter. `0`: no check, for a computer inside the office |
+The command holds a code that works once, for 10 minutes. It needs Go and does the rest by itself:
 
-Secrets: `ORBIT_OFFICE_TOKEN`, `CF_ACCESS_CLIENT_SECRET`, `TAIGA_PASSWORD`, `GITLAB_TOKEN` (scope `read_api` only). On Linux
-there is no Keychain, so they go in the settings file.
+- trades the code for a token that may only write items of this one company, and cuts off the computer connected before;
+- uses the Cloudflare Access service token that Orbit Link has on this Mac, only for the same address of Orbit. Without
+  Orbit Link it asks for one;
+- waits for the office VPN;
+- opens the GitLab page for a token with name and scope (`read_api`) filled in, and refuses a token that can write;
+- asks for your Taiga sign-in and lets you choose from your boards;
+- tests each sign-in at once, keeps secrets in the Keychain, and starts now and at every login.
 
-**What leaves the Mac:** reference, status, project name, dates and the item's address.
+**A Mac that is set up already**, also one from before this command, needs no code. Update, repair or complete it with
+
+```sh
+GOPROXY=direct go run github.com/adityahimaone/orbit/cmd/orbit-office@main connect
+```
+
+It keeps every setting and secret that works. `orbit-office -dry-run` prints what would be sent and sends nothing.
+`orbit-office uninstall` stops it. The log is `~/Library/Logs/orbit-office.log`.
+
+**Titles and descriptions** are off for a new plugin. Office shows for each one whether they are sent, and why not. **Allow** needs
+your passkey and is written to the audit log; the connector learns of it within a minute and reads again at once, so older
+items are filled in. **Stop sending** deletes the ones Orbit has. Orbit also drops them itself while it is not allowed,
+whatever a connector sends. `ORBIT_OFFICE_TITLES` is not used any more.
+
+Settings are in `~/.config/orbit-office.env`. There is only one to set by hand: `ORBIT_OFFICE_VPN`. Empty: any VPN except
+Tailscale. A network such as `10.8.0.0/24`: only the VPN that gives this Mac an address in it, which is stricter. `0`: no
+check, for a computer inside the office. On Linux there is no Keychain, so secrets are in this file too.
+
+**What leaves the Mac:** reference, status, project name, dates and the item's address. When allowed, also the title (with
+branch and commit names) and the first 2,000 characters of the description. Each minute it says that it runs and
+whether it reaches the tools.
 
 **The VPN check.** Each connection to a work tool is checked after it opens and before anything is sent: if it does not go
 through the VPN it is closed. This matters most for Taiga on plain `http://`, where the password would otherwise be readable

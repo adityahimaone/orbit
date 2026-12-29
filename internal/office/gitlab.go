@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -13,7 +14,6 @@ import (
 // API: https://docs.gitlab.com/api/
 type GitLab struct {
 	URL, Token string
-	Titles     bool
 	Client     *http.Client
 }
 
@@ -22,6 +22,7 @@ func (g GitLab) Address() string { return g.URL }
 
 type mergeRequest struct {
 	Title   string `json:"title"`
+	Text    string `json:"description"`
 	URL     string `json:"web_url"`
 	Updated string `json:"updated_at"`
 	Draft   bool   `json:"draft"`
@@ -38,6 +39,7 @@ type todo struct {
 	Target  struct {
 		IID   int    `json:"iid"`
 		Title string `json:"title"`
+		Text  string `json:"description"`
 	} `json:"target"`
 	Project struct {
 		Path string `json:"path_with_namespace"`
@@ -62,7 +64,23 @@ type project struct {
 	URL  string `json:"web_url"`
 }
 
-func (g GitLab) Read(ctx context.Context) ([]Item, bool, error) {
+// TokenPage is where the owner makes a token, with its name and scope filled in.
+func (g GitLab) TokenPage() string {
+	return strings.TrimRight(g.URL, "/") + "/-/user_settings/personal_access_tokens?name=Orbit+(read+only)&scopes=read_api"
+}
+
+// Excess lists what this token may do beyond reading. An older GitLab does not tell.
+func (g GitLab) Excess(ctx context.Context) []string {
+	var self struct {
+		Scopes []string `json:"scopes"`
+	}
+	if get(ctx, g.Client, strings.TrimRight(g.URL, "/")+"/api/v4/personal_access_tokens/self", http.Header{"Private-Token": {g.Token}}, &self) != nil {
+		return nil
+	}
+	return slices.DeleteFunc(self.Scopes, func(s string) bool { return strings.HasPrefix(s, "read_") })
+}
+
+func (g GitLab) Read(ctx context.Context, _ bool) ([]Item, bool, error) {
 	base := strings.TrimRight(g.URL, "/")
 	header := http.Header{"Private-Token": {g.Token}}
 	read := func(path string, out any) error { return get(ctx, g.Client, base+"/api/v4/"+path, header, out) }
@@ -100,7 +118,7 @@ func (g GitLab) Read(ctx context.Context) ([]Item, bool, error) {
 			}
 			path, _, _ := strings.Cut(m.Refs.Full, "!")
 			_, number, _ := strings.Cut(m.Refs.Full, "!")
-			out = append(out, Item{Section: l.section, Ref: "!" + number, Title: m.Title, Status: status, Project: path, At: unix(m.Updated), URL: m.URL})
+			out = append(out, Item{Section: l.section, Ref: "!" + number, Title: m.Title, Text: m.Text, Status: status, Project: path, At: unix(m.Updated), URL: m.URL})
 		}
 	}
 	var todos []todo
@@ -109,7 +127,7 @@ func (g GitLab) Read(ctx context.Context) ([]Item, bool, error) {
 	}
 	full = full || len(todos) == 100
 	for _, t := range todos {
-		out = append(out, Item{Section: "todo", Ref: ref(t.Type, t.Target.IID), Title: t.Target.Title, Status: words(t.Action), Project: t.Project.Path, At: unix(t.Created), URL: t.URL})
+		out = append(out, Item{Section: "todo", Ref: ref(t.Type, t.Target.IID), Title: t.Target.Title, Text: t.Target.Text, Status: plain(t.Action), Project: t.Project.Path, At: unix(t.Created), URL: t.URL})
 	}
 	var events []event
 	if err := read("users/"+url.PathEscape(id)+"/events?per_page=30", &events); err != nil {
@@ -125,7 +143,7 @@ func (g GitLab) Read(ctx context.Context) ([]Item, bool, error) {
 			}
 			projects[e.Project] = p
 		}
-		item := Item{Section: "event", Ref: ref(e.Type, e.IID), Title: e.Title, Status: words(e.Action), Project: p.Path, At: unix(e.Created), URL: p.URL}
+		item := Item{Section: "event", Ref: ref(e.Type, e.IID), Title: e.Title, Status: plain(e.Action), Project: p.Path, At: unix(e.Created), URL: p.URL}
 		if e.Push != nil {
 			// Branch and commit names are words of the work, so they count as a title.
 			item.Ref, item.Title = "push", strings.TrimSpace(e.Push.Ref+": "+e.Push.Commit)
@@ -139,11 +157,11 @@ func (g GitLab) Read(ctx context.Context) ([]Item, bool, error) {
 		}
 		out = append(out, item)
 	}
-	items, more := finish(out, g.Titles)
+	items, more := finish(out)
 	return items, more || full, nil
 }
 
-func words(v string) string { return strings.ReplaceAll(v, "_", " ") }
+func plain(v string) string { return strings.ReplaceAll(v, "_", " ") }
 
 // ref is the short name GitLab itself uses: !12 for a merge request, #12 for an issue.
 func ref(kind string, iid int) string {
