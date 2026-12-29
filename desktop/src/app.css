@@ -316,3 +316,22 @@ main>.pad,main>.decide,main>.head{flex:none}
 /* The fan from the popover */
 .fan-quick{display:flex;flex-direction:column;gap:8px}
 .fan-quick .acts{display:flex;align-items:center;gap:8px}
+.tile .acts{display:flex;gap:8px;margin-top:12px}
+.fan-now{display:flex;align-items:center;gap:12px}
+.rotor{flex:none;fill:var(--actink)}
+.rotor.on{animation:turn linear infinite}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.steps button,.notches button{border:0;background:none;cursor:pointer}
+.steps button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:64px;padding:8px 0 4px;border-radius:var(--r-sm);color:var(--ink2);font-size:12px;transition:background-color .15s,color .15s,transform .15s var(--out)}
+.steps button:active,.notches button:active{transform:scale(.97)}
+.steps .lvl{display:flex;align-items:flex-end;width:16px;height:32px}
+.steps .lvl i{width:100%;border-radius:4px;background:var(--line2);transition:background-color .2s var(--out)}
+.steps button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line2)}
+.steps button:is(.lit,[aria-checked=true]) .lvl i{background:var(--act)}
+.notches{display:flex;align-items:center;gap:4px}
+.notches>.n{margin-right:8px}
+.notches button{flex:1;display:flex;align-items:center;min-width:0;height:32px;padding:0}
+.notches i{width:100%;height:8px;border-radius:4px;background:var(--line2);transition:background-color .2s var(--out)}
+.notches .lit i{background:var(--act)}
+.notches .num{min-width:64px}
+@media(prefers-reduced-motion:reduce){.rotor.on{animation:none}}

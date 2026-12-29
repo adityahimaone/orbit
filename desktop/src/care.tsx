@@ -1,6 +1,6 @@
 // The pages about the computer itself: the tab in the popover and the pages of the window.
 import { type ReactNode, useEffect, useState } from 'react'
-import { byRule, bend, line, picked, share, short, size, step, thin } from './careLogic'
+import { byRule, bend, line, notch, notches, picked, share, short, size, step, thin } from './careLogic'
 import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, StartupItem } from './careTypes'
 import { c, trouble } from './careWords'
 import { call, on, put, tell, useDoing, useKept } from './api'
@@ -69,35 +69,57 @@ export function MacTab({ view }: { view: View }) {
       <div className="tile wide">
         <Reading label={t.disk} value={now.disk ? t.free(size(now.disk.free)) : t.unknown} note={now.disk ? t.of(size(now.disk.total - now.disk.free), size(now.disk.total)) : undefined} />
         <Meter value={disk} tone={tone(disk)} />
+        <div className="acts">
+          <Button small tone="primary" icon="search" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })}>{t.scan}</Button>
+          <Button small onClick={() => tell('window', { page: 'mac' })}>{t.openDetails}</Button>
+        </div>
       </div>
-      {fan && !view.settings.off.includes('fans') && <FanQuick view={view} fan={fan} helper={mac.helper} />}
-      <div className="acts wide">
-        <Button tone="primary" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })}>{t.scan}</Button>
-        <Button onClick={() => tell('window', { page: 'mac' })}>{t.openDetails}</Button>
-      </div>
+      {fan && !view.settings.off.includes('fans') && <FanQuick view={view} fan={fan} temp={now.cpu_temp} helper={mac.helper} />}
     </div>
   )
 }
 
-const QUICK: FanMode[] = ['auto', 'quiet', 'balanced', 'cool', 'burst', 'manual']
+const LEVELS: FanMode[] = ['auto', 'quiet', 'balanced', 'cool', 'burst']
+
+/** The fan as steps: each mode blows harder than the one before it. Manual has its own notches. */
+function FanSteps({ mode, rpm, fan, pick }: { mode: FanMode; rpm: number; fan: Mac['now']['fans'][number]; pick: (part: Partial<Settings['fan']>) => void }) {
+  const t = c(), all = notches(fan.min, fan.max), at = notch(rpm, all), level = LEVELS.indexOf(mode)
+  return (
+    <>
+      <div className="steps" role="radiogroup" aria-label={t.mode}>
+        {LEVELS.map((id, i) => (
+          <button key={id} type="button" role="radio" aria-checked={mode === id} className={level > 0 && i > 0 && i <= level ? 'lit' : ''} onClick={() => pick({ mode: id })}>
+            <span className="lvl"><i style={{ height: `${20 + i * 20}%` }} /></span>{t.short[id] ?? t.modes[id]}
+          </button>
+        ))}
+      </div>
+      <div className="notches" role="radiogroup" aria-label={t.speedSet}>
+        <span className="n">{t.modes.manual}</span>
+        {all.map((v, i) => <button key={v} type="button" role="radio" aria-checked={mode === 'manual' && i === at} aria-label={t.rpm(v)} className={mode === 'manual' && i <= at ? 'lit' : ''} onClick={() => pick({ mode: 'manual', rpm: v })}><i /></button>)}
+        <span className="num">{mode === 'manual' ? t.rpm(all[at]) : ''}</span>
+      </div>
+    </>
+  )
+}
 
 /** The fan, set from the popover. The settings of the window have the rest. */
-function FanQuick({ view, fan, helper }: { view: View; fan: Mac['now']['fans'][number]; helper: Mac['helper'] }) {
+function FanQuick({ view, fan, temp, helper }: { view: View; fan: Mac['now']['fans'][number]; temp: number | null; helper: Mac['helper'] }) {
   const t = c(), s = view.settings.fan
   const doing = useDoing('fan.quick')
   const set = (part: Partial<Settings['fan']>) => doing.run('save', () => call('save', { settings: { ...view.settings, fan: { ...s, ...part } } }))
   const fans = () => tell('window', { page: 'fans' })
+  const speed = Math.max(0, Math.min(1, (fan.rpm - fan.min) / Math.max(1, fan.max - fan.min)))
   return (
     <div className="tile wide fan-quick">
-      <h2>{t.fans}</h2>
-      <Choice wrap label={t.mode} value={s.mode} options={QUICK.map((id) => ({ id, label: t.modes[id] }))} onPick={(mode) => (mode !== 'auto' && !helper.running ? fans() : void set({ mode }))} />
-      {s.mode === 'manual' && helper.running && (
-        <div className="acts">
-          <span className="fill n">{t.rpm(step(s.rpm, 0, fan.min, fan.max))}</span>
-          <Button small onClick={() => set({ rpm: step(s.rpm, -400, fan.min, fan.max) })}>{t.slower}</Button>
-          <Button small onClick={() => set({ rpm: step(s.rpm, 400, fan.min, fan.max) })}>{t.faster}</Button>
-        </div>
-      )}
+      <div className="fan-now">
+        <svg className={`rotor ${fan.rpm > 0 ? 'on' : ''}`} style={{ animationDuration: `${2.4 - speed * 2}s` }} viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+          {[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 12 12)`} d="M12 11C11 7 12 3 15.5 3.5 18 4 16.5 9 13 11.5z" />)}
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+        <div className="words"><div className="big-num">{t.rpm(fan.rpm)}</div><div className="n">{t.modes[s.mode]}{temp === null ? '' : ` · ${Math.round(temp)} °C`}</div></div>
+        <button type="button" className="link" onClick={fans}>{t.more}</button>
+      </div>
+      <FanSteps mode={s.mode} rpm={s.rpm} fan={fan} pick={(part) => (part.mode !== 'auto' && !helper.running ? fans() : void set(part))} />
       {!helper.running && <div className="acts"><span className="fill n">{t.needHelper}</span><Button small onClick={fans}>{t.setUpFan}</Button></div>}
       <Trouble text={doing.error && trouble(doing.error)} />
     </div>
@@ -454,19 +476,16 @@ export function FansPage({ view, save, error }: Page) {
         </div>
         {fan && (
           <>
-            <Line label={t.mode}><div /></Line>
-            <Choice wrap label={t.mode} value={s.mode} options={MODES.map((id) => ({ id, label: t.modes[id] }))} onPick={(mode) => set({ mode })} />
+            <Sub>{t.mode}</Sub>
+            <div className="fan-quick">
+              <FanSteps mode={s.mode} rpm={s.rpm} fan={fan} pick={set} />
+              <Line label={t.modes.custom} note={t.curveText}><Switch label={t.modes.custom} on={s.mode === 'custom'} onChange={(on) => set({ mode: on ? 'custom' : 'auto' })} /></Line>
+            </div>
             {!ready && s.mode !== 'auto' && <div className="n" role="status">{trouble('no_helper')}</div>}
-            {s.mode === 'manual' && (
-              <Line label={t.speedSet} note={t.rpm(step(s.rpm, 0, fan.min, fan.max))}>
-                <Button small onClick={() => set({ rpm: step(s.rpm, -400, fan.min, fan.max) })}>{t.slower}</Button>
-                <Button small onClick={() => set({ rpm: step(s.rpm, 400, fan.min, fan.max) })}>{t.faster}</Button>
-              </Line>
-            )}
             <Line label={t.burstFor}><Choice label={t.burstFor} value={s.burst_minutes} options={[10, 30, 60, 0].map((id) => ({ id, label: t.minutes(id) }))} onPick={(burst_minutes) => set({ burst_minutes })} /></Line>
             {s.mode === 'custom' && (
               <>
-                <Sub>{t.curve}</Sub><div className="n">{t.curveText}</div>
+                <Sub>{t.curve}</Sub>
                 {s.custom.map(([temp, speed], i) => (
                   <Line key={temp} label={t.at(temp)} note={`${Math.round(speed * 100)}%`}>
                     <Button small aria-label={`${t.slower}, ${t.at(temp)}`} onClick={() => set({ custom: bend(s.custom, i, -0.1) })}>{'−'}</Button>

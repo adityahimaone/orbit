@@ -11,7 +11,7 @@ Monitor, cleaner and fan control for a Mac, inside [Orbit Desktop](DESKTOP.md). 
 |---|---|
 | `monitor` | Processor, memory and pressure, network, disk, battery, temperature and fans. A tab in the popover (first by default; General has the order and which tabs show), with the fan’s mode, the page **Mac** with 24 hours of history and the heaviest apps, and live values in the status bar (text, compact or graph; `auto` shows the one thing that matters now). Warnings for a full disk (under 10 GB), critical memory pressure, battery health under 80% and a fan the helper took back. |
 | `care` | **Cleaner** (caches, logs, old installers, Trash, browser caches, Xcode, package managers, resting `node_modules` and `target`, finished git worktrees), **Files** (large, doubles, a map of one folder), **Apps** (uninstall with leftovers), **Tools** (free memory, flush DNS, rebuild Spotlight, Homebrew and Docker cleanup, speed test, traffic per app, startup items). |
-| `fans` | Auto (macOS), manual, full burst, quiet, balanced, cool and an own curve. Optional rules while an agent works or on battery. Keys on the Touch Bar, and in the menu of the status bar icon (right click). |
+| `fans` | Auto (macOS), manual, full burst, quiet, balanced, cool and an own curve. Optional rules while an agent works or on battery. In the popover and on the page Fan the modes are steps from gentle to full, and eight notches set a manual speed. Keys on the Touch Bar, and in the menu of the status bar icon (right click). |
 
 Each module can be turned off under General, and then its commands are refused.
 
