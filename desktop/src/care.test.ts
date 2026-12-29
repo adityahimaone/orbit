@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bend, byRule, line, notch, notches, picked, short, size, step, thin } from './careLogic'
+import { bend, byRule, line, notch, notches, picked, short, size, step, thin, treemap } from './careLogic'
 import type { Found } from './careTypes'
 
 const f = (id: number, rule: string, n: number, busy: string | null = null): Found => ({ id, rule, group: 'system', risk: 'safe', action: 'delete', name: `n${id}`, path: `/p${id}`, size: n, ticked: true, busy })
@@ -29,5 +29,12 @@ describe('care', () => {
     const all = notches(1199, 7199)
     expect([all.length, all[0], all.at(-1)]).toEqual([8, 1200, 7200])
     expect([notch(1199, all), notch(3000, all), notch(9000, all)]).toEqual([0, 2, 7])
+  })
+  it('fills the map with boxes in the shares of the sizes', () => {
+    const boxes = treemap([6, 6, 4, 3, 2, 2, 1], 6, 4)
+    expect(boxes.map((b) => Math.round(b.w * b.h * 100) / 100)).toEqual([6, 6, 4, 3, 2, 2, 1])
+    for (const b of boxes) expect([b.x >= -1e-9, b.y >= -1e-9, b.x + b.w <= 6 + 1e-9, b.y + b.h <= 4 + 1e-9]).toEqual([true, true, true, true])
+    expect(treemap([], 6, 4)).toEqual([])
+    expect(treemap([0, 0], 6, 4)).toEqual([])
   })
 })

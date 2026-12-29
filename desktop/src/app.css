@@ -346,3 +346,9 @@ main>.pad,main>.decide,main>.head{flex:none}
 .daybars{display:flex;align-items:flex-end;gap:4px;height:64px;margin-bottom:12px}
 .daybars i{flex:1;min-width:0;border-radius:4px 4px 0 0;background:var(--act)}
 .spark.small{height:24px;margin-top:8px}
+.treemap{position:relative;aspect-ratio:16/9;max-height:360px;width:100%;margin-bottom:12px}
+.treemap button{position:absolute;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;gap:4px;overflow:hidden;padding:8px;border:2px solid var(--bg);border-radius:var(--r-sm);background:var(--s2);color:var(--ink);font-size:12px;text-align:left}
+.treemap button.folder{background:color-mix(in srgb,var(--act) 32%,var(--s2));cursor:pointer;transition:filter .15s}
+.treemap button .cut{max-width:100%}
+.treemap button .num{color:var(--ink2)}
+@media(hover:hover) and (pointer:fine){.treemap button.folder:hover{filter:brightness(1.2)}}

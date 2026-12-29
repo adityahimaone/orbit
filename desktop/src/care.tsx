@@ -1,6 +1,6 @@
 // The pages about the computer itself: the tab in the popover and the pages of the window.
 import { type ReactNode, useEffect, useState } from 'react'
-import { byRule, bend, line, notch, notches, picked, share, short, size, step, thin } from './careLogic'
+import { byRule, bend, line, notch, notches, picked, share, short, size, step, thin, treemap } from './careLogic'
 import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, StartupItem } from './careTypes'
 import { c, trouble } from './careWords'
 import { call, on, put, tell, useDoing, useKept } from './api'
@@ -32,6 +32,25 @@ const degrees = (t: number | null) => (t === null ? c().unknown : `${Math.round(
 const percent = (n: number | undefined) => (n === undefined ? c().unknown : `${Math.round(n)}%`)
 
 const Meter = ({ value, tone = '' }: { value: number; tone?: string }) => <div className={`meter ${tone}`} aria-hidden="true"><i style={{ transform: `scaleX(${value / 100})` }} /></div>
+
+/** The same folder as a picture: a box as big as what it holds. The list below says it in words. */
+function TreeMap({ nodes, open }: { nodes: DiskMap['nodes']; open: (path: string) => void }) {
+  const shown = nodes.filter((n) => n.size > 0).slice(0, 16)
+  const boxes = treemap(shown.map((n) => n.size), 16, 9)
+  if (shown.length < 2) return null
+  return (
+    <div className="treemap">
+      {shown.map((n, i) => {
+        const b = boxes[i]
+        return (
+          <button key={n.path} type="button" className={n.folder ? 'folder' : ''} disabled={!n.folder} aria-label={`${n.name}, ${size(n.size)}`} style={{ left: `${(b.x / 16) * 100}%`, top: `${(b.y / 9) * 100}%`, width: `${(b.w / 16) * 100}%`, height: `${(b.h / 9) * 100}%` }} onClick={() => open(n.path)}>
+            {b.w > 2 && b.h > 1.2 && <><span className="cut">{n.name}</span><span className="num">{size(n.size)}</span></>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 const Spark = ({ series, label, small }: { series: { values: number[]; tone: string }[]; label: string; small?: boolean }) => (
   <svg className={small ? 'spark small' : 'spark'} viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label}>
@@ -351,6 +370,7 @@ export function FilesPage({ view, save }: Page) {
         {!looking.busy && tab === 'map' && map && (
           <>
             <Line label={map.at === map.home ? t.home : short(map.at)}>{map.at !== map.home && <Button small icon="left" onClick={() => find(map.at.slice(0, map.at.lastIndexOf('/')))}>{t.up}</Button>}</Line>
+            <TreeMap nodes={map.nodes} open={(path) => find(path)} />
             {map.nodes.slice(0, 100).map((n) => (
               <div className="module" key={n.path}>
                 <Icon name={n.folder ? 'board' : 'log'} />
