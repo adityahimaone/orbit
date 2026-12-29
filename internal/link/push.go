@@ -32,7 +32,7 @@ func (r *Runner) push(ctx context.Context, w Workspace, card string) (map[string
 		return nil, &Error{Code: "no_remote"}
 	}
 	remote = strings.TrimSpace(remote)
-	if (!w.local() && office.MatchString(remote)) || forbidden.MatchString(remote) {
+	if (!w.local() && office.MatchString(remote)) || w.refuses(remote) {
 		return nil, &Error{Code: "push_off"}
 	}
 	ref := "refs/heads/" + branch

@@ -185,6 +185,45 @@ func TestKeepSomeAndPush(t *testing.T) {
 	}
 }
 
+// An office folder that says "local" and "push" may push to the office's own host.
+func TestOfficePush(t *testing.T) {
+	for name, c := range map[string]struct {
+		remote, office, want string
+	}{
+		"local":       {"dev.fast-8.com", "local", ""},
+		"not local":   {"dev.fast-8.com", "", "push_off"},
+		"vault":       {"dev.fast-8.com-vaultwarden", "local", "push_off"},
+		"other vault": {"bitwarden", "local", "push_off"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeClaude(t, `echo two >> main.txt; printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"ok"}'`)
+			dir := repo(t)
+			bare := filepath.Join(t.TempDir(), c.remote)
+			_ = os.Mkdir(bare, 0o700)
+			out(t, bare, "init", "-q", "--bare")
+			out(t, dir, "remote", "add", "origin", bare)
+			w := Workspace{ID: "app", Path: filepath.Join(dir, "app"), Harness: []string{"claude"}, Office: c.office, Push: true}
+			r, _ := runner(t, Runs{Workspaces: []Workspace{w}})
+			s := spec("r_aaaaaaaaaaa")
+			s.Card = card
+			r.Start(s)
+			until(t, r, s.ID)
+			res, err := r.Review(context.Background(), "app", card, Verdict{Action: "approve", Push: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := out(t, bare, "branch", "--list", "--format=%(refname:short)")
+			if c.want == "" {
+				if res["pushed"] != true || res["compare"] != "" || got != "sy/"+card {
+					t.Fatal(res, got)
+				}
+			} else if res["push_error"] != c.want || got != "" {
+				t.Fatal(res, got)
+			}
+		})
+	}
+}
+
 func TestCompareURL(t *testing.T) {
 	for remote, want := range map[string]string{
 		"git@github.com:a/b.git":          "https://github.com/a/b/compare/sy/x?expand=1",
