@@ -44,6 +44,9 @@ pub fn selection() -> Option<String> {
 pub fn may_select(_ask: bool) -> bool {
     false
 }
+pub fn link_file() -> Option<std::path::PathBuf> {
+    None
+}
 pub fn link_installed() -> bool {
     false
 }
