@@ -65,6 +65,16 @@ desk '{"op":"setup","args":{"url":"orbit.invalid","id":"a","secret":"b"}}'
 for i in $(seq 35); do sleep 2; grep -aq "orbit.invalid/api/agent/link" <(tail -n 2 "$settings/link.log") && break; [ "$i" = 35 ] && { echo "did not go on by itself"; exit 1; }; done
 echo "went on by itself"
 
+echo "== a setup that comes from another computer"
+desk '{"op":"pack"}' > "$tmp/packed"
+stop; forget
+# The file and the code go in, and all three values are there again.
+node -e '
+  const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result
+  console.log(JSON.stringify({ op: "unpack", args: { file: p.file, code: p.code.toLowerCase() } }))' "$tmp/packed" | "$ORBIT_LINK_BIN" desk > "$tmp/unpacked"
+grep -q '"id":true.*"secret":true,"url":"https://orbit.invalid"' "$tmp/unpacked" || { cat "$tmp/unpacked"; exit 1; }
+connects "after that"; says ''
+
 stop
 "$old" uninstall
 connects "it was set up once, but nothing starts it at login"

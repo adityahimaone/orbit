@@ -106,6 +106,10 @@ export async function call(command: string, args: Record<string, unknown> = {}):
     case 'care_startup': return [{ label: 'com.example.updater', path: `${home}/Library/LaunchAgents/com.example.updater.plist`, own: true, on: true }, { label: 'com.vendor.daemon', path: '/Library/LaunchDaemons/com.vendor.daemon.plist', own: false, on: true }]
     case 'about': return about
     case 'last_log': return log
+    case 'near': return [{ id: '1', name: 'windows-pc', os: 'windows' }, { id: '2', name: 'office-mac', os: 'macos' }]
+    case 'hand_over': return 'K7QM-2XHP-9RTD'
+    case 'handed': return true
+    case 'take_over': throw 'wrong_code'
     case 'start': throw 'silent'
     case 'save': return show({ settings: args.settings as Settings })
     case 'unlock': return show({ hidden: false, snapshot })

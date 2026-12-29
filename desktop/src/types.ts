@@ -44,6 +44,8 @@ export type Update = { version: string; stage: 'ready' | 'busy' | 'failed' }
 export type Exits = { state: 'none' | 'off' | 'on'; nodes: { id: string; name: string; online: boolean; used: boolean }[] }
 /** What orbit-link has already. The secret itself never comes here. */
 export type SetUp = { key: string; url: string; id: boolean; secret: boolean }
+/** Another computer of the owner in the tailnet. */
+export type Near = { id: string; name: string; os: 'windows' | 'macos' }
 export type Refused = { id: number; op: string; args: Record<string, unknown>; code: string }
 /** `reach` is one of the first five words, or the code with which Orbit refused. */
 export type View = {

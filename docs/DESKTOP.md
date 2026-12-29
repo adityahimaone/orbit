@@ -25,6 +25,10 @@ The app has no sign-in and no token. It talks to `orbit-link` on the same comput
    switch off its module in the app. Being on the tailnet is not enough for this: the address and the Access token are never taken
    from Tailscale. It leaves it alone while it is paused or an agent works; **This computer** offers the update then. An Orbit Link
    from before the app could ask can not say whether an agent works, so it is replaced.
+   **From a computer that is connected already**: on that one, **This computer** > **Set up another computer** lists your other Windows PCs
+   and Macs that are online in Tailscale. After Touch ID or Windows Hello it sends the address and the Access token and shows a
+   code. On the new one press **Wait for it** and type the code. This needs **Send Files** in the Tailscale admin console, on
+   General settings. The public key still has to be in MCP hub > Computers.
 4. In Orbit: MCP hub > Computers > this computer > **Desktop app**: Read, Read and act, or Act and write. This needs your passkey. Taking
    it back does not.
 
@@ -41,6 +45,10 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
 - One file, `kept.bin` in the settings folder, holds the last thing the app read, what waits to be sent and the timer. It is
   encrypted: on a Mac with a key in the Keychain, on Windows by DPAPI. What was read is dropped after seven days, and when Orbit
   takes the permission away. General > **Remember when Orbit quits** turns it off and deletes it.
+- A setup for another computer is a file that `orbit-link` locks (AES-256-GCM, a key from the code with 600,000 rounds of PBKDF2).
+  Tailscale puts it into Downloads there. It opens for 15 minutes and only with the 12 letters and digits of the code, which
+  are never sent. The code also keeps a stranger's file from connecting a computer to another Orbit. Being on the tailnet
+  alone gives nothing. Both computers then use the same Access token, so withdraw it when one of them is lost.
 - Subjects and senders of mail never reach the app.
 - Offline, "later", "done" and new cards wait and are sent later. An answer or a stop is never sent later, because by
   then it could be about something else. Quitting warns only when the file above is off.

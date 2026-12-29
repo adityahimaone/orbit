@@ -1,6 +1,6 @@
 //! What the pages may ask for. They name a card, a path of Orbit or a program from a list, never
 //! a command or a folder.
-use crate::{care::*, core::Core, engine, exit, focus::Do, link, os, say, settings::Settings, show, updates, windows};
+use crate::{care::*, core::Core, engine, exit, focus::Do, handover, link, os, say, settings::Settings, show, updates, windows};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -35,6 +35,10 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         go_here,
         start,
         last_log,
+        near,
+        hand_over,
+        handed,
+        take_over,
         sleep,
         fit,
         capture,
@@ -373,6 +377,40 @@ fn set_up(core: Kept, op: String, args: Value) -> Done<Value> {
         answers?;
     }
     Ok(done)
+}
+
+fn may_link(core: &Core) -> Done {
+    if core.state().settings.on("link") { Ok(()) } else { Err("module_off".into()) }
+}
+
+/// The own computers in the tailnet that can be set up from here.
+#[tauri::command(async)]
+fn near(core: Kept) -> Done<Vec<handover::Near>> {
+    may_link(&core)?;
+    handover::near()
+}
+
+/// Sends the address and the Access token to one of them, after Touch ID or Windows Hello.
+#[tauri::command(async)]
+fn hand_over(app: AppHandle, window: WebviewWindow, core: Kept, id: String) -> Done<String> {
+    may_link(&core)?;
+    let lang = core.state().settings.lang;
+    confirm(&app, &window, say!(lang, "send the setup of Orbit to another computer", "mengirim penyiapan Orbit ke komputer lain"))?;
+    handover::send(&id)
+}
+
+/// Whether a setup from another computer has arrived.
+#[tauri::command(async)]
+fn handed(app: AppHandle, core: Kept) -> Done<bool> {
+    may_link(&core)?;
+    Ok(handover::arrived(&app.path().download_dir().map_err(|_| "no_setup_file")?).is_some())
+}
+
+/// Uses it, with the code that the other computer shows.
+#[tauri::command(async)]
+fn take_over(app: AppHandle, core: Kept, code: String) -> Done<Value> {
+    may_link(&core)?;
+    handover::take(&app.path().download_dir().map_err(|_| "no_setup_file")?, &code)
 }
 
 /// Puts the public key of this computer on the clipboard. The pages have nothing else to copy.

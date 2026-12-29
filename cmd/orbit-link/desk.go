@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/adityahimaone/orbit/internal/link"
 )
@@ -26,18 +27,29 @@ type deskArgs struct {
 	Secret string `json:"secret"`
 }
 
+// handArgs are for a setup that comes from another computer.
+type handArgs struct {
+	File string `json:"file"`
+	Code string `json:"code"`
+}
+
 func code(c string) error { return &link.Error{Code: c} }
 
 func deskOnce(p link.Places, in io.Reader, out io.Writer) error {
 	var ask struct {
-		Op   string   `json:"op"`
-		Args deskArgs `json:"args"`
+		Op   string          `json:"op"`
+		Args json.RawMessage `json:"args"`
 	}
 	line, err := bufio.NewReader(io.LimitReader(in, 64*1024)).ReadBytes('\n')
 	if err != nil || json.Unmarshal(line, &ask) != nil {
 		return errors.New("this command is for the desktop app")
 	}
-	res, err := deskDo(p, ask.Op, ask.Args)
+	var a deskArgs
+	var h handArgs
+	if len(ask.Args) > 0 && (json.Unmarshal(ask.Args, &a) != nil || json.Unmarshal(ask.Args, &h) != nil) {
+		return errors.New("this command is for the desktop app")
+	}
+	res, err := deskDo(p, ask.Op, a, h)
 	reply := map[string]any{"ok": true, "result": res}
 	if err != nil {
 		e := &link.Error{Code: "failed"}
@@ -47,7 +59,7 @@ func deskOnce(p link.Places, in io.Reader, out io.Writer) error {
 	return json.NewEncoder(out).Encode(reply)
 }
 
-func deskDo(p link.Places, op string, a deskArgs) (any, error) {
+func deskDo(p link.Places, op string, a deskArgs, h handArgs) (any, error) {
 	if op == "version" {
 		return map[string]any{"version": link.Version, "built": link.Built()}, nil
 	}
@@ -57,7 +69,15 @@ func deskDo(p link.Places, op string, a deskArgs) (any, error) {
 	store := link.Store(p)
 	switch op {
 	case "about":
-	case "setup":
+	case "pack":
+		return pack(store, time.Now())
+	case "setup", "unpack":
+		if op == "unpack" {
+			var err error
+			if a, err = unpack(h.File, h.Code, time.Now()); err != nil {
+				return nil, err
+			}
+		}
 		if err := enter(store, a); err != nil {
 			return nil, err
 		}

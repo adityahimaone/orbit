@@ -3,4 +3,5 @@
 <plist version="1.0"><dict>
 <key>LSUIElement</key><true/>
 <key>NSFaceIDUsageDescription</key><string>Shows titles again after a break and confirms changes of link.json.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Looks for a setup that another computer of yours sent, and for large files when you ask for them.</string>
 </dict></plist>

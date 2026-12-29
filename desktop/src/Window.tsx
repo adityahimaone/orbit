@@ -5,7 +5,7 @@ import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, ToolsPage } from './
 import { c } from './careWords'
 import { diff, neverSetUp, newerLink, wantsSetUp } from './logic'
 import { useNow } from './Popover'
-import type { About, SetUp, Settings, View, Waiting } from './types'
+import type { About, Near, SetUp, Settings, View, Waiting } from './types'
 import { Button, Chip, Choice, Dot, Icon, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w, whyDown } from './words'
 
@@ -98,10 +98,11 @@ function Computer({ view, about, reread }: Shared) {
       </Head>
       <div className="pad"><Trouble text={error && problem(error)} /><div role="status" className="n">{said}</div></div>
       <dl className="pad">
-        <Fact label={t.connection} value={l.paused ? t.paused : l.connected ? t.connectedFor(since(l.since, now)) : t.waitsFor(since(l.since, now))} note={l.connected || l.paused ? undefined : <>{l.broken ? whyDown(l.broken) : t.trying}{l.problem && <div className="raw">{l.problem}</div>}</>}>{wantsSetUp(l.broken ?? '') && again}</Fact>
+        <Fact label={t.connection} value={l.paused ? t.paused : l.connected ? t.connectedFor(since(l.since, now)) : t.waitsFor(since(l.since, now))} note={l.connected || l.paused ? undefined : <>{l.broken ? whyDown(l.broken) : t.trying}</>}>{wantsSetUp(l.broken ?? '') && again}</Fact>
         <Fact label={t.access} value={access === 'words' ? t.accessWords : access === 'write' ? t.accessWrite : access === 'read' ? t.accessRead : refused ? problem(view.reach) : t.accessNone} note={t.accessNote}>{l.origin && <Button small icon="external" onClick={() => tell('go', { to: '/tools/computers' })}>{t.change}</Button>}</Fact>
         <Fact label={t.shared} value={t.sharedCount(l.workspaces?.length ?? 0, l.servers ?? 0, l.terminals ?? 0)} note={t.fromFile} />
         <Fact label={t.stay} value={view.settings.off.includes('awake') ? t.stayOff : t.stayOn} note={t.stayNote(l.runs.length)} />
+        {l.connected && <SendSetUp />}
         <Fact label={t.version} value={t.versions(about?.version ?? '', l.version)} note={fresh ? t.newerLink : u ? (u.stage === 'busy' ? t.installing : u.stage === 'failed' ? t.notInstalled : t.ready(u.version)) : undefined}>
           {fresh ? <Button small busy={busy === 'engine'} onClick={upgrade}>{t.updateLink}</Button>
             : u ? <Button small tone="primary" busy={busy === 'update' || u.stage === 'busy'} onClick={() => run('update', () => call('update', { install: true }))}>{t.install}</Button>
@@ -116,6 +117,60 @@ function Computer({ view, about, reread }: Shared) {
 
 /** The newest line comes first. */
 const Log = ({ label, lines }: { label: string; lines: string[] | null }) => <div className="log" role="log" aria-label={label} tabIndex={0}>{lines === null ? '' : lines.length ? [...lines].reverse().map((x, i) => <div key={i}>{x}</div>) : w().noLog}</div>
+
+/** Hands the setup of this computer to another one of the owner. */
+function SendSetUp() {
+  const t = w()
+  const [near, setNear] = useState<Near[] | null>(null)
+  const [sent, setSent] = useState<{ name: string; code: string } | null>(null)
+  const { busy, error, run } = useDoing()
+  const look = () => run('near', async () => { setSent(null); setNear(await call<Near[]>('near')) })
+  const send = (n: Near) => run(n.id, async () => { setSent({ name: n.name, code: await call<string>('hand_over', { id: n.id }) }) })
+  return (
+    <Fact label={t.another} value={sent ? t.sent(sent.name) : near && !near.length ? t.noNear : t.anotherText} note={<>
+      {sent && <><div className="code" role="status">{sent.code}</div>{t.sentNext}</>}
+      {!sent && !!near?.length && <div className="acts">{near.map((n) => <Button key={n.id} icon="dev" busy={busy === n.id} disabled={!!busy} onClick={() => send(n)}>{t.sendTo(n.name)}</Button>)}</div>}
+      <Trouble text={error && problem(error)} />
+    </>}>
+      {(!near?.length || sent) && <Button small busy={busy === 'near'} onClick={look}>{t.setUpAnother}</Button>}
+    </Fact>
+  )
+}
+
+/** Waits for a setup from another computer and opens it with the code. */
+function TakeSetUp({ done }: { done: (s: SetUp) => void }) {
+  const t = w()
+  const [step, setStep] = useState<'idle' | 'waits' | 'came'>('idle')
+  const [code, setCode] = useState('')
+  const { busy, error, run } = useDoing()
+  useEffect(() => {
+    if (step !== 'waits') return
+    let on = true
+    const look = () => { call<boolean>('handed').then((yes) => { if (on && yes) setStep('came') }, () => {}) }
+    look()
+    const x = setInterval(look, 2000)
+    return () => { on = false; clearInterval(x) }
+  }, [step])
+  const take = () => run('take', async () => {
+    const got = await call<SetUp>('take_over', { code })
+    setCode('')
+    done(got)
+    await call('set_up', { op: 'install', args: {} })
+  })
+  return (
+    <section className="pad hand">
+      <h2>{t.handIn}</h2>
+      <p className="n" role="status">{step === 'came' ? t.handCame : step === 'waits' ? t.handInHow : t.handInText}</p>
+      {step === 'came' ? (
+        <form onSubmit={(e) => { e.preventDefault(); void take() }}>
+          <Line label={t.code} value={code} hint="XXXX-XXXX-XXXX" autoFocus onChange={setCode} />
+          <Button type="submit" tone="primary" busy={!!busy} disabled={!code.trim()}>{t.connect}</Button>
+        </form>
+      ) : <div className="acts"><Button tone="primary" busy={step === 'waits'} onClick={() => setStep('waits')}>{step === 'waits' ? t.handWaits : t.handWait}</Button></div>}
+      <Trouble text={error && whyDown(error)} />
+    </section>
+  )
+}
 
 /** Sets up orbit-link on a computer that has none, in the order in which the steps need each other. */
 function SetUpPage({ view, about, reread }: Shared) {
@@ -135,6 +190,7 @@ function SetUpPage({ view, about, reread }: Shared) {
   return (
     <>
       <Head title={t.setUp} text={t.setUpText} />
+      {!on && <><TakeSetUp done={(got) => { set(got); setUrl(got.url); reread() }} /><h2 className="pad or">{t.orByHand}</h2></>}
       <ol className="pad steps">
         <li data-done={saved || undefined}>
           <h2>{t.stepAddress}</h2><p className="n">{t.stepAddressText}</p>
