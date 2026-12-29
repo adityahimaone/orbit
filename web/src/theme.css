@@ -1746,30 +1746,48 @@ button.treerow{justify-content:flex-start}
 .list.work li>.row{flex:none}
 .list.work .lead{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
 
-/* The map of what Orbit knows: three columns of boxes with lines between them. A narrow card lists them instead. */
-.topo{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+/* The map of what Orbit knows: three columns of round icons with a light running along each line. Each box has
+   its own colour, which its lines take; green, amber and red stay for status, so they are not among them. */
+.topo{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--sp-2);
+  --topo-0:#5B78FF;--topo-1:#B07CFF;--topo-2:#FF6FB5;--topo-3:#22C7E8;--topo-4:#2DD4BF;--topo-5:#8B8CFF;--topo-6:#E879F9;--topo-7:#4FA8FF;--topo-8:#C4A5FF;--topo-9:#7DD3FC}
+:root[data-th=siang] .topo{--topo-0:#2C4CFD;--topo-1:#7C3AED;--topo-2:#BE185D;--topo-3:#0E7490;--topo-4:#0F766E;--topo-5:#4F46E5;--topo-6:#A21CAF;--topo-7:#0369A1;--topo-8:#6D28D9;--topo-9:#075985}
 .topo>.sa{flex:1;min-height:0}
 .topo-heads,.topo-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.topo-heads span{padding:0 6%;color:var(--ink3);font:var(--t-xs) var(--mono)}
-.topo-map{position:relative;margin-top:var(--sp-2);min-height:calc(var(--rows) * var(--row))}
-.topo-map>svg{position:absolute;top:0;left:0;width:100%;height:calc(var(--rows) * var(--row));pointer-events:none;overflow:visible}
-.topo path{fill:none;stroke:var(--line2);stroke-width:1.25;vector-effect:non-scaling-stroke;transition:opacity .15s var(--out)}
-.topo path.depends{stroke-dasharray:6 4}
-.topo path.syncs{stroke-dasharray:1.5 4;stroke-linecap:round;stroke-width:2}
-.topo path.far{opacity:.45}
-.topo-map[data-picked] path{opacity:.2}
-.topo-map[data-picked] path.on{opacity:1;stroke:var(--act2)}
+.topo-heads span{text-align:center;color:var(--ink3);font:var(--t-xs) var(--mono)}
+.topo-map{position:relative;margin-top:var(--sp-2)}
+.topo-map>svg{position:absolute;top:0;left:0;pointer-events:none;overflow:visible}
+/* Only the lines: a plain `.topo path` would also blank the icons. */
+.topo :is(.topo-map>svg,.topo-legend) path{fill:none;stroke:var(--line2);stroke-width:1.25}
+.topo :is(.topo-map>svg,.topo-legend) path.depends{stroke-dasharray:6 4}
+.topo :is(.topo-map>svg,.topo-legend) path.syncs{stroke-dasharray:1.5 4;stroke-linecap:round;stroke-width:2}
+.topo-edge{transition:opacity .15s var(--out)}
+.topo .topo-map>svg .topo-edge>path:first-child{stroke:color-mix(in srgb,var(--hue) 34%,var(--line2))}
+.topo .topo-map>svg path.beam{stroke:var(--hue);stroke-width:2;stroke-linecap:round;animation:beam-tail 3.2s var(--wait) cubic-bezier(.65,0,.35,1) infinite}
+.topo .topo-map>svg path.tail{stroke-dasharray:.22 3;opacity:.4}
+.topo .topo-map>svg path.head{stroke-dasharray:.06 3;animation-name:beam-head;filter:drop-shadow(0 0 3px var(--hue))}
+@keyframes beam-tail{from{stroke-dashoffset:.22}to{stroke-dashoffset:-1}}
+@keyframes beam-head{from{stroke-dashoffset:.06}to{stroke-dashoffset:-1.16}}
+.topo-map[data-still] .beam{animation-play-state:paused}
+.topo-edge.far{opacity:.5}
+.topo-map[data-picked] .topo-edge{opacity:.15}
+.topo-map[data-picked] .topo-edge.on{opacity:1}
+.topo-map[data-picked] .topo-edge:not(.on) .beam{display:none}
+.topo-map ul{display:flex;flex-direction:column;min-width:0}
 .topo-map ul,.topo-detail ul{list-style:none;margin:0;padding:0}
-.topo-map li{height:var(--row);display:flex;align-items:center;padding:0 6%}
-.topo .topo-node{position:relative;width:100%;min-height:36px;justify-content:flex-start;gap:var(--sp-2);padding:0 var(--sp-3);border-radius:var(--r-sm);background:var(--s1);border-color:var(--line2);font-size:var(--t-sm)}
-.topo-node>span:not(.sr):last-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.topo-node[data-kind=module]{background:var(--card);border-style:dashed}
-.topo-node[data-stale]{border-style:dotted;color:var(--ink2)}
-.topo-map[data-picked] .topo-node:not([data-near]){opacity:.4}
-.topo .topo-node[data-near]{border-color:var(--act2)}
-.topo .topo-node[aria-pressed=true]{background:var(--s2);box-shadow:0 0 0 1px var(--act2)}
-@media(hover:hover) and (pointer:fine){.topo .topo-node:hover{background:var(--s2)}}
-@media(pointer:coarse){.topo .topo-node{min-height:40px}}
+.topo-map li{position:relative;flex:1;display:flex;align-items:center;justify-content:center}
+.topo .topo-node{position:relative;width:40px;height:40px;min-height:40px;padding:0;border-radius:var(--r-full);background:color-mix(in srgb,var(--hue) 14%,var(--card));border:1.5px solid color-mix(in srgb,var(--hue) 62%,var(--card));color:var(--hue)}
+.topo .topo-node[data-kind=module]{border-radius:var(--r-md)}
+.topo .topo-node[data-stale]{border-style:dotted}
+.topo-node>.dot{position:absolute;right:-1px;bottom:-1px;box-shadow:0 0 0 2px var(--card)}
+.topo-node svg,.topo-node .brandmark svg{width:18px;height:18px}
+.topo .brandmark{color:inherit}
+.topo .brandmark svg{fill:currentColor}
+.topo-letters{font:600 var(--t-xs) var(--mono);letter-spacing:-.02em}
+.topo-map[data-picked] .topo-node:not([data-near]){opacity:.35}
+.topo .topo-node[aria-pressed=true]{box-shadow:0 0 0 3px color-mix(in srgb,var(--hue) 40%,transparent)}
+@media(hover:hover) and (pointer:fine){.topo .topo-node:hover{background:color-mix(in srgb,var(--hue) 26%,var(--card))}}
+.topo-mini{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;color:var(--hue)}
+.topo-mini svg{width:16px;height:16px}
 .topo-detail{flex:none;max-height:34%;overflow:auto;border-top:1px solid var(--line);padding-top:var(--sp-2)}
 .topo-title,.topo-legend,.topo-detail li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .topo-title .grow{flex:1}
@@ -1777,13 +1795,8 @@ button.treerow{justify-content:flex-start}
 .topo-legend>span{display:inline-flex;align-items:center;gap:var(--sp-2)}
 .topo-detail li{min-height:32px}
 .topo-detail li>.m:first-child{width:11ch;flex:none}
-@container (max-width:620px){
-  .topo-heads,.topo-map>svg{display:none}
-  .topo-map{grid-template-columns:minmax(0,1fr);gap:var(--sp-3);min-height:0;margin:0}
-  .topo-map ul::before{content:attr(aria-label);display:block;color:var(--ink3);font:var(--t-xs) var(--mono);padding:var(--sp-1) 0}
-  .topo-map li{padding:0}
-  .topo-detail{max-height:45%}
-}
+@container (max-width:620px){.topo-detail{max-height:45%}}
+@media(prefers-reduced-motion:reduce){.topo .beam{display:none}.topo .topo-map>svg .topo-edge>path:first-child{stroke:var(--hue)}}
 @media(max-width:560px){.widget.h3[data-w=topology]{grid-row:span 3}}
 
 /* Browser */
