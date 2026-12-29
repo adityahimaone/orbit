@@ -295,6 +295,8 @@ mod tests {
     use super::*;
     use crate::clean::tests::{file, temp};
 
+    // Hard links are told apart on a Unix file system only, and these tools run on a Mac only.
+    #[cfg(unix)]
     #[test]
     fn large_files_and_doubles() {
         let h = temp("tools");

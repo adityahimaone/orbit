@@ -197,6 +197,10 @@ impl Awake {
     }
 }
 
+pub fn settings_page(_url: &str) -> Result<(), String> {
+    Err("not_here".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,8 +217,4 @@ mod tests {
         let _ = selection();
         assert!(terminals().iter().any(|t| t.id == "PowerShell"));
     }
-}
-
-pub fn settings_page(_url: &str) -> Result<(), String> {
-    Err("not_here".into())
 }

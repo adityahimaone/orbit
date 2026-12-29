@@ -512,15 +512,19 @@ pub mod tests {
         p
     }
 
+    #[cfg(unix)]
     fn age(p: &Path, days: u64) {
         let t = SystemTime::now() - std::time::Duration::from_secs(days * 86_400 + 60);
         fs::File::open(p).unwrap().set_modified(t).unwrap();
     }
 
+    #[cfg(unix)]
     fn ground<'a>(home: &'a Path, running: &'a [String], cancel: &'a AtomicBool) -> Ground<'a> {
         Ground { home, running, worktrees: &[], off: &[], cancel }
     }
 
+    // The cleaner runs on a Mac only: Orbit Desktop refuses its commands elsewhere.
+    #[cfg(unix)]
     #[test]
     fn scan_then_move_only_what_was_picked() {
         let h = temp("clean");
@@ -569,17 +573,20 @@ pub mod tests {
         fs::remove_dir_all(h).unwrap();
     }
 
+    #[cfg(unix)]
     fn repo(dir: &Path) {
         fs::create_dir_all(dir).unwrap();
         for a in [&["init", "-q", "-b", "main"][..], &["config", "user.email", "t@example.com"], &["config", "user.name", "t"], &["config", "commit.gpgsign", "false"]] {
             git(dir, a).unwrap();
         }
     }
+    #[cfg(unix)]
     fn commit(dir: &Path) {
         git(dir, &["add", "-A"]).unwrap();
         git(dir, &["commit", "-qm", "x"]).unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn built_folders_go_only_from_resting_and_saved_projects() {
         let h = temp("built");
@@ -612,6 +619,7 @@ pub mod tests {
         fs::remove_dir_all(h).unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_worktree_goes_only_when_its_work_is_elsewhere_too() {
         let h = temp("tree");
