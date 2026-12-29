@@ -219,7 +219,10 @@ fn start(core: Kept) -> Done {
     if !core.state().settings.on("link") {
         return Err("module_off".into());
     }
-    os::start_link()?;
+    // An older one would start and still not answer.
+    if !engine::renew() {
+        os::start_link()?;
+    }
     std::thread::sleep(std::time::Duration::from_secs(2));
     core.kick();
     Ok(())

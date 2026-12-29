@@ -174,9 +174,9 @@ pub fn open(id: Option<&str>, dir: &Path) -> Result<(), String> {
 }
 
 /// Runs what `orbit-link install` entered to be run at login.
-fn link_file() -> Option<String> {
+pub fn link_file() -> Option<PathBuf> {
     let out = command("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "OrbitLink"]).output().ok()?;
-    String::from_utf8_lossy(&out.stdout).split('"').nth(1).map(String::from)
+    String::from_utf8_lossy(&out.stdout).split('"').nth(1).map(PathBuf::from)
 }
 
 pub fn link_installed() -> bool {
