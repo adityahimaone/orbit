@@ -139,6 +139,16 @@ func arguments(w Workspace, s Spec) []string {
 	return append(args, choice(s)...)
 }
 
+// withExtra puts the options of a run's tool server among a harness's arguments. dsh takes
+// its own options only before the first one that its headless profile reads, so they follow
+// "--profile headless".
+func withExtra(harness string, args, extra []string) []string {
+	if harness == "dsh" && len(extra) > 0 {
+		return slices.Concat(args[:2], extra, args[2:])
+	}
+	return append(args, extra...)
+}
+
 // choice is the model and the effort that were picked, for a harness that takes them as options.
 func choice(s Spec) (args []string) {
 	if s.Model != "" {
@@ -225,12 +235,7 @@ func execute(ctx context.Context, dir string, w Workspace, s Spec, strip []strin
 		return Event{Code: "not_installed"}
 	}
 	args := arguments(w, s)
-	if s.Harness == "dsh" && len(extra) > 0 {
-		// The task's "-" stays last.
-		args = append(append(args[:len(args)-1:len(args)-1], extra...), "-")
-	} else {
-		args = append(args, extra...)
-	}
+	args = withExtra(s.Harness, args, extra)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.Env = harnessEnv(bin, strip)

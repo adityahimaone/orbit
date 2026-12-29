@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import type { Host } from '../terms'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
-import { connect } from './connect'
+import { connect } from './openShell'
 
 export type { Host }
 

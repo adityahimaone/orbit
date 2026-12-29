@@ -540,7 +540,8 @@ Safety:
 how many lines changed and whether each check passed. What the harness says, the lines it changed, the commands it ran and
 `AGENTS.md` stay on the computer: the whole output is in `local/<folder>/<card>.log` next to the key of `orbit-link`, and
 **Open on the computer** on the card shows the worktree, the diff and that log. What you write on the card, and branch and
-file names, still go to Orbit. Only use it where your company allows coding agents on the code. `ask` does not go with it.
+file names, still go to Orbit. Only use it where your company allows coding agents on the code. `ask` does not go with it. With `"push": true`,
+Push and Keep-and-push send the card's `sy/` branch to the folder's own `origin`; no link to it goes to Orbit.
 
 **Branches.** A card can start from any branch of its folder. **Fetch from origin** asks the remote for new ones. The card
 still works on its own `sy/<card id>` branch, made from the one you picked.
