@@ -4,6 +4,7 @@ import { demoMode, type Env, list } from '../env.ts'
 import type { Item, Module, Registry, Settled, State } from '../registry.ts'
 import { choice } from '../settings.ts'
 import { getJSON } from './fetch.ts'
+import { CLOUDFLARE, type Piece, sourceNode } from '../topology.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
 // A Free-plan invocation may make 50 subrequests.
@@ -200,7 +201,17 @@ async function settled(reg: Registry, key: string): Promise<Settled> {
   return broken(h) || !h.cert_expires ? 'unknown' : 'ok'
 }
 
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  const source = sources(reg.env).find((s) => s.name === 'cloudflare')
+  if (!source) return {}
+  return {
+    nodes: [{ id: CLOUDFLARE, kind: 'account', name: 'Cloudflare', href: '/cloudflare', ...sourceNode(await reg.state(source)) }],
+    edges: [{ from: 'module:cloudflare', to: CLOUDFLARE, kind: 'depends' }],
+  }
+}
+
 export const cloudflare: Module = {
+  topology: topologyPiece,
   id: 'cloudflare',
   sources,
   read: view,

@@ -10,6 +10,7 @@ import { itemPath } from '../../web/src/paths.ts'
 import { type Category, categoryOf, KEEP_NOTICES, noticeStmt } from './notices.ts'
 import { pushes, pushSettings } from './push.ts'
 import { sessionSettings } from './session.ts'
+import type { Piece } from './topology.ts'
 import { choice, type Setting, Settings, type Value } from './settings.ts'
 import { Upstreams } from './upstreams.ts'
 import { HttpError } from './util.ts'
@@ -56,6 +57,8 @@ export interface Module {
   reads?: Read[]
   writes?: Write[]
   attention: (reg: Registry) => Promise<Item[]>
+  /** What this module knows about how things hang together, for the map on the Hub. */
+  topology?: (reg: Registry) => Promise<Piece>
   /** Where its items sit in the bell. `system` when left out. */
   category?: Category
   /**

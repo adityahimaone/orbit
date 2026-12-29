@@ -6,6 +6,8 @@ import { type Battery, type Care, type Gpu, measured } from '../metrics.ts'
 import { netView, type Spec } from '../net.ts'
 import { terminalTargets, terminalWrites } from '../terminal.ts'
 import { powerReads, powerTargets, powerWrites } from '../power.ts'
+import { ORBIT, type Piece, SELF_DEVICE } from '../topology.ts'
+import { status } from '../../../web/src/format.ts'
 import type { Item, Module, Registry, Settled, State, Write } from '../registry.ts'
 import { choice } from '../settings.ts'
 import { body, HttpError, json } from '../util.ts'
@@ -147,6 +149,37 @@ async function samples(reg: Registry) {
   return out
 }
 
+/** Devices, and the computers with Orbit Link among them. Both send what they know to Orbit. */
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  const v = await view(reg)
+  const seen = v.sources.find((s) => s.source === 'tailscale')
+  const computers = (await reg.db.prepare('SELECT id, name, host, seen_at FROM machines WHERE enabled = 1').all<{ id: string; name: string; host: string; seen_at: number }>()).results
+  const nodes: NonNullable<Piece['nodes']> = v.nodes.map((n) => ({
+    id: `device:${n.name.toLowerCase()}`, kind: 'device', name: n.name,
+    mark: ((s) => (s === 'danger' || s === 'ok' || s === 'off' ? s : 'unknown'))(status(n, v.disk_limit)),
+    at: seen?.ok_at ?? 0, stale: seen?.state === 'stale',
+    href: `/devices?n=${encodeURIComponent(n.name)}`, aliases: [],
+  }))
+  const edges: NonNullable<Piece['edges']> = []
+  for (const c of computers) {
+    const names = [c.host, c.name, c.id].filter(Boolean).map((x) => x.toLowerCase())
+    const at = v.nodes.findIndex((n) => [n.name, n.host].some((x) => x && names.includes(x.toLowerCase())))
+    // A computer the tailnet does not list still stands on the map, with nothing said about its health.
+    if (at < 0) nodes.push({ id: `device:${c.id}`, kind: 'device', name: c.name, mark: 'unknown', at: c.seen_at, href: '/tools/computers', aliases: [] })
+    const node = at < 0 ? nodes[nodes.length - 1] : nodes[at]
+    node.aliases!.push(`machine:${c.id}`)
+    edges.push({ from: node.id, to: ORBIT, kind: 'syncs' })
+  }
+  // The device the VPS agent runs on reports the others and its own services.
+  const self = v.nodes.find((n) => n.self)
+  if (self) {
+    const id = `device:${self.name.toLowerCase()}`
+    edges.push({ from: 'module:devices', to: id, kind: 'depends' }, { from: id, to: ORBIT, kind: 'syncs' })
+    nodes.find((n) => n.id === id)?.aliases!.push(SELF_DEVICE)
+  }
+  return { nodes, edges }
+}
+
 const writes: Write[] = [
   ...powerWrites,
   ...terminalWrites,
@@ -176,4 +209,5 @@ export const devices: Module = {
   alerts: true,
   settings: [disk],
   samples,
+  topology: topologyPiece,
 }

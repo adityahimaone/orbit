@@ -1,5 +1,13 @@
 // Words that pages use and the frame around them does not. They load with the first page.
 export default {
+  topology: {
+    title: 'Topology', source: 'From what each module has read', empty: 'Nothing to draw yet. Connect a device, add an app or connect a service.',
+    failed: 'Not on the map, because reading it failed: {{modules}}', open: 'Open', clear: 'Clear', hint: 'Pick a box to see what it is joined to.',
+    col: { modules: 'Modules', services: 'Services', hosts: 'Devices and accounts' },
+    kind: { module: 'Module', service: 'Service', device: 'Device', account: 'Account' },
+    kind_edge: { runs: 'Runs on', depends: 'Depends on', syncs: 'Syncs to' },
+    rel: { runs: { out: 'Runs on', in: 'Hosts' }, depends: { out: 'Depends on', in: 'Used by' }, syncs: { out: 'Syncs to', in: 'Receives from' } },
+  },
   hub: {
     title: 'Hub', allClear: 'Nothing is urgent', untrusted: 'Data cannot be trusted yet',
     others_one: '{{count}} more item can wait.', others_other: '{{count}} more items can wait.',

@@ -34,6 +34,28 @@ pub struct Settings {
     pub fan: Fan,
     /// Folders that the search for doubles looks in, under the home folder.
     pub doubles_in: Vec<String>,
+    /// The tabs of the popover that are shown, in this order. The first one opens.
+    pub tabs: Vec<Tab>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Tab {
+    Mac,
+    Today,
+    Hub,
+}
+
+pub const TABS: [Tab; 3] = [Tab::Mac, Tab::Today, Tab::Hub];
+
+impl Tab {
+    pub fn id(self) -> &'static str {
+        match self {
+            Tab::Mac => "mac",
+            Tab::Today => "today",
+            Tab::Hub => "hub",
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
@@ -112,6 +134,7 @@ impl Default for Settings {
             bar_every: 2,
             fan: Fan::default(),
             doubles_in: vec!["Downloads".into()],
+            tabs: TABS.to_vec(),
         }
     }
 }
@@ -165,6 +188,17 @@ impl Settings {
         self.doubles_in.retain(|f| DOUBLES.contains(&f.as_str()));
         self.doubles_in.sort();
         self.doubles_in.dedup();
+        let mut had = vec![];
+        self.tabs.retain(|t| {
+            !had.contains(t) && {
+                had.push(*t);
+                true
+            }
+        });
+        // Today and Hub are not both gone: the popover needs one that every computer has.
+        if !self.tabs.iter().any(|t| *t != Tab::Mac) {
+            self.tabs.push(Tab::Today);
+        }
         self.off.retain(|id| MODULES.iter().any(|m| m.id == id));
         self.off.sort();
         self.off.dedup();
@@ -179,6 +213,14 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tab_that_every_computer_has_stays() {
+        let t = |tabs: Vec<Tab>| Settings { tabs, ..Default::default() }.tidy().tabs;
+        assert_eq!(t(vec![Tab::Hub, Tab::Mac, Tab::Hub]), [Tab::Hub, Tab::Mac]);
+        assert_eq!(t(vec![Tab::Mac]), [Tab::Mac, Tab::Today]);
+        assert_eq!(t(vec![]), [Tab::Today]);
+    }
 
     #[test]
     fn survives_a_bad_file() {

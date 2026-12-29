@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react'
 import type { About, View } from './types'
 
 /** `pnpm dev` in a browser has no Rust side, so made-up answers stand in. They are not in the build. */
@@ -45,16 +45,36 @@ export function useAbout() {
   return [about, read] as const
 }
 
-/** Runs one thing at a time and keeps the code of its error. */
-export function useDoing() {
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-  const run = async (name: string, what: () => Promise<unknown>) => {
-    if (busy) return false
-    setBusy(name)
+/** What a page has found or is doing. It lives outside the page, so it is still there after
+ *  a look at another one, and a job that ends meanwhile lands in it. */
+const kept = new Map<string, unknown>()
+const readers = new Set<() => void>()
+const read = (f: () => void) => { readers.add(f); return () => { readers.delete(f) } }
+
+export function put<T>(key: string, next: T | ((old: T) => T)) {
+  kept.set(key, typeof next === 'function' ? (next as (old: T) => T)(kept.get(key) as T) : next)
+  readers.forEach((f) => f())
+}
+
+export function useKept<T>(key: string, first: T) {
+  if (!kept.has(key)) kept.set(key, first)
+  const value = useSyncExternalStore(read, () => kept.get(key) as T)
+  const set = useCallback((next: T | ((old: T) => T)) => put<T>(key, next), [key])
+  return [value, set] as const
+}
+
+/** Runs one thing at a time and keeps the code of its error. With a name, both outlive the page. */
+export function useDoing(name?: string) {
+  const own = useId(), key = name ?? own
+  const [busy, setBusy] = useKept(`${key}.busy`, '')
+  const [error, setError] = useKept(`${key}.error`, '')
+  useEffect(() => () => { if (!name) { kept.delete(`${own}.busy`); kept.delete(`${own}.error`) } }, [name, own])
+  const run = async (what: string, job: () => Promise<unknown>) => {
+    if (kept.get(`${key}.busy`)) return false
+    setBusy(what)
     setError('')
     try {
-      await what()
+      await job()
       return true
     } catch (e) {
       setError(code(e))

@@ -101,7 +101,8 @@ impl Smc {
                 let n = name(m.key);
                 let part = sensor(&n)?;
                 let (kind, data) = self.read(&n)?;
-                decode(&kind, &data).filter(|&t| (kind == "flt " || kind == "sp78") && plausible(t))?;
+                // Its value does not count yet: the graphics of an M1 reads nothing while it sleeps.
+                decode(&kind, &data).filter(|_| kind == "flt " || kind == "sp78")?;
                 Some((n, part))
             })
             .collect()

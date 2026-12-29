@@ -43,6 +43,13 @@ fn sum(p: &std::path::Path) -> Option<String> {
 }
 
 /// What there is to say about it, for the page.
+pub fn installed() -> bool {
+    #[cfg(target_os = "macos")]
+    return std::path::Path::new(PROGRAM).exists();
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
 pub fn about() -> serde_json::Value {
     #[cfg(target_os = "macos")]
     {

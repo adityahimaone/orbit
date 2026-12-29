@@ -25,6 +25,7 @@ import * as Table from '../ui/table'
 
 const Scene = lazy(() => import('../parts/Scene'))
 const Globe = lazy(() => import('../parts/Globe'))
+const Topology = lazy(() => import('../parts/Topology'))
 
 type View =
   | 'all'
@@ -49,7 +50,7 @@ type View =
 // asks the server for its data.
 const w = (id: string, wide: WidgetCols, hidden = false, high: WidgetRows = 1): Widget => ({ id, w: wide, h: high, hidden })
 const DEFAULTS: Widget[] = [
-  w('issues', 4), w('apps', 2), w('disk', 2), w('runs', 2), w('github', 2), w('tls', 1), w('next', 1), w('bars', 1), w('activity', 1),
+  w('issues', 4), w('topology', 4, false, 3), w('apps', 2), w('disk', 2), w('runs', 2), w('github', 2), w('tls', 1), w('next', 1), w('bars', 1), w('activity', 1),
   w('memory', 1, true), w('deploys', 2, true), w('databases', 2, true), w('mail', 2, true), w('jev', 1, true), w('kanban', 2, true), w('t3', 1, true),
   w('tools', 2, true), w('harness', 2, true), w('usage', 2, true), w('vault', 2, true), w('logs', 2, true),
   w('map', 4, false, 3),
@@ -78,6 +79,7 @@ const owner: Record<string, View> = {
   vault: 'vault',
   logs: 'logs',
   map: 'all',
+  topology: 'all',
 }
 
 type Line = { name: string; module: string; mark: Mark; status: string; at: number; value: string; to: string }
@@ -277,6 +279,12 @@ export default function Hub({ go, url }: PageProps) {
       source: stale ? t('globe.frozen') : sourceFresh(devices.data?.sources, 'tailscale', now),
       icon: 'dev',
       body: () => <Suspense fallback={<Skeleton />}><Globe nodes={nodes} stale={stale} limit={limit} /></Suspense>,
+    },
+    topology: {
+      title: t('topology.title'),
+      source: t('topology.source'),
+      icon: 'plug',
+      body: () => <Suspense fallback={<Skeleton rows={6} />}><Topology go={go} /></Suspense>,
     },
     logs: {
       title: t('widget.logs'),
