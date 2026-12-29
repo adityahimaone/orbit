@@ -58,6 +58,7 @@ func TestGitLabLeavesTitlesBehindUnlessAsked(t *testing.T) {
 		"/api/v4/projects/9":     `{"path_with_namespace":"g/p","web_url":"https://git.example/g/p"}`,
 	})
 	items, err := GitLab{URL: s.URL, Token: "t", Client: http.DefaultClient}.Read(context.Background())
+	// The same merge request is one to review and, only once, one of yours.
 	if err != nil || len(items) != 4 {
 		t.Fatalf("items %v, error %v", items, err)
 	}

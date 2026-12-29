@@ -74,8 +74,11 @@ func (g GitLab) Read(ctx context.Context) ([]Item, error) {
 	}
 	out := []Item{}
 	id := strconv.Itoa(me.ID)
+	// One that is both yours and assigned to you is listed once.
+	seen := map[string]bool{}
 	for _, l := range []struct{ section, query string }{
 		{"review", "scope=all&reviewer_id=" + id},
+		{"mr", "scope=created_by_me"},
 		{"mr", "scope=assigned_to_me"},
 	} {
 		var found []mergeRequest
@@ -83,6 +86,11 @@ func (g GitLab) Read(ctx context.Context) ([]Item, error) {
 			return nil, err
 		}
 		for _, m := range found {
+			if key := l.section + m.Refs.Full; seen[key] {
+				continue
+			} else {
+				seen[key] = true
+			}
 			status := ""
 			if m.Draft {
 				status = "draft"
