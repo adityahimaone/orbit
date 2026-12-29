@@ -5,7 +5,9 @@ import type { Registry } from './registry.ts'
 
 export type Gpu = { util_pct: number; temp_c: number; mem_used: number; mem_total: number }
 export type Battery = { pct: number; charging: boolean }
-export type Reading = { host: string; cpu_pct?: number; mem_pct?: number; disk_pct?: number; load?: string; uptime?: number; mem_total?: number; disk_total?: number; gpu?: Gpu; battery?: Battery }
+/** What only Orbit Desktop reads on a Mac, sent along by orbit-link. */
+export type Care = { temp_c?: number; fan_rpm?: number; mem_pressure?: 'normal' | 'warning' | 'critical'; reclaimable_bytes?: number }
+export type Reading = Care & { host: string; cpu_pct?: number; mem_pct?: number; disk_pct?: number; load?: string; uptime?: number; mem_total?: number; disk_total?: number; gpu?: Gpu; battery?: Battery }
 
 const MAX = 13
 /** A computer that stops sending must not keep looking measured. */
@@ -28,6 +30,8 @@ export function readings(v: unknown): Reading[] | null {
       host: name, cpu_pct: num(r.cpu_pct, 100), mem_pct: num(r.mem_pct, 100), disk_pct: num(r.disk_pct, 100),
       load: typeof r.load === 'string' && /^\d{1,4}(\.\d{1,2})?$/.test(r.load) ? r.load : undefined,
       uptime: num(r.uptime), mem_total: num(r.mem_total), disk_total: num(r.disk_total), gpu, battery,
+      temp_c: num(r.temp_c, 150), fan_rpm: num(r.fan_rpm, 20_000), reclaimable_bytes: num(r.reclaimable_bytes),
+      mem_pressure: ['normal', 'warning', 'critical'].includes(r.mem_pressure) ? r.mem_pressure : undefined,
     }))
   }
   return out

@@ -1,11 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Orbit in the status bar. See docs/DESKTOP.md.
+mod care;
 mod commands;
 mod core;
 mod engine;
 mod exit;
 mod focus;
+mod helper;
 mod link;
+mod machine;
 mod model;
 mod modules;
 mod notes;
@@ -107,6 +110,8 @@ fn main() {
             app.manage(windows::Picked::default());
             app.manage(updates::Next::default());
             app.manage(commands::Asking::default());
+            app.manage(machine::Machine::default());
+            app.manage(care::Care::default());
             let handle = app.handle().clone();
             tray::make(&handle)?;
             #[cfg(target_os = "macos")]
@@ -116,6 +121,8 @@ fn main() {
                 let _ = core.save(Default::default());
                 windows::main(&handle, if os::link_installed() { "computer" } else { "setup" });
             }
+            let (h, c) = (handle.clone(), core.clone());
+            std::thread::spawn(move || machine::watch(h, c));
             std::thread::spawn(move || watch(handle, core));
             Ok(())
         })
@@ -124,7 +131,10 @@ fn main() {
     app.run(|app, e| match e {
         // It lives in the status bar, so closing the last window ends nothing.
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
-        RunEvent::Exit => app.state::<Arc<Core>>().keep(),
+        RunEvent::Exit => {
+            machine::give_back();
+            app.state::<Arc<Core>>().keep();
+        }
         _ => {}
     });
 }

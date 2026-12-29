@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Badge } from '../../web/src/Logo'
 import { call, on, tell, useAbout, useDoing } from './api'
+import { MacTab } from './care'
+import { c } from './careWords'
 import { AskPage, HubTab, OpenPage } from './Hub'
 import { clock, screen } from './logic'
 import { TodayTab } from './Today'
@@ -8,13 +10,16 @@ import type { View } from './types'
 import { Button, Dot, Icon, IconButton, Notice, Section, Skeleton, useEscape } from './ui'
 import { problem, since, w } from './words'
 
+type PopTab = 'today' | 'hub' | 'mac'
+const asTab = (s: string | null): PopTab => (s === 'hub' || s === 'mac' ? s : 'today')
+
 export type Sub = { ask: string } | { card: string } | null
 export type Say = (text: string, undo?: () => Promise<unknown>) => void
 const TOAST = 8000
 
 export function Popover({ view }: { view: View }) {
   const t = w()
-  const [tab, setTab] = useState<'today' | 'hub'>(() => (new URLSearchParams(location.search).get('tab') === 'hub' ? 'hub' : 'today'))
+  const [tab, setTab] = useState<PopTab>(() => asTab(new URLSearchParams(location.search).get('tab')))
   const [sub, setSub] = useState<Sub>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown>; at: number } | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -28,7 +33,7 @@ export function Popover({ view }: { view: View }) {
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  useEffect(() => on<string>('tab', (x) => { setTab(x === 'hub' ? 'hub' : 'today'); setSub(null) }), [])
+  useEffect(() => on<string>('tab', (x) => { setTab(asTab(x)); setSub(null) }), [])
   useEffect(() => {
     if (!toast) return
     const x = setTimeout(() => setToast(null), TOAST)
@@ -46,15 +51,15 @@ export function Popover({ view }: { view: View }) {
       ) : (
         <header className="top">
           <Badge size={24} />
-          <Tabs tab={tab} count={view.reach === 'live' || view.reach === 'offline' ? view.counts.problems + view.counts.asks : 0} pick={(x) => { setTab(x); setToast(null) }} />
+          <Tabs tab={tab} mac={onMacOs() && !view.settings.off.includes('monitor')} count={view.reach === 'live' || view.reach === 'offline' ? view.counts.problems + view.counts.asks : 0} pick={(x) => { setTab(x); setToast(null) }} />
           <span className="fill" />
           <IconButton label={t.newCard} icon="plus" onClick={() => tell('capture')} disabled={view.settings.off.includes('capture')} />
           <IconButton label={t.settings} icon="set" onClick={() => tell('window', { page: 'computer' })} />
         </header>
       )}
       <div className="body" key={inside ? 'inside' : tab}>
-        {!inside && show !== 'wait' && <News view={view} />}
-        {show === 'main' ? (
+        {!inside && show !== 'wait' && tab !== 'mac' && <News view={view} />}
+        {tab === 'mac' && !inside ? <MacTab view={view} /> : show === 'main' ? (
           ask ? <AskPage ask={ask} view={view} done={(x) => { setSub(null); say(x) }} />
           : tree ? <OpenPage view={view} tree={tree} done={(x) => { setSub(null); say(x) }} />
           : <>
@@ -74,12 +79,15 @@ export function Popover({ view }: { view: View }) {
   )
 }
 
-function Tabs({ tab, count, pick }: { tab: string; count: number; pick: (t: 'today' | 'hub') => void }) {
+const onMacOs = () => navigator.userAgent.includes('Mac OS')
+
+function Tabs({ tab, count, mac, pick }: { tab: string; count: number; mac: boolean; pick: (t: PopTab) => void }) {
   const t = w()
   return (
     <div className="seg" role="group" aria-label={t.view}>
       <button type="button" aria-pressed={tab === 'today'} onClick={() => pick('today')}>{t.today}</button>
       <button type="button" aria-pressed={tab === 'hub'} onClick={() => pick('hub')}>{t.hub}{count > 0 && <span className="count">{count}</span>}</button>
+      {mac && <button type="button" aria-pressed={tab === 'mac'} onClick={() => pick('mac')}>{c().mac}</button>}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 //! What the pages may ask for. They name a card, a path of Orbit or a program from a list, never
 //! a command or a folder.
-use crate::{core::Core, engine, exit, focus::Do, link, os, say, settings::Settings, show, updates, windows};
+use crate::{care::*, core::Core, engine, exit, focus::Do, link, os, say, settings::Settings, show, updates, windows};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -48,7 +48,30 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         exit_to,
         set_up,
         allow_selection,
-        copy
+        copy,
+        mac_about,
+        care_scan,
+        care_run,
+        care_cancel,
+        care_history,
+        care_restore,
+        care_large,
+        care_doubles,
+        care_map,
+        care_trash,
+        care_reveal,
+        care_apps,
+        care_leftovers,
+        care_uninstall,
+        care_startup,
+        care_startup_set,
+        care_tool,
+        care_speed,
+        care_traffic,
+        care_quit,
+        care_access,
+        helper_install,
+        helper_remove
     ]
 }
 
@@ -105,6 +128,7 @@ fn touch() -> Value {
 fn save(app: AppHandle, core: Kept, settings: Settings) -> Done {
     let before = core.state().settings.clone();
     core.save(settings)?;
+    app.state::<crate::machine::Machine>().kick();
     let now = core.state().settings.clone();
     let mut done = Ok(());
     if (&before.hotkey, before.on("capture")) != (&now.hotkey, now.on("capture")) {

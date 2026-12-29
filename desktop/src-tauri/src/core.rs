@@ -57,6 +57,9 @@ pub struct State {
     pub looking: bool,
     pub focus: Option<Focus>,
     pub update: Option<Update>,
+    /// What the status bar says about the computer itself.
+    pub readout: Option<crate::machine::Readout>,
+    pub fan: Option<crate::modules::FanNow>,
     /// Notifications that were shown, so none is shown twice.
     pub noted: HashSet<String>,
     kick: bool,
@@ -497,6 +500,7 @@ impl State {
             waiting: self.link["waiting"] == true,
             focus: self.focus.as_ref(),
             update: self.update.as_ref().filter(|u| u.stage != Stage::Busy).map(|u| u.version.as_str()),
+            fan: self.fan.filter(|_| self.settings.on("fans")),
         }
     }
 
@@ -520,6 +524,27 @@ impl State {
             "update": self.update, "queued": self.queue.len(), "refused": if names { json!(self.refused) } else { json!([]) },
             "link": self.link, "awake": self.awake, "sleeps": self.let_sleep, "settings": self.settings,
         })
+    }
+}
+
+#[cfg(test)]
+pub mod tests_support {
+    use super::*;
+    struct Nothing;
+    impl Vault for Nothing {
+        fn load(&self) -> Option<Vec<u8>> {
+            None
+        }
+        fn save(&self, _: &[u8]) -> bool {
+            true
+        }
+        fn clear(&self) {}
+    }
+    /// A core with no orbit-link.
+    pub fn core(name: &str) -> Core {
+        let file = std::env::temp_dir().join(format!("orbit-{name}-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        Core::new(file, Box::new(Nothing), Box::new(|_, _| Err("stopped".into())))
     }
 }
 

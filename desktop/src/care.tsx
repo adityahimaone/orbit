@@ -1,0 +1,453 @@
+// The pages about the computer itself: the tab in the popover and the pages of the window.
+import { type ReactNode, useEffect, useState } from 'react'
+import { byRule, bend, line, picked, share, short, size, step, thin } from './careLogic'
+import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, StartupItem } from './careTypes'
+import { c, trouble } from './careWords'
+import { call, on, tell, useDoing } from './api'
+import type { BarItem, FanMode, Settings, View } from './types'
+import { Button, Check, Chip, Choice, Icon, IconButton, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
+import { since, span } from './words'
+
+/** The readings. The Rust side sends new ones while a window looks. */
+export function useMac(processes: boolean) {
+  const [mac, set] = useState<Mac | null>(null)
+  useEffect(() => {
+    let gone = false
+    const read = () => { call<Mac>('mac_about', { processes }).then((m) => { if (!gone) set(m) }, () => {}) }
+    read()
+    const off = on<Omit<Mac, 'helper' | 'sensors'>>('machine', (m) => set((old) => (old ? { ...old, ...m } : old)))
+    const again = setInterval(read, processes ? 4000 : 15000)
+    return () => { gone = true; off(); clearInterval(again) }
+  }, [processes])
+  return mac
+}
+
+const degrees = (t: number | null) => (t === null ? c().unknown : `${Math.round(t)} °C`)
+const percent = (n: number | undefined) => (n === undefined ? c().unknown : `${Math.round(n)}%`)
+
+const Meter = ({ value, tone = '' }: { value: number; tone?: string }) => <div className={`meter ${tone}`} aria-hidden="true"><i style={{ transform: `scaleX(${value / 100})` }} /></div>
+
+const Spark = ({ series, label }: { series: { values: number[]; tone: string }[]; label: string }) => (
+  <svg className="spark" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label}>
+    {series.map((s) => <polyline key={s.tone} className={s.tone} points={line(s.values)} />)}
+  </svg>
+)
+
+function tone(used: number) {
+  return used >= 90 ? 'dng' : used >= 75 ? 'wrn' : ''
+}
+
+/** The third tab of the popover. */
+export function MacTab({ view }: { view: View }) {
+  const t = c(), mac = useMac(false)
+  if (view.settings.off.includes('monitor')) return <Notice icon="dev" title={t.off_monitor} />
+  if (!mac) return <Skeleton />
+  const { now } = mac, fan = now.fans[0]
+  const mem = now.mem ? share(now.mem.used, now.mem.total) : 0
+  const disk = now.disk ? share(now.disk.total - now.disk.free, now.disk.total) : 0
+  return (
+    <div className="mac-tiles">
+      <div className="tile tall">
+        <Reading label={t.cpu} value={percent(now.cpu?.total)} />
+        <Reading label={t.temp} value={degrees(now.cpu_temp)} />
+        <Reading label={t.fan} value={fan ? t.rpm(fan.rpm) : t.noFan} note={fan ? t.modes[view.settings.fan.mode] : undefined} />
+      </div>
+      <div className="tile">
+        <Reading label={t.ram} value={now.mem ? size(now.mem.used) : t.unknown} note={now.mem ? t.pressure[now.mem.pressure] : undefined} />
+        <Meter value={mem} tone={now.mem?.pressure === 'critical' ? 'dng' : now.mem?.pressure === 'warning' ? 'wrn' : ''} />
+      </div>
+      <div className="tile">
+        <Reading label={t.network} value={now.net ? `↑ ${t.perSecond(size(now.net.up))}` : t.unknown} />
+        <div className="big-num">{now.net ? `↓ ${t.perSecond(size(now.net.down))}` : ''}</div>
+      </div>
+      <div className="tile wide">
+        <Reading label={t.disk} value={now.disk ? t.free(size(now.disk.free)) : t.unknown} note={now.disk ? t.of(size(now.disk.total - now.disk.free), size(now.disk.total)) : undefined} />
+        <Meter value={disk} tone={tone(disk)} />
+      </div>
+      <div className="acts wide">
+        <Button tone="primary" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })}>{t.scan}</Button>
+        <Button onClick={() => tell('window', { page: 'mac' })}>{t.openDetails}</Button>
+      </div>
+    </div>
+  )
+}
+
+const Reading = ({ label, value, note }: { label: string; value: string; note?: string }) => <div className="reading"><h2>{label}</h2><div className="big-num">{value}</div>{note && <div className="n">{note}</div>}</div>
+
+type Page = { view: View; save: (part: Partial<Settings>) => void; error: string }
+
+const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
+const Line = ({ label, note, children }: { label: string; note?: ReactNode; children?: ReactNode }) => <div className="module"><div className="words"><div className="t">{label}</div>{note && <div className="n">{note}</div>}</div>{children}</div>
+const Sub = ({ children }: { children: ReactNode }) => <h2 className="sub">{children}</h2>
+
+const ITEMS: BarItem[] = ['cpu', 'ram', 'net', 'temp', 'fan', 'disk', 'power']
+
+export function MacPage({ view, save, error }: Page) {
+  const t = c(), mac = useMac(true), s = view.settings
+  const speed = useDoing(), traffic = useDoing(), quit = useDoing()
+  const [fast, setFast] = useState<Speed | null>(null)
+  const [used, setUsed] = useState<[string, number, number][] | null>(null)
+  const [said, say] = useState('')
+  if (!mac) return <Skeleton />
+  const { now } = mac, b = now.battery
+  const move = (i: BarItem) => { const at = s.bar.indexOf(i), next = [...s.bar]; next.splice(at, 1); next.splice(at - 1, 0, i); save({ bar: next }) }
+  const day = mac.day.length > 1 ? mac.day : mac.recent
+  return (
+    <>
+      <Head title={t.mac} />
+      <div className="pad"><Trouble text={error || (quit.error && trouble(quit.error))} /><div role="status" className="n">{said}</div>
+        <div className="stats">
+          <Reading label={t.cpu} value={percent(now.cpu?.total)} note={now.cpu ? t.load(now.cpu.load.toFixed(1)) : undefined} />
+          <Reading label={t.ram} value={now.mem ? size(now.mem.used) : t.unknown} note={now.mem ? `${t.pressure[now.mem.pressure]}. ${t.compressed(size(now.mem.compressed))}, ${t.swap(size(now.mem.swap_used))}` : undefined} />
+          <Reading label={t.temp} value={degrees(now.cpu_temp)} note={now.gpu_temp === null ? undefined : `${t.gpu} ${degrees(now.gpu_temp)}`} />
+          <Reading label={t.gpu} value={percent(now.gpu ?? undefined)} />
+          <Reading label={t.disk} value={now.disk ? t.free(size(now.disk.free)) : t.unknown} note={now.disk ? `↑ ${t.perSecond(size(now.disk.write))}  ↓ ${t.perSecond(size(now.disk.read))}` : undefined} />
+          <Reading label={t.network} value={now.net ? `↓ ${t.perSecond(size(now.net.down))}` : t.unknown} note={now.net ? t.today(size(now.net.sent), size(now.net.received)) : undefined} />
+          {b && <Reading label={t.battery} value={`${b.percent}%`} note={[b.charging ? t.charging : b.plugged ? t.plugged : t.onBattery, b.minutes_left && !b.plugged ? t.left(span(b.minutes_left)) : '', b.health !== null ? t.health(b.health) : '', b.cycles !== null ? t.cycles(b.cycles) : '', b.watts !== null ? t.watts(Math.abs(b.watts).toFixed(1)) : ''].filter(Boolean).join(' · ')} />}
+        </div>
+        {now.cpu && <div className="cores" aria-hidden="true">{now.cpu.cores.map((v, i) => <span key={i} className={i < now.cpu!.efficiency ? 'eff' : ''}><i style={{ transform: `scaleY(${v / 100})` }} /></span>)}</div>}
+        <Sub>{t.history}</Sub>
+        {day.length > 1 ? <><Spark label={t.lastHistory} series={[{ values: thin(day, 'cpu'), tone: 'act' }, { values: thin(day, 'mem'), tone: 'ok' }]} /><div className="n legend"><span><i className="act" />{t.cpu}</span><span><i className="ok" />{t.ram}</span></div></> : <div className="n">{t.oneReading}</div>}
+        {([['memory', t.usesMemory], ['busy', t.usesCpu]] as const).map(([key, title]) => mac[key] && (
+          <div key={key}><Sub>{title}</Sub>
+            {mac[key]!.slice(0, 5).map((p) => (
+              <Line key={p.pid} label={p.name} note={t.usage(size(p.memory), Math.round(p.cpu))}>
+                {p.app && p.app !== 'Orbit' && p.app !== 'Finder' && <Sure small label={t.quit} sure={t.quitSure} onYes={() => quit.run('quit', () => call('care_quit', { name: p.app })).then((ok) => ok && say(t.asked(p.name)))} />}
+              </Line>
+            ))}
+          </div>
+        ))}
+        <Sub>{t.network}</Sub>
+        <Line label={t.speed} note={fast ? t.speedResult(fast.down.toFixed(0), fast.up.toFixed(0)) : speed.error ? trouble(speed.error) : t.speedNote}><Button small busy={!!speed.busy} onClick={() => speed.run('speed', async () => setFast(await call<Speed>('care_speed')))}>{t.speedRun}</Button></Line>
+        <Line label={t.traffic} note={used ? (used.length ? used.map(([n, i, o]) => `${n} ↓${size(i)} ↑${size(o)}`).join(' · ') : t.trafficNone) : t.trafficNote}><Button small busy={!!traffic.busy} onClick={() => traffic.run('traffic', async () => setUsed(await call<[string, number, number][]>('care_traffic')))}>{t.trafficRun}</Button></Line>
+        <Sub>{t.bar}</Sub>
+        <div className="n">{t.barText} {t.orbitFirst}</div>
+        <Line label={t.items}>
+          <div className="chips wrap" role="group" aria-label={t.items}>
+            {ITEMS.map((i) => <button key={i} type="button" aria-pressed={s.bar.includes(i)} onClick={() => save({ bar: s.bar.includes(i) ? s.bar.filter((x) => x !== i) : [...s.bar, i] })}>{t.item[i]}</button>)}
+          </div>
+        </Line>
+        {s.bar.length > 1 && <Line label=""><div className="chips">{s.bar.map((i, at) => <span key={i} className="order">{at > 0 && <IconButton label={t.moveUp(t.item[i])} icon="left" onClick={() => move(i)} />}<Chip>{t.item[i]}</Chip></span>)}</div></Line>}
+        <Line label={t.style}><Choice label={t.style} value={s.bar_style} options={(['text', 'compact', 'graph'] as const).map((id) => ({ id, label: t.styles[id] }))} onPick={(bar_style) => save({ bar_style })} /></Line>
+        <Line label={t.auto} note={t.autoNote}><Switch label={t.auto} on={s.bar_auto} onChange={(bar_auto) => save({ bar_auto })} /></Line>
+        <Line label={t.keepIcon}><Switch label={t.keepIcon} on={s.bar_icon} onChange={(bar_icon) => save({ bar_icon })} /></Line>
+        <Line label={t.every}><Choice label={t.every} value={s.bar_every} options={[1, 2, 5].map((id) => ({ id, label: t.seconds(id) }))} onPick={(bar_every) => save({ bar_every })} /></Line>
+      </div>
+    </>
+  )
+}
+
+const RISK = { safe: '', check: '', careful: 'wrn' } as const
+
+export function CleanPage({ view }: Page) {
+  const t = c()
+  const [scan, setScan] = useState<Scan | null>(null)
+  const [ids, setIds] = useState<Set<number>>(new Set())
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const [out, setOut] = useState<Outcome | null>(null)
+  const [done, setDone] = useState<Cleaned[] | null>(null)
+  const looking = useDoing(), cleaning = useDoing(), back = useDoing()
+  const history = () => { call<Cleaned[]>('care_history').then(setDone, () => setDone([])) }
+  useEffect(history, [])
+  if (view.settings.off.includes('care')) return <Notice icon="x" title={c().clean} text={c().off_monitor} />
+  const run = () => looking.run('scan', async () => {
+    setOut(null)
+    const s = await call<Scan>('care_scan')
+    setScan(s)
+    setIds(new Set(s.found.filter((f) => f.ticked).map((f) => f.id)))
+  })
+  const chosen = scan ? picked(scan.found, ids) : []
+  const total = chosen.reduce((a, f) => a + f.size, 0)
+  const clean = () => cleaning.run('run', async () => {
+    const r = await call<Outcome>('care_run', { ids: chosen.map((f) => f.id) })
+    setOut(r)
+    setScan(null)
+    history()
+  })
+  const set = (list: number[], on: boolean) => setIds((old) => { const next = new Set(old); list.forEach((i) => (on ? next.add(i) : next.delete(i))); return next })
+  const error = looking.error || cleaning.error || back.error
+  return (
+    <>
+      <Head title={t.clean} text={t.cleanText}>
+        {looking.busy ? <Button onClick={() => tell('care_cancel')}>{t.cancel}</Button> : <Button tone={scan ? 'plain' : 'primary'} icon="search" busy={!!cleaning.busy} onClick={run}>{scan ? t.again : t.scanNow}</Button>}
+      </Head>
+      <div className="pad grows">
+        <Trouble text={error && trouble(error)} />
+        <div role="status">
+          {looking.busy && <><div className="n">{t.scanning}</div><Skeleton /></>}
+          {out && <div className="alert"><Icon name="okay" /><div>{out.freed > 0 && <div><strong>{t.freed(size(out.freed))}</strong></div>}{out.trashed > 0 && <div>{t.trashed(size(out.trashed))}</div>}{out.failed.length > 0 && <div>{t.failed(out.failed.length)} {[...new Set(out.failed.map((f) => trouble(f[1])))].join(' ')}</div>}</div></div>}
+        </div>
+        {!looking.busy && scan && scan.closed.length > 0 && <Line label={t.closedFolders(scan.closed.length)} note={t.accessNote}><Button small onClick={() => tell('care_access')}>{t.giveAccess}</Button></Line>}
+        {!looking.busy && scan && scan.found.length === 0 && <Notice icon="okay" tone="ok" title={t.nothingFound} />}
+        {!looking.busy && scan && (['developer', 'system', 'browser'] as const).map((g) => {
+          const rules = byRule(scan.found).filter((r) => r.group === g)
+          return rules.length > 0 && (
+            <div key={g}><Sub>{t.group[g]}</Sub>
+              {rules.map((r) => {
+                const free = r.items.filter((f) => !f.busy), all = free.length > 0 && free.every((f) => ids.has(f.id)), some = free.some((f) => ids.has(f.id))
+                const first = r.items[0], shown = open.has(r.rule)
+                return (
+                  <div key={r.rule} className="found">
+                    <div className="module">
+                      <Check label={t.rules[r.rule] ?? r.rule} on={all ? true : some ? 'mixed' : false} disabled={free.length === 0} onChange={(x) => set(free.map((f) => f.id), x)} />
+                      <div className="words"><div className="t">{t.rules[r.rule] ?? r.rule}</div><div className="n">{first.busy ? t.openFirst(first.busy) : `${t.risk[first.risk]} · ${first.action === 'trash' ? t.toTrash : t.forGood}`}</div></div>
+                      {first.risk === 'careful' && <Chip tone={RISK.careful}>{t.risk.careful}</Chip>}
+                      <span className="num">{size(r.size)}</span>
+                      <IconButton label={t.rules[r.rule] ?? r.rule} icon={shown ? 'down' : 'right'} aria-expanded={shown} onClick={() => setOpen((o) => { const next = new Set(o); if (shown) next.delete(r.rule); else next.add(r.rule); return next })} />
+                    </div>
+                    {shown && r.items.slice(0, 100).map((f) => (
+                      <div className="module child" key={f.id}>
+                        <Check label={f.name} on={ids.has(f.id) && !f.busy} disabled={!!f.busy} onChange={(x) => set([f.id], x)} />
+                        <div className="words"><div className="t">{f.name}</div><div className="n">{short(f.path)}</div></div>
+                        <span className="num">{size(f.size)}</span>
+                        <IconButton label={t.show} icon="external" onClick={() => tell('care_reveal', { path: f.path })} />
+                      </div>
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        })}
+        {!looking.busy && !scan && done && (
+          <><Sub>{t.cleaned}</Sub>
+            {done.length === 0 && <div className="n">{t.noneCleaned}</div>}
+            {done.slice(0, 50).map((d) => (
+              <Line key={`${d.at}${d.path}`} label={short(d.path)} note={`${size(d.size)} · ${since(d.at, Math.floor(Date.now() / 1000))}`}>
+                {d.now && <Button small icon="undo" busy={back.busy === d.now} onClick={() => back.run(d.now!, () => call('care_restore', { now: d.now })).then(history)}>{t.restore}</Button>}
+              </Line>
+            ))}
+          </>
+        )}
+      </div>
+      {!looking.busy && scan && scan.found.length > 0 && (
+        <footer className="decide"><span className="n" role="status">{t.ticked(size(total))}</span><span className="fill" /><Sure label={t.cleanIt(size(total))} sure={t.cleanSure} disabled={chosen.length === 0} busy={!!cleaning.busy} onYes={clean} /></footer>
+      )}
+    </>
+  )
+}
+
+function FileRow({ file, on: ticked, set }: { file: LargeFile; on: boolean; set: (on: boolean) => void }) {
+  const t = c(), name = file.path.split('/').pop() ?? file.path
+  return (
+    <div className="module">
+      <Check label={name} on={ticked} onChange={set} />
+      <div className="words"><div className="t">{name}</div><div className="n">{short(file.path)}{file.read > 0 && ` · ${t.opened(new Date(file.read * 1000).toLocaleDateString(document.documentElement.lang))}`}</div></div>
+      <span className="num">{size(file.size)}</span>
+      <IconButton label={t.show} icon="external" onClick={() => tell('care_reveal', { path: file.path })} />
+    </div>
+  )
+}
+
+export function FilesPage({ view, save }: Page) {
+  const t = c()
+  const [tab, setTab] = useState<'large' | 'doubles' | 'map'>('large')
+  const [large, setLarge] = useState<LargeFile[] | null>(null)
+  const [doubles, setDoubles] = useState<LargeFile[][] | null>(null)
+  const [map, setMap] = useState<DiskMap | null>(null)
+  const [ids, setIds] = useState<Set<string>>(new Set())
+  const [said, say] = useState('')
+  const looking = useDoing(), moving = useDoing()
+  if (view.settings.off.includes('care')) return <Notice icon="x" title={t.files} text={t.off_monitor} />
+  const find = (at?: string) => looking.run('find', async () => {
+    say('')
+    setIds(new Set())
+    if (tab === 'large') setLarge(await call<LargeFile[]>('care_large'))
+    else if (tab === 'doubles') setDoubles(await call<LargeFile[][]>('care_doubles'))
+    else setMap(await call<DiskMap>('care_map', { at: at ?? null }))
+  })
+  const move = (paths: string[]) => moving.run('move', async () => {
+    const r = await call<Outcome>('care_trash', { paths, doubles: tab === 'doubles' })
+    say([t.trashed(size(r.trashed)), r.failed.length ? t.failed(r.failed.length) : ''].filter(Boolean).join(' '))
+    const stays = new Set(r.failed.map((f) => f[0])), went = new Set(paths.filter((p) => !stays.has(p)))
+    setIds(new Set())
+    setLarge((l) => l && l.filter((f) => !went.has(f.path)))
+    if (tab === 'doubles') setDoubles(await call<LargeFile[][]>('care_doubles'))
+    if (tab === 'map') setMap(await call<DiskMap>('care_map', { at: map?.at ?? null }))
+  })
+  const tick = (p: string) => (on: boolean) => setIds((old) => { const next = new Set(old); if (on) next.add(p); else next.delete(p); return next })
+  const error = looking.error || moving.error
+  const text = { large: t.largeText, doubles: t.doublesText, map: t.mapText }[tab]
+  const most = map?.nodes[0]?.size ?? 0
+  return (
+    <>
+      <Head title={t.files} text={text}>
+        {looking.busy ? <Button onClick={() => tell('care_cancel')}>{t.cancel}</Button> : <Button tone="primary" icon="search" onClick={() => find(map?.at)}>{t.find}</Button>}
+      </Head>
+      <div className="pad grows">
+        <Choice label={t.files} value={tab} options={[{ id: 'large', label: t.large }, { id: 'doubles', label: t.doubles }, { id: 'map', label: t.map }]} onPick={(x) => { setTab(x); setIds(new Set()); say('') }} />
+        {tab === 'doubles' && <Line label={t.in}><div className="chips" role="group" aria-label={t.in}>{Object.entries(t.folder).map(([id, label]) => <button key={id} type="button" aria-pressed={view.settings.doubles_in.includes(id)} onClick={() => save({ doubles_in: view.settings.doubles_in.includes(id) ? view.settings.doubles_in.filter((x) => x !== id) : [...view.settings.doubles_in, id] })}>{label}</button>)}</div></Line>}
+        <Trouble text={error && trouble(error)} />
+        <div role="status" className="n">{looking.busy ? t.looking : said}</div>
+        {looking.busy && <Skeleton />}
+        {!looking.busy && tab === 'large' && large && (large.length ? large.map((f) => <FileRow key={f.path} file={f} on={ids.has(f.path)} set={tick(f.path)} />) : <Notice icon="okay" title={t.noLarge} />)}
+        {!looking.busy && tab === 'doubles' && doubles && (doubles.filter((g) => g.length > 1).length ? doubles.filter((g) => g.length > 1).map((g) => (
+          <div key={g[0].path}><Sub>{`${t.copies(g.length)}, ${size(g[0].size)}`}</Sub>{g.map((f) => <FileRow key={f.path} file={f} on={ids.has(f.path)} set={tick(f.path)} />)}</div>
+        )) : <Notice icon="okay" title={t.noDoubles} />)}
+        {!looking.busy && tab === 'map' && map && (
+          <>
+            <Line label={map.at === map.home ? t.home : short(map.at)}>{map.at !== map.home && <Button small icon="left" onClick={() => find(map.at.slice(0, map.at.lastIndexOf('/')))}>{t.up}</Button>}</Line>
+            {map.nodes.slice(0, 100).map((n) => (
+              <div className="module" key={n.path}>
+                <Icon name={n.folder ? 'board' : 'log'} />
+                <div className="words"><div className="t">{n.name}</div><Meter value={share(n.size, most)} /></div>
+                <span className="num">{size(n.size)}</span>
+                {n.folder && <IconButton label={`${w_open()} ${n.name}`} icon="right" onClick={() => find(n.path)} />}
+                {n.free && <Sure small label={t.trash} sure={t.sure} busy={moving.busy === 'move'} onYes={() => move([n.path])} />}
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+      {tab !== 'map' && ids.size > 0 && <footer className="decide"><span className="fill" /><Sure label={t.moveTrash(ids.size)} sure={t.sure} busy={!!moving.busy} onYes={() => move([...ids])} /></footer>}
+    </>
+  )
+}
+const w_open = () => (document.documentElement.lang === 'id' ? 'Buka' : 'Open')
+
+export function AppsPage({ view }: Page) {
+  const t = c()
+  const [apps, setApps] = useState<AppInfo[] | null>(null)
+  const [one, setOne] = useState<{ app: AppInfo; left: LargeFile[] } | null>(null)
+  const [ids, setIds] = useState<Set<string>>(new Set())
+  const [said, say] = useState('')
+  const looking = useDoing(), moving = useDoing()
+  if (view.settings.off.includes('care')) return <Notice icon="x" title={t.apps} text={t.off_monitor} />
+  const list = () => looking.run('list', async () => { setOne(null); setApps(await call<AppInfo[]>('care_apps')) })
+  const look = (app: AppInfo) => looking.run(app.path, async () => {
+    say('')
+    const left = await call<LargeFile[]>('care_leftovers', { path: app.path })
+    setOne({ app, left })
+    setIds(new Set(left.map((f) => f.path)))
+  })
+  const remove = () => moving.run('remove', async () => {
+    const { app } = one!
+    const r = await call<Outcome>('care_uninstall', { path: app.path, also: [...ids] })
+    say(r.failed.length ? `${t.failed(r.failed.length)} ${trouble(r.failed[0][1])}` : t.removed(app.name))
+    setOne(null)
+    setApps((l) => l && l.filter((a) => a.path !== app.path || r.failed.some((f) => f[0] === a.path)))
+  })
+  const error = looking.error || moving.error
+  return (
+    <>
+      <Head title={t.apps} text={t.appsText}>{one ? <Button icon="left" onClick={() => setOne(null)}>{t.apps}</Button> : <Button tone={apps ? 'plain' : 'primary'} busy={looking.busy === 'list'} onClick={list}>{t.listApps}</Button>}</Head>
+      <div className="pad grows">
+        <Trouble text={error && trouble(error)} />
+        <div role="status" className="n">{said}</div>
+        {looking.busy === 'list' && <Skeleton />}
+        {!one && apps && apps.length === 0 && <Notice icon="okay" title={t.noApps} />}
+        {!one && apps?.map((a) => <Line key={a.path} label={a.name} note={`${a.version} · ${size(a.size)}`}><Button small busy={looking.busy === a.path} onClick={() => look(a)}>{t.uninstall}</Button></Line>)}
+        {one && (
+          <>
+            <Line label={one.app.name} note={short(one.app.path)}><span className="num">{size(one.app.size)}</span></Line>
+            <Sub>{t.alsoLeft}</Sub>
+            {one.left.length === 0 && <div className="n">{t.noLeft}</div>}
+            {one.left.map((f) => <FileRow key={f.path} file={f} on={ids.has(f.path)} set={(on) => setIds((old) => { const next = new Set(old); if (on) next.add(f.path); else next.delete(f.path); return next })} />)}
+          </>
+        )}
+      </div>
+      {one && <footer className="decide"><span className="fill" /><Sure label={t.uninstall} sure={t.uninstallSure} busy={!!moving.busy} onYes={remove} /></footer>}
+    </>
+  )
+}
+
+const TOOLS = ['purge', 'dns', 'spotlight', 'openwith', 'brew', 'docker'] as const
+
+export function ToolsPage({ view }: Page) {
+  const t = c()
+  const [items, setItems] = useState<StartupItem[] | null>(null)
+  const [said, say] = useState<Record<string, string>>({})
+  const doing = useDoing(), starting = useDoing()
+  const off = view.settings.off.includes('care')
+  const read = () => { call<StartupItem[]>('care_startup').then(setItems, () => setItems([])) }
+  useEffect(() => { if (!off) read() }, [off])
+  if (off) return <Notice icon="x" title={t.tools} text={t.off_monitor} />
+  return (
+    <>
+      <Head title={t.tools} />
+      <div className="pad">
+        <Trouble text={(doing.error && trouble(doing.error)) || (starting.error && trouble(starting.error))} />
+        <Sub>{t.toolkit}</Sub>
+        {TOOLS.map((op) => (
+          <Line key={op} label={t.tool[op][0]} note={said[op] || t.tool[op][1]}>
+            <Button small busy={doing.busy === op} onClick={() => doing.run(op, async () => { const r = await call<string>('care_tool', { op }); say((s) => ({ ...s, [op]: r || t.done })) })}>{t.run}</Button>
+          </Line>
+        ))}
+        <div className="n">{t.shredNote}</div>
+        <Sub>{t.startup}</Sub>
+        <div className="n">{t.startupText} {t.loginItems}</div>
+        {items === null && <Skeleton />}
+        {items?.map((i) => (
+          <Line key={i.path} label={i.label} note={i.own ? short(i.path) : `${t.others} · ${i.path}`}>
+            {i.own && !i.label.startsWith('space.adityahimaone.') && <Switch label={i.label} on={i.on} onChange={(on) => starting.run(i.label, () => call('care_startup_set', { label: i.label, on })).then(read)} />}
+          </Line>
+        ))}
+      </div>
+    </>
+  )
+}
+
+const MODES: FanMode[] = ['auto', 'manual', 'burst', 'quiet', 'balanced', 'cool', 'custom']
+const RULE_MODES: FanMode[] = ['quiet', 'balanced', 'cool', 'custom']
+
+export function FansPage({ view, save, error }: Page) {
+  const t = c(), mac = useMac(false), s = view.settings.fan
+  const helper = useDoing()
+  if (view.settings.off.includes('fans')) return <Notice icon="x" title={t.fans} text={t.off_monitor} />
+  if (!mac) return <Skeleton />
+  const { now } = mac, fan = now.fans[0], h = mac.helper
+  const set = (part: Partial<Settings['fan']>) => save({ fan: { ...s, ...part } })
+  const ready = h.running && !!fan
+  const rule = (label: string, key: 'agent' | 'battery') => (
+    <Line label={label}>
+      <Menu label={label} value={s[key] ? t.modes[s[key]!] : t.keepAuto} items={[null, ...RULE_MODES].map((m) => ({ label: m ? t.modes[m] : t.keepAuto, on: s[key] === m, run: () => set({ [key]: m }) }))} />
+    </Line>
+  )
+  return (
+    <>
+      <Head title={t.fans} text={t.fanText} />
+      <div className="pad">
+        <Trouble text={error || (helper.error && trouble(helper.error))} />
+        {h.gave && t.gave[h.gave] && <div className="alert wrn" role="status"><Icon name="alert" /><div>{t.gave[h.gave]}</div></div>}
+        <div className="stats">
+          <Reading label={t.fan} value={fan ? t.rpm(fan.rpm) : t.noFan} note={fan ? t.range(fan.min, fan.max) : undefined} />
+          <Reading label={t.temp} value={degrees(now.cpu_temp)} note={t.readOnlyFan(mac.sensors)} />
+        </div>
+        {fan && (
+          <>
+            <Line label={t.mode}><div /></Line>
+            <Choice wrap label={t.mode} value={s.mode} options={MODES.map((id) => ({ id, label: t.modes[id] }))} onPick={(mode) => set({ mode })} />
+            {!ready && s.mode !== 'auto' && <div className="n" role="status">{trouble('no_helper')}</div>}
+            {s.mode === 'manual' && (
+              <Line label={t.speedSet} note={t.rpm(step(s.rpm, 0, fan.min, fan.max))}>
+                <Button small onClick={() => set({ rpm: step(s.rpm, -400, fan.min, fan.max) })}>{t.slower}</Button>
+                <Button small onClick={() => set({ rpm: step(s.rpm, 400, fan.min, fan.max) })}>{t.faster}</Button>
+              </Line>
+            )}
+            <Line label={t.burstFor}><Choice label={t.burstFor} value={s.burst_minutes} options={[10, 30, 60, 0].map((id) => ({ id, label: t.minutes(id) }))} onPick={(burst_minutes) => set({ burst_minutes })} /></Line>
+            {s.mode === 'custom' && (
+              <>
+                <Sub>{t.curve}</Sub><div className="n">{t.curveText}</div>
+                {s.custom.map(([temp, speed], i) => (
+                  <Line key={temp} label={t.at(temp)} note={`${Math.round(speed * 100)}%`}>
+                    <Button small aria-label={`${t.slower}, ${t.at(temp)}`} onClick={() => set({ custom: bend(s.custom, i, -0.1) })}>{'−'}</Button>
+                    <Button small aria-label={`${t.faster}, ${t.at(temp)}`} onClick={() => set({ custom: bend(s.custom, i, 0.1) })}>{'+'}</Button>
+                  </Line>
+                ))}
+              </>
+            )}
+            <Sub>{t.rulesHead}</Sub>
+            {rule(t.whenAgent, 'agent')}
+            {rule(t.whenBattery, 'battery')}
+          </>
+        )}
+        <Sub>{t.helper}</Sub>
+        <div className="n">{t.helperText}</div>
+        <Line label={h.running ? t.helperOn : h.installed ? t.helperDown : h.bundled ? t.helper : t.noBundle} note={h.sum ? t.helperSum(h.sum) : undefined}>
+          {h.bundled && (!h.running || h.old) && <Button small tone="primary" icon="key" busy={helper.busy === 'install'} onClick={() => helper.run('install', () => call('helper_install'))}>{h.installed ? t.replace : t.install}</Button>}
+          {h.installed && <Sure small label={t.remove} sure={t.removeSure} busy={helper.busy === 'remove'} onYes={() => helper.run('remove', () => call('helper_remove'))} />}
+        </Line>
+      </div>
+    </>
+  )
+}

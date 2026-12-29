@@ -30,7 +30,7 @@ type AppsView = Awaited<ReturnType<typeof apps.read>> & {
   monitors: { id: string; name: string; url: string; state: string; cause: string; detail: string; since: number; ms: number | null; uptime: { pct: number | null }; p95: number | null; inside: { name: string; state: string; restarts: number | null } | null }[]
   units: { name: string; state: string; active: string; restarts: number | null }[]; timers: { name: string; state: string; result: string; last: number | null; next: number | null }[]; sources: State[]
 }
-type NodeRow = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; last_seen?: string; key_expiry?: string }
+type NodeRow = { name: string; os: string; online: boolean | null; load_avg: string | null; mem_pct: number | null; disk_pct: number | null; temp_c?: number; fan_rpm?: number; mem_pressure?: string; reclaimable_bytes?: number; last_seen?: string; key_expiry?: string }
 
 const tools: Record<string, Tool> = {
   ...kanbanTools,
@@ -59,9 +59,9 @@ const tools: Record<string, Tool> = {
     const s = (await view<AppsView>(reg, 'apps')).sources
     return { app: m.id, service: m.unit, range, points: m.unit ? await history(reg.db, reg.now(), m.unit, range) : null, vps: await history(reg.db, reg.now(), HOST, range), sources: sources(s) }
   } },
-  devices: { module: 'devices', description: 'Computers and servers in the private network: online or not, load, memory, disk, and when their key ends. Addresses are left out.', input: NAMED, run: async (reg, a) => {
+  devices: { module: 'devices', description: 'Computers and servers in the private network: online or not, load, memory, disk, temperature, fan speed, and when their key ends. Addresses are left out.', input: NAMED, run: async (reg, a) => {
     const v = await view<{ nodes: NodeRow[]; sources: State[] }>(reg, 'devices')
-    return { devices: v.nodes.filter((n) => named(a, n.name)).map((n) => ({ name: n.name, os: n.os, online: n.online, load: n.load_avg, memory_pct: n.mem_pct, disk_pct: n.disk_pct, last_seen: n.last_seen ?? null, key_expiry: n.key_expiry ?? null })), sources: sources(v.sources) }
+    return { devices: v.nodes.filter((n) => named(a, n.name)).map((n) => ({ name: n.name, os: n.os, online: n.online, load: n.load_avg, memory_pct: n.mem_pct, disk_pct: n.disk_pct, temp_c: n.temp_c, fan_rpm: n.fan_rpm, memory_pressure: n.mem_pressure, reclaimable_bytes: n.reclaimable_bytes, last_seen: n.last_seen ?? null, key_expiry: n.key_expiry ?? null })), sources: sources(v.sources) }
   } },
   cloudflare: { module: 'cloudflare', description: 'Zones, Workers with their last deploy, buckets, and each hostname with its HTTP status and certificate end.', run: async (reg) => {
     const v = await view<{ account: Record<string, unknown> | null; hosts: { name: string; status: number; cert_expires: number }[]; sources: State[] }>(reg, 'cloudflare')

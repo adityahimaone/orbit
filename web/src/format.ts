@@ -9,6 +9,7 @@ export type Node = { name: string; host?: string; os: string; online: boolean | 
   uptime?: number
   gpu?: { util_pct: number; temp_c: number; mem_used: number; mem_total: number }
   battery?: { pct: number; charging: boolean }
+  temp_c?: number; fan_rpm?: number; mem_pressure?: 'normal' | 'warning' | 'critical'; reclaimable_bytes?: number
   measured_at?: number; last_seen?: string; key_expiry?: string }
 export type Params = Record<string, string | number>
 export type Item = { key: string; module: string; severity: 'danger' | 'warn'; code: string; params: Params; detail: string }

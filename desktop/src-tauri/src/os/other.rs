@@ -72,3 +72,7 @@ pub mod notify {
     pub fn post(_app: &tauri::AppHandle, _note: Note) {}
     pub fn clear(_ids: &[String]) {}
 }
+
+pub fn settings_page(_url: &str) -> Result<(), String> {
+    Err("not_here".into())
+}

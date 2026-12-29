@@ -1,15 +1,19 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Badge } from '../../web/src/Logo'
 import { call, on, tell, useAbout, useDoing } from './api'
+import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, ToolsPage } from './care'
+import { c } from './careWords'
 import { diff, newerLink } from './logic'
 import { useNow } from './Popover'
 import type { About, SetUp, Settings, View, Waiting } from './types'
 import { Button, Chip, Choice, Dot, Icon, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w } from './words'
 
-const PAGES = ['setup', 'computer', 'changes', 'modules', 'touchbar', 'general'] as const
+const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'modules', 'touchbar', 'general'] as const
+/** Pages about the computer itself. They are for a Mac. */
+const MAC: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans']
 type Page = (typeof PAGES)[number]
-const ICON: Record<Page, IconName> = { setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
 
 type Shared = { view: View; about: About | null; reread: () => void }
@@ -21,14 +25,15 @@ export function Main({ view }: { view: View }) {
   useEffect(() => on<string>('page', (p) => go(asPage(p))), [])
   const shared = { view, about, reread }
   // Once the computer is set up, the page is only listed while it is open.
-  const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
-  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, modules: Modules, touchbar: Touch, general: General }[page]
+  const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (!MAC.includes(p) || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
+  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), modules: Modules, touchbar: Touch, general: General }[page]
+  const label = (p: Page) => (MAC.includes(p) ? c()[p as 'mac'] : t[p as 'computer'])
   return (
     <div className="main">
       <nav aria-label={t.settings}>
         <div className="brand"><Badge size={24} /><span>{'Orbit'}</span></div>
         {pages.map((p) => (
-          <button key={p} type="button" aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}><Icon name={ICON[p]} size={17} /><span className="fill">{t[p]}</span>{p === 'changes' && view.link?.waiting && <span className="count">{'1'}</span>}</button>
+          <button key={p} type="button" aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}><Icon name={ICON[p]} size={17} /><span className="fill">{label(p)}</span>{p === 'changes' && view.link?.waiting && <span className="count">{'1'}</span>}</button>
         ))}
         <span className="fill" />
         <div className="state"><Dot tone={view.link?.connected ? 'ok' : view.link ? 'wrn' : 'dng'} />{view.link?.connected ? t.connected : view.reach === 'starting' ? t.reading : t.notConnected}</div>
@@ -36,6 +41,20 @@ export function Main({ view }: { view: View }) {
       <main key={page}><Body {...shared} /></main>
     </div>
   )
+}
+
+/** A page of the computer with the settings it may change. Made once for each, so that it keeps its state. */
+const made = new Map<unknown, (p: Shared) => ReactNode>()
+function onMac(Body: typeof MacPage) {
+  let page = made.get(Body)
+  if (!page) {
+    page = function OnMac(p: Shared) {
+      const { save, error } = useSettings(p)
+      return <Body view={p.view} save={save} error={error || ''} />
+    }
+    made.set(Body, page)
+  }
+  return page
 }
 
 const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
@@ -175,7 +194,7 @@ function useSettings({ view, reread }: Shared) {
   return { s: view.settings, save, error: doing.error && problem(doing.error) }
 }
 
-const MODULE_ICON: Record<string, IconName> = { today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
+const MODULE_ICON: Record<string, IconName> = { monitor: 'pulse', care: 'shield', fans: 'sync', today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
 
 function Modules(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p)
@@ -186,7 +205,7 @@ function Modules(p: Shared) {
       <div className="pad"><Trouble text={error} />
         {p.about?.modules.map((m) => {
           const [name, text] = t.module[m.id] ?? [m.id, '']
-          return <div className="module" key={m.id}><Icon name={MODULE_ICON[m.id] ?? 'plug'} size={19} /><div className="words"><div className="t">{name}</div><div className="n">{text}</div></div><Chip tone={m.scope === 'access' || m.scope === 'private' ? 'wrn' : ''}>{t.scope[m.scope]}</Chip><Switch label={name} on={!s.off.includes(m.id)} onChange={(on) => toggle(m.id, on)} /></div>
+          return <div className="module" key={m.id}><Icon name={MODULE_ICON[m.id] ?? 'plug'} size={19} /><div className="words"><div className="t">{name}</div><div className="n">{text}</div></div><Chip tone={['access', 'private', 'deletes', 'root'].includes(m.scope) ? 'wrn' : ''}>{t.scope[m.scope]}</Chip><Switch label={name} on={!s.off.includes(m.id)} onChange={(on) => toggle(m.id, on)} /></div>
         })}
       </div>
     </>

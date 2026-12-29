@@ -29,6 +29,8 @@ const (
 	deskAtOnce  = 16
 	deskTimeout = 25 * time.Second
 	logTail     = 64 * 1024
+	// careFresh is how long the app's last word counts. It speaks every minute.
+	careFresh = 3 * time.Minute
 )
 
 var (
@@ -55,6 +57,8 @@ type Desk struct {
 	wake    chan struct{}
 	waiting map[string]chan []byte
 	last    int
+	care    Care
+	careAt  time.Time
 }
 
 type deskAsk struct {
@@ -136,6 +140,17 @@ func (d *Desk) do(ask deskAsk) (any, error) {
 	d.mu.Unlock()
 	if ask.Op == "status" {
 		return d.status(), nil
+	}
+	// Kept even while offline, so that the next report has it.
+	if ask.Op == "care" {
+		var said Care
+		if json.Unmarshal(ask.Args, &said) != nil {
+			return nil, errDeskAsk
+		}
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.care, d.careAt = said, time.Now()
+		return nil, nil
 	}
 	if c == nil {
 		return nil, errOffline // it is just starting
@@ -237,6 +252,19 @@ func (d *Desk) status() map[string]any {
 	_, err := os.Stat(waitingFile(d.places.Config))
 	out["waiting"] = err == nil
 	return out
+}
+
+// said is what the app last told about this computer, while that is fresh.
+func (d *Desk) said() Care {
+	if d == nil {
+		return Care{}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if time.Since(d.careAt) > careFresh {
+		return Care{}
+	}
+	return d.care
 }
 
 // Use is called at each start with the files that are read now.
