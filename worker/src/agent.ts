@@ -101,23 +101,27 @@ function part<P extends Part>(reg: Registry, source: string, p: P, build: (p: P)
 
 async function push(reg: Registry, req: Request, moduleId: string, scope: string, parts: (b: Record<string, unknown>) => ReturnType<typeof part>[],
   /** Extra rows that attention reads, so they are written before it is worked out. */
-  keep?: () => Promise<unknown>, reply?: () => Promise<object>) {
+  keep?: () => Promise<unknown>, reply?: () => Promise<object>,
+  /** A report that follows the last one sooner than this many seconds is not stored. */
+  gap = 0) {
   const id = await authAgent(reg, req, scope)
   const module = reg.module(moduleId)!
   if (!(await reg.enabled(moduleId))) throw new HttpError(403, 'module_off')
   // Validate everything before writing anything.
-  let fresh = false
+  let stored = false
   const writes = parts(await body(req, MAX_BODY))
   if (!writes.length) throw new HttpError(400, 'bad_snapshot')
   for (const w of writes) {
-    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); fresh = true; continue }
-    const old = await reg.db.prepare('SELECT ok_at FROM source_state WHERE source = ?').bind(w.source).first<{ ok_at: number | null }>()
+    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); stored = true; continue }
+    const old = await reg.row(w.source)
     if ((old?.ok_at ?? 0) > w.at) continue // replayed or out of order
-    if (await reg.succeed(w.source, w.payload, w.at, 'agent')) fresh = true
+    if (gap && old?.ok_at && !old.error && w.at - old.ok_at < gap) continue
+    await reg.succeed(w.source, w.payload, w.at, 'agent')
+    stored = true
   }
   await keep?.()
   await touch(reg, id)
-  await reg.settle(module, 'agent', fresh)
+  if (stored) await reg.settle(module, 'agent')
   return json({ ok: true, cron_at: await reg.cronAt(), ...(await reply?.()) })
 }
 
@@ -126,12 +130,14 @@ export function pushDevices(reg: Registry, req: Request) {
   return push(reg, req, 'devices', 'devices', (b) => {
     if (b.net !== undefined) net = parseNet(b.net)
     return (['tailscale', 'tailmon'] as const).filter((k) => b[k] !== undefined).map((k) => part(reg, k, b[k] as Part & { nodes?: unknown }, (p) => nodes(p.nodes)))
-  }, async () => { if (net) await saveNet(reg, net) }, async () => ({ watch: await watched(reg) }))
+  // While someone watches the charts the agent reports every 10 s. The pings are kept each
+  // time; the device list once a minute, like always.
+  }, async () => { if (net) await saveNet(reg, net) }, async () => ({ watch: await watched(reg) }), 50)
 }
 
 export async function pushServices(reg: Registry, req: Request) {
   // The report before this one: rates come from the difference of the two.
-  const old = await reg.db.prepare("SELECT payload, ok_at FROM source_state WHERE source = 'services'").first<{ payload: string | null; ok_at: number | null }>()
+  const old = await reg.row('services')
   let sent: ReturnType<typeof part> | undefined
   return push(reg, req, 'apps', 'services',
     (b) => (b.services === undefined ? [] : [(sent = part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services))]),

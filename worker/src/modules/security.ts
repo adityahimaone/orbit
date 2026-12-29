@@ -23,7 +23,11 @@ export type Coverage = { check: string; target: string; ok_at: number; tried_at:
 /** A target that was never given one counts as what its kind usually is. */
 const usual = (kind: string): Exposure => (kind === 'orbit' ? 'public' : 'local')
 
-export async function findings(reg: Registry, where = "state = 'open'"): Promise<Shown[]> {
+export function findings(reg: Registry, where = "state = 'open'"): Promise<Shown[]> {
+  return reg.memo(`findings:${where}`, () => readFindings(reg, where))
+}
+
+async function readFindings(reg: Registry, where: string): Promise<Shown[]> {
   const now = reg.now()
   const [rows, mutes, targets, kevRow] = await reg.db.batch<any>([
     reg.db.prepare(`SELECT * FROM sec_findings WHERE ${where}`),
@@ -54,7 +58,11 @@ export async function findings(reg: Registry, where = "state = 'open'"): Promise
  * Every check that should be running. One that never ran is listed too, so that a scanner that
  * was never set up shows as unknown and not as fine.
  */
-export async function coverage(reg: Registry): Promise<Coverage[]> {
+export function coverage(reg: Registry): Promise<Coverage[]> {
+  return reg.memo('coverage', () => readCoverage(reg))
+}
+
+async function readCoverage(reg: Registry): Promise<Coverage[]> {
   const now = reg.now()
   const [rows, machines] = await reg.db.batch<any>([
     reg.db.prepare('SELECT * FROM sec_coverage ORDER BY check_id, target'),
@@ -137,10 +145,11 @@ async function settled(reg: Registry, key: string): Promise<Settled> {
 
 function sources(env: Env) {
   const out = [
-    { name: 'security', interval: 600, cost: 2, staleAfter: 1800, fetch: async (reg: Registry) => {
+    { name: 'security', interval: 1800, cost: 2, staleAfter: 5400, fetch: async (reg: Registry) => {
       await signals(reg)
       await selfAudit(reg)
       await orbitSignIns(reg)
+      reg.forget()
       await keepDay(reg)
       return { payload: null, at: reg.now() }
     } },
@@ -149,8 +158,8 @@ function sources(env: Env) {
       return { payload: null, at: reg.now() }
     } },
   ] as import('../registry.ts').Source[]
-  if (env.ORBIT_GITHUB_TOKEN && !demoMode(env)) out.push({ name: 'security-dependabot', interval: 300, cost: 20, staleAfter: 3600, fetch: async (reg) => {
-    const last = (await reg.state({ name: 'security-dependabot', interval: 300, staleAfter: 3600 })).payload as { cursor?: number } | undefined
+  if (env.ORBIT_GITHUB_TOKEN && !demoMode(env)) out.push({ name: 'security-dependabot', interval: 900, cost: 20, staleAfter: 3 * 3600, fetch: async (reg) => {
+    const last = (await reg.state({ name: 'security-dependabot', interval: 900, staleAfter: 3 * 3600 })).payload as { cursor?: number } | undefined
     return { payload: await dependabot(reg, last?.cursor ?? 0), at: reg.now() }
   } })
   if (env.ORBIT_CF_TOKEN && !demoMode(env)) out.push({ name: 'security-zones', interval: 86400, cost: 34, staleAfter: 2 * 86400, fetch: async (reg) => {

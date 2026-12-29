@@ -8,6 +8,7 @@ import { configured, readConfig, sendTest, snoozeFor, writeConfig } from './aler
 import { markRead, mute, noticeStmt, readNotices, unreadCount } from './notices.ts'
 import { entries, intact, record } from './audit.ts'
 import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
+import { keepEvents } from './events.ts'
 import { serveAgent } from './hub.ts'
 import { exportLog, facets, search } from './log.ts'
 import { connectMachine } from './machines.ts'
@@ -133,6 +134,8 @@ async function change(c: Ctx, changes: Change[]) {
   for (const x of changes) if (moved(x)) await c.audit('setting.change', describe(x))
   await c.sessions.settle()
   await c.reg.settings.save(changes)
+  // The cron deletes old events once an hour. A shorter time chosen by hand applies now.
+  if (changes.some((x) => moved(x) && x.def.key === keepEvents.key)) await c.reg.db.prepare('DELETE FROM events WHERE at < ?').bind(c.reg.now() - (await c.reg.setting(keepEvents))).run()
   // Choosing a value is input too. Without this a short lock could close the session that just chose it.
   await c.sessions.touch(c.token)
   // A new limit counts now, not only when the next data arrives.
@@ -429,6 +432,7 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
     const ended = w.confirm ? await proven(c) : null
     if (ended) return ended
     const res = await w.run(c.reg, match.slice(1), c.req)
+    c.reg.forget()
     if (!w.own) for (const s of module.sources(c.env)) if (s.fetch) await c.reg.poll(module, s, 'user')
     await c.reg.settle(module, 'user')
     return res

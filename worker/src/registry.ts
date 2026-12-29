@@ -103,6 +103,36 @@ export class Registry {
   }
 
   get db() { return this.env.DB }
+
+  private cache = new Map<string, Promise<unknown>>()
+
+  /**
+   * One read per request or cron tick, however many modules ask. D1 counts every row read
+   * against a daily limit. Whoever writes what a memo holds calls `forget` afterwards.
+   */
+  memo<T>(key: string, load: () => Promise<T>): Promise<T> {
+    let hit = this.cache.get(key) as Promise<T> | undefined
+    if (!hit) {
+      this.cache.set(key, (hit = load()))
+      hit.catch(() => this.cache.delete(key))
+    }
+    return hit
+  }
+
+  forget() {
+    this.cache.clear()
+  }
+
+  /** What a check or a write of its own tables can change: not the module switches and not the sources. */
+  private forgetDerived() {
+    for (const key of this.cache.keys()) if (key !== 'off' && !key.startsWith('source:')) this.cache.delete(key)
+  }
+
+  /** The stored row of one source. `succeed` and `failed` forget it. */
+  row(source: string) {
+    return this.memo(`source:${source}`, () => this.db.prepare('SELECT payload, ok_at, tried_at, error, logged_at FROM source_state WHERE source = ?').bind(source)
+      .first<{ payload: string | null; ok_at: number | null; tried_at: number; error: string; logged_at: number }>())
+  }
   now() { return seconds(this.deps) }
 
   module(id: string) {
@@ -116,17 +146,17 @@ export class Registry {
     }
   }
 
-  async disabled() {
-    const { results } = await this.db.prepare('SELECT id FROM modules WHERE enabled = 0').all<{ id: string }>()
-    return new Set(results.map((r) => r.id))
+  disabled() {
+    return this.memo('off', async () => new Set((await this.db.prepare('SELECT id FROM modules WHERE enabled = 0').all<{ id: string }>()).results.map((r) => r.id)))
   }
 
   async enabled(id: string) {
-    return !(await this.db.prepare('SELECT 1 FROM modules WHERE id = ? AND enabled = 0').bind(id).first())
+    return !(await this.disabled()).has(id)
   }
 
   async setEnabled(id: string, on: boolean) {
     await this.db.prepare('INSERT INTO modules VALUES (?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled').bind(id, on ? 1 : 0).run()
+    this.forget()
   }
 
   /** Tells open tabs that something changed. */
@@ -150,7 +180,7 @@ export class Registry {
 
   /** Cached data with its age. A failed fetch never moves ok_at, so old data can not look live. */
   async state(s: Source): Promise<State> {
-    const r = await this.db.prepare('SELECT payload, ok_at, tried_at, error FROM source_state WHERE source = ?').bind(s.name).first<{ payload: string | null; ok_at: number | null; tried_at: number; error: string }>()
+    const r = await this.row(s.name)
     const out: State = { source: s.name, state: 'never', ok_at: 0, tried_at: r?.tried_at ?? 0, ...(r?.error ? { error: r.error } : {}) }
     if (!r || r.ok_at === null) return out
     out.ok_at = r.ok_at
@@ -159,21 +189,14 @@ export class Registry {
     return out
   }
 
-  private previous(source: string) {
-    return this.db.prepare('SELECT payload, ok_at, error, logged_at FROM source_state WHERE source = ?').bind(source)
-      .first<{ payload: string | null; ok_at: number | null; error: string; logged_at: number }>()
-  }
-
   /**
    * Stores fresh data. The log gets a line when the outcome changes, when a person asked,
    * and otherwise at most once an hour, so a 1-minute source does not flood it.
    */
   async succeed(source: string, payload: unknown, at: number, actor: Actor) {
-    let fresh = false
     const { module, source: def } = this.source(source)!
-    const old = await this.previous(source)
+    const old = await this.row(source)
     const now = this.now()
-    fresh = !old || !!old.error || old.payload !== JSON.stringify(payload)
     const log = actor === 'user' || !old || old.ok_at === null || !!old.error || now - old.logged_at >= 3600
     const events: Event[] = log ? [{ kind: 'sync', module: module.id, source, actor, action: 'sync.ok', level: 'info', status: 'ok' }] : []
     if (def.diff && old?.payload) {
@@ -185,12 +208,13 @@ export class Registry {
         .bind(source, JSON.stringify(payload), at, now, log ? now : old!.logged_at),
       ...events.map((e) => insertEvent(this.db, now, e)),
     ])
-    return fresh
+    this.cache.delete(`source:${source}`)
+    this.forgetDerived()
   }
 
   async failed(source: string, error: string, actor: Actor) {
     const { module } = this.source(source)!
-    const old = await this.previous(source)
+    const old = await this.row(source)
     const now = this.now()
     const message = error.slice(0, 300)
     const log = actor === 'user' || old?.error !== message || now - old.logged_at >= 3600
@@ -200,32 +224,35 @@ export class Registry {
         .bind(source, now, message, log ? now : old!.logged_at),
       ...(log ? [insertEvent(this.db, now, { kind: 'sync', module: module.id, source, actor, action: 'sync.failed', level: 'error', status: 'error', params: { error: message } })] : []),
     ])
+    this.cache.delete(`source:${source}`)
+    this.forgetDerived()
   }
 
   /** Runs one pulled source and re-evaluates its module. */
   async poll(module: Module, source: Source, actor: Actor) {
     if (!source.fetch || !(await this.enabled(module.id))) return
-    let fresh = true
     try {
       const { payload, at } = await source.fetch(this)
-      fresh = await this.succeed(source.name, payload, at, actor)
+      await this.succeed(source.name, payload, at, actor)
     } catch (e) {
       await this.failed(source.name, e instanceof Error ? e.message : 'failed', actor)
     }
-    await this.settle(module, actor, fresh)
+    await this.settle(module, actor)
   }
 
   /**
    * After new data or a write: attention items, chart samples, and the change marker. Every row
    * written counts against a daily limit, so a run that changes nothing writes nothing here.
-   * `fresh` false means the data is the same as before.
+   * The marker moves only for what should show at once: every open page reads all it shows again
+   * when it does. Fresh numbers that raise no item arrive with the page's own refresh.
    */
-  async settle(module: Module, actor: Actor, fresh = true) {
+  async settle(module: Module, actor: Actor) {
+    this.forgetDerived()
     const moved = await this.refresh(module, actor)
     const values = (await module.samples?.(this)) ?? {}
     values['attention.open'] = (await this.open()).length
     await this.record(this.now(), values)
-    if (moved || fresh || actor === 'user') await this.changed()
+    if (moved || actor === 'user') await this.changed()
   }
 
   /** Writes the attention items that appeared, changed or are gone, atomically. True if any did. */
@@ -256,7 +283,10 @@ export class Registry {
       // What the owner just fixed by hand is no news to them.
       if (actor !== 'user') stmts.push(noticeStmt(this.db, now, { category: categoryOf(this, module.id), module: module.id, level: 'resolved', code: r.title, params: JSON.parse(r.params), key: `resolved:${r.key}`, href: itemPath({ code: r.title, module: module.id }) }))
     }
-    if (stmts.length) await this.db.batch(stmts)
+    if (stmts.length) {
+      await this.db.batch(stmts)
+      this.cache.delete('attention')
+    }
     return stmts.length > 0
   }
 
@@ -276,10 +306,8 @@ export class Registry {
   /** One value per key and 10-minute slot; points older than a week are dropped. */
   async record(at: number, values: Record<string, number>) {
     const rounded = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Math.round(v)]))
-    await this.db.batch([
-      this.db.prepare('INSERT INTO history VALUES (?,?) ON CONFLICT(at) DO UPDATE SET data = json_patch(data, excluded.data) WHERE data <> json_patch(data, excluded.data)').bind(at - (at % BUCKET), JSON.stringify(rounded)),
-      this.db.prepare('DELETE FROM history WHERE at < ?').bind(this.now() - KEEP),
-    ])
+    await this.db.prepare('INSERT INTO history VALUES (?,?) ON CONFLICT(at) DO UPDATE SET data = json_patch(data, excluded.data) WHERE data <> json_patch(data, excluded.data)')
+      .bind(at - (at % BUCKET), JSON.stringify(rounded)).run()
   }
 
   async history() {
@@ -291,20 +319,30 @@ export class Registry {
     return out
   }
 
-  private async items(where: string, ...args: unknown[]) {
-    const { results } = await this.db.prepare(`SELECT key, module, severity, title AS code, params, detail, snoozed_until AS until FROM attention WHERE ${where}`)
-      .bind(...args).all<{ key: string; module: string; severity: string; code: string; params: string; detail: string; until: number | null }>()
-    return results.map((r) => ({ ...r, params: JSON.parse(r.params) as Record<string, unknown> }))
+  /** Every item that is not resolved. One read, shared by all that need a part of it. */
+  private unresolved() {
+    return this.memo('attention', async () => (await this.db.prepare(`SELECT key, module, severity, title AS code, params, detail, first_seen, snoozed_until AS until FROM attention
+      WHERE resolved_at IS NULL ORDER BY CASE severity WHEN 'danger' THEN 0 ELSE 1 END, first_seen`)
+      .all<{ key: string; module: string; severity: 'danger' | 'warn'; code: string; params: string; detail: string; first_seen: number; until: number | null }>()).results)
   }
 
-  open() {
-    return this.items(`resolved_at IS NULL AND COALESCE(snoozed_until, 0) <= ?
-      AND module NOT IN (SELECT id FROM modules WHERE enabled = 0)
-      ORDER BY CASE severity WHEN 'danger' THEN 0 ELSE 1 END, first_seen`, this.now())
+  private shown(rows: Awaited<ReturnType<Registry['unresolved']>>) {
+    return rows.map(({ first_seen: _, params, ...r }) => ({ ...r, severity: r.severity as string, params: JSON.parse(params) as Record<string, unknown> }))
   }
 
-  snoozed() {
-    return this.items('resolved_at IS NULL AND snoozed_until > ? ORDER BY snoozed_until', this.now())
+  async firstSeen() {
+    return new Map((await this.unresolved()).map((r) => [r.key, r.first_seen]))
+  }
+
+  async open() {
+    const [rows, off] = await Promise.all([this.unresolved(), this.disabled()])
+    const now = this.now()
+    return this.shown(rows.filter((r) => (r.until ?? 0) <= now && !off.has(r.module)))
+  }
+
+  async snoozed() {
+    const now = this.now()
+    return this.shown((await this.unresolved()).filter((r) => (r.until ?? 0) > now).sort((a, b) => a.until! - b.until!))
   }
 
   /** `until` null brings the item back now. */
@@ -312,6 +350,7 @@ export class Registry {
     const r = await this.db.prepare('UPDATE attention SET snoozed_until = ? WHERE key = ? AND resolved_at IS NULL RETURNING module, severity, title, params')
       .bind(until, key).first<{ module: string; severity: string; title: string; params: string }>()
     if (!r) return false
+    this.forget()
     await insertEvent(this.db, this.now(), { kind: 'attention', module: r.module, actor: 'user', action: until ? 'attention.snoozed' : 'attention.woken',
       level: r.severity === 'danger' ? 'error' : 'warn', status: until ? 'snoozed' : 'open', target: r.title, params: JSON.parse(r.params) }).run()
     return true
@@ -354,6 +393,8 @@ export class Registry {
    * expensive source can not be starved by cheap ones.
    */
   async tick() {
+    this.forget()
+    const before = await this.cronAt()
     const off = await this.disabled()
     const late: { module: Module; source: Source; late: number }[] = []
     const { results } = await this.db.prepare('SELECT source, tried_at FROM source_state').all<{ source: string; tried_at: number }>()
@@ -377,15 +418,18 @@ export class Registry {
       picked.push(next)
       spent += cost
     }
+    const tenth = Math.floor(this.now() / 600) !== Math.floor(before / 600)
     for (const module of this.modules) {
       const all = off.has(module.id) ? [] : module.sources(this.env)
       const always = all.filter((s) => s.always)
       for (const source of always) await this.poll(module, source, 'cron') // re-evaluates the module too
       // Pushed sources go stale on their own; re-check so a silent agent raises an item.
-      if (!always.length && all.some((s) => !s.fetch && !(s.dormant && !tried.has(s.name)))) {
-        const before = JSON.stringify(await this.open())
-        await this.refresh(module, 'cron')
-        if (JSON.stringify(await this.open()) !== before) await this.changed()
+      const pushed = always.length ? [] : all.filter((s) => !s.fetch && !(s.dormant && !tried.has(s.name)))
+      // A report is judged when it arrives. Here only silence needs a look, and what changes
+      // with time alone (a date that comes near) can wait for the next tenth minute.
+      const silent = pushed.some((s) => this.now() - (tried.get(s.name) ?? 0) > s.staleAfter)
+      if (pushed.length && (silent || tenth)) {
+        if (await this.refresh(module, 'cron')) await this.changed()
       }
     }
     // Ahead of the slower sources, so that they can not hold an alert back.
@@ -393,11 +437,16 @@ export class Registry {
     spent += await pushes(this).catch((e) => { console.error('notifications failed', e); return 0 })
     // Room for the notifications: a source that no longer fits runs a minute later.
     while (picked.length && spent > BUDGET + 2) spent -= picked.pop()!.source.cost ?? COST
+    // Old rows are kept for days, so looking for them once an hour is often enough.
+    const hourly = Math.floor(this.now() / 3600) !== Math.floor(before / 3600)
     await this.db.batch([
       this.db.prepare("INSERT INTO meta VALUES ('cron', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(this.now()),
-      this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - (await this.setting(keepEvents))),
-      this.db.prepare('DELETE FROM notices WHERE at < ?').bind(this.now() - KEEP_NOTICES),
-      ...this.settings.sweep(this.now()),
+      ...(hourly ? [
+        this.db.prepare('DELETE FROM history WHERE at < ?').bind(this.now() - KEEP),
+        this.db.prepare('DELETE FROM events WHERE at < ?').bind(this.now() - (await this.setting(keepEvents))),
+        this.db.prepare('DELETE FROM notices WHERE at < ?').bind(this.now() - KEEP_NOTICES),
+        ...this.settings.sweep(this.now()),
+      ] : []),
     ])
     for (const { module, source } of picked) await this.poll(module, source, 'cron')
   }

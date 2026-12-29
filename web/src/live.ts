@@ -37,15 +37,19 @@ export function reload() {
 export const forget = () => cache.clear()
 
 // One change check for the whole app: the server keeps a revision number that moves when
-// data changes. Stale labels are computed server side, so refresh once a minute regardless.
+// something should show at once. Fresh numbers and stale labels, which are computed server side,
+// come with a refresh every two minutes. Every read counts against D1's daily allowance.
+const REFRESH = 120_000
 let rev: number | null = null
 let loaded = 0
+let asked = 0
 
 /** Only a visible tab asks. The server takes it as a sign that somebody can see Orbit. */
 export async function check() {
   if (document.hidden) return
+  asked = Date.now()
   const next = await api<{ rev: number } & typeof policy>('/api/events').then(({ rev, idle, away }) => { Object.assign(policy, { idle, away }); return rev }, () => null)
-  if ((next !== null && rev !== null && next !== rev) || Date.now() - loaded >= 60_000) {
+  if ((next !== null && rev !== null && next !== rev) || Date.now() - loaded >= REFRESH) {
     loaded = Date.now()
     reload()
   }
@@ -78,7 +82,9 @@ function connect() {
   if (poll) return
   loaded = Date.now()
   check()
-  poll = window.setInterval(check, 15_000)
+  // With the away lock on, the server must hear from a visible tab every 15 s. Without it,
+  // every second turn is enough: the socket tells of a change before then.
+  poll = window.setInterval(() => { if (policy.away !== 'off' || Date.now() - asked >= 25_000) check() }, 15_000)
   document.addEventListener('visibilitychange', check)
   listen()
 }
@@ -95,13 +101,22 @@ function disconnect() {
   rev = null
 }
 
-/** Looks for changes every 3 seconds instead of 15 while `on`. */
+/** Looks for changes every 3 seconds while `on`. */
 export function useQuick(on: boolean) {
   useEffect(() => {
     if (!on) return
     const id = window.setInterval(check, 3000)
     return () => clearInterval(id)
   }, [on])
+}
+
+/** Reads one path again every `ms` while `on` and visible, for what changes outside Orbit and moves no revision. */
+export function useRefresh(path: string, on: boolean, ms: number) {
+  useEffect(() => {
+    if (!on) return
+    const id = window.setInterval(() => { if (!document.hidden) void fetchPath(path) }, ms)
+    return () => clearInterval(id)
+  }, [path, on, ms])
 }
 
 export function useLive<T>(path: string): Live<T> {

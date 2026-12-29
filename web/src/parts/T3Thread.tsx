@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { send } from '../actions'
 import { age } from '../format'
 import { t, tx } from '../i18n'
-import { reload, useLive } from '../live'
+import { reload, useLive, useRefresh } from '../live'
 import type { T3Connection, T3Detail, T3Thread } from '../types'
 import { Button } from '../ui/button'
 import { TextArea } from '../ui/form'
@@ -25,6 +25,8 @@ export const useRequest = (content: string) => useMemo(() => ({ content, id: cry
 export function T3ThreadPanel({ connection: c, thread, onClose }: { connection: T3Connection; thread: T3Thread; onClose: () => void }) {
   const path = `/api/m/t3/connections/${c.id}/threads/${encodeURIComponent(thread.id)}`
   const q = useLive<T3Detail>(path)
+  // The agent writes on its own computer, so the thread is asked for while it works.
+  useRefresh(path, !!q.data && active(q.data.thread.status), 15_000)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)

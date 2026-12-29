@@ -7,9 +7,9 @@ import { snoozeFor, title } from './alerts.ts'
 import { deny, pending } from './approvals.ts'
 import { record } from './audit.ts'
 import { poke } from './board-hub.ts'
-import { apps } from './modules/apps.ts'
+import { glance as appGlance } from './modules/apps.ts'
 import { costs } from './modules/costs.ts'
-import { devices } from './modules/devices.ts'
+import { glance as deviceGlance } from './modules/devices.ts'
 import { createCard, OWNER } from './modules/kanban.ts'
 import { decide, glance, timed, toCard } from './modules/today.ts'
 import type { Registry } from './registry.ts'
@@ -42,7 +42,7 @@ const cardOf = (v: unknown) => {
 }
 
 async function hubPart(reg: Registry, off: Set<string>, lang: Lang) {
-  const [open, v, a] = await Promise.all([reg.open(), off.has('devices') ? null : devices.read(reg), off.has('apps') ? null : apps.read(reg)]) as
+  const [open, v, a] = await Promise.all([reg.open(), off.has('devices') ? null : deviceGlance(reg), off.has('apps') ? null : appGlance(reg)]) as
     [Awaited<ReturnType<Registry['open']>>, { nodes: { name: string; online: boolean | null; disk_pct: number | null; host?: string }[]; sources: { state: string; ok_at: number }[] } | null, { monitors: { name: string; state: string; cert_expires: number | null }[]; sources: { state: string; ok_at: number }[] } | null]
   const soon = reg.now() + CERT_DAYS * DAY
   return {

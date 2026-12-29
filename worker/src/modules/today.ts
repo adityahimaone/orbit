@@ -289,14 +289,16 @@ async function candidates(reg: Registry, off: Set<string>) {
       WHERE b.archived_at = 0 AND (c.status IN ('todo', 'in_progress', 'review', 'waiting_input') OR (c.status = 'backlog' AND c.due <> '' AND c.due <= ?)) ORDER BY c.updated_at DESC LIMIT 200`).bind(today),
     // Work mail stays out: its attention item says how many, and nothing else leaves the Mail page.
     reg.db.prepare(`SELECT m.account, m.thread, m.at, m.level, m.unread, m.secret, m.nonce, m.key_id FROM mails m JOIN mail_accounts a ON a.connection = m.account
-      WHERE a.kind = 'personal' AND m.done = 0 AND ((m.level = 'urgent' AND m.at > ?1) OR (m.level = 'important' AND m.unread = 1 AND m.at > ?2)) ORDER BY m.at DESC LIMIT 12`).bind(now - 3 * 86400, now - 86400),
+      WHERE a.kind = 'personal' AND m.done = 0 AND m.level IN ('urgent', 'important') AND ((m.level = 'urgent' AND m.at > ?1) OR (m.level = 'important' AND m.unread = 1 AND m.at > ?2))
+      -- The plus keeps SQLite on the small index of open mail instead of walking all mail by date.
+      ORDER BY +m.at DESC LIMIT 12`).bind(now - 3 * 86400, now - 86400),
     reg.db.prepare("SELECT p.id, p.tool, p.connection, p.created_at, a.name FROM approvals p LEFT JOIN agents a ON a.id = p.agent WHERE p.state = 'pending' AND p.expires_at > ? ORDER BY p.created_at").bind(now),
     reg.db.prepare("SELECT payload, ok_at FROM source_state WHERE source = 'github'"),
     reg.db.prepare('SELECT id, name FROM boards WHERE archived_at = 0 ORDER BY created_at'),
     reg.db.prepare('SELECT key, kind, minutes, done FROM today_focus WHERE at >= ? ORDER BY at DESC LIMIT 500').bind(now - KEEP),
   ])
   const usual = measured(sessions.results as { key: string; kind: string; minutes: number; done: number }[])
-  const first = new Map((await reg.db.prepare('SELECT key, first_seen FROM attention WHERE resolved_at IS NULL').all<{ key: string; first_seen: number }>()).results.map((r) => [r.key, r.first_seen]))
+  const first = await reg.firstSeen()
   for (const i of await reg.open()) {
     // These are listed one by one below.
     if (i.code === 'mcp_approval' || i.code === 'mail_urgent' || i.code === 'kanban_today' || i.code === 'kanban_overdue') continue

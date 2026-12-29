@@ -163,7 +163,7 @@ const monthOf = (series: Map<string, Series[]>, prefix: string, today: string) =
   return out
 }
 
-const turso: Source = { name: 'turso', interval: 900, cost: 14, staleAfter: 2700, fetch: async (reg) => ({ payload: await loadTurso(reg), at: reg.now() }) }
+const turso: Source = { name: 'turso', interval: 3600, cost: 14, staleAfter: 3 * 3600, fetch: async (reg) => ({ payload: await loadTurso(reg), at: reg.now() }) }
 const copying: Source = {
   name: 'backup', interval: 60, staleAfter: 3600, optional: true, cost: 6,
   due: backup.due,

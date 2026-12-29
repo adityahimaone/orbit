@@ -36,7 +36,7 @@ async function load(reg: Registry) {
   for (const c of CATEGORIES) if (await reg.setting(inBell[c])) shown.add(c)
   const muted = new Set((mutes.results as { module: string; code: string }[]).map((m) => `${m.module}/${m.code}`))
   const since = Number(seen.results[0]?.value ?? 0)
-  const at = new Map((await reg.db.prepare('SELECT key, first_seen FROM attention WHERE resolved_at IS NULL').all<{ key: string; first_seen: number }>()).results.map((r) => [r.key, r.first_seen]))
+  const at = await reg.firstSeen()
   const open = (await reg.open())
     .map((i) => ({ ...i, category: categoryOf(reg, i.module), at: at.get(i.key) ?? 0, unread: (at.get(i.key) ?? 0) > since }))
     .filter((i) => shown.has(i.category) && !muted.has(`${i.module}/${i.code}`))

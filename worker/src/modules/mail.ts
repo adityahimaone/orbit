@@ -126,13 +126,13 @@ async function sync(reg: Registry, a: Account) {
     if (!page) break
   }
   const ids = JSON.stringify([...found.keys()])
-  const [have, own, senders] = await reg.db.batch<any>([
+  const [have, own] = await reg.db.batch<any>([
     reg.db.prepare('SELECT thread, at, unread, manual FROM mails WHERE account = ? AND thread IN (SELECT value FROM json_each(?))').bind(a.connection, ids),
     reg.db.prepare('SELECT * FROM mail_rules ORDER BY id'),
-    reg.db.prepare('SELECT DISTINCT sender_hash FROM mails WHERE account = ?').bind(a.connection),
   ])
   const old = new Map((have.results as Row[]).map((r) => [r.thread, r]))
-  const known = new Set((senders.results as Row[]).map((r) => r.sender_hash))
+  // Only Jev asks whether a sender is known, so the list is read only when it is about to.
+  let known: Set<string> | undefined
   const stmts: D1PreparedStatement[] = []
   const hits = new Map<number, number>()
   let asked = 0
@@ -149,6 +149,7 @@ async function sync(reg: Registry, a: Account) {
     // Work mail never leaves for Jev, whatever the switch says.
     if (!ruled && a.jev && a.kind === 'personal' && asked < JEV_PER_RUN) {
       asked++
+      known ??= new Set((await reg.db.prepare('SELECT DISTINCT sender_hash FROM mails WHERE account = ?').bind(a.connection).all<Row>()).results.map((r) => r.sender_hash))
       sorted = (await byJev(reg, m, known.has(sender))) ?? NONE
     }
     if (ruled?.reason.startsWith('rule:')) {

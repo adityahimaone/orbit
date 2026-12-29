@@ -28,7 +28,7 @@ function useNet(name: string, range: Range) {
     }
     load()
     // The last hour also asks the agent to send more often, for as long as this is open.
-    const timer = window.setInterval(load, range === '1h' ? 5_000 : 60_000)
+    const timer = window.setInterval(load, range === '1h' ? 15_000 : 120_000)
     return () => { on = false; clearInterval(timer) }
   }, [name, range, key, tries])
   return { ...(state.key === key ? state : {}), retry: () => retry((n) => n + 1) }
