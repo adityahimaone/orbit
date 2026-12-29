@@ -410,3 +410,34 @@ func TestOfficeFolderNeedsLocal(t *testing.T) {
 		t.Fatal("ask sends commands out")
 	}
 }
+
+func TestSetupRunsOnceInANewWorktree(t *testing.T) {
+	dir := repo(t)
+	s := trees{dir: t.TempDir(), git: git{}}
+	w := Workspace{ID: "app", Path: dir, Setup: []string{"touch ready"}}
+	card := "c_SSSSSSSSSSS"
+	tr, _, err := s.open(context.Background(), w, card, "")
+	if err != nil || !tr.Unready {
+		t.Fatal(tr, err)
+	}
+	r := &Runner{trees: s}
+	var said []Event
+	say, beat := func(e Event) { said = append(said, e) }, func(Event) {}
+	w.Setup = []string{"false"}
+	if end, ok := r.setup(context.Background(), w, card, tr, say, beat); ok || end.Code != "setup_failed" {
+		t.Fatal(end)
+	}
+	if again, _ := s.load("app", card); !again.Unready {
+		t.Fatal("a failed setup was marked as done")
+	}
+	w.Setup = []string{"touch ready"}
+	if _, ok := r.setup(context.Background(), w, card, tr, say, beat); !ok {
+		t.Fatal(said)
+	}
+	if _, err := os.Stat(filepath.Join(tr.work(), "ready")); err != nil {
+		t.Fatal(err)
+	}
+	if again, _, _ := s.open(context.Background(), w, card, ""); again.Unready {
+		t.Fatal("it would run again")
+	}
+}

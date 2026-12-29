@@ -30,6 +30,9 @@ type tree struct {
 	Prefix string `json:"prefix"` // the workspace inside the repository
 	Base   string `json:"base"`
 	Branch string `json:"branch"`
+	// Unready: the folder's setup commands have not run through here yet. No harness has
+	// worked here while it is set.
+	Unready bool `json:"unready,omitempty"`
 }
 
 // work is where the harness runs.
@@ -146,11 +149,16 @@ func (s trees) open(ctx context.Context, w Workspace, card, base string) (t tree
 		return t, true, err
 	}
 	t.GitDir = strings.TrimSpace(gitDir)
+	t.Unready = len(w.Setup) > 0
+	return t, true, s.save(w.ID, card, t)
+}
+
+func (s trees) save(workspace, card string, t tree) error {
 	b, err := json.Marshal(t)
 	if err != nil {
-		return t, true, err
+		return err
 	}
-	return t, true, os.WriteFile(s.file(w.ID, card), b, 0o600)
+	return os.WriteFile(s.file(workspace, card), b, 0o600)
 }
 
 // mend puts back the file that points from the worktree to git's data, in case the harness
