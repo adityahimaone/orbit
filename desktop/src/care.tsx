@@ -130,7 +130,7 @@ const Reading = ({ label, value, note }: { label: string; value: string; note?: 
 
 type Page = { view: View; save: (part: Partial<Settings>) => void; error: string }
 
-const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
+export const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
 const Line = ({ label, note, children }: { label: string; note?: ReactNode; children?: ReactNode }) => <div className="module"><div className="words"><div className="t">{label}</div>{note && <div className="n">{note}</div>}</div>{children}</div>
 const Sub = ({ children }: { children: ReactNode }) => <h2 className="sub">{children}</h2>
 

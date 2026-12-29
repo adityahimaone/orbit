@@ -38,7 +38,7 @@ export function Command({ view }: { view: View }) {
       run: () => (mode === 'auto' || mac.helper.running ? call('save', { settings: { ...s, fan: { ...s.fan, mode } } }) : call('window', { page: 'fans' })),
     })) : []),
     ...(isMac ? [page('mac', 'pulse', care.mac), page('files', 'board', care.files), page('apps', 'plug', care.apps), page('tools', 'code', care.tools), page('fans', 'sync', care.fans)] : []),
-    page('device', 'dev', t.computer), page('general', 'set', t.general),
+    page('dev', 'code', t.developer), page('device', 'dev', t.computer), page('general', 'set', t.general),
     ...WEB.map(([to, key, icon]) => ({ id: `web${to}`, icon, label: t.openWeb(t.pages[key]), also: 'web orbit', run: () => call('go', { to }) })),
   ]
   const found = matching(all, typed)

@@ -341,3 +341,7 @@ main>.pad,main>.decide,main>.head{flex:none}
 .command [role=option]{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:var(--r-sm);background:none;color:var(--ink);text-align:left;cursor:pointer}
 .command [role=option][aria-selected=true]{background:var(--card)}
 .command [role=option] .cut{flex:1}
+.spent{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.spent>div{padding:12px 16px;border-radius:var(--r);background:var(--card)}
+.daybars{display:flex;align-items:flex-end;gap:4px;height:64px;margin-bottom:12px}
+.daybars i{flex:1;min-width:0;border-radius:4px 4px 0 0;background:var(--act)}

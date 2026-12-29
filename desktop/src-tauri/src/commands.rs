@@ -23,6 +23,9 @@ pub struct Asking(pub AtomicBool);
 pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         view,
+        crate::dev::dev_about,
+        crate::dev::dev_stop,
+        crate::dev::dev_usage,
         look,
         act,
         settle,

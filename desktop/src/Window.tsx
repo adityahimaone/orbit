@@ -9,11 +9,13 @@ import type { About, Near, PopTab, SetUp, Settings, View, Waiting } from './type
 import { Button, Chip, Choice, Dot, Icon, IconButton, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w, whyDown } from './words'
 
-const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'modules', 'touchbar', 'general'] as const
+import { DevPage } from './Dev'
+
+const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'modules', 'touchbar', 'general'] as const
 /** Pages about the computer itself. They are for a Mac. */
 const MAC: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans']
 type Page = (typeof PAGES)[number]
-const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
 
 type Shared = { view: View; about: About | null; reread: () => void }
@@ -26,8 +28,8 @@ export function Main({ view }: { view: View }) {
   const shared = { view, about, reread }
   // Once the computer is set up, the page is only listed while it is open.
   const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (!MAC.includes(p) || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
-  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), modules: Modules, touchbar: Touch, general: General }[page]
-  const label = (p: Page) => (MAC.includes(p) ? c()[p as 'mac'] : t[p as 'computer'])
+  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, modules: Modules, touchbar: Touch, general: General }[page]
+  const label = (p: Page) => (MAC.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
   return (
     <div className="main">
       <nav aria-label={t.settings}>

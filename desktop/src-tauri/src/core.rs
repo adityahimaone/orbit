@@ -176,7 +176,7 @@ impl Core {
         (self.ask)(op, args)
     }
 
-    fn orbit(&self, op: &str, args: Value) -> Result<Value, String> {
+    pub(crate) fn orbit(&self, op: &str, args: Value) -> Result<Value, String> {
         (self.ask)("orbit", json!({ "op": op, "args": args }))
     }
 

@@ -3,6 +3,7 @@
 mod care;
 mod commands;
 mod core;
+mod dev;
 mod engine;
 mod exit;
 mod focus;
@@ -120,6 +121,7 @@ fn main() {
             let first = !file.exists();
             let vault = vault::File(file.with_file_name("kept.bin"));
             let core = Arc::new(Core::new(file, Box::new(vault), Box::new(link::ask)));
+            app.manage(dev::Shown::default());
             app.manage(core.clone());
             app.manage(windows::Places::default());
             app.manage(windows::Picked::default());

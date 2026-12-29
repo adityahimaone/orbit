@@ -57,7 +57,7 @@ if (state === 'empty') view.counts = { today: 0, asks: 0, problems: 0 }
 
 const about: About = {
   version: '0.2.0', os: q.get('os') === 'windows' ? 'windows' : 'macos', editors: [{ id: 'cursor', name: 'Cursor' }, { id: 'vscode', name: 'VS Code' }], terminals: [{ id: 'terminal', name: 'Terminal' }], touch: { model: true, strip: true }, autostart: true, engine: { version: '6', built: now }, installed: state !== 'setup', selection: false,
-  modules: [['today', 'writes'], ['focus', 'writes'], ['hub', 'writes'], ['capture', 'writes'], ['open', 'runs'], ['awake', 'runs'], ['notify', 'reads'], ['exit', 'runs'], ['link', 'access'], ['updates', 'runs'], ['touchbar', 'private'], ['monitor', 'reads'], ['care', 'deletes'], ['fans', 'root']].map(([id, scope]) => ({ id, scope, on: true }) as About['modules'][number]),
+  modules: [['today', 'writes'], ['focus', 'writes'], ['hub', 'writes'], ['capture', 'writes'], ['open', 'runs'], ['awake', 'runs'], ['notify', 'reads'], ['exit', 'runs'], ['link', 'access'], ['updates', 'runs'], ['touchbar', 'private'], ['monitor', 'reads'], ['care', 'deletes'], ['fans', 'root'], ['dev', 'runs']].map(([id, scope]) => ({ id, scope, on: true }) as About['modules'][number]),
 }
 const before = JSON.stringify({ runs: { workspaces: [{ id: 'orbit', path: '~/Development/orbit' }] } }, null, 2)
 const waiting: Waiting = { hash: 'h', at: now - 240, before, after: JSON.stringify({ runs: { workspaces: [{ id: 'orbit', path: '~/Development/orbit' }, { id: 'social-vault', path: '~/Development/social-vault', push: true }] } }, null, 2), changes: [{ part: 'workspaces', name: 'social-vault', kind: 'added', opens: true }] }
@@ -98,6 +98,9 @@ export async function call(command: string, args: Record<string, unknown> = {}):
   const { op, args: a } = args as { op?: string; args?: { key?: string; action?: string } }
   switch (command) {
     case 'view': return view
+    case 'dev_about': return { ports: [{ port: 3000, pid: 4121, name: 'node', local: true }, { port: 5432, pid: 812, name: 'postgres', local: false }], containers: [{ name: 'redis', image: 'redis:7', status: 'Up 3 hours' }] }
+    case 'dev_stop': return
+    case 'dev_usage': { const d = new Date().toISOString().slice(0, 10); return { today: d, days: Array.from({ length: 14 }, (_, i) => ({ day: new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10), tokens: 4e5 + ((i * 7) % 5) * 3e5, cost: 1 + (i % 4) })), tools: [{ tool: 'claude', tokens: 9e6, cost: 21.4 }, { tool: 'codex', tokens: 2e6, cost: 4.1 }], monthly: { USD: 40 } } }
     case 'mac_about': return mac
     case 'care_scan': {
       // Slow enough to see what the page shows meanwhile.
