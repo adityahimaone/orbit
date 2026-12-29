@@ -11,7 +11,8 @@ mkdir -p "$tmp"
 if [ "$(uname)" = Darwin ]; then
   ext='' old_name="orbit-link-darwin-$(go env GOARCH)" settings="$HOME/Library/Application Support/orbit-link"
 else
-  tmp=$(cygpath -m "$tmp") ext=.exe old_name=orbit-link-windows-amd64.exe settings=$(cygpath -u "$APPDATA")/orbit-link
+  # Git, Go and the test do not know the paths of Git Bash.
+  root=$(cygpath -m "$root") tmp=$(cygpath -m "$tmp") ext=.exe old_name=orbit-link-windows-amd64.exe settings=$(cygpath -u "$APPDATA")/orbit-link
 fi
 old=$tmp/orbit-link$ext
 export ORBIT_LINK_BIN=$tmp/new-orbit-link$ext
