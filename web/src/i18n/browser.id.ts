@@ -21,11 +21,16 @@ const id: typeof en = {
     routeDirect: 'Komputer itu sendiri',
     domains: 'Situs', domainsHint: 'example.com, lalu Enter',
     accounts: 'Akun dari Bitwarden', accountsOff: 'Bitwarden belum diatur di komputer itu.', addAccount: 'Tambah akun', removeAccount: 'Hapus akun', accountId: 'Id', accountLabel: 'Label', accountItem: 'Id item Bitwarden',
+    watches: 'Halaman yang dipantau', noWatches: 'Belum ada halaman yang dipantau. Pantauan membaca satu halaman secara berkala dan menunjukkan yang berubah.', addWatch: 'Pantau halaman', watchSaved: 'Pantauan disimpan.',
+    url: 'Alamat', profile: 'Profil', every: 'Seberapa sering', minutes: 'Tiap {{n}} menit', everyName: { '15': 'Tiap 15 menit', '60': 'Tiap jam', '360': 'Tiap 6 jam', '1440': 'Tiap hari' },
+    contains: 'Hanya baris berisi (opsional)', containsHint: 'Contoh: Harga', changed: 'Berubah {{age}}', added: 'Baru: {{line}}', gone: 'Hilang: {{line}}',
+    markSeen: 'Tandai dilihat', seen: 'Ditandai sudah dilihat.', check: 'Baca sekarang', checking: 'Membaca…', checked: 'Halaman dibaca.', removeWatchText: 'Halaman tidak dibaca lagi. Bacaan terakhirnya dihapus.',
+    flows: 'Alur', noFlows: 'Belum ada alur yang direkam. Minta agent merekam satu tugas, lalu jalankan lagi dari sini.', steps: '{{n}} langkah', run: 'Jalankan', runningFlow: 'Berjalan…', ran: 'Alur selesai. Browser-nya tetap terbuka.', removeFlowText: 'Langkah yang direkam dihapus dari komputer itu.', deleted: 'Dihapus.',
     activity: 'Aktivitas', noActivity: 'Belum ada.', ok: 'Berhasil', failed: 'Gagal',
   },
   errors: {
     browser_hub_off: 'MCP hub sedang mati.', browser_not_shared: 'Ini diblokir di MCP hub, atau komputernya tidak membagikannya.', browser_sign_in: 'Browser menolak token. Cek ORBIT_BROWSER_TOKEN di komputer itu.',
-    browser_refused: 'Browser menolak ini.', browser_full: 'Semua sesi browser sedang dipakai. Hentikan satu dulu.', browser_route: 'Komputer itu tidak punya rute tersebut.', browser_gone: 'Browser ini sudah tidak berjalan.', browser_domains: 'Situs ditulis sebagai nama host saja seperti example.com, dan profil yang sudah login butuh minimal satu.', browser_unclear: 'Browser memberi jawaban yang tidak dipahami Orbit.',
+    browser_refused: 'Browser menolak ini.', browser_busy: 'Profil itu sedang dipakai. Hentikan browser-nya dulu.', browser_flow_stopped: 'Alur berhenti di tengah. Tonton browser-nya untuk melihat di mana.', browser_full: 'Semua sesi browser sedang dipakai. Hentikan satu dulu.', browser_route: 'Komputer itu tidak punya rute tersebut.', browser_gone: 'Browser ini sudah tidak berjalan.', browser_domains: 'Situs ditulis sebagai nama host saja seperti example.com, dan profil yang sudah login butuh minimal satu.', browser_unclear: 'Browser memberi jawaban yang tidak dipahami Orbit.',
   },
 }
 export default id

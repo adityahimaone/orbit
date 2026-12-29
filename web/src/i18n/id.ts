@@ -64,6 +64,7 @@ export default {
     jev_model: 'Jev tidak lagi menyediakan {{model}}',
     kanban_today: '{{name}} jatuh tempo hari ini', kanban_overdue_one: '{{name}} lewat {{count}} hari', kanban_overdue_other: '{{name}} lewat {{count}} hari',
     browser_waiting: '{{name}} menunggumu di browser',
+    browser_changed: 'Halaman yang dipantau berubah: {{name}}',
     t3_waiting: '{{name}} di {{project}} menunggumu', t3_failed: '{{name}} di {{project}} gagal',
     mcp_approval_one: '{{name}} menunggu persetujuanmu', mcp_approval_other: '{{name}} menunggu {{count}} persetujuan',
     mcp_view: 'Tampilan {{name}} tidak bisa diperbarui', mcp_sign_in: 'Masuk lagi ke {{name}}', mcp_failed: 'Server MCP {{name}} tidak bisa dibaca', mcp_review_one: '{{count}} tool {{name}} berubah dan perlu ditinjau', mcp_review_other: '{{count}} tool {{name}} berubah dan perlu ditinjau',
