@@ -39,6 +39,8 @@ pub struct Settings {
     /// The tabs of the popover that are shown, in this order. The first one opens.
     pub tabs: Vec<Tab>,
     pub rules: Vec<Rule>,
+    /// Widgets of the Mac tab that are not shown.
+    pub hidden_tiles: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -78,6 +80,7 @@ pub struct Rule {
 }
 
 pub const RULES: usize = 20;
+pub const TILES: [&str; 5] = ["readings", "memory", "network", "disk", "fan"];
 
 pub const TABS: [Tab; 3] = [Tab::Mac, Tab::Today, Tab::Hub];
 
@@ -171,6 +174,7 @@ impl Default for Settings {
             doubles_in: vec!["Downloads".into()],
             tabs: TABS.to_vec(),
             rules: vec![],
+            hidden_tiles: vec![],
         }
     }
 }
@@ -228,6 +232,9 @@ impl Settings {
         self.doubles_in.sort();
         self.doubles_in.dedup();
         self.rules.truncate(RULES);
+        self.hidden_tiles.retain(|t| TILES.contains(&t.as_str()));
+        self.hidden_tiles.sort();
+        self.hidden_tiles.dedup();
         let mut had = vec![];
         self.tabs.retain(|t| {
             !had.contains(t) && {

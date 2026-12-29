@@ -345,3 +345,4 @@ main>.pad,main>.decide,main>.head{flex:none}
 .spent>div{padding:12px 16px;border-radius:var(--r);background:var(--card)}
 .daybars{display:flex;align-items:flex-end;gap:4px;height:64px;margin-bottom:12px}
 .daybars i{flex:1;min-width:0;border-radius:4px 4px 0 0;background:var(--act)}
+.spark.small{height:24px;margin-top:8px}

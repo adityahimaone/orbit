@@ -33,8 +33,8 @@ const percent = (n: number | undefined) => (n === undefined ? c().unknown : `${M
 
 const Meter = ({ value, tone = '' }: { value: number; tone?: string }) => <div className={`meter ${tone}`} aria-hidden="true"><i style={{ transform: `scaleX(${value / 100})` }} /></div>
 
-const Spark = ({ series, label }: { series: { values: number[]; tone: string }[]; label: string }) => (
-  <svg className="spark" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label}>
+const Spark = ({ series, label, small }: { series: { values: number[]; tone: string }[]; label: string; small?: boolean }) => (
+  <svg className={small ? 'spark small' : 'spark'} viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label}>
     {series.map((s) => <polyline key={s.tone} className={s.tone} points={line(s.values)} />)}
   </svg>
 )
@@ -51,30 +51,33 @@ export function MacTab({ view }: { view: View }) {
   const { now } = mac, fan = now.fans[0]
   const mem = now.mem ? share(now.mem.used, now.mem.total) : 0
   const disk = now.disk ? share(now.disk.total - now.disk.free, now.disk.total) : 0
+  const shows = (id: string) => !view.settings.hidden_tiles.includes(id)
+  const trend = (label: string, values: number[], tone: string) => values.length > 1 && <Spark small label={`${label}, ${t.lastMinutes}`} series={[{ values, tone }]} />
   return (
     <div className="mac-tiles">
-      <div className="tile tall">
-        <Reading label={t.cpu} value={percent(now.cpu?.total)} />
+      {shows('readings') && <div className="tile tall">
+        <div><Reading label={t.cpu} value={percent(now.cpu?.total)} />{trend(t.cpu, thin(mac.recent, 'cpu'), 'act')}</div>
         <Reading label={t.temp} value={degrees(now.cpu_temp)} />
         <Reading label={t.fan} value={fan ? t.rpm(fan.rpm) : t.noFan} note={fan ? t.modes[view.settings.fan.mode] : undefined} />
-      </div>
-      <div className="tile">
+      </div>}
+      {shows('memory') && <div className="tile">
         <Reading label={t.ram} value={now.mem ? size(now.mem.used) : t.unknown} note={now.mem ? t.pressure[now.mem.pressure] : undefined} />
         <Meter value={mem} tone={now.mem?.pressure === 'critical' ? 'dng' : now.mem?.pressure === 'warning' ? 'wrn' : ''} />
-      </div>
-      <div className="tile">
+        {trend(t.ram, thin(mac.recent, 'mem'), 'ok')}
+      </div>}
+      {shows('network') && <div className="tile">
         <Reading label={t.network} value={now.net ? `↑ ${t.perSecond(size(now.net.up))}` : t.unknown} />
         <div className="big-num">{now.net ? `↓ ${t.perSecond(size(now.net.down))}` : ''}</div>
-      </div>
-      <div className="tile wide">
+      </div>}
+      {shows('disk') && <div className="tile wide">
         <Reading label={t.disk} value={now.disk ? t.free(size(now.disk.free)) : t.unknown} note={now.disk ? t.of(size(now.disk.total - now.disk.free), size(now.disk.total)) : undefined} />
         <Meter value={disk} tone={tone(disk)} />
         <div className="acts">
           <Button small tone="primary" icon="search" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })}>{t.scan}</Button>
           <Button small onClick={() => tell('window', { page: 'mac' })}>{t.openDetails}</Button>
         </div>
-      </div>
-      {fan && !view.settings.off.includes('fans') && <FanQuick view={view} fan={fan} temp={now.cpu_temp} helper={mac.helper} />}
+      </div>}
+      {fan && shows('fan') && !view.settings.off.includes('fans') && <FanQuick view={view} fan={fan} temp={now.cpu_temp} helper={mac.helper} />}
     </div>
   )
 }
