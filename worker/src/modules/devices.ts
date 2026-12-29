@@ -155,7 +155,7 @@ async function topologyPiece(reg: Registry): Promise<Piece> {
   const seen = v.sources.find((s) => s.source === 'tailscale')
   const computers = (await reg.db.prepare('SELECT id, name, host, seen_at FROM machines WHERE enabled = 1').all<{ id: string; name: string; host: string; seen_at: number }>()).results
   const nodes: NonNullable<Piece['nodes']> = v.nodes.map((n) => ({
-    id: `device:${n.name.toLowerCase()}`, kind: 'device', name: n.name,
+    id: `device:${n.name.toLowerCase()}`, kind: 'device', name: n.name, icon: n.os.toLowerCase() === 'macos' ? 'apple' : n.os.toLowerCase(),
     mark: ((s) => (s === 'danger' || s === 'ok' || s === 'off' ? s : 'unknown'))(status(n, v.disk_limit)),
     at: seen?.ok_at ?? 0, stale: seen?.state === 'stale',
     href: `/devices?n=${encodeURIComponent(n.name)}`, aliases: [],

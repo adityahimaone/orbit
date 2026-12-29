@@ -15,6 +15,8 @@ export type TopoNode = {
   at?: number
   stale?: boolean
   href?: string
+  /** Which logo to look for: a catalogue app or an operating system. */
+  icon?: string
 }
 export type TopoEdge = { from: string; to: string; kind: EdgeKind }
 export type Topology = { nodes: TopoNode[]; edges: TopoEdge[]; failed: string[] }
@@ -41,6 +43,14 @@ export function arrange(nodes: TopoNode[], edges: TopoEdge[]): TopoNode[][] {
     place(columns[c])
   }
   return columns
+}
+
+/** Two letters for what has no logo: "Social Vault" is SV. A short name in capitals, such as IDX, stays whole. */
+export function initials(name: string) {
+  const words = name.split(/[\s_-]+/).filter(Boolean)
+  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
+  const word = words[0] ?? ''
+  return word.length <= 4 && word === word.toUpperCase() ? word : word.slice(0, 2).toUpperCase()
 }
 
 export const neighbours = (id: string, edges: TopoEdge[]) => edges.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : []))

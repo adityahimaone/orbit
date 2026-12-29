@@ -25,6 +25,9 @@ const Glyph = ({ id, size }: { id: string; size: number }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill={PLAIN.has(id) ? 'currentColor' : `#${logos[id].hex}`} fillRule="evenodd"><path d={logos[id].path} /></svg>
 )
 
+/** The logo Orbit has for an app id or a name, or nothing. */
+export const logoOf = (app = '', name = '') => { const id = logos[app] ? app : brandKey(name); return logos[id] ? id : '' }
+
 /** `app`: an id from the catalogue, when there is one. Otherwise the name says which service it is. `mark`: no tile, for headings and rows. */
 export function Brand({ app = '', name = '', mark, plain }: { app?: string; name?: string; mark?: boolean; plain?: boolean }) {
   // `plain`: a stranger's server may call itself after a service, so its name earns no logo.
