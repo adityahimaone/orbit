@@ -3,7 +3,7 @@
 // write (and, in production, a Cloudflare Access service token).
 import type { Services, Timer, Unit } from './modules/apps.ts'
 import { report, SOURCE as AI } from './modules/costs.ts'
-import { receive } from './modules/office.ts'
+import { hello, pair, receive } from './modules/office.ts'
 import { saveUsage, usageReport } from './modules/assistants.ts'
 import type { Node } from './modules/devices.ts'
 import { parseNet, saveNet, spec, watched } from './net.ts'
@@ -179,11 +179,34 @@ export async function sendVault(reg: Registry, req: Request) {
   return json(await summary(reg))
 }
 
-/** The office connector: one plugin of one company per request. Its token can do nothing else. */
-export async function pushOffice(reg: Registry, req: Request) {
+// Descriptions make an office report larger than the others.
+const MAX_OFFICE = 768 * 1024
+
+async function officeAgent(reg: Registry, req: Request, max?: number) {
   const id = await authAgent(reg, req, 'office')
   if (!(await reg.enabled('office'))) throw new HttpError(403, 'module_off')
-  await receive(reg, await body(req, MAX_BODY))
+  const only = (await reg.db.prepare('SELECT company FROM agent_tokens WHERE id = ?').bind(id).first<{ company: number | null }>())!.company
+  return { id, only, sent: await body(req, max) }
+}
+
+/** The office connector: one plugin of one company per request. Its token can do nothing else. */
+export async function pushOffice(reg: Registry, req: Request) {
+  const { id, only, sent } = await officeAgent(reg, req, MAX_OFFICE)
+  await receive(reg, sent, only)
   await touch(reg, id)
   return json({ ok: true })
+}
+
+/** The connector says that it runs, and learns which plugins there are and what each may send. */
+export async function helloOffice(reg: Registry, req: Request) {
+  const { id, only, sent } = await officeAgent(reg, req)
+  const answer = await hello(reg, sent, only)
+  await touch(reg, id)
+  return json(answer)
+}
+
+/** Trades a one-time code for a token. Behind Cloudflare Access like every agent path, and limited by the caller. */
+export async function pairOffice(reg: Registry, req: Request) {
+  if (!(await reg.enabled('office'))) throw new HttpError(403, 'module_off')
+  return json(await pair(reg, (await body(req)).code))
 }

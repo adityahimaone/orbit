@@ -3,12 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -28,15 +26,9 @@ func places() (plist, log string, err error) {
 func service() string { return fmt.Sprintf("gui/%d/%s", os.Getuid(), label) }
 
 // install starts this program now and at every login. The file holds paths, no secrets.
-func install(env string) error {
-	bin, err := os.Executable()
+func install(bin, env string) error {
+	env, err := filepath.Abs(env)
 	if err != nil {
-		return err
-	}
-	if strings.Contains(bin, "go-build") {
-		return errors.New("go run makes a program that is deleted: build it first, see docs/DEPLOY.md, Office")
-	}
-	if env, err = filepath.Abs(env); err != nil {
 		return err
 	}
 	file, log, err := places()
@@ -67,7 +59,6 @@ func install(env string) error {
 	for try := 0; ; try++ {
 		out, err := exec.Command("/bin/launchctl", "bootstrap", filepath.Dir(service()), file).CombinedOutput()
 		if err == nil {
-			fmt.Println("Running. Log: " + log)
 			return nil
 		}
 		if try == 10 {
@@ -101,3 +92,5 @@ func quiet(read func() (string, error)) (string, error) {
 	}
 	return read()
 }
+
+func browse(page string) { _ = exec.Command("/usr/bin/open", page).Start() }

@@ -2,11 +2,9 @@
 
 package main
 
-import "errors"
-
-var errMac = errors.New("starting at login is only built for the Mac: run orbit-office yourself")
-
-func install(string) error { return errMac }
-func uninstall() error     { return errMac }
+func install(_, _ string) error { return errManual }
+func uninstall() error          { return errManual }
 
 func quiet(read func() (string, error)) (string, error) { return read() }
+
+func browse(string) {}

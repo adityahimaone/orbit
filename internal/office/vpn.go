@@ -23,6 +23,27 @@ type Route struct {
 	allowed func(netip.Addr) bool
 }
 
+// Up says whether this computer has any address that may be used, so whether the VPN is connected.
+func (r Route) Up() bool {
+	addrs, _ := net.InterfaceAddrs()
+	return slices.ContainsFunc(addrs, func(a net.Addr) bool {
+		p, err := netip.ParsePrefix(a.String())
+		// macOS always has tunnels of its own, with nothing but a link-local address.
+		return err == nil && !p.Addr().IsLinkLocalUnicast() && r.allowed(p.Addr().Unmap())
+	})
+}
+
+// Step says how a server can be reached, as Orbit shows it. See web/src/office.ts.
+func (r Route) Step(ctx context.Context, address string) string {
+	switch {
+	case r.Reachable(ctx, address) == nil:
+		return "ready"
+	case !r.Up():
+		return "no_vpn"
+	}
+	return "unreachable"
+}
+
 // ParseRoute reads ORBIT_OFFICE_VPN. Empty: any VPN except Tailscale. A network such as
 // 10.8.0.0/24: only when this computer has an address in it. "0": no check, for a computer
 // that is in the office itself.

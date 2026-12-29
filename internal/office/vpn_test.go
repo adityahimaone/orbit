@@ -24,7 +24,7 @@ func TestThePasswordStaysHereWithoutTheVPN(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, err = Taiga{URL: s.URL, Username: "u", Password: "p", Client: route.Client()}.Read(context.Background())
+		_, _, err = Taiga{URL: s.URL, Username: "u", Password: "p", Client: route.Client()}.Read(context.Background(), true)
 		if !errors.Is(err, want) {
 			t.Errorf("%q: %v", v, err)
 		}

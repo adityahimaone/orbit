@@ -436,6 +436,7 @@ export default {
     statuses: { ok: 'OK', error: 'Error', open: 'Open', resolved: 'Resolved', snoozed: 'Snoozed' },
   },
   actions: {
+    office_content_on: 'Titles and descriptions of a work tool allowed', office_content_off: 'Titles and descriptions of a work tool stopped', office_paired: 'Office connector connected',
     context_source: 'Context source chosen', context_approve: 'Memory approved', context_write: 'Memory written to the vault', context_reject: 'Memory rejected',
     kanban_import: 'Kanban board imported', kanban_run_start: 'Run started', kanban_run_stop: 'Run stopped', kanban_run_approve: 'Run changes kept', kanban_run_discard: 'Run changes thrown away',
     kanban_board_delete: 'Kanban board deleted', kanban_card_delete: 'Kanban card deleted',

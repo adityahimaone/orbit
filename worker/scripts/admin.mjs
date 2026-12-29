@@ -6,7 +6,7 @@
 //   node scripts/admin.mjs agent-token <label> vault,skills
 //                                                 token for your own computer: send Bitwarden counts, read the skills
 //   node scripts/admin.mjs agent-token <label> office
-//                                                 token for the office connector: write work items, nothing else
+//                                                 token for the office connector by hand; the Connect button in Orbit makes one by itself
 //   node scripts/admin.mjs agent-scopes <label> <scopes>
 //                                                 change what an existing token may send
 //   node scripts/admin.mjs verify                 check the audit hash chain
