@@ -1,8 +1,10 @@
 //! Decides which notifications are new, and which are over.
 use crate::{
     core::Core,
-    modules::{self, Note, Reach},
-    os,
+    modules::{self, Note, Press, Reach},
+    os, say,
+    settings::When,
+    words::Lang,
 };
 use std::collections::HashSet;
 
@@ -15,6 +17,18 @@ fn news(now: Vec<Note>, noted: &mut HashSet<String>, quiet: bool) -> (Vec<Note>,
     (new, over)
 }
 
+fn told(lang: Lang, when: When, hidden: bool) -> Note {
+    let (id, title) = match when {
+        When::Agent => ("agent", say!(lang, "An agent works on this computer", "Agen sedang bekerja di komputer ini")),
+        When::Battery => ("battery", say!(lang, "On battery now", "Sekarang memakai baterai")),
+        When::Hot => ("hot", say!(lang, "The processor is hot", "Prosesor panas")),
+        When::Disk => ("disk", say!(lang, "The disk is almost full", "Disk hampir penuh")),
+        When::Meeting => ("meeting", say!(lang, "A meeting starts soon", "Rapat segera mulai")),
+    };
+    let open = if hidden { Press::Unlock } else { Press::Today };
+    Note { id: format!("rule:{id}"), plain: title.clone(), title, body: String::new(), keys: vec![], open }
+}
+
 pub fn update(app: &tauri::AppHandle, core: &Core) {
     let (new, over) = {
         let mut s = core.state();
@@ -24,7 +38,12 @@ pub fn update(app: &tauri::AppHandle, core: &Core) {
         if !on || s.reach != Reach::Live {
             return;
         }
-        let now = modules::notes(&s.settings, &s.now());
+        // A rule holds them back. They come when it ends.
+        if s.ruled.hush {
+            return;
+        }
+        let mut now = modules::notes(&s.settings, &s.now());
+        now.extend(s.ruled.tell.iter().map(|&when| told(s.settings.lang, when, s.hidden)));
         let quiet = s.looking; // it is on screen already
         news(now, &mut s.noted, quiet)
     };

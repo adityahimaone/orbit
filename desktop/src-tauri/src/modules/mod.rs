@@ -14,6 +14,7 @@ mod link;
 mod monitor;
 mod notify;
 mod open;
+pub mod rules;
 pub mod today;
 mod touchbar;
 mod updates;
@@ -74,6 +75,7 @@ pub const MODULES: &[Module] = &[
     care::MODULE,
     fans::MODULE,
     dev::MODULE,
+    rules::MODULE,
 ];
 
 /// How far the app gets right now.

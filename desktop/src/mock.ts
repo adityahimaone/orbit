@@ -9,7 +9,7 @@ const midnight = new Date().setHours(0, 0, 0, 0) / 1000
 const at = (h: number) => midnight + h * 3600
 const hour = (now - midnight) / 3600
 
-const settings: Settings = { lang: q.get('lang') === 'id' ? 'id' : 'en', theme: q.get('theme') === 'light' ? 'light' : 'dark', hotkey: 'Ctrl+Alt+O', command_key: 'Ctrl+Alt+K', hide_after: 300, off: [], editor: '', terminal: '', touch_always: true, keep: true, selection: false, bar: ['cpu', 'ram', 'net'], bar_style: 'text', bar_auto: false, bar_icon: false, bar_every: 2, fan: { mode: 'auto', rpm: 3000, custom: [[50, 0], [65, 0.35], [75, 0.65], [85, 1]], burst_minutes: 10, agent: null, battery: null }, doubles_in: ['Downloads'], tabs: ['mac', 'today', 'hub'] }
+const settings: Settings = { lang: q.get('lang') === 'id' ? 'id' : 'en', theme: q.get('theme') === 'light' ? 'light' : 'dark', hotkey: 'Ctrl+Alt+O', command_key: 'Ctrl+Alt+K', rules: [{ when: 'agent', then: 'cool', on: true }, { when: 'meeting', then: 'hush', on: false }], hide_after: 300, off: [], editor: '', terminal: '', touch_always: true, keep: true, selection: false, bar: ['cpu', 'ram', 'net'], bar_style: 'text', bar_auto: false, bar_icon: false, bar_every: 2, fan: { mode: 'auto', rpm: 3000, custom: [[50, 0], [65, 0.35], [75, 0.65], [85, 1]], burst_minutes: 10, agent: null, battery: null }, doubles_in: ['Downloads'], tabs: ['mac', 'today', 'hub'] }
 const item = { context: '', href: '/today', reasons: [], minutes: 20, pinned: false, canDone: false, canCard: true }
 
 const snapshot: Snapshot = {
@@ -57,7 +57,7 @@ if (state === 'empty') view.counts = { today: 0, asks: 0, problems: 0 }
 
 const about: About = {
   version: '0.2.0', os: q.get('os') === 'windows' ? 'windows' : 'macos', editors: [{ id: 'cursor', name: 'Cursor' }, { id: 'vscode', name: 'VS Code' }], terminals: [{ id: 'terminal', name: 'Terminal' }], touch: { model: true, strip: true }, autostart: true, engine: { version: '6', built: now }, installed: state !== 'setup', selection: false,
-  modules: [['today', 'writes'], ['focus', 'writes'], ['hub', 'writes'], ['capture', 'writes'], ['open', 'runs'], ['awake', 'runs'], ['notify', 'reads'], ['exit', 'runs'], ['link', 'access'], ['updates', 'runs'], ['touchbar', 'private'], ['monitor', 'reads'], ['care', 'deletes'], ['fans', 'root'], ['dev', 'runs']].map(([id, scope]) => ({ id, scope, on: true }) as About['modules'][number]),
+  modules: [['today', 'writes'], ['focus', 'writes'], ['hub', 'writes'], ['capture', 'writes'], ['open', 'runs'], ['awake', 'runs'], ['notify', 'reads'], ['exit', 'runs'], ['link', 'access'], ['updates', 'runs'], ['touchbar', 'private'], ['monitor', 'reads'], ['care', 'deletes'], ['fans', 'root'], ['dev', 'runs'], ['rules', 'runs']].map(([id, scope]) => ({ id, scope, on: true }) as About['modules'][number]),
 }
 const before = JSON.stringify({ runs: { workspaces: [{ id: 'orbit', path: '~/Development/orbit' }] } }, null, 2)
 const waiting: Waiting = { hash: 'h', at: now - 240, before, after: JSON.stringify({ runs: { workspaces: [{ id: 'orbit', path: '~/Development/orbit' }, { id: 'social-vault', path: '~/Development/social-vault', push: true }] } }, null, 2), changes: [{ part: 'workspaces', name: 'social-vault', kind: 'added', opens: true }] }

@@ -38,6 +38,7 @@ pub struct Settings {
     pub doubles_in: Vec<String>,
     /// The tabs of the popover that are shown, in this order. The first one opens.
     pub tabs: Vec<Tab>,
+    pub rules: Vec<Rule>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -47,6 +48,36 @@ pub enum Tab {
     Today,
     Hub,
 }
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    Agent,
+    Battery,
+    Hot,
+    Disk,
+    Meeting,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Then {
+    Quiet,
+    Balanced,
+    Cool,
+    Awake,
+    Hush,
+    Tell,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct Rule {
+    pub when: When,
+    pub then: Then,
+    pub on: bool,
+}
+
+pub const RULES: usize = 20;
 
 pub const TABS: [Tab; 3] = [Tab::Mac, Tab::Today, Tab::Hub];
 
@@ -139,6 +170,7 @@ impl Default for Settings {
             fan: Fan::default(),
             doubles_in: vec!["Downloads".into()],
             tabs: TABS.to_vec(),
+            rules: vec![],
         }
     }
 }
@@ -195,6 +227,7 @@ impl Settings {
         self.doubles_in.retain(|f| DOUBLES.contains(&f.as_str()));
         self.doubles_in.sort();
         self.doubles_in.dedup();
+        self.rules.truncate(RULES);
         let mut had = vec![];
         self.tabs.retain(|t| {
             !had.contains(t) && {

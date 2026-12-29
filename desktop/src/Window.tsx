@@ -10,12 +10,13 @@ import { Button, Chip, Choice, Dot, Icon, IconButton, type IconName, Kbd, Line, 
 import { problem, since, span, w, whyDown } from './words'
 
 import { DevPage } from './Dev'
+import { RulesPage } from './Rules'
 
-const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'modules', 'touchbar', 'general'] as const
+const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'modules', 'touchbar', 'general'] as const
 /** Pages about the computer itself. They are for a Mac. */
 const MAC: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans']
 type Page = (typeof PAGES)[number]
-const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
 
 type Shared = { view: View; about: About | null; reread: () => void }
@@ -28,7 +29,7 @@ export function Main({ view }: { view: View }) {
   const shared = { view, about, reread }
   // Once the computer is set up, the page is only listed while it is open.
   const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (!MAC.includes(p) || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
-  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, modules: Modules, touchbar: Touch, general: General }[page]
+  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, modules: Modules, touchbar: Touch, general: General }[page]
   const label = (p: Page) => (MAC.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
   return (
     <div className="main">
@@ -263,7 +264,7 @@ function useSettings({ view, reread }: Shared) {
   return { s: view.settings, save, error: doing.error && problem(doing.error) }
 }
 
-const MODULE_ICON: Record<string, IconName> = { monitor: 'pulse', care: 'shield', fans: 'sync', today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
+const MODULE_ICON: Record<string, IconName> = { monitor: 'pulse', care: 'shield', fans: 'sync', dev: 'code', rules: 'bell', today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
 
 function Modules(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p)
