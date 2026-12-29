@@ -30,7 +30,11 @@ export type Snapshot = { now: number; access: 'read' | 'write' | 'words'; origin
 export type Tree = { card: string; workspace: string; branch: string; dir: string; changed: number }
 export type Settings = {
   lang: 'en' | 'id'; theme: 'system' | 'dark' | 'light'; hotkey: string; hide_after: number; off: string[]; editor: string; terminal: string; touch_always: boolean; keep: boolean; selection: boolean
+  bar: BarItem[]; bar_style: 'text' | 'compact' | 'graph'; bar_auto: boolean; bar_icon: boolean; bar_every: number; fan: FanSettings; doubles_in: string[]
 }
+export type BarItem = 'cpu' | 'ram' | 'net' | 'temp' | 'fan' | 'disk' | 'power'
+export type FanMode = 'auto' | 'manual' | 'burst' | 'quiet' | 'balanced' | 'cool' | 'custom'
+export type FanSettings = { mode: FanMode; rpm: number; custom: [number, number][]; burst_minutes: number; agent: FanMode | null; battery: FanMode | null }
 export type LinkState = {
   version: string; built?: number; host: string; connected: boolean; paused: boolean; since: number; problem: string; config: string; log: string
   runs: { card: string; harness: string; running: boolean }[]; origin: string; servers: number; workspaces: string[]; terminals: number; manage: boolean; waiting: boolean
@@ -54,7 +58,7 @@ export type About = {
   /** The orbit-link that came with the app, whether one is set up here, and whether selected text may be read. */
   engine: { version: string; built: number } | null; installed: boolean; selection: boolean
 }
-export type Scope = 'reads' | 'writes' | 'runs' | 'access' | 'private'
+export type Scope = 'reads' | 'writes' | 'runs' | 'access' | 'private' | 'deletes' | 'root'
 export type Waiting = {
   hash: string; at: number; before: string; after: string; problem?: string
   changes: { part: string; name?: string; kind: 'added' | 'removed' | 'changed'; fields?: string[]; opens?: boolean }[] | null

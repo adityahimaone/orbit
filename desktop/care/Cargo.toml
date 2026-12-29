@@ -1,0 +1,27 @@
+[package]
+name = "orbit-care"
+version = "0.0.0"
+description = "Readings, cleaning and fans of one computer"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "orbit-helper"
+path = "src/bin/orbit-helper.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

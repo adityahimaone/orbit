@@ -17,6 +17,11 @@ pub mod notify;
 pub const CURL: &str = "/usr/bin/curl";
 pub const INSTALLER: &str = ".dmg";
 
+/// Opens a page of System Settings, named by its address.
+pub fn settings_page(url: &str) -> Result<(), String> {
+    Command::new("/usr/bin/open").arg(url).status().map(drop).map_err(|_| "not_opened".into())
+}
+
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     Command::new(program)
 }

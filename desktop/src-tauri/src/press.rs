@@ -61,6 +61,13 @@ fn run(app: &AppHandle, press: Press) {
             }
         }
         Press::Unlock => window(|a| windows::popover(a, None)),
+        Press::Fan(mode) => {
+            let mut s = core.state().settings.clone();
+            s.fan.mode = mode;
+            let done = core.save(s);
+            app.state::<crate::machine::Machine>().kick();
+            done
+        }
     };
     if done.is_err() {
         // Neither has room to explain, the popover does.

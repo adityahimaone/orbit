@@ -49,3 +49,9 @@ describe('metrics from orbit-link', () => {
     expect((await nodes())[0]).toMatchObject({ name: 'gaming-pc', disk_pct: 55, lat: 1, lon: 2 })
   })
 })
+
+it('what Orbit Desktop reads on a Mac is kept within ranges', () => {
+  expect(readings([{ host: 'mac', temp_c: 54.5, fan_rpm: 0, mem_pressure: 'warning', reclaimable_bytes: 4096 }]))
+    .toEqual([{ host: 'mac', temp_c: 54.5, fan_rpm: 0, mem_pressure: 'warning', reclaimable_bytes: 4096 }])
+  expect(readings([{ host: 'mac', temp_c: 999, fan_rpm: -1, mem_pressure: 'sudo', reclaimable_bytes: '9' }])).toEqual([{ host: 'mac' }])
+})

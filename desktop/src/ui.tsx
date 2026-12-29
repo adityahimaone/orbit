@@ -101,6 +101,11 @@ export const Switch = ({ label, on, onChange, disabled }: { label: string; on: b
   <button type="button" role="switch" aria-checked={on} aria-label={label} className="switch" disabled={disabled} onClick={() => onChange(!on)}><span /></button>
 )
 
+/** One of many that can be picked. `mixed`: some of what it stands for. */
+export const Check = ({ label, on, onChange, disabled }: { label: string; on: boolean | 'mixed'; onChange: (on: boolean) => void; disabled?: boolean }) => (
+  <button type="button" role="checkbox" aria-checked={on} aria-label={label} className="check" disabled={disabled} onClick={() => onChange(on !== true)}><span>{on === true ? <Icon name="check" size={14} /> : on === 'mixed' ? <i /> : null}</span></button>
+)
+
 export const Field = ({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint: string }) => {
   const id = useId()
   return <><label className="eyebrow" htmlFor={id}>{label}</label><input id={id} className="big" value={value} maxLength={200} placeholder={hint} autoFocus autoComplete="off" onChange={(e) => onChange(e.target.value)} /></>

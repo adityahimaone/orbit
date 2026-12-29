@@ -201,3 +201,18 @@ func TestLastLines(t *testing.T) {
 		t.Fatal("no log is no lines")
 	}
 }
+
+func TestDeskKeepsWhatTheAppReadOnTheMac(t *testing.T) {
+	var d Desk
+	if _, err := d.do(deskAsk{Op: "care", Args: json.RawMessage(`{"temp_c":54.5,"fan_rpm":0,"mem_pressure":"normal","reclaimable_bytes":null}`)}); err != nil {
+		t.Fatal(err)
+	}
+	got := raw(Reading{Host: "mac", Care: d.said()})
+	if want := `{"host":"mac","temp_c":54.5,"fan_rpm":0,"mem_pressure":"normal"}`; string(got) != want {
+		t.Fatalf("got %s", got)
+	}
+	d.careAt = time.Now().Add(-careFresh - time.Second)
+	if d.said() != (Care{}) {
+		t.Fatal("an old word still counts")
+	}
+}

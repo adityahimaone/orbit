@@ -326,6 +326,7 @@ func (c *Client) report(ctx context.Context, conn *websocket.Conn) {
 	defer t.Stop()
 	for {
 		readings := c.Metrics.Read(ctx)
+		readings[0].Care = c.Desk.said() // the first is this computer
 		if ctx.Err() != nil || conn.Write(ctx, websocket.MessageText, raw(map[string]any{"type": "metrics", "readings": readings})) != nil {
 			return
 		}

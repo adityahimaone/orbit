@@ -27,6 +27,15 @@ type Reading struct {
 	DiskTotal uint64   `json:"disk_total,omitempty"`
 	GPU       *GPU     `json:"gpu,omitempty"`
 	Battery   *Battery `json:"battery,omitempty"`
+	Care
+}
+
+// Care is what only Orbit Desktop can read on a Mac. It tells orbit-link, which sends it on.
+type Care struct {
+	Temp        *float64 `json:"temp_c,omitempty"`
+	Fan         *float64 `json:"fan_rpm,omitempty"`
+	Pressure    string   `json:"mem_pressure,omitempty"`
+	Reclaimable *uint64  `json:"reclaimable_bytes,omitempty"`
 }
 
 type GPU struct {

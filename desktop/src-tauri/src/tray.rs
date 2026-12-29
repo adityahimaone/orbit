@@ -1,5 +1,5 @@
 //! The icon in the status bar of a Mac or the tray of Windows.
-use crate::{core::Core, modules, say, windows};
+use crate::{core::Core, machine::Readout, modules, say, windows};
 use std::sync::Mutex;
 use tauri::{
     AppHandle, Manager,
@@ -16,7 +16,18 @@ const ICONS: [&[u8]; 2] = [include_bytes!("../icons/tray.png"), include_bytes!("
 
 /// What it shows now, so that nothing is drawn again without need.
 #[derive(Default)]
-struct Shown(Mutex<Option<(String, bool, usize, crate::words::Lang)>>);
+struct Shown(Mutex<Option<Look>>);
+
+#[derive(Clone, PartialEq)]
+struct Look {
+    say: String,
+    calls: bool,
+    readout: Option<Readout>,
+    /// The values took the place of the icon.
+    bare: bool,
+    unsent: usize,
+    lang: crate::words::Lang,
+}
 
 pub fn make(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Shown::default());
@@ -41,26 +52,33 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn update(app: &AppHandle, core: &Core) {
     let unsent = core.unsent();
-    let (say, lang) = {
+    let next = {
         let s = core.state();
-        (modules::status(&s.settings, &s.now()), s.settings.lang)
+        let (say, calls) = modules::status(&s.settings, &s.now()).map(|s| (s.text, s.calls)).unwrap_or_default();
+        // What Orbit has to say comes first; the computer's values return after.
+        let readout = s.readout.clone().filter(|_| say.is_empty());
+        let bare = readout.is_some() && !calls && !s.settings.bar_icon;
+        Look { say, calls, readout, bare, unsent, lang: s.settings.lang }
     };
-    let (text, calls) = say.map(|s| (s.text, s.calls)).unwrap_or_default();
     let shown = app.state::<Shown>();
-    let next = Some((text.clone(), calls, unsent, lang));
-    let before = std::mem::replace(&mut *shown.0.lock().unwrap_or_else(|e| e.into_inner()), next.clone());
-    if before == next {
+    let before = shown.0.lock().unwrap_or_else(|e| e.into_inner()).replace(next.clone());
+    if before.as_ref() == Some(&next) {
         return;
     }
     let Some(tray) = app.tray_by_id(ID) else { return };
-    let _ = tray.set_title(Some(&text));
-    let _ = tray.set_tooltip(Some(if text.is_empty() { "Orbit".into() } else { format!("Orbit: {text}") }));
-    if before.as_ref().is_none_or(|b| b.1 != calls)
-        && let Ok(icon) = Image::from_bytes(ICONS[usize::from(calls)])
-    {
-        let _ = tray.set_icon_templated(Some(icon));
+    let Look { say, calls, readout, bare, lang, .. } = next;
+    if before.as_ref().is_none_or(|b| (b.calls, b.bare) != (calls, bare)) {
+        let icon = Image::from_bytes(ICONS[usize::from(calls)]).ok();
+        let _ = tray.set_icon_templated(icon.filter(|_| !bare));
     }
-    if before.is_none_or(|b| (b.2, b.3) != (unsent, lang)) {
+    title(&tray, &say, readout.as_ref());
+    let tip = match (&say, &readout) {
+        (s, _) if !s.is_empty() => format!("Orbit: {s}"),
+        (_, Some(Readout::Line(x))) => format!("Orbit: {x}"),
+        _ => "Orbit".into(),
+    };
+    let _ = tray.set_tooltip(Some(tip));
+    if before.is_none_or(|b| (b.unsent, b.lang) != (unsent, lang)) {
         // What waits here is only in memory.
         let quit = if unsent > 0 { say!(lang, "Quit ({n} not sent yet)", "Keluar ({n} belum terkirim)", n = unsent) } else { say!(lang, "Quit Orbit", "Keluar dari Orbit") };
         let menu = || {
@@ -72,4 +90,43 @@ pub fn update(app: &AppHandle, core: &Core) {
             let _ = tray.set_menu(Some(m));
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn title(tray: &tauri::tray::TrayIcon, say: &str, _: Option<&Readout>) {
+    let _ = tray.set_title(Some(say));
+}
+
+/// Drawn with digits of one width, so that the bar does not move with every value. Two lines
+/// are small and need their own line height.
+#[cfg(target_os = "macos")]
+fn title(tray: &tauri::tray::TrayIcon, say: &str, readout: Option<&Readout>) {
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSBaselineOffsetAttributeName, NSFont, NSFontAttributeName, NSFontWeightMedium, NSFontWeightRegular, NSMutableParagraphStyle, NSParagraphStyleAttributeName};
+    use objc2_foundation::{NSMutableAttributedString, NSNumber, NSRange, NSString};
+    let (text, two) = match readout {
+        Some(Readout::Two(a, b)) => (format!("{a}\n{b}"), true),
+        Some(Readout::Line(x)) => (x.clone(), false),
+        None => (say.to_string(), false),
+    };
+    let _ = tray.with_inner_tray_icon(move |inner| {
+        let (Some(main), Some(item)) = (MainThreadMarker::new(), inner.ns_status_item()) else { return };
+        let Some(button) = item.button(main) else { return };
+        let string = NSString::from_str(&text);
+        let all = NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &string);
+        let range = NSRange::new(0, string.length());
+        unsafe {
+            let font = if two { NSFont::monospacedSystemFontOfSize_weight(9.0, NSFontWeightMedium) } else { NSFont::monospacedDigitSystemFontOfSize_weight(13.0, NSFontWeightRegular) };
+            all.addAttribute_value_range(NSFontAttributeName, &font, range);
+            if two {
+                let style = NSMutableParagraphStyle::new();
+                style.setMaximumLineHeight(10.0);
+                style.setMinimumLineHeight(10.0);
+                let offset = NSNumber::new_f64(-5.0);
+                all.addAttribute_value_range(NSParagraphStyleAttributeName, &style, range);
+                all.addAttribute_value_range(NSBaselineOffsetAttributeName, &offset, range);
+            }
+        }
+        button.setAttributedTitle(&all);
+    });
 }

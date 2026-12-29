@@ -214,3 +214,7 @@ mod tests {
         assert!(terminals().iter().any(|t| t.id == "PowerShell"));
     }
 }
+
+pub fn settings_page(_url: &str) -> Result<(), String> {
+    Err("not_here".into())
+}

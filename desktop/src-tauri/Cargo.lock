@@ -2488,6 +2488,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
+name = "orbit-care"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "orbit-desktop"
 version = "0.0.0"
 dependencies = [
@@ -2499,6 +2509,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-local-authentication",
  "objc2-user-notifications",
+ "orbit-care",
  "serde",
  "serde_json",
  "sha2",

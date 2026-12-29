@@ -69,6 +69,19 @@ jobs:
           cache-dependency-path: desktop/pnpm-lock.yaml
       - run: rustup update --no-self-update stable && rustup default stable && rustup component add clippy && rustup target add ${{ matrix.target }}
       - run: pnpm install --frozen-lockfile && pnpm test && pnpm build
+      # The part that reads and changes the computer. On the Mac runner this also asks a real macOS.
+      - run: cargo clippy --locked --all-targets -- -D warnings && cargo test --locked -- --nocapture
+        working-directory: desktop/care
+      # The bundler wants the helper in place before the app is compiled.
+      - if: matrix.name == 'mac'
+        run: |
+          rm -f ../src-tauri/binaries/orbit-helper-*
+          cargo build --locked --release --bin orbit-helper --target ${{ matrix.target }}
+          mkdir -p ../src-tauri/binaries
+          cp "target/${{ matrix.target }}/release/orbit-helper" "../src-tauri/binaries/orbit-helper-${{ matrix.target }}"
+          codesign --force --sign - "../src-tauri/binaries/orbit-helper-${{ matrix.target }}"
+          "target/${{ matrix.target }}/release/orbit-helper" probe || true
+        working-directory: desktop/care
       - run: cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
         working-directory: desktop/src-tauri
       # Orbit Link comes inside the app. It says when its own code changed last, so that the app offers it only when it is newer.
@@ -78,7 +91,7 @@ jobs:
           CGO_ENABLED=0 GOARCH=${{ matrix.arch }} go build -trimpath -ldflags="-s -w -X github.com/adityahimaone/orbit/internal/link.built=$built" -o "$file" ./cmd/orbit-link
           grep -aq "$built" "$file"
         working-directory: .
-      - run: pnpm tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json -- --locked
+      - run: pnpm tauri build --target ${{ matrix.target }} --config src-tauri/${{ matrix.name == 'mac' && 'tauri.release.mac.conf.json' || 'tauri.release.conf.json' }} -- --locked
       - uses: actions/upload-artifact@v4
         with:
           name: orbit-desktop-${{ matrix.name }}

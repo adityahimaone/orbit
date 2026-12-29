@@ -4,10 +4,13 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))] // the Touch Bar
 pub mod awake;
 mod capture;
+mod care;
 mod exit;
+pub mod fans;
 mod focus;
 mod hub;
 mod link;
+mod monitor;
 mod notify;
 mod open;
 pub mod today;
@@ -35,6 +38,10 @@ pub enum Scope {
     Access,
     /// Uses an interface that Apple does not document.
     Private,
+    /// Removes files from this computer, after they were picked.
+    Deletes,
+    /// Has a small part that runs as administrator.
+    Root,
 }
 
 pub struct Module {
@@ -50,8 +57,22 @@ pub struct Module {
 
 const MODULE: Module = Module { id: "", scope: Scope::Reads, ops: &[], say: |_| None, bar: |_| None, notes: |_, _| {}, mac_only: false };
 
-pub const MODULES: &[Module] =
-    &[today::MODULE, focus::MODULE, hub::MODULE, capture::MODULE, open::MODULE, awake::MODULE, notify::MODULE, exit::MODULE, link::MODULE, updates::MODULE, touchbar::MODULE];
+pub const MODULES: &[Module] = &[
+    today::MODULE,
+    focus::MODULE,
+    hub::MODULE,
+    capture::MODULE,
+    open::MODULE,
+    awake::MODULE,
+    notify::MODULE,
+    exit::MODULE,
+    link::MODULE,
+    updates::MODULE,
+    touchbar::MODULE,
+    monitor::MODULE,
+    care::MODULE,
+    fans::MODULE,
+];
 
 /// How far the app gets right now.
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
@@ -88,6 +109,15 @@ pub struct Now<'a> {
     pub focus: Option<&'a Focus>,
     /// A newer version of this app.
     pub update: Option<&'a str>,
+    /// The fans of this Mac, when they can be set.
+    pub fan: Option<FanNow>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FanNow {
+    pub rpm: u32,
+    pub temp: Option<f32>,
+    pub mode: crate::settings::FanMode,
 }
 
 /// What the status bar says. The lowest rank wins.
@@ -140,6 +170,7 @@ pub enum Press {
     Window(&'static str),
     Update,
     Unlock,
+    Fan(crate::settings::FanMode),
 }
 
 /// A notification of the system.
@@ -230,7 +261,7 @@ pub mod tests {
     }
 
     pub fn now<'a>(s: &'a Snapshot, reach: &'a Reach) -> Now<'a> {
-        Now { at: 1000, lang: Lang::En, reach, hidden: false, snapshot: Some(s), here: &[], closed: &[], on_hub: false, waiting: false, focus: None, update: None }
+        Now { at: 1000, lang: Lang::En, reach, hidden: false, snapshot: Some(s), here: &[], closed: &[], on_hub: false, waiting: false, focus: None, update: None, fan: None }
     }
 
     fn text(set: &Settings, n: &Now) -> String {

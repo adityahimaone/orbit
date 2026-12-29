@@ -11,6 +11,7 @@ tauri-build = "2"
 [dependencies]
 arboard = { version = "3", default-features = false }
 chacha20poly1305 = "0.11"
+orbit-care = { path = "../care" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"

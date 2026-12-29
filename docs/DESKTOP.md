@@ -1,7 +1,8 @@
 # Orbit Desktop
 
 Orbit in the status bar of a Mac or the tray of Windows: Today and Hub, a new card from any app, and the folder of a card in
-your editor. On a MacBook Pro with a Touch Bar it also has a button there. The code is in `desktop/`: Rust with Tauri 2, and
+your editor. On a MacBook Pro with a Touch Bar it also has a button there. On a Mac it also watches the computer, cleans it and
+sets the fan: [Orbit Care](CARE.md). The code is in `desktop/`: Rust with Tauri 2, and
 pages in React that share colours, icons and some words with `web/`.
 
 ![Today with the timer, Hub and hidden titles](screenshots/desktop-app.png)
@@ -71,7 +72,8 @@ the requests it may make, plus one line in the list in `mod.rs` and its words in
 off, and then its requests are refused before they leave the app.
 
 The status bar says one thing, the first that applies: no connection, a meeting within 30 minutes, an agent asks, something
-is down, an agent works.
+is down, an agent works. On a Mac it can show live values of the computer instead ([Orbit Care](CARE.md)). Calls stay in front
+unless you turn that off.
 
 ## Touch Bar
 

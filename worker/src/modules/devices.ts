@@ -2,7 +2,7 @@
 // Worker never connects to the VPS or the tailnet. Two sources stay separate so one can
 // fail without hiding the other.
 import { list } from '../env.ts'
-import { type Battery, type Gpu, measured } from '../metrics.ts'
+import { type Battery, type Care, type Gpu, measured } from '../metrics.ts'
 import { netView, type Spec } from '../net.ts'
 import { terminalTargets, terminalWrites } from '../terminal.ts'
 import { powerReads, powerTargets, powerWrites } from '../power.ts'
@@ -33,6 +33,10 @@ export type Node = {
   uptime?: number
   gpu?: Gpu
   battery?: Battery
+  temp_c?: number
+  fan_rpm?: number
+  mem_pressure?: Care['mem_pressure']
+  reclaimable_bytes?: number
   /** When orbit-link measured the numbers. Without it they came from Tailmon, or there are none. */
   measured_at?: number
 }
@@ -85,7 +89,7 @@ async function view(reg: Registry) {
     if (r.mem_pct !== undefined) n.mem_pct = r.mem_pct
     if (r.load !== undefined) n.load_avg = r.load
     if (r.mem_total || r.disk_total) n.spec = { ...n.spec, ...(r.mem_total ? { mem_total: r.mem_total } : {}), ...(r.disk_total ? { disk_total: r.disk_total } : {}) }
-    Object.assign(n, { cpu_pct: r.cpu_pct, uptime: r.uptime, gpu: r.gpu, battery: r.battery, measured_at: r.at })
+    Object.assign(n, { cpu_pct: r.cpu_pct, uptime: r.uptime, gpu: r.gpu, battery: r.battery, temp_c: r.temp_c, fan_rpm: r.fan_rpm, mem_pressure: r.mem_pressure, reclaimable_bytes: r.reclaimable_bytes, measured_at: r.at })
   }
   const { results } = await reg.db.prepare('SELECT name, lat, lon FROM places').all<{ name: string; lat: number; lon: number }>()
   // Under its own name last, so that it wins over one saved before the device had this name.
