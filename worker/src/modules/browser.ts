@@ -10,7 +10,8 @@ import { type Rule, ruleQuery } from '../rules.ts'
 import { body, HttpError, json } from '../util.ts'
 import { callLog, type Connection, credential, outlet, type ToolRow, verdict } from './tools.ts'
 
-const TOOLS = { overview: 'owner_overview', save: 'owner_profile_save', remove: 'owner_profile_delete', open: 'session_open', close: 'session_close', live: 'owner_live_url', resume: 'owner_resume', stopAll: 'owner_stop_all' } as const
+const TOOLS = { overview: 'owner_overview', save: 'owner_profile_save', remove: 'owner_profile_delete', open: 'session_open', close: 'session_close', live: 'owner_live_url', resume: 'owner_resume', stopAll: 'owner_stop_all',
+  watchSave: 'owner_watch_save', watchSeen: 'owner_watch_seen', watchRemove: 'owner_watch_delete', check: 'watch_check', run: 'flow_run', flowRemove: 'owner_flow_delete' } as const
 type Use = keyof typeof TOOLS
 type Found = Connection & { tools: Partial<Record<Use, ToolRow>> }
 /** Older data says nothing about what runs now. */
@@ -21,18 +22,20 @@ export type BrowserAccount = { id: string; label: string; item: string }
 export type BrowserProfile = { id: string; name: string; level: string; route: string; domains: string[]; accounts: BrowserAccount[]; timezone: string; locale: string; extension: boolean }
 export type BrowserSession = { id: string; profile: string; started: number; used: number; waiting: string }
 export type BrowserEvent = { at: number; session: string; profile: string; tool: string; host: string; ok: boolean }
-type Overview = { profiles: BrowserProfile[]; sessions: BrowserSession[]; routes: string[]; max_sessions: number; accounts: boolean; activity: BrowserEvent[] }
+export type BrowserFlow = { id: string; name: string; profile: string; steps: string[] }
+export type BrowserWatch = { id: string; profile: string; url: string; every: number; contains: string; checked: number; changed: number; unseen: boolean; added: string[]; removed: string[]; error: string }
+type Overview = { flows: BrowserFlow[]; watches: BrowserWatch[]; profiles: BrowserProfile[]; sessions: BrowserSession[]; routes: string[]; max_sessions: number; accounts: boolean; activity: BrowserEvent[] }
 type Part = { at: number; error: string } & Overview
 type Payload = Record<string, Part>
 
 /** Refusals of orbit-browser that have their own words in the browser. */
-const REFUSALS = [['sessions are in use', 'browser_full'], ['unknown route', 'browser_route'], ['no such session', 'browser_gone'], ['at least one domain', 'browser_domains'], ['plain host names', 'browser_domains']] as const
+const REFUSALS = [['sessions are in use', 'browser_full'], ['unknown route', 'browser_route'], ['no such session', 'browser_gone'], ['the browser is in use', 'browser_busy'], ['at least one domain', 'browser_domains'], ['plain host names', 'browser_domains']] as const
 
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const rows = (v: unknown, max = 100) => (Array.isArray(v) ? (v.filter((x) => x && typeof x === 'object').slice(0, max) as Record<string, unknown>[]) : [])
 const words = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 100) : [])
-const EMPTY: Overview = { profiles: [], sessions: [], routes: ['direct'], max_sessions: 0, accounts: false, activity: [] }
+const EMPTY: Overview = { flows: [], watches: [], profiles: [], sessions: [], routes: ['direct'], max_sessions: 0, accounts: false, activity: [] }
 
 /** What orbit-browser says, cut to the shape and size the page shows. */
 function overview(v: Record<string, unknown>): Overview {
@@ -43,6 +46,11 @@ function overview(v: Record<string, unknown>): Overview {
       timezone: str(p.timezone, 60), locale: str(p.locale, 10), extension: p.extension === true,
     })),
     sessions: rows(v.sessions, 20).map((s) => ({ id: str(s.id, 40), profile: str(s.profile, 40), started: num(s.started), used: num(s.used), waiting: str(s.waiting, 300) })),
+    flows: rows(v.flows).map((f) => ({ id: str(f.id, 40), name: str(f.name, 80), profile: str(f.profile, 40), steps: words(f.steps).map((s) => s.slice(0, 200)) })),
+    watches: rows(v.watches, 50).map((w) => ({
+      id: str(w.id, 40), profile: str(w.profile, 40), url: str(w.url, 600), every: num(w.every_minutes), contains: str(w.contains, 100),
+      checked: num(w.checked), changed: num(w.changed), unseen: w.unseen === true, added: words(w.added).slice(0, 10), removed: words(w.removed).slice(0, 10), error: str(w.error),
+    })),
     routes: words(v.routes), max_sessions: num(v.max_sessions), accounts: v.accounts === true,
     activity: rows(v.activity, 50).map((e) => ({ at: num(e.at), session: str(e.session, 40), profile: str(e.profile, 40), tool: str(e.tool, 80), host: str(e.host), ok: e.ok === true })),
   }
@@ -139,7 +147,49 @@ function profile(v: unknown) {
   return { ...out, name: out.name.trim(), domains: out.domains.map((d) => d.trim().toLowerCase()), accounts: out.level === 'signed-in' ? out.accounts : [] }
 }
 
+/** The watch as typed. orbit-browser checks it again. */
+function watch(v: unknown) {
+  const w = v as Record<string, unknown>
+  const slug = new RegExp(`^${ID}$`)
+  if (!w || typeof w !== 'object' || !slug.test(str(w.id, 41)) || !slug.test(str(w.profile, 41)) || !/^https?:\/\/\S+$/.test(str(w.url, 600)) || !(num(w.every) >= 15 && num(w.every) <= 10080)) throw new HttpError(400, 'invalid_input')
+  return { id: w.id as string, profile: w.profile as string, url: str(w.url, 600), every_minutes: Math.round(num(w.every)), contains: str(w.contains, 100) }
+}
+
 const writes: Write[] = [
+  // A watch keeps opening a page with that profile's logins, so it asks for a recent passkey.
+  { method: 'PUT', path: new RegExp(`^connections/${ID}/watches$`), fresh: true, run: async (reg, [id], req) => {
+    const w = watch((await body(req)).watch)
+    await record(reg.db, reg.now(), 'owner', 'browser.watch_save', `${id}/${w.id}: ${w.profile}, ${new URL(w.url).hostname}, every ${w.every_minutes} min`)
+    await call(reg, id, 'watchSave', { watch: w })
+    return json({ ok: true })
+  } },
+  { method: 'DELETE', path: new RegExp(`^connections/${ID}/watches/${ID}$`), run: async (reg, [id, w]) => {
+    await record(reg.db, reg.now(), 'owner', 'browser.watch_delete', `${id}/${w}`)
+    await call(reg, id, 'watchRemove', { watch: w })
+    return json({ ok: true })
+  } },
+  { method: 'POST', path: new RegExp(`^connections/${ID}/watches/${ID}/seen$`), run: async (reg, [id, w]) => {
+    await call(reg, id, 'watchSeen', { watch: w })
+    return json({ ok: true })
+  } },
+  { method: 'POST', path: new RegExp(`^connections/${ID}/watches/${ID}/check$`), run: async (reg, [id, w]) => {
+    if (await reg.paused()) throw new HttpError(409, 'agents_paused')
+    await call(reg, id, 'check', { watch: w })
+    return json({ ok: true })
+  } },
+  // A flow clicks and types with the profile's logins, without anyone deciding each step.
+  { method: 'POST', path: new RegExp(`^connections/${ID}/flows/${ID}/run$`), fresh: true, run: async (reg, [id, f]) => {
+    if (await reg.paused()) throw new HttpError(409, 'agents_paused')
+    await record(reg.db, reg.now(), 'owner', 'browser.flow_run', `${id}/${f}`)
+    const out = await call(reg, id, 'run', { flow: f })
+    if (out.error) throw new HttpError(409, 'browser_flow_stopped')
+    return json({ ok: true })
+  } },
+  { method: 'DELETE', path: new RegExp(`^connections/${ID}/flows/${ID}$`), fresh: true, run: async (reg, [id, f]) => {
+    await record(reg.db, reg.now(), 'owner', 'browser.flow_delete', `${id}/${f}`)
+    await call(reg, id, 'flowRemove', { flow: f })
+    return json({ ok: true })
+  } },
   // What an agent may reach and sign in to is decided here, so it asks for a recent passkey.
   { method: 'PUT', path: new RegExp(`^connections/${ID}/profiles$`), fresh: true, run: async (reg, [id], req) => {
     const p = profile((await body(req, 32 * 1024)).profile)
@@ -198,7 +248,7 @@ export const browser: Module = {
       hub, sources: [source],
       connections: all.map((c) => {
         const p = payload[c.id] ?? { ...EMPTY, at: 0, error: '' }
-        return { id: c.id, name: c.name, enabled: !!c.enabled, can: { edit: !!c.tools.save && !!c.tools.remove, open: !!c.tools.open && !!c.tools.close, live: !!c.tools.live }, ...p, error: p.error || source.error || '' }
+        return { id: c.id, name: c.name, enabled: !!c.enabled, can: { edit: !!c.tools.save && !!c.tools.remove, open: !!c.tools.open && !!c.tools.close, live: !!c.tools.live, watches: !!c.tools.watchSave && !!c.tools.watchRemove && !!c.tools.watchSeen, check: !!c.tools.check, run: !!c.tools.run, forget: !!c.tools.flowRemove }, ...p, error: p.error || source.error || '' }
       }),
     }
   },
@@ -209,7 +259,13 @@ export const browser: Module = {
   },
   // An agent that waits for the owner is the one thing here that should ring.
   alerts: true,
-  attention: async (reg) => Object.entries((await parts(reg)).payload).flatMap(([id, part]) => (reg.now() - part.at > FRESH ? [] : part.sessions.flatMap((s): Item[] => (
-    s.waiting ? [{ key: `browser:${id}:${s.id}:waiting`, module: 'browser', severity: 'warn', code: 'browser_waiting', params: { name: part.profiles.find((p) => p.id === s.profile)?.name ?? s.profile }, detail: s.waiting }] : []
-  )))),
+  attention: async (reg) => Object.entries((await parts(reg)).payload).flatMap(([id, part]): Item[] => (reg.now() - part.at > FRESH ? [] : [
+    ...part.sessions.flatMap((s): Item[] => (
+      s.waiting ? [{ key: `browser:${id}:${s.id}:waiting`, module: 'browser', severity: 'warn', code: 'browser_waiting', params: { name: part.profiles.find((p) => p.id === s.profile)?.name ?? s.profile }, detail: s.waiting }] : []
+    )),
+    // The time of the change is in the key, so the next change rings again. The page's words stay on the Browser page.
+    ...(part.watches ?? []).flatMap((w): Item[] => (
+      w.unseen ? [{ key: `browser:${id}:${w.id}:${w.changed}`, module: 'browser', severity: 'warn', code: 'browser_changed', params: { name: w.id } }] : []
+    )),
+  ])),
 }

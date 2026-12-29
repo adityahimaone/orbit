@@ -203,9 +203,12 @@ export type AppUsage = { unit: string | null; points: (number | null)[][] | null
 export type AppEdge = { configured: boolean; script: string | null; worker: (number | null)[][] | null; traffic: (number | null)[][] | null; deploys: number[]; errors: Record<string, string> }
 
 export type BrowserProfile = { id: string; name: string; level: 'sandbox' | 'signed-in' | 'watch'; route: string; domains: string[]; accounts: { id: string; label: string; item: string }[]; timezone: string; locale: string; extension: boolean }
+export type BrowserWatch = { id: string; profile: string; url: string; every: number; contains: string; checked: number; changed: number; unseen: boolean; added: string[]; removed: string[]; error: string }
 export type BrowserConnection = {
-  id: string; name: string; enabled: boolean; can: { edit: boolean; open: boolean; live: boolean }; at: number; error: string; routes: string[]; max_sessions: number; accounts: boolean
+  id: string; name: string; enabled: boolean; can: { edit: boolean; open: boolean; live: boolean; watches: boolean; check: boolean; run: boolean; forget: boolean }; at: number; error: string; routes: string[]; max_sessions: number; accounts: boolean
   profiles: BrowserProfile[]
+  flows?: { id: string; name: string; profile: string; steps: string[] }[]
+  watches?: BrowserWatch[]
   sessions: { id: string; profile: string; started: number; used: number; waiting: string }[]
   activity: { at: number; session: string; profile: string; tool: string; host: string; ok: boolean }[]
 }

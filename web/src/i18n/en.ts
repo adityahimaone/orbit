@@ -63,6 +63,7 @@ export default {
     jev_model: 'Jev no longer offers {{model}}',
     kanban_today: '{{name}} is due today', kanban_overdue_one: '{{name}} is {{count}} day overdue', kanban_overdue_other: '{{name}} is {{count}} days overdue',
     browser_waiting: '{{name}} waits for you in the browser',
+    browser_changed: 'A watched page changed: {{name}}',
     t3_waiting: '{{name}} in {{project}} waits for you', t3_failed: '{{name}} in {{project}} failed',
     mcp_approval_one: '{{name}} waits for your approval', mcp_approval_other: '{{name}} waits for {{count}} approvals',
     mcp_view: 'The view {{name}} cannot be updated', mcp_sign_in: 'Sign in to {{name}} again', mcp_failed: 'MCP server {{name}} cannot be read', mcp_review_one: '{{count}} tool of {{name}} changed and needs review', mcp_review_other: '{{count}} tools of {{name}} changed and need review',

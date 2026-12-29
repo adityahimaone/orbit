@@ -5,7 +5,7 @@ import type { PageProps } from '../App'
 import { age } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
-import type { Browser as Data, BrowserConnection, BrowserProfile } from '../types'
+import type { Browser as Data, BrowserConnection, BrowserProfile, BrowserWatch } from '../types'
 import { Button } from '../ui/button'
 import { TagField, TextField } from '../ui/form'
 import { Card, Confirm, Empty, Load, Modal, PageHeader, Sources } from '../ui/kit'
@@ -100,6 +100,106 @@ function Resume({ c, session, onClose }: { c: BrowserConnection; session: string
   )
 }
 
+const EVERY = ['15', '60', '360', '1440'] as const
+
+function EditWatch({ c, from, onClose }: { c: BrowserConnection; from: BrowserWatch | null; onClose: () => void }) {
+  const [w, setW] = useState({ id: from?.id ?? '', profile: from?.profile ?? c.profiles[0]?.id ?? '', url: from?.url ?? '', every: String(from?.every ?? 60), contains: from?.contains ?? '' })
+  const [busy, setBusy] = useState(false)
+  const set = (v: Partial<typeof w>) => setW({ ...w, ...v })
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    const ok = await send(`${at(c)}/watches`, 'PUT', { watch: { ...w, every: Number(w.every) } }, t('browser.watchSaved'))
+    setBusy(false)
+    if (ok) onClose()
+  }
+  const taken = !from && !!c.watches?.some((x) => x.id === w.id)
+  return (
+    <Modal title={from ? from.id : t('browser.addWatch')} onClose={onClose}>
+      <form onSubmit={submit}>
+        {!from && <TextField label={t('browser.id')} hint={t('browser.idHint')} value={w.id} onChange={(id) => set({ id: id.toLowerCase() })} maxLength={40} autoComplete="off" spellCheck={false} autoFocus />}
+        <TextField label={t('browser.url')} value={w.url} onChange={(url) => set({ url: url.trim() })} maxLength={600} autoComplete="off" spellCheck={false} />
+        <Picker label={t('browser.profile')} value={w.profile} options={c.profiles.map((p) => [p.id, p.name] as const)} onChange={(profile) => set({ profile })} />
+        <Picker label={t('browser.every')} value={w.every} options={[...new Set([...EVERY, w.every])].map((m) => [m, tx(`browser.everyName.${m}`, t('browser.minutes', { n: m }))] as const)} onChange={(every) => set({ every })} />
+        <TextField label={t('browser.contains')} hint={t('browser.containsHint')} value={w.contains} onChange={(contains) => set({ contains })} maxLength={100} />
+        <div className="row end">
+          <Button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" className="primary" disabled={busy || !w.id || !w.profile || !/^https?:\/\/\S+$/.test(w.url) || taken}>{t('common.save')}</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/** Watched pages and recorded flows. Both live on the computer, next to the profiles they use. */
+function Repeats({ c, usable, name }: { c: BrowserConnection; usable: boolean; name: (id: string) => string }) {
+  const [open, setOpen] = useState<{ kind: 'watch'; watch: BrowserWatch | null } | { kind: 'watchRemove' | 'flowRemove'; id: string } | null>(null)
+  // One request at a time: reading a page or running a flow takes a while.
+  const [busy, setBusy] = useState('')
+  const run = async (key: string, path: string, done: string) => {
+    setBusy(key)
+    await send(path, 'POST', undefined, done)
+    setBusy('')
+  }
+  const close = () => setOpen(null)
+  return (
+    <>
+      <Card title={t('browser.watches')} actions={usable && c.can.watches && !!c.profiles.length && <Button type="button" className="primary" onClick={() => setOpen({ kind: 'watch', watch: null })}>{t('browser.addWatch')}</Button>}>
+        {!c.watches?.length ? <Empty>{t('browser.noWatches')}</Empty> : (
+          <ul className="list">
+            {c.watches.map((w) => (
+              <li key={w.id}>
+                <div>
+                  {w.id}
+                  <p className="m">{[w.url, name(w.profile), w.checked ? t('browser.read', { age: since(w.checked) }) : t('browser.neverRead')].join(' · ')}</p>
+                  {w.error && <p className="m">{w.error}</p>}
+                  {w.unseen && (
+                    <>
+                      <p>{t('browser.changed', { age: since(w.changed) })}</p>
+                      {w.added.map((l, i) => <p className="m" key={`a${i}`}>{t('browser.added', { line: l })}</p>)}
+                      {w.removed.map((l, i) => <p className="m" key={`r${i}`}>{t('browser.gone', { line: l })}</p>)}
+                    </>
+                  )}
+                </div>
+                {usable && (
+                  <div className="row wrap">
+                    {w.unseen && c.can.watches && <Button type="button" className="primary small" onClick={() => { void send(`${at(c)}/watches/${w.id}/seen`, 'POST', undefined, t('browser.seen')) }}>{t('browser.markSeen')}</Button>}
+                    {c.can.check && <Button type="button" className="btn small" disabled={!!busy} onClick={() => { void run(w.id, `${at(c)}/watches/${w.id}/check`, t('browser.checked')) }}>{busy === w.id ? t('browser.checking') : t('browser.check')}</Button>}
+                    {c.can.watches && <Button type="button" className="btn small" onClick={() => setOpen({ kind: 'watch', watch: w })}>{t('browser.edit')}</Button>}
+                    {c.can.watches && <Button type="button" className="danger small" onClick={() => setOpen({ kind: 'watchRemove', id: w.id })}>{t('browser.remove')}</Button>}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card title={t('browser.flows')}>
+        {!c.flows?.length ? <Empty>{t('browser.noFlows')}</Empty> : (
+          <ul className="list">
+            {c.flows.map((f) => (
+              <li key={f.id}>
+                <div>{f.name}<p className="m">{name(f.profile)} · {t('browser.steps', { n: f.steps.length })}</p>{f.steps.map((s, i) => <p className="m" key={i}><code>{s}</code></p>)}</div>
+                {usable && (
+                  <div className="row wrap">
+                    {c.can.run && <Button type="button" className="btn small" disabled={!!busy} onClick={() => { void run(f.id, `${at(c)}/flows/${f.id}/run`, t('browser.ran')) }}>{busy === f.id ? t('browser.runningFlow') : t('browser.run')}</Button>}
+                    {c.can.forget && <Button type="button" className="danger small" onClick={() => setOpen({ kind: 'flowRemove', id: f.id })}>{t('browser.remove')}</Button>}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {open?.kind === 'watch' && <EditWatch c={c} from={open.watch} onClose={close} />}
+      {(open?.kind === 'watchRemove' || open?.kind === 'flowRemove') && (
+        <Confirm title={t('browser.removeTitle', { name: open.id })} text={t(open.kind === 'flowRemove' ? 'browser.removeFlowText' : 'browser.removeWatchText')} action={t('browser.remove')} onClose={close}
+          onYes={() => { void send(`${at(c)}/${open.kind === 'flowRemove' ? 'flows' : 'watches'}/${open.id}`, 'DELETE', undefined, t('browser.deleted')) }} />
+      )}
+    </>
+  )
+}
+
 type Open = { kind: 'edit'; profile: BrowserProfile | null } | { kind: 'remove'; profile: BrowserProfile } | { kind: 'watch' | 'resume'; session: string } | null
 
 function Computer({ c, hub }: { c: BrowserConnection; hub: boolean }) {
@@ -148,6 +248,7 @@ function Computer({ c, hub }: { c: BrowserConnection; hub: boolean }) {
           </ul>
         )}
       </Card>
+      <Repeats c={c} usable={usable} name={name} />
       <Card title={t('browser.activity')}>
         {!c.activity.length ? <Empty>{t('browser.noActivity')}</Empty> : (
           <ul className="list">

@@ -8,11 +8,14 @@ let h: Awaited<ReturnType<typeof harness>>
 let calls: { name: string; args: any }[]
 let waiting: string
 let refuse: string
+let unseen: boolean
 
-const names = ['owner_overview', 'owner_profile_save', 'owner_profile_delete', 'session_open', 'session_close', 'owner_live_url', 'owner_resume', 'owner_stop_all']
+const names = ['owner_overview', 'owner_profile_save', 'owner_profile_delete', 'session_open', 'session_close', 'owner_live_url', 'owner_resume', 'owner_stop_all', 'owner_watch_save', 'owner_watch_seen', 'owner_watch_delete', 'watch_check', 'flow_run', 'owner_flow_delete']
 const profile = { id: 'shop', name: 'Shop', level: 'signed-in', route: 'mac', domains: ['example.com'], accounts: [{ id: 'main', label: 'Main', item: 'item-1' }], timezone: '', locale: '', extension: false }
 const overview = () => ({
   profiles: [profile], sessions: [{ id: 's-1', profile: 'shop', started: 1, used: 2, waiting }], routes: ['direct', 'mac'], max_sessions: 1, accounts: true,
+  watches: [{ id: 'price', profile: 'shop', url: 'https://example.com', every_minutes: 60, checked: 2, changed: unseen ? 2 : 0, unseen, added: ['- text: 12'] }],
+  flows: [{ id: 'buy', name: 'Buy', profile: 'shop', steps: ['click x'] }],
   activity: [{ at: 1, tool: 'login', profile: 'shop', ok: true, typed: 'NEVER SHOWN' }], secret: 'NEVER SHOWN',
 })
 
@@ -22,6 +25,7 @@ beforeEach(async () => {
   calls = []
   waiting = ''
   refuse = ''
+  unseen = false
   h.outbound.handler = (_, init) => {
     const rpc = init?.body ? JSON.parse(String(init.body)) : {}
     const ok = (result: unknown) => Response.json({ jsonrpc: '2.0', id: rpc.id, result })
@@ -56,6 +60,30 @@ describe('browser', () => {
     waiting = 'CAPTCHA'
     await refresh()
     expect(await open()).toBe(1)
+  })
+
+  it('rings once a watched page changed', async () => {
+    await refresh()
+    const open = async () => (await h.db.prepare("SELECT code FROM (SELECT title AS code FROM attention WHERE module = 'browser' AND resolved_at IS NULL)").all()).results.length
+    expect(await open()).toBe(0)
+    unseen = true
+    await refresh()
+    expect(await open()).toBe(1)
+    const { data } = await h.call('GET', LIST)
+    expect(data.connections[0].watches[0]).toMatchObject({ id: 'price', every: 60, unseen: true, added: ['- text: 12'] })
+  })
+
+  it('saves a watch and runs a flow only with a fresh passkey', async () => {
+    const w = { id: 'price', profile: 'shop', url: 'https://example.com/a', every: 60, contains: '' }
+    expect((await h.call('PUT', `${AT}/watches`, { watch: w })).status).toBe(200)
+    expect(calls.find((c) => c.name === 'owner_watch_save')?.args.watch).toMatchObject({ every_minutes: 60 })
+    for (const bad of [{ ...w, url: 'file:///etc/passwd' }, { ...w, every: 1 }, { ...w, id: '../x' }]) {
+      expect((await h.call('PUT', `${AT}/watches`, { watch: bad })).status).toBe(400)
+    }
+    expect((await h.call('POST', `${AT}/flows/buy/run`)).status).toBe(200)
+    h.advance(301)
+    expect((await h.call('POST', `${AT}/flows/buy/run`)).data.error).toBe('reauth')
+    expect((await h.call('PUT', `${AT}/watches`, { watch: w })).data.error).toBe('reauth')
   })
 
   it('saves a profile with an audit entry and refuses a malformed one', async () => {

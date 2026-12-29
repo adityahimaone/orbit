@@ -20,10 +20,15 @@ export default {
     routeDirect: 'The computer itself',
     domains: 'Sites', domainsHint: 'example.com, then Enter',
     accounts: 'Accounts from Bitwarden', accountsOff: 'Bitwarden is not set up on that computer.', addAccount: 'Add account', removeAccount: 'Remove account', accountId: 'Id', accountLabel: 'Label', accountItem: 'Bitwarden item id',
+    watches: 'Watched pages', noWatches: 'No page is watched yet. A watch reads one page now and then and shows what changed.', addWatch: 'Watch a page', watchSaved: 'Watch saved.',
+    url: 'Address', profile: 'Profile', every: 'How often', minutes: 'Every {{n}} minutes', everyName: { '15': 'Every 15 minutes', '60': 'Every hour', '360': 'Every 6 hours', '1440': 'Every day' },
+    contains: 'Only lines with (optional)', containsHint: 'For example: Price', changed: 'Changed {{age}}', added: 'New: {{line}}', gone: 'Gone: {{line}}',
+    markSeen: 'Mark seen', seen: 'Marked as seen.', check: 'Read now', checking: 'Reading…', checked: 'Page read.', removeWatchText: 'The page is no longer read. Its last reading is deleted.',
+    flows: 'Flows', noFlows: 'No flow is recorded yet. Ask an agent to record a task, then run it again from here.', steps: '{{n}} steps', run: 'Run', runningFlow: 'Running…', ran: 'The flow ran. Its browser stays open.', removeFlowText: 'The recorded steps are deleted from that computer.', deleted: 'Deleted.',
     activity: 'Activity', noActivity: 'Nothing yet.', ok: 'Done', failed: 'Failed',
   },
   errors: {
     browser_hub_off: 'The MCP hub is switched off.', browser_not_shared: 'This is blocked in the MCP hub, or the computer does not share it.', browser_sign_in: 'The browser did not accept the token. Check ORBIT_BROWSER_TOKEN on that computer.',
-    browser_refused: 'The browser refused this.', browser_full: 'All browser sessions are in use. Stop one first.', browser_route: 'That computer has no such route.', browser_gone: 'This browser is not running any more.', browser_domains: 'Sites are plain host names such as example.com, and a signed-in profile needs one.', browser_unclear: 'The browser gave an answer that Orbit does not understand.',
+    browser_refused: 'The browser refused this.', browser_busy: 'That profile is in use. Stop its browser first.', browser_flow_stopped: 'The flow stopped part way. Watch its browser to see where.', browser_full: 'All browser sessions are in use. Stop one first.', browser_route: 'That computer has no such route.', browser_gone: 'This browser is not running any more.', browser_domains: 'Sites are plain host names such as example.com, and a signed-in profile needs one.', browser_unclear: 'The browser gave an answer that Orbit does not understand.',
   },
 }
