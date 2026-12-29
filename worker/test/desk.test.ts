@@ -233,6 +233,8 @@ describe('what the assistants used', () => {
       tools: [{ tool: 'codex', tokens: 10, cost: 5 }, { tool: 'claude', tokens: 20, cost: 3 }],
     })
     await allow('read')
+    await h.db.prepare("DELETE FROM meta WHERE key = 'paused'").run()
+    expect(await ask('usage')).toMatchObject({ ok: true })
     expect((await ask('usage')).result).toMatchObject({ days: [], tools: [], monthly: {} })
     await h.call('PUT', '/api/modules/costs', { enabled: false })
     expect(await code('usage')).toBe('module_off')
