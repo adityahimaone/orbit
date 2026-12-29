@@ -5,6 +5,7 @@ import { demoMode, type Env } from '../env.ts'
 import { type AppState, type Cause, type Check, count, type Expect, fresh, type Inside, judge, type Live, locate, merge, noStats, p95, type Stats, step, uptime, wibDay } from '../probe.ts'
 import type { Item, Module, Read, Registry, Source, State, Write } from '../registry.ts'
 import { choice } from '../settings.ts'
+import { CLOUDFLARE, type Piece, SELF_DEVICE } from '../topology.ts'
 import { average, highest, history, HOST, type HostCounters, leaking, recent, restartsOf } from '../unit-usage.ts'
 import { body, HttpError, json } from '../util.ts'
 
@@ -574,11 +575,33 @@ function demoCheck(m: Monitor, now: number): Check {
   return { r: 0, ms: 80 + ((now / 60) * 37 + m.id.length * 53) % 160 | 0, cause: '', detail: '' }
 }
 
+/** Each watched app, and where it runs as far as Orbit can tell: the VPS, or Cloudflare. */
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  const monitors = (await reg.db.prepare(monitorsSQL).all<Record<string, unknown>>()).results.map(parse).filter((m) => m.enabled)
+  const source = await reg.state(probes)
+  const live = (source.payload ?? {}) as Record<string, Live>
+  const marks = { up: 'ok', degraded: 'warn', down: 'danger', unknown: 'unknown', paused: 'off' } as const
+  return {
+    nodes: monitors.map((m) => ({
+      id: `service:${m.id}`, kind: 'service', name: m.name,
+      // Checks that stopped running say nothing about now.
+      mark: source.state === 'live' ? marks[live[m.id]?.state ?? 'unknown'] : 'unknown',
+      at: source.ok_at, stale: source.state === 'stale', href: `/apps?a=${m.id}`,
+    })),
+    edges: monitors.flatMap((m) => {
+      const from = `service:${m.id}`
+      if (m.unit || m.grp === 'vps') return [{ from, to: SELF_DEVICE, kind: 'runs' as const }]
+      return m.script || m.grp === 'cloudflare' ? [{ from, to: CLOUDFLARE, kind: 'runs' as const }] : []
+    }),
+  }
+}
+
 export const apps: Module = {
   id: 'apps',
   briefing: { at: weekly, text: week },
   sources,
   read: view,
+  topology: topologyPiece,
   reads,
   writes,
   attention,

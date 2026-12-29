@@ -7,6 +7,7 @@ import { busy, faces, forgetRuns, type Run, runReads, runWrites, shownRun } from
 import { studioWrites } from '../studio.ts'
 import { canMove, type CardMode, type CardStatus, MAX_LABELS, modes, startable, statuses } from '../../../web/src/kanban.ts'
 import { parse, today } from './renewal.ts'
+import type { Piece } from '../topology.ts'
 
 const MAX_BOARDS = 30
 const MAX_CARDS = 2000
@@ -304,7 +305,14 @@ const writes: Write[] = [
 
 const DUE = "FROM cards c JOIN boards b ON b.id = c.board_id WHERE b.archived_at = 0 AND c.status <> 'done'"
 
+/** Cards run on the computers with Orbit Link. */
+async function topology(reg: Registry): Promise<Piece> {
+  const { results } = await reg.db.prepare('SELECT DISTINCT r.machine FROM runs r JOIN machines m ON m.id = r.machine WHERE m.enabled = 1').all<{ machine: string }>()
+  return { edges: results.map((r) => ({ from: 'module:kanban', to: `machine:${r.machine}`, kind: 'depends' })) }
+}
+
 export const kanban: Module = {
+  topology,
   id: 'kanban',
   category: 'agents',
   // Dates come closer without anybody touching a card, so they are looked at once an hour.

@@ -63,6 +63,9 @@ The design system lives in `web/src/theme.css` (tokens and component styles, dar
 Type is Inter Tight and Geist Mono, served by Orbit itself. Colour carries meaning: blue is healthy or chosen,
 amber and rust are trouble, grey is unknown. A card is a frame (`.card`) around a well (`.well`).
 
+The Topology widget on the Hub draws what the modules know about each other: a module adds its part with
+`topology` (`worker/src/topology.ts` puts them together), so a new module needs no change in the core.
+
 `web/src/nav.ts` is the one list of pages. The sidebar, the phone menu, the breadcrumbs, the window title and
 Cmd+K all read it, so a new page or child page is one entry there. Settings is one entry; its menu
 is inside the page (`web/src/settings/menu.ts`). Every child page has its own address, such as

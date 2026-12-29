@@ -11,6 +11,7 @@ import { CutOff } from '../upstreams.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { seal, type Sealed, unseal } from '../vault.ts'
 import { runTool, type ToolRow, verdict } from './tools.ts'
+import type { Piece } from '../topology.ts'
 
 const NEEDS = ['search_threads', 'get_thread']
 const EVERY = 300
@@ -392,7 +393,16 @@ async function attention(reg: Registry) {
   return out
 }
 
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  const { results } = await reg.db.prepare('SELECT m.connection, m.synced_at, m.error, c.name FROM mail_accounts m JOIN connections c ON c.id = m.connection ORDER BY m.added_at').all<{ connection: string; synced_at: number; error: string; name: string }>()
+  return {
+    nodes: results.map((a) => ({ id: `account:${a.connection}`, kind: 'account', name: a.name, mark: a.error ? 'warn' : a.synced_at ? 'ok' : 'unknown', at: a.synced_at, href: '/mail' })),
+    edges: results.map((a) => ({ from: 'module:mail', to: `account:${a.connection}`, kind: 'depends' })),
+  }
+}
+
 export const mail: Module = {
+  topology: topologyPiece,
   id: 'mail',
   category: 'email',
   sources: () => [source],

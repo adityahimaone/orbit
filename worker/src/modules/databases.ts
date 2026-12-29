@@ -12,6 +12,7 @@ import { CutOff } from '../upstreams.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { hasKey, seal, unseal } from '../vault.ts'
 import { limits, used as cloudflareUsed } from './usage.ts'
+import { CLOUDFLARE, type Piece, sourceNode } from '../topology.ts'
 
 export type Series = { day: string; reads?: number; writes?: number; bytes?: number }
 type Problem = { code: string; severity: 'danger' | 'warn' | 'info'; params?: Record<string, string | number> }
@@ -483,7 +484,21 @@ async function attention(reg: Registry) {
   return out
 }
 
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  const edges: NonNullable<Piece['edges']> = []
+  const nodes: NonNullable<Piece['nodes']> = []
+  if (demoMode(reg.env) || reg.env.ORBIT_CF_ANALYTICS_TOKEN) edges.push({ from: 'module:databases', to: CLOUDFLARE, kind: 'depends' })
+  if (tursoReady(reg.env)) {
+    nodes.push({ id: 'account:turso', kind: 'account', name: 'Turso', href: '/databases', ...sourceNode(await reg.state(turso)) })
+    edges.push({ from: 'module:databases', to: 'account:turso', kind: 'depends' })
+    // A copy that once worked is a sync from D1. Failures are on the Databases page.
+    if (await reg.db.prepare("SELECT 1 FROM backup_runs WHERE status = 'ok' AND source LIKE 'cf:d1:%' LIMIT 1").first()) edges.push({ from: CLOUDFLARE, to: 'account:turso', kind: 'syncs' })
+  }
+  return { nodes, edges }
+}
+
 export const databases: Module = {
+  topology: topologyPiece,
   id: 'databases',
   category: 'data',
   sources,

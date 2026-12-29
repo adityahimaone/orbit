@@ -25,14 +25,14 @@ const EXTRA: Record<string, string[]> = {
   disk: ['w', 'full'], activity: ['w', 'full'], vault: ['w', 'full'], databases: ['w', 'full'], jev: ['w', 'full'],
   apps: ['t'], github: ['t'], mail: ['t'], tls: ['t'], next: ['t'], bars: ['w', 'full', 't'], memory: ['w', 'full', 't'],
 }
-// The device map needs height, so it has a list of its own.
-const ONLY: Record<string, string[]> = { map: ['t', 'l', 'xl', 'huge'] }
+// The device map and the topology need height, so they have lists of their own.
+const ONLY: Record<string, string[]> = { map: ['t', 'l', 'xl', 'huge'], topology: ['l', 'xl', 'huge'] }
 export const sizesOf = (id: string): SizePreset[] => WIDGET_SIZES.filter((s) => (ONLY[id] ?? [...EVERY, ...(EXTRA[id] ?? [])]).includes(s.key))
 
 const NOTE: Part[] = ['value', 'note', 'chart']
 const LIST: Part[] = [...NOTE, 'list']
 const PARTS: Record<string, Part[]> = {
-  issues: [], map: ['value', 'devices'],
+  issues: [], topology: [], map: ['value', 'devices'],
   apps: NOTE, bars: NOTE, memory: NOTE, tls: NOTE, next: NOTE, deploys: NOTE, jev: NOTE, harness: NOTE, usage: NOTE,
   disk: ['value', 'chart'], runs: ['value', 'chart'], kanban: ['value', 'chart', 'list'],
   github: LIST, activity: LIST, databases: LIST, mail: LIST, t3: LIST, tools: ['value', 'chart', 'list'], vault: LIST, logs: LIST,

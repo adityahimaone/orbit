@@ -23,6 +23,7 @@ import { hasKey, type Sealed, seal, unseal } from '../vault.ts'
 import { publicUrl } from './apps.ts'
 import type { Operation } from '../../../web/src/operation.ts'
 import { vaultLink } from '../../../web/src/vault.ts'
+import type { Piece } from '../topology.ts'
 
 export type Policy = 'allow' | 'ask' | 'block'
 export type Connection = Partial<Sealed> & { id: string; name: string; url: string; auth: 'none' | 'bearer' | 'oauth'; place: string; kind: string; app: string; oauth: string | null; token_until: number | null; expires_at: number | null; enabled: number; protocol: string; server: string; checked_at: number; ok_at: number; error: string; created_at: number; vault_url: string; outside: number }
@@ -398,7 +399,24 @@ async function settled(reg: Registry, key: string): Promise<Settled> {
   return on ? 'ok' : 'gone'
 }
 
-export const tools: Module = { id: 'tools', category: 'agents', sources: (_: Env) => [connections, views], read: view, reads, writes, attention, settled }
+/** Every service Orbit holds a connection to, and the computer it is reached through, if any. */
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  const { results } = await reg.db.prepare('SELECT id, name, url, enabled, ok_at, checked_at, error FROM connections ORDER BY name').all<Pick<Connection, 'id' | 'name' | 'url' | 'enabled' | 'ok_at' | 'checked_at' | 'error'>>()
+  const nodes: NonNullable<Piece['nodes']> = []
+  const edges: NonNullable<Piece['edges']> = []
+  for (const c of results) {
+    if (c.url === SELF) continue
+    const id = `account:${c.id}`
+    const mark = !c.enabled ? 'off' : c.error ? 'warn' : c.ok_at ? 'ok' : 'unknown'
+    nodes.push({ id, kind: 'account', name: c.name, mark, at: c.ok_at, href: '/tools' })
+    edges.push({ from: 'module:tools', to: id, kind: 'depends' })
+    const machine = machineOf(c.url)
+    if (machine) edges.push({ from: id, to: `machine:${machine}`, kind: 'runs' })
+  }
+  return { nodes, edges }
+}
+
+export const tools: Module = { id: 'tools', category: 'agents', sources: (_: Env) => [connections, views], read: view, reads, writes, attention, settled, topology: topologyPiece }
 
 /** Sample tools for local development, where no server is contacted. */
 function demo(id: string) {
