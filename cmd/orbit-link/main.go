@@ -301,6 +301,9 @@ func importServers(p link.Places, args []string) error {
 	return nil
 }
 
+// warned keeps the same line from filling the log while it waits for a value.
+var warned string
+
 // servers reads link.json and puts the secrets it names in place.
 func servers(p link.Places) ([]link.Server, error) {
 	list, err := link.Load(p.Config)
@@ -308,8 +311,10 @@ func servers(p link.Places) ([]link.Server, error) {
 		return nil, err
 	}
 	missing, err := link.LoadSecrets(link.Store(p), list)
-	if len(missing) > 0 {
-		slog.Warn("these variables have no value", "names", strings.Join(missing, ", "))
+	if names := strings.Join(missing, ", "); names != warned {
+		if warned = names; names != "" {
+			slog.Warn("these variables have no value", "names", names)
+		}
 	}
 	return list, err
 }
@@ -335,16 +340,34 @@ func serve(p link.Places) error {
 			defer desk.Close()
 		}
 	}
+	said := ""
 	for ctx.Err() == nil {
 		if !desk.Wait(ctx) {
 			return nil
 		}
-		slog.Info("reading " + p.Config)
+		if said == "" {
+			slog.Info("reading " + p.Config)
+		}
 		stamp := link.Stamp(p)
 		c, end, err := client(p, &secrets)
 		if err != nil {
-			return err
+			// The app shows why. Without it, launchd or systemd tries again.
+			if desk == nil {
+				return err
+			}
+			if s := err.Error(); s != said {
+				slog.Error("can not start", "error", err)
+				said = s
+			}
+			if !desk.Broken(ctx, p, err) {
+				return nil
+			}
+			if now, err := link.Where(); err == nil {
+				p = now
+			}
+			continue
 		}
+		said = ""
 		if editor == nil || from != p {
 			editor, from = c.Edit, p
 		}
@@ -368,32 +391,40 @@ func serve(p link.Places) error {
 	return nil
 }
 
+// because gives an error the code by which the desktop app knows it.
+func because(code string, err error) error {
+	return &link.Error{Code: code, Message: err.Error()}
+}
+
 // client reads the files. end stops what it started.
 func client(p link.Places, secrets *[]string) (c *link.Client, end func(), err error) {
 	key, err := link.Key(p.Key)
 	if err != nil {
 		return nil, nil, err
 	}
-	list, err := servers(p)
-	if err != nil {
-		return nil, nil, err
-	}
 	file, err := link.Read(p.Config)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, because("bad_config", err)
+	}
+	list, err := servers(p)
+	if err != nil {
+		return nil, nil, because("no_store", err)
 	}
 	c = &link.Client{URL: os.Getenv(link.OrbitURL), AccessClientID: os.Getenv(link.AccessID), AccessSecret: os.Getenv(link.AccessSecret), Key: key, Pool: link.NewPool(list, nil)}
+	if c.URL == "" {
+		return nil, nil, because("missing_value", errors.New("set ORBIT_URL"))
+	}
 	u, err := url.Parse(c.URL)
 	if err != nil || u.Hostname() == "" {
-		return nil, nil, fmt.Errorf("ORBIT_URL is not a URL")
+		return nil, nil, because("bad_address", errors.New("ORBIT_URL is not a URL"))
 	}
 	ip := net.ParseIP(u.Hostname())
 	local := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
 	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
-		return nil, nil, fmt.Errorf("ORBIT_URL must be https")
+		return nil, nil, because("bad_address", errors.New("ORBIT_URL must be https"))
 	}
 	if !local && (c.AccessClientID == "" || c.AccessSecret == "") {
-		return nil, nil, fmt.Errorf("set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET")
+		return nil, nil, because("missing_value", errors.New("set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET"))
 	}
 	c.Edit = link.NewEditor(p, c.URL, link.Public(key))
 	for _, n := range link.SecretNames(list) {

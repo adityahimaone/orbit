@@ -1,5 +1,5 @@
 // Stands in for the Rust side when `pnpm dev` is open in a browser. Everything here is made up.
-// ?state=offline|stopped|paused|desk_off|hidden|empty|starting and ?lang=id, ?theme=light, ?os=windows.
+// ?state=offline|stopped|broken|paused|desk_off|hidden|empty|starting and ?lang=id, ?theme=light, ?os=windows.
 import type { About, Refused, Settings, Snapshot, View, Waiting } from './types'
 
 const q = new URLSearchParams(location.search)
@@ -40,13 +40,13 @@ const snapshot: Snapshot = {
 }
 if (state === 'empty') { snapshot.today = { ...snapshot.today!, items: [], total: 0 }; snapshot.hub = { ...snapshot.hub, needs: [], problems: 0 }; snapshot.agents = { asks: [], active: [], reviews: 0 } }
 
-const reach = ['', 'hidden', 'empty', 'news', 'focus', 'over', 'form', 'approval'].includes(state) ? 'live' : state
-const read = !['stopped', 'paused', 'desk_off', 'starting', 'hidden'].includes(state)
+const reach = ['', 'hidden', 'empty', 'news', 'focus', 'over', 'form', 'approval'].includes(state) ? 'live' : state === 'broken' ? 'offline' : state
+const read = !['stopped', 'paused', 'desk_off', 'starting', 'hidden', 'broken'].includes(state)
 let view: View = {
   reach, hidden: state === 'hidden', read_at: reach === 'offline' ? now - 3000 : now - 20, counts: { today: 21, asks: 1, problems: state === 'empty' ? 0 : 2 }, snapshot: read ? snapshot : null,
   trees: read ? [{ card: 'c_1', workspace: 'orbit', branch: 'orbit/today-page', dir: '~/Development/orbit', changed: 3 }] : [], queued: reach === 'offline' ? 1 : 0, refused: [] as Refused[],
-  link: state === 'stopped' || state === 'starting' ? null : { version: '5', host: 'MacBook Pro', connected: reach === 'live', paused: reach === 'paused', since: now - 5400, problem: '', config: '', log: '', runs: [{ card: 'c_2', harness: 'claude', running: true }], origin: 'https://orbit.example.com', servers: 3, workspaces: ['orbit', 'notes', 'portfolio', 'scratch'], terminals: 2, manage: true, waiting: state === 'news' || q.get('page') === 'changes' },
-  awake: state !== 'empty', sleeps: false, settings, update: state === 'news' ? { version: '0.3.0', stage: 'ready' } : null,
+  link: state === 'stopped' || state === 'starting' ? null : { version: '5', host: 'MacBook Pro', connected: reach === 'live', paused: reach === 'paused', since: now - 5400, problem: state === 'broken' ? 'ORBIT_URL is not a URL' : '', broken: state === 'broken' ? 'bad_address' : '', config: '', log: '', runs: [{ card: 'c_2', harness: 'claude', running: true }], origin: 'https://orbit.example.com', servers: 3, workspaces: ['orbit', 'notes', 'portfolio', 'scratch'], terminals: 2, manage: true, waiting: state === 'news' || q.get('page') === 'changes' },
+  stuck: state === 'stopped' ? 'silent' : '', awake: state !== 'empty', sleeps: false, settings, update: state === 'news' ? { version: '0.3.0', stage: 'ready' } : null,
   focus: state === 'focus' ? { key: 'card:c_1', title: 'Ship the Today page', left: 24, worked: 36, planned: 60, running: true } : state === 'over' ? { key: 'card:c_1', title: 'Ship the Today page', left: 0, worked: 64, planned: 60, running: true } : null,
 }
 if (state === 'form') {
@@ -105,6 +105,12 @@ export async function call(command: string, args: Record<string, unknown> = {}):
     case 'care_leftovers': return [file('Library/Caches/com.docker.docker', 0.4 * G)]
     case 'care_startup': return [{ label: 'com.example.updater', path: `${home}/Library/LaunchAgents/com.example.updater.plist`, own: true, on: true }, { label: 'com.vendor.daemon', path: '/Library/LaunchDaemons/com.vendor.daemon.plist', own: false, on: true }]
     case 'about': return about
+    case 'last_log': return log
+    case 'near': return [{ id: '1', name: 'windows-pc', os: 'windows' }, { id: '2', name: 'office-mac', os: 'macos' }]
+    case 'hand_over': return 'K7QM-2XHP-9RTD'
+    case 'handed': return true
+    case 'take_over': throw 'wrong_code'
+    case 'start': throw 'silent'
     case 'save': return show({ settings: args.settings as Settings })
     case 'unlock': return show({ hidden: false, snapshot })
     case 'sleep': return show({ awake: !args.on, sleeps: !!args.on })

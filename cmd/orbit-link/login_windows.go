@@ -13,6 +13,8 @@ import (
 	"github.com/adityahimaone/orbit/internal/link"
 )
 
+var queryName = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
+
 const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 
 func pidFile(p link.Places) string { return filepath.Join(filepath.Dir(p.Config), "link.pid") }
@@ -67,11 +69,50 @@ func end(p link.Places) error {
 	return os.Remove(pidFile(p))
 }
 
+// endOthers stops copies of the installed program that link.pid does not know, such as one that
+// was started by hand. They would keep the socket and the key of this computer busy.
+func endOthers(bin string) {
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return
+	}
+	defer syscall.CloseHandle(snap)
+	e := syscall.ProcessEntry32{}
+	e.Size = uint32(unsafe.Sizeof(e))
+	for err = syscall.Process32First(snap, &e); err == nil; err = syscall.Process32Next(snap, &e) {
+		pid := int(e.ProcessID)
+		if pid == os.Getpid() || pid == os.Getppid() || !strings.HasPrefix(strings.ToLower(syscall.UTF16ToString(e.ExeFile[:])), "orbit-link") {
+			continue
+		}
+		// The name of a program that was replaced is that of the file it became.
+		if file := programOf(e.ProcessID); strings.HasPrefix(strings.ToLower(file), strings.ToLower(bin)) {
+			_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid)).Run()
+		}
+	}
+}
+
+// programOf is the file that a process of this user runs, or "".
+func programOf(pid uint32) string {
+	const limited = 0x1000
+	h, err := syscall.OpenProcess(limited, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer syscall.CloseHandle(h)
+	buf := make([]uint16, 1024)
+	n := uint32(len(buf))
+	if ok, _, _ := queryName.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); ok == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:n])
+}
+
 // background runs the program without a window and lets this one end.
 func background(bin string, p link.Places) error {
 	if err := end(p); err != nil {
 		return err
 	}
+	endOthers(bin)
 	if st, err := os.Stat(p.Log); err == nil && st.Size() > 1<<20 {
 		_ = os.Rename(p.Log, p.Log+".old")
 	}

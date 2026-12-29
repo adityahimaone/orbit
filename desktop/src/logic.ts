@@ -17,6 +17,12 @@ export const mayWrite = (v: View) => (v.snapshot?.access === 'write' || v.snapsh
 /** True when the app has a newer orbit-link than the one that runs. An old one does not say when it was built. */
 export const newerLink = (a: About | null, l: LinkState | null) => !!a?.engine?.built && !!l && a.engine.built > (l.built ?? 0)
 
+/** Problems that go away by entering the address and the Access token again. */
+export const wantsSetUp = (code: string) => ['not_installed', 'missing_value', 'bad_address'].includes(code)
+
+/** True when nothing was ever set up here, as far as the app can tell. */
+export const neverSetUp = (v: View, a: About | null) => v.stuck === 'not_installed' || (!v.stuck && !!a && !a.installed)
+
 export type Reply = { options: string[]; words: string }
 /** A click on an option: it replaces the other one, or joins it where several may be picked. Again takes it back. */
 export const pick = (r: Reply, o: string, multiple = false): Reply => ({ ...r, options: r.options.includes(o) ? r.options.filter((x) => x !== o) : multiple ? [...r.options, o] : [o] })
