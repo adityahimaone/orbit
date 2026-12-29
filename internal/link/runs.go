@@ -40,6 +40,9 @@ type Workspace struct {
 	Permission string `json:"permission,omitempty"`
 	// Checks run after the harness, such as "go test ./...". Words only, no shell.
 	Checks []string `json:"checks,omitempty"`
+	// Setup runs once in the new worktree of a card, before the harness, such as
+	// "yarn install --frozen-lockfile". Words only, no shell.
+	Setup []string `json:"setup,omitempty"`
 	// Push lets an approved branch of a card be pushed to "origin".
 	Push bool `json:"push,omitempty"`
 	// Ask lets Claude Code ask the owner in Orbit instead of being refused.
@@ -147,6 +150,9 @@ func (w Workspace) check() error {
 	}
 	if len(w.Checks) > maxChecks || slices.ContainsFunc(w.Checks, func(c string) bool { return strings.TrimSpace(c) == "" || len(c) > 200 }) {
 		return fmt.Errorf("checks are at most %d short commands", maxChecks)
+	}
+	if len(w.Setup) > maxChecks || slices.ContainsFunc(w.Setup, func(c string) bool { return strings.TrimSpace(c) == "" || len(c) > 200 }) {
+		return fmt.Errorf("setup is at most %d short commands", maxChecks)
 	}
 	return nil
 }
@@ -461,6 +467,11 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 		}
 	}
 	say(Event{Kind: "started", Text: t.Branch})
+	if isRepo && t.Unready {
+		if end, ok := r.setup(ctx, w, s.Card, t, say, beat); !ok {
+			return end
+		}
+	}
 	if len(s.Files) > 0 {
 		names, err := attach(dir, s.Files)
 		if err != nil {

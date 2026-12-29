@@ -475,6 +475,7 @@ A workspace can also say, each off by default:
 
 | Setting | What it allows |
 | --- | --- |
+| `"setup": ["yarn install --frozen-lockfile"]` | Up to 5 commands run once in the new worktree of a card, before the harness, without a shell. One that fails ends the run. |
 | `"checks": ["go test ./..."]` | Up to 5 commands run after the harness, without a shell. Their result shows on the card. |
 | `"push": true` | An approved `sy/<card id>` branch may be pushed to `origin`, never the default branch, never with force. |
 | `"office": "local"` | A folder of office code. See below. |
