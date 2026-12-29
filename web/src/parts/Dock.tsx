@@ -5,7 +5,7 @@ import { useLive } from '../live'
 import { dropTerm, showTerm, sizeTerms, useTerms, type Host } from '../terms'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
-import { connect } from './connect'
+import { connect } from './openShell'
 
 const Pane = lazy(() => import('./Terminal'))
 const StepUp = lazy(() => import('./StepUp'))
