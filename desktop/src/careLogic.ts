@@ -46,3 +46,9 @@ export function bend(curve: [number, number][], at: number, by: number): [number
 
 /** "~/Library/Caches" for a path under home. */
 export const short = (path: string) => path.replace(/^\/Users\/[^/]+/, '~')
+
+/** The notches of manual speed: from the slowest the fan can turn to the fastest, in even steps. */
+export const notches = (min: number, max: number, count = 8) => Array.from({ length: count }, (_, i) => Math.round((min + ((max - min) * i) / (count - 1)) / 50) * 50)
+
+/** The notch that a speed stands on, or the closest one. */
+export const notch = (rpm: number, all: number[]) => all.reduce((best, v, i) => (Math.abs(v - rpm) < Math.abs(all[best] - rpm) ? i : best), 0)

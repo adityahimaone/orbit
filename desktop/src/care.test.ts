@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bend, byRule, line, picked, short, size, step, thin } from './careLogic'
+import { bend, byRule, line, notch, notches, picked, short, size, step, thin } from './careLogic'
 import type { Found } from './careTypes'
 
 const f = (id: number, rule: string, n: number, busy: string | null = null): Found => ({ id, rule, group: 'system', risk: 'safe', action: 'delete', name: `n${id}`, path: `/p${id}`, size: n, ticked: true, busy })
@@ -24,5 +24,10 @@ describe('care', () => {
     expect(bend([[50, 0], [65, 0.4], [85, 1]], 1, -1)).toEqual([[50, 0], [65, 0], [85, 1]])
     expect(bend([[50, 0], [65, 0.4], [85, 0.5]], 0, 0.6)).toEqual([[50, 0.6], [65, 0.6], [85, 0.6]])
     expect(short('/Users/someone/Library/Caches')).toBe('~/Library/Caches')
+  })
+  it('steps the fan from its slowest to its fastest', () => {
+    const all = notches(1199, 7199)
+    expect([all.length, all[0], all.at(-1)]).toEqual([8, 1200, 7200])
+    expect([notch(1199, all), notch(3000, all), notch(9000, all)]).toEqual([0, 2, 7])
   })
 })

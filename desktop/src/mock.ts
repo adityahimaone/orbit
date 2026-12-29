@@ -9,7 +9,7 @@ const midnight = new Date().setHours(0, 0, 0, 0) / 1000
 const at = (h: number) => midnight + h * 3600
 const hour = (now - midnight) / 3600
 
-const settings: Settings = { lang: q.get('lang') === 'id' ? 'id' : 'en', theme: q.get('theme') === 'light' ? 'light' : 'dark', hotkey: 'Ctrl+Alt+O', hide_after: 300, off: [], editor: '', terminal: '', touch_always: true, keep: true, selection: false, bar: ['cpu', 'ram', 'net'], bar_style: 'text', bar_auto: false, bar_icon: false, bar_every: 2, fan: { mode: 'auto', rpm: 3000, custom: [[50, 0], [65, 0.35], [75, 0.65], [85, 1]], burst_minutes: 10, agent: null, battery: null }, doubles_in: ['Downloads'] }
+const settings: Settings = { lang: q.get('lang') === 'id' ? 'id' : 'en', theme: q.get('theme') === 'light' ? 'light' : 'dark', hotkey: 'Ctrl+Alt+O', hide_after: 300, off: [], editor: '', terminal: '', touch_always: true, keep: true, selection: false, bar: ['cpu', 'ram', 'net'], bar_style: 'text', bar_auto: false, bar_icon: false, bar_every: 2, fan: { mode: 'auto', rpm: 3000, custom: [[50, 0], [65, 0.35], [75, 0.65], [85, 1]], burst_minutes: 10, agent: null, battery: null }, doubles_in: ['Downloads'], tabs: ['mac', 'today', 'hub'] }
 const item = { context: '', href: '/today', reasons: [], minutes: 20, pinned: false, canDone: false, canCard: true }
 
 const snapshot: Snapshot = {
@@ -84,9 +84,13 @@ const scan = { closed: [`${home}/.Trash`], found: [found(0, 'node_modules', 'dev
 const file = (path: string, size: number) => ({ path: `${home}/${path}`, size, changed: now - 90_000, read: now - 86_400 * 40, kind: 'video' })
 
 const heard = new Set<(v: unknown) => void>()
+const others = new Map<string, Set<(v: unknown) => void>>()
+const tellAll = (event: string, v: unknown) => others.get(event)?.forEach((f) => f(v))
 export const on = (event: string, run: (p: unknown) => void) => {
-  if (event === 'view') heard.add(run)
-  return () => { heard.delete(run) }
+  if (event !== 'view' && !others.has(event)) others.set(event, new Set())
+  const set = event === 'view' ? heard : others.get(event)!
+  set.add(run)
+  return () => { set.delete(run) }
 }
 const show = (next: Partial<View>) => { view = { ...view, ...next }; heard.forEach((f) => f(view)) }
 
@@ -95,7 +99,15 @@ export async function call(command: string, args: Record<string, unknown> = {}):
   switch (command) {
     case 'view': return view
     case 'mac_about': return mac
-    case 'care_scan': return scan
+    case 'care_scan': {
+      // Slow enough to see what the page shows meanwhile.
+      const wait = Number(q.get('slow') ?? 0)
+      for (let i = 1; wait && i <= 8; i++) {
+        await new Promise((done) => setTimeout(done, wait / 8))
+        tellAll('care-scan', { rule: ['caches', 'logs', 'derived_data', 'npm', 'homebrew', 'go_build', 'node_modules', 'worktrees'][i - 1], done: i - 1, of: 8, bytes: i * 0.7 * G, items: i * 3 })
+      }
+      return scan
+    }
     case 'care_history': return [{ at: now - 3600, path: `${home}/Downloads/installer.dmg`, size: 0.6 * G, now: `${home}/.Trash/installer.dmg` }]
     case 'care_run': return { freed: 3 * G, trashed: 0, done: 3, failed: [] }
     case 'care_large': return [file('Movies/screen-recording.mov', 3.2 * G), file('Downloads/ubuntu.iso', 2.6 * G)]

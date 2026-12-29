@@ -59,7 +59,16 @@ pub fn toggle(app: &AppHandle, icon: Rect) {
     // The same click took the focus from the popover, which hid it.
     let just = p.hidden_at.lock().unwrap().is_some_and(|(_, t)| t.elapsed().as_millis() < 250);
     if !just {
-        popover(app, None);
+        // Every opening starts on the owner's first tab. A second click only closes it.
+        if app.get_webview_window("popover").is_some_and(|w| w.is_visible().unwrap_or(false)) {
+            if let Some(w) = app.get_webview_window("popover") {
+                let _ = w.hide();
+            }
+            app.state::<Arc<Core>>().state().looking = false;
+            return;
+        }
+        let first = app.state::<Arc<Core>>().state().settings.tabs.first().map(|t| t.id());
+        popover(app, first);
     }
 }
 

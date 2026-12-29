@@ -279,3 +279,59 @@ main>.trouble{padding:0 32px 8px}
 main>.decide{position:sticky;bottom:0;background:var(--card);align-items:center}
 main>.pad,main>.decide,main>.head{flex:none}
 .pad .skeleton{padding:16px 0}
+
+/* A scan or a clean that runs */
+.working{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 0;text-align:center;animation:in .2s var(--out)}
+.working .cut{max-width:100%}
+.orbits{position:relative;width:200px;height:200px;margin-bottom:8px}
+.orbits>svg{position:absolute;inset:0;fill:none}
+.orbits .track{stroke:var(--line2);stroke-width:4}
+.orbits .arc{stroke:var(--act2);stroke-width:4;stroke-linecap:round;transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .4s var(--out)}
+.orbits .path{stroke:var(--line2);stroke-width:1;stroke-dasharray:2 6}
+.orbits .planet{fill:var(--actink)}
+.orbits .turn{transform-origin:100px 100px}
+.working:not(.done) .turn.a{animation:turn 6s linear infinite}
+.working:not(.done) .turn.b{animation:turn 3.5s linear infinite reverse}
+.sweep{position:absolute;inset:8px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 70%,color-mix(in srgb,var(--act) 35%,transparent));animation:turn 2.4s linear infinite}
+.pull{position:absolute;inset:0}
+.pull span{position:absolute;inset:0}
+.pull i{position:absolute;top:16px;left:98px;width:4px;height:4px;border-radius:50%;background:var(--actink);opacity:0;animation:pull 1.2s cubic-bezier(.5,0,.75,0) infinite}
+.orbits .core{position:absolute;inset:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:50%;background:var(--card);box-shadow:0 0 32px -4px color-mix(in srgb,var(--act) 60%,transparent)}
+.orbits .core b{font-size:16px;font-weight:600}
+.working.scan .core,.working.clean .core{animation:breathe 2.4s ease-in-out infinite}
+.working.done .arc{stroke:var(--ok)}
+.working.done .core{color:var(--ok);animation:land .3s var(--out)}
+.working.done .core b{color:var(--ink)}
+.working.done .orbits::after{content:'';position:absolute;inset:8px;border:2px solid var(--ok);border-radius:50%;opacity:0;animation:wave .6s var(--out)}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes pull{0%{transform:translateY(0) scale(1);opacity:0}30%{opacity:1}100%{transform:translateY(56px) scale(.5);opacity:0}}
+@keyframes breathe{50%{transform:scale(1.04)}}
+@keyframes land{from{transform:scale(.9);opacity:0}}
+@keyframes wave{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.12);opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  .working *,.working .orbits::after{animation:none!important;transition:none!important}
+  .sweep,.pull{display:none}
+}
+
+/* The fan from the popover */
+.fan-quick{display:flex;flex-direction:column;gap:8px}
+.fan-quick .acts{display:flex;align-items:center;gap:8px}
+.tile .acts{display:flex;gap:8px;margin-top:12px}
+.fan-now{display:flex;align-items:center;gap:12px}
+.rotor{flex:none;fill:var(--actink)}
+.rotor.on{animation:turn linear infinite}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.steps button,.notches button{border:0;background:none;cursor:pointer}
+.steps button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:64px;padding:8px 0 4px;border-radius:var(--r-sm);color:var(--ink2);font-size:12px;transition:background-color .15s,color .15s,transform .15s var(--out)}
+.steps button:active,.notches button:active{transform:scale(.97)}
+.steps .lvl{display:flex;align-items:flex-end;width:16px;height:32px}
+.steps .lvl i{width:100%;border-radius:4px;background:var(--line2);transition:background-color .2s var(--out)}
+.steps button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line2)}
+.steps button:is(.lit,[aria-checked=true]) .lvl i{background:var(--act)}
+.notches{display:flex;align-items:center;gap:4px}
+.notches>.n{margin-right:8px}
+.notches button{flex:1;display:flex;align-items:center;min-width:0;height:32px;padding:0}
+.notches i{width:100%;height:8px;border-radius:4px;background:var(--line2);transition:background-color .2s var(--out)}
+.notches .lit i{background:var(--act)}
+.notches .num{min-width:64px}
+@media(prefers-reduced-motion:reduce){.rotor.on{animation:none}}
