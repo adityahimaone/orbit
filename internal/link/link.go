@@ -86,6 +86,10 @@ type call struct {
 	// For the answer to a question of a run.
 	Ask      string `json:"ask"`
 	Decision string `json:"decision"`
+	// For the branches of a folder, and for its AGENTS.md.
+	Fetch   bool    `json:"fetch"`
+	Content *string `json:"content"`
+	Rev     string  `json:"rev"`
 	// For power.
 	Target string `json:"target"`
 	// For terminals.
@@ -261,6 +265,25 @@ func (c *Client) once(ctx context.Context) error {
 				work, cancel := context.WithTimeout(ctx, 20*time.Second)
 				defer cancel()
 				res, err := c.Runs.Files(work, m.Workspace)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
+		case m.Type == "branches" || m.Type == "agents":
+			go func() {
+				work, cancel := context.WithTimeout(ctx, 90*time.Second)
+				defer cancel()
+				var res map[string]any
+				var err error
+				if m.Type == "branches" {
+					res, err = c.Runs.Branches(work, m.Workspace, m.Fetch)
+				} else {
+					res, err = c.Runs.Agents(work, m.Workspace, m.Content, m.Rev)
+				}
 				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
 				if err != nil {
 					e := errFailed

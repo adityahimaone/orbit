@@ -21,7 +21,7 @@ const MAX_FILES = 5
 const MAX_FILE_BYTES = 1024 * 1024
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/
 
-export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number; usage: string; pushed_at: number; compare: string; progress: string }
+export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number; usage: string; pushed_at: number; compare: string; progress: string; base: string }
 
 const link = (reg: Registry, machine: string) => reg.env.LINK?.get(reg.env.LINK.idFromName(machine))
 
@@ -201,7 +201,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   // One card has one run at a time: an index refuses the second of two that start together.
   try {
     await reg.db.batch([
-      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, effort, permission, session, state, actor, created_at, prompt, resume) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?,?)").bind(id, key, machine, workspace, harness, model, effort, w.permission, session, actor, now, prompt, last ? 1 : 0),
+      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, effort, permission, session, state, actor, created_at, prompt, resume, base) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?,?,?)").bind(id, key, machine, workspace, harness, model, effort, w.permission, session, actor, now, prompt, last ? 1 : 0, c.base),
       reg.db.prepare("UPDATE cards SET status = 'in_progress', version = version + 1, updated_at = ? WHERE id = ?").bind(now, key),
       reg.db.prepare("INSERT INTO card_events (card_id, actor, kind, data, at) VALUES (?, ?, 'moved', json_object('from', ?, 'to', 'in_progress'), ?)").bind(key, actor, c.status, now),
     ])
@@ -209,7 +209,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     if (await busy(reg, key)) throw new HttpError(409, 'card_running')
     throw e
   }
-  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, model, effort, ...(await caps(reg.db, machine, harness)), files }))) {
+  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, from: c.base, model, effort, ...(await caps(reg.db, machine, harness)), files }))) {
     if (b.wait !== true) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
     else {
       await reg.db.prepare('UPDATE runs SET waiting = 1 WHERE id = ?').bind(id).run()
@@ -260,8 +260,33 @@ export async function questions(reg: Registry) {
   return { questions: results.map(({ question, interview, ...r }) => ({ ...r, interview: !!interview, question: JSON.parse(question) as Question })) }
 }
 
+/** Branches and AGENTS.md of a workspace, from the computer itself. */
+export async function onWorkspace(reg: Registry, machine: string, workspace: string, what: { type: 'branches' | 'agents'; fetch?: boolean; content?: string; rev?: string }) {
+  if (!(await targets(reg)).find((x) => x.id === machine)?.workspaces.some((w) => w.id === workspace)) throw new HttpError(409, 'not_offered')
+  const res = await link(reg, machine)?.fetch('https://link/git', { method: 'POST', body: JSON.stringify({ ...what, workspace }) })
+  const a = res ? await res.json<{ type: string; code?: string; result?: Record<string, unknown> }>() : { type: 'error', code: 'machine_offline', result: undefined }
+  if (a.type !== 'result') throw new HttpError(409, GIT_ERRORS.includes(a.code ?? '') ? a.code! : 'no_answer')
+  return a.result ?? {}
+}
+
+/** Writes AGENTS.md. `rev` is what the writer read, so that a newer text is not lost. */
+export async function saveAgents(reg: Registry, actor: string, machine: string, workspace: string, b: Record<string, unknown>) {
+  if (typeof b.content !== 'string' || b.content.length > 32 * 1024 || typeof b.rev !== 'string' || !/^[a-f0-9]{16}$/.test(b.rev)) throw new HttpError(400, 'invalid_input')
+  await record(reg.db, reg.now(), actor, 'kanban.agents.save', `${machine}/${workspace}`)
+  return onWorkspace(reg, machine, workspace, { type: 'agents', content: b.content, rev: b.rev })
+}
+
+/** Shows the worktree and the changes of a card on the computer that holds them. */
+async function open(reg: Registry, key: string) {
+  await card(reg, key)
+  const r = await lastRun(reg, key, "started_at > 0")
+  if (!r) throw new HttpError(409, 'no_run')
+  await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action: 'open', title: '' })
+}
+
 type Kept = { branch?: string; commit?: string; pushed?: boolean; compare?: string; push_error?: string }
 const PUSH_ERRORS = ['push_off', 'push_failed', 'no_remote']
+const GIT_ERRORS = ['machine_offline', 'no_answer', 'not_shared', 'fetch_failed', 'no_git', 'office_local', 'agents_unreadable', 'agents_too_long', 'agents_changed']
 
 async function onComputer(reg: Registry, machine: string, what: Record<string, unknown>) {
   const res = await link(reg, machine)?.fetch('https://link/review', { method: 'POST', body: JSON.stringify(what) })
@@ -282,7 +307,9 @@ async function pushed(reg: Registry, key: string, run: string, k: Kept) {
 /** Commits, or throws away, the changes of a card on the computer that holds them. */
 async function review(reg: Registry, key: string, action: 'approve' | 'discard', b: Record<string, unknown> = {}) {
   const c = await card(reg, key)
-  if (c.status !== 'review') throw new HttpError(409, 'move_not_allowed')
+  // Throwing away is also the way back from a run that failed, stalled or was stopped.
+  const rollback = action === 'discard' && ['backlog', 'todo', 'failed', 'blocked'].includes(c.status)
+  if (c.status !== 'review' && !rollback) throw new HttpError(409, 'move_not_allowed')
   if (await busy(reg, key)) throw new HttpError(409, 'card_running')
   const message = string(b.message ?? '', 2000)
   if (b.paths !== undefined && (!Array.isArray(b.paths) || b.paths.length > 1000 || !b.paths.every((p) => typeof p === 'string' && p.length <= 400))) throw new HttpError(400, 'invalid_input')
@@ -294,7 +321,10 @@ async function review(reg: Registry, key: string, action: 'approve' | 'discard',
     kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title, message, paths, push: action === 'approve' && b.push === true })
     await reg.db.prepare('UPDATE runs SET approved_at = ? WHERE id = ?').bind(reg.now(), r.id).run()
   }
-  await moveCard(reg, OWNER, key, { status: action === 'approve' ? 'done' : 'todo', version: c.version })
+  if (rollback) {
+    if (!r || r.approved_at) throw new HttpError(409, 'move_not_allowed')
+    await addComment(reg, 'orbit', key, `The changes on ${r.branch} were thrown away.`)
+  } else await moveCard(reg, OWNER, key, { status: action === 'approve' ? 'done' : 'todo', version: c.version })
   if (kept.commit) await addComment(reg, 'orbit', key, `Kept on branch ${String(kept.branch).slice(0, 100)}, commit ${String(kept.commit).slice(0, 12)}.`)
   if (r && kept.pushed) await pushed(reg, key, r.id, kept)
   return { push_error: PUSH_ERRORS.includes(kept.push_error ?? '') ? kept.push_error : undefined }
@@ -367,6 +397,8 @@ export const runReads: Read[] = [
   { path: /^questions$/, run: (reg) => questions(reg) },
   { path: /^workspaces$/, run: (reg) => workspaces(reg) },
   { path: /^skills$/, run: async (reg) => ({ skills: (await reg.db.prepare('SELECT name, description FROM skills WHERE enabled = 1 ORDER BY name').all()).results }) },
+  { path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/branches$/, run: (reg, [machine, workspace]) => onWorkspace(reg, machine, workspace, { type: 'branches' }) },
+  { path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/agents$/, run: (reg, [machine, workspace]) => onWorkspace(reg, machine, workspace, { type: 'agents' }) },
   { path: /^files$/, run: (reg, _, q) => files(reg, q.get('machine') ?? '', q.get('workspace') ?? '') },
   { path: /^harness$/, run: async (reg) => ({ machines: await computers(reg) }) },
   { path: new RegExp(`^cards/${CARD}/files/(\\d{1,12})$`), run: async (reg, [key, file]) => {
@@ -390,6 +422,11 @@ export const runWrites: Write[] = [
     return json({ ok: true })
   } },
   { method: 'PUT', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, run: async (reg, [machine, workspace], req) => { await savePrefs(reg, machine, workspace, await body(req, 4 * 1024)); return json({ ok: true }) } },
+  // Asks origin for what is new. It changes no file of the folder.
+  { method: 'POST', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/fetch$/, own: true, run: async (reg, [machine, workspace]) => json(await onWorkspace(reg, machine, workspace, { type: 'branches', fetch: true })) },
+  // Every harness reads these words, so writing them needs the passkey.
+  { method: 'PUT', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/agents$/, own: true, fresh: true, run: async (reg, [machine, workspace], req) => json(await saveAgents(reg, OWNER, machine, workspace, await body(req, 64 * 1024))) },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/open$`), own: true, run: async (reg, [key]) => { await open(reg, key); return json({ ok: true }) } },
   // Code runs on a computer of the owner, so this needs a new passkey login. Stopping does not.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => {
     const id = await startRun(reg, OWNER, key, await body(req, 64 * 1024))

@@ -7,7 +7,7 @@ export const MAX_TITLE = 200
 export const MAX_TEXT = 20_000
 export const MAX_LABEL = 30
 
-export type Draft = Target & { title: string; prompt: string; acceptance: string; due: string; labels: string[]; priority: string; mode: CardMode; skills: string[]; interview: boolean }
+export type Draft = Target & { title: string; prompt: string; acceptance: string; due: string; labels: string[]; priority: string; mode: CardMode; skills: string[]; interview: boolean; base: string }
 export type Field = 'title' | 'prompt' | 'acceptance' | 'labels' | 'target'
 export type Problem = 'empty' | 'long' | 'many' | 'noPlace' | 'gone' | 'off' | 'missing' | 'foreign'
 

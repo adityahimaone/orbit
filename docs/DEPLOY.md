@@ -477,6 +477,7 @@ A workspace can also say, each off by default:
 | --- | --- |
 | `"checks": ["go test ./..."]` | Up to 5 commands run after the harness, without a shell. Their result shows on the card. |
 | `"push": true` | An approved `sy/<card id>` branch may be pushed to `origin`, never the default branch, never with force. |
+| `"office": "local"` | A folder of office code. See below. |
 | `"ask": true` | Claude Code (with `default` or `accept-edits`) asks in Orbit before what it would be refused. A yes needs your passkey; no answer in 10 minutes is a no. |
 
 | `permission` | `claude` | `cmd` | `dsh` |
@@ -531,8 +532,27 @@ Safety:
 - Orbit's own variables and the secrets of shared servers are not passed on to the harness.
 - Output is kept on the computer until Orbit confirms it, so a lost connection loses nothing. A restart of `orbit-link` ends
   its runs; they show as cut off.
-- A folder with `fast-8` in its path or Git remote is refused. Another office clone looks like any folder, so do not list one.
+- A folder with `fast-8` in its path or Git remote is refused, unless it says `"office": "local"`. Another office clone looks
+  like any folder, so do not list one without it.
 - Agents of the MCP hub can start a run only with your approval for every call, and can not keep or answer one.
+
+**Office folders.** With `"office": "local"` Orbit is told only the card's state, the branch and file names, names of tools,
+how many lines changed and whether each check passed. What the harness says, the lines it changed, the commands it ran and
+`AGENTS.md` stay on the computer: the whole output is in `local/<folder>/<card>.log` next to the key of `orbit-link`, and
+**Open on the computer** on the card shows the worktree, the diff and that log. What you write on the card, and branch and
+file names, still go to Orbit. Only use it where your company allows coding agents on the code. `ask` does not go with it.
+
+**Branches.** A card can start from any branch of its folder. **Fetch from origin** asks the remote for new ones. The card
+still works on its own `sy/<card id>` branch, made from the one you picked.
+
+**AGENTS.md.** Under **Workspaces** you can edit the folder's `AGENTS.md` (not for an office folder), also through the
+`kanban_agents_read` and `kanban_agents_write` tools, which always ask. It is saved into the folder, not committed, and each
+run there gets it, Claude Code too.
+
+**Progress and stuck runs.** `claude`, `agy` and `dsh` get a tool server for the run with a `progress` tool, so the card
+shows their plan. A run that says nothing for `idle` minutes (15 by default, set in `runs`) is stopped as stuck and tried
+again like a failed one; halfway there the card says it has gone quiet. Command Code only speaks at its end, so this does not
+apply to it. **Throw away changes** on a card removes the worktree and branch of a run that went wrong.
 
 Where it works: made for a Mac or a Windows PC. The hardened systemd unit of a server can not write to your folders, so on
 the VPS run `orbit-link` as your own user instead if you want runs there. On Windows, Command Code is looked for as `cmdc`,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Draft, problems, titleOf } from './cardRules'
 
-const draft: Draft = { title: 'Fix it', prompt: '', acceptance: '', due: '', labels: [], priority: '0', mode: 'managed', skills: [], interview: false, machine: 'mac', workspace: 'orbit', harness: 'claude', model: '', effort: '' }
+const draft: Draft = { title: 'Fix it', prompt: '', acceptance: '', due: '', labels: [], priority: '0', mode: 'managed', skills: [], interview: false, base: '', machine: 'mac', workspace: 'orbit', harness: 'claude', model: '', effort: '' }
 const h = (id: string, model: string) => ({ id, version: '', models: [{ id: model, label: '' }], efforts: [] })
 const machines = [{ id: 'mac', name: 'Mac', online: true, off: ['cmd'], harnesses: [h('claude', 'opus'), h('cmd', 'qwen/x'), h('agy', 'gemini-4')], workspaces: [{ id: 'orbit', harness: ['claude', 'cmd', 'agy', 'dsh'], permission: 'full' }] }]
 

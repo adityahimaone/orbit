@@ -8,8 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func repo(t *testing.T) string {
@@ -199,7 +202,7 @@ func TestDeskShowsWorktrees(t *testing.T) {
 	dir := repo(t)
 	s := trees{dir: t.TempDir()}
 	card := "c_abcdefghijk"
-	w, _, err := s.open(context.Background(), Workspace{ID: "orbit", Path: dir}, card)
+	w, _, err := s.open(context.Background(), Workspace{ID: "orbit", Path: dir}, card, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,5 +230,134 @@ func TestDeskShowsWorktrees(t *testing.T) {
 		if m := ask(op, nil); m["code"] != "too_busy" {
 			t.Fatal(op, m)
 		}
+	}
+}
+
+func TestGoodBranch(t *testing.T) {
+	for _, ok := range []string{"main", "173-improvement-button-ui", "feat/x", "fix/a.b"} {
+		if !goodBranch(ok) {
+			t.Error("refused", ok)
+		}
+	}
+	for _, bad := range []string{"", "-x", "--upload-pack=x", "a..b", "a@{1}", "a b", "a//b", "a/", "x.lock", "../x"} {
+		if goodBranch(bad) {
+			t.Error("taken", bad)
+		}
+	}
+}
+
+func TestVeilKeepsCodeHere(t *testing.T) {
+	var got []Event
+	v := newVeil(filepath.Join(t.TempDir(), "x.log"))
+	defer v.close()
+	say := v.wrap(func(e Event) { got = append(got, e) })
+	say(Event{Kind: "text", Text: "SECRET words"})
+	say(Event{Kind: "tool", Tool: "Bash", Text: "grep SECRET file"})
+	say(Event{Kind: "tool", Tool: "Edit", Text: "src/button.tsx"})
+	say(Event{Kind: "plan", Steps: []Step{{Text: "change SECRET", State: "pending"}}})
+	say(Event{Kind: "check", Tool: "go test", Text: "SECRET output"})
+	say(Event{Kind: "diff", Text: "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@ func SECRET()\n-SECRET old\n+SECR"})
+	say(Event{Kind: "diff", Text: "ET new\n context SECRET\n--- SECRET\n"})
+	all := string(raw(got))
+	if strings.Contains(all, "SECR") {
+		t.Fatal("code got out:", all)
+	}
+	for _, want := range []string{"src/button.tsx", "diff --git a/x.ts", `+++ b/x.ts`, `\n-\n`, "Step 1"} {
+		if !strings.Contains(all, want) {
+			t.Error("missing", want, all)
+		}
+	}
+	end := veiled(Event{Kind: "done", OK: true, Text: "SECRET", Question: "SECRET?", Options: []string{"SECRET"}, Denied: []string{"rm SECRET"}})
+	if strings.Contains(string(raw(end)), "SECRET") || end.Question == "" {
+		t.Fatal(string(raw(end)))
+	}
+}
+
+func TestWatchEndsASilentRun(t *testing.T) {
+	var said []string
+	var mu sync.Mutex
+	ctx, stalled, _, done := watch(context.Background(), 100*time.Millisecond, func(e Event) { mu.Lock(); said = append(said, e.Code); mu.Unlock() })
+	defer done()
+	select {
+	case <-ctx.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("not ended")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !stalled() || !slices.Contains(said, "quiet") {
+		t.Fatal(stalled(), said)
+	}
+}
+
+func TestBranchesAndBase(t *testing.T) {
+	dir := t.TempDir()
+	g := git{}
+	sh := func(args ...string) string {
+		out, err := g.run(context.Background(), dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		if err != nil {
+			t.Skip("git:", err)
+		}
+		return strings.TrimSpace(out)
+	}
+	sh("init", "-q", "-b", "main")
+	sh("commit", "-q", "--allow-empty", "-m", "one")
+	sh("branch", "other")
+	sh("commit", "-q", "--allow-empty", "-m", "two")
+	r := &Runner{cfg: Runs{Workspaces: []Workspace{{ID: "w", Path: dir}}}, trees: trees{dir: t.TempDir(), git: g}}
+	out, err := r.Branches(context.Background(), "w", false)
+	if err != nil || len(out["branches"].([]Branch)) != 2 || out["current"] != "main" {
+		t.Fatal(out, err)
+	}
+	tr, _, err := r.trees.open(context.Background(), r.cfg.Workspaces[0], "c_AAAAAAAAAAA", "other")
+	if err != nil || tr.Base != sh("rev-parse", "other") {
+		t.Fatal(tr.Base, err)
+	}
+	if _, _, err := r.trees.open(context.Background(), r.cfg.Workspaces[0], "c_BBBBBBBBBBB", "missing"); err == nil {
+		t.Fatal("a missing branch was taken")
+	}
+}
+
+func TestAgentsFile(t *testing.T) {
+	dir := t.TempDir()
+	r := &Runner{cfg: Runs{Workspaces: []Workspace{{ID: "w", Path: dir}, {ID: "o", Path: dir, Office: "local"}}}}
+	ctx := context.Background()
+	got, err := r.Agents(ctx, "w", nil, "")
+	if err != nil || got["exists"] != false {
+		t.Fatal(got, err)
+	}
+	text := "rules\n"
+	if _, err := r.Agents(ctx, "w", &text, "wrong"); err == nil {
+		t.Fatal("wrote over a change")
+	}
+	if _, err := r.Agents(ctx, "w", &text, got["hash"].(string)); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, agentsName)); string(b) != text {
+		t.Fatal(string(b))
+	}
+	if _, err := r.Agents(ctx, "o", nil, ""); err == nil {
+		t.Fatal("office text was given out")
+	}
+	if p := withAgents("task", "dsh", dir, t.TempDir()); !strings.Contains(p, "rules") {
+		t.Fatal(p)
+	}
+}
+
+func TestOfficeFolderNeedsLocal(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.Mkdir(filepath.Join(dir, ".git"), 0o700)
+	_ = os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("url = https://git.fast-8.example/a.git"), 0o600)
+	w := Workspace{ID: "w", Path: dir, Harness: []string{"claude"}, Permission: "full"}
+	if w.check() == nil {
+		t.Fatal("office code taken without the flag")
+	}
+	w.Office = "local"
+	if err := w.check(); err != nil {
+		t.Fatal(err)
+	}
+	w.Ask = true
+	if w.check() == nil {
+		t.Fatal("ask sends commands out")
 	}
 }

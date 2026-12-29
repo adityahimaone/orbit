@@ -24,7 +24,9 @@ type Runs struct {
 	// Parallel is how many harnesses may work at once, 2 by default. More wait in a queue.
 	Parallel int `json:"parallel,omitempty"`
 	// Minutes ends a run that takes longer, 60 by default.
-	Minutes    int         `json:"minutes,omitempty"`
+	Minutes int `json:"minutes,omitempty"`
+	// Idle ends a run that says nothing for this many minutes, 15 by default.
+	Idle       int         `json:"idle,omitempty"`
 	Workspaces []Workspace `json:"workspaces"`
 }
 
@@ -42,7 +44,13 @@ type Workspace struct {
 	Push bool `json:"push,omitempty"`
 	// Ask lets Claude Code ask the owner in Orbit instead of being refused.
 	Ask bool `json:"ask,omitempty"`
+	// Office "local" allows a folder of office code. What the harness says and the lines it
+	// changes then stay on this computer: Orbit is told states and file names only.
+	Office string `json:"office,omitempty"`
 }
+
+// local says whether the code of this folder must not leave the computer.
+func (w Workspace) local() bool { return w.Office == "local" }
 
 var (
 	office    = regexp.MustCompile(`(?i)fast-?8|gadjian|hadirr|baktiku`)
@@ -61,8 +69,11 @@ func (r *Runs) check() error {
 	if r.Minutes == 0 {
 		r.Minutes = 60
 	}
-	if r.Parallel < 1 || r.Parallel > 8 || r.Minutes < 1 || r.Minutes > 360 {
-		return errors.New("parallel is 1 to 8 and minutes 1 to 360")
+	if r.Idle == 0 {
+		r.Idle = 15
+	}
+	if r.Parallel < 1 || r.Parallel > 8 || r.Minutes < 1 || r.Minutes > 360 || r.Idle < 1 || r.Idle > 360 {
+		return errors.New("parallel is 1 to 8, minutes and idle 1 to 360")
 	}
 	if len(r.Workspaces) == 0 || len(r.Workspaces) > 30 {
 		return errors.New("list 1 to 30 workspaces")
@@ -98,8 +109,17 @@ func (w Workspace) check() error {
 	}
 	// A clone of office code is refused also under another name.
 	remotes, _ := os.ReadFile(filepath.Join(clean, ".git", "config"))
-	if office.MatchString(w.ID+" "+clean) || office.Match(remotes) || forbidden.Match(remotes) {
-		return errors.New("office code is never worked on from Orbit")
+	if w.Office != "" && !w.local() {
+		return errors.New(`office is "local" or left out`)
+	}
+	if forbidden.Match(remotes) {
+		return errors.New("this folder is never worked on from Orbit")
+	}
+	if !w.local() && (office.MatchString(w.ID+" "+clean) || office.Match(remotes)) {
+		return errors.New(`office code is only worked on with "office": "local", where code stays on this computer`)
+	}
+	if w.local() && w.Ask {
+		return errors.New("ask sends commands to Orbit, which an office folder never does")
 	}
 	if st, err := os.Stat(clean); err != nil || !st.IsDir() {
 		return errors.New("there is no such folder")
@@ -129,8 +149,10 @@ type Spec struct {
 	Prompt    string `json:"prompt,omitempty"`
 	Session   string `json:"session,omitempty"`
 	Resume    bool   `json:"resume,omitempty"`
-	Model     string `json:"model,omitempty"`
-	Effort    string `json:"effort,omitempty"`
+	// Base is the branch the worktree of a new card starts from. The checkout's HEAD when empty.
+	Base   string `json:"from,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
 	// Limits the owner set in Orbit. They can only make a run shorter or cheaper.
 	Minutes int          `json:"minutes,omitempty"`
 	Turns   int          `json:"turns,omitempty"`
@@ -265,7 +287,7 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "ask": w.Ask})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "ask": w.Ask, "local": w.local(), "git": true})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -301,6 +323,7 @@ func (r *Runner) refuse(s Spec) string {
 		s.Model != "" && !modelRe.MatchString(s.Model),
 		s.Effort != "" && !slices.Contains(efforts[s.Harness], s.Effort),
 		s.Card != "" && !cardRe.MatchString(s.Card),
+		s.Base != "" && !goodBranch(s.Base),
 		strings.TrimSpace(s.Prompt) == "" || len(s.Prompt) > maxPrompt,
 		s.Minutes < 0 || s.Turns < 0 || s.Turns > 500 || s.Budget < 0 || s.Budget > 1000,
 		!goodFiles(s.Files):
@@ -376,7 +399,24 @@ func (r *Runner) work(ctx context.Context, u *run, w Workspace, key string) {
 		defer r.mu.Unlock()
 		r.emit(u, e)
 	}
-	end := r.perform(ctx, u.spec, w, say)
+	var v *veil
+	if w.local() {
+		// Everything is kept here first. Only what the veil lets through goes to Orbit.
+		v = newVeil(r.localLog(w.ID, u.spec))
+		defer v.close()
+		say = v.wrap(say)
+	}
+	idle := time.Duration(r.cfg.Idle) * time.Minute
+	if u.spec.Harness == "cmd" {
+		idle = 0 // Command Code says everything at its end.
+	}
+	ctx, stalled, beat, done := watch(ctx, idle, say)
+	defer done()
+	end := r.perform(ctx, u.spec, w, func(e Event) { beat(e); say(e) }, beat)
+	if v != nil {
+		v.keep(Event{Kind: "done", OK: end.OK, Code: end.Code, Text: end.Text, Question: end.Question, Options: end.Options, Denied: end.Denied})
+		end = veiled(end)
+	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -385,6 +425,8 @@ func (r *Runner) work(ctx context.Context, u *run, w Workspace, key string) {
 		end.OK, end.Code = false, "interrupted"
 	case u.stopped:
 		end.OK, end.Code = false, "stopped"
+	case stalled():
+		end.OK, end.Code = false, "stalled"
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		end.OK, end.Code = false, "timeout"
 	}
@@ -397,11 +439,11 @@ func (r *Runner) work(ctx context.Context, u *run, w Workspace, key string) {
 }
 
 // perform prepares the folder, runs the harness and reports what changed.
-func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Event)) Event {
+func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat func(Event)) Event {
 	dir, t, isRepo := w.Path, tree{}, false
 	if s.Card != "" {
 		var err error
-		if t, isRepo, err = r.trees.open(ctx, w, s.Card); err != nil {
+		if t, isRepo, err = r.trees.open(ctx, w, s.Card, s.Base); err != nil {
 			return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
 		}
 		if isRepo {
@@ -417,16 +459,32 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Even
 		s.Prompt += "\n\nFiles that belong to this task:\n" + strings.Join(names, "\n")
 		defer os.RemoveAll(filepath.Join(dir, attachDir))
 	}
-	var extra []string
-	if w.Ask && s.Harness == "claude" && (w.Permission == "default" || w.Permission == "accept-edits") {
-		g, err := r.openGate(ctx, s.ID, r.asker, say)
+	s.Prompt = withAgents(s.Prompt, s.Harness, w.Path, dir)
+	var extra, env []string
+	// Command Code takes no tool server for one run.
+	if s.Harness != "cmd" && len(r.asker) > 0 {
+		ask := w.Ask && s.Harness == "claude" && (w.Permission == "default" || w.Permission == "accept-edits")
+		g, err := r.openGate(ctx, s.ID, ask, say)
 		if err != nil {
 			return Event{Code: "failed", Text: cut(err.Error(), 500)}
 		}
 		defer r.closeGate(s.ID, g)
-		extra = []string{"--permission-prompt-tool", "mcp__orbit__approve", "--mcp-config", g.config}
+		args, vars, cleanup, ok := attachTools(s, w, g, dir, r.asker)
+		defer cleanup()
+		switch {
+		case ok:
+			extra, env = args, vars
+			s.Prompt += "\n\n" + tellProgress
+		case ask:
+			return Event{Code: "failed", Text: "the tool that asks you could not be set up"}
+		default:
+			say(Event{Kind: "note", Code: "no_progress_tool"})
+		}
 	}
-	end := execute(ctx, dir, w, s, r.strip, say, extra...)
+	work := context.WithValue(context.WithValue(ctx, heardKey{}, func() { beat(Event{}) }), envKey{}, env)
+	end := execute(work, dir, w, s, r.strip, say, extra...)
+	// The checks are the owner's own commands and may be long and silent.
+	beat(Event{Kind: "hold"})
 	// A harness that asks something is not done yet.
 	if end.OK && end.Question == "" {
 		for _, line := range w.Checks {
@@ -451,7 +509,7 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say func(Even
 
 // Verdict is what the owner says about the work of a card.
 type Verdict struct {
-	Action  string // approve, discard or push
+	Action  string // approve, discard, push or open
 	Title   string
 	Message string   // of the commit; Orbit's own when empty
 	Paths   []string // files to keep; all when nil
@@ -461,7 +519,7 @@ type Verdict struct {
 // Review keeps, drops or pushes the work of a card, when the owner has looked at it.
 func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) (map[string]any, error) {
 	w, ok := r.workspace(workspace)
-	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "discard" && v.Action != "push") {
+	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "discard" && v.Action != "push" && v.Action != "open") {
 		return nil, &Error{Code: "not_shared"}
 	}
 	r.mu.Lock()
@@ -489,6 +547,8 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 		return map[string]any{}, nil
 	case "push":
 		return r.push(ctx, w, card)
+	case "open":
+		return r.open(ctx, w, card)
 	}
 	message := strings.TrimSpace(cut(v.Message, 2000))
 	if message == "" {
@@ -496,6 +556,9 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 	}
 	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths)
 	if err != nil {
+		if w.local() {
+			return nil, &Error{Code: "server_failed"}
+		}
 		return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
 	}
 	out := map[string]any{"branch": branch, "commit": commit}
