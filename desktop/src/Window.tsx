@@ -9,11 +9,14 @@ import type { About, Near, PopTab, SetUp, Settings, View, Waiting } from './type
 import { Button, Chip, Choice, Dot, Icon, IconButton, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w, whyDown } from './words'
 
-const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'modules', 'touchbar', 'general'] as const
+import { DevPage } from './Dev'
+import { RulesPage } from './Rules'
+
+const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'modules', 'touchbar', 'general'] as const
 /** Pages about the computer itself. They are for a Mac. */
 const MAC: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans']
 type Page = (typeof PAGES)[number]
-const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
 
 type Shared = { view: View; about: About | null; reread: () => void }
@@ -26,8 +29,8 @@ export function Main({ view }: { view: View }) {
   const shared = { view, about, reread }
   // Once the computer is set up, the page is only listed while it is open.
   const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (!MAC.includes(p) || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
-  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), modules: Modules, touchbar: Touch, general: General }[page]
-  const label = (p: Page) => (MAC.includes(p) ? c()[p as 'mac'] : t[p as 'computer'])
+  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, modules: Modules, touchbar: Touch, general: General }[page]
+  const label = (p: Page) => (MAC.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
   return (
     <div className="main">
       <nav aria-label={t.settings}>
@@ -261,7 +264,7 @@ function useSettings({ view, reread }: Shared) {
   return { s: view.settings, save, error: doing.error && problem(doing.error) }
 }
 
-const MODULE_ICON: Record<string, IconName> = { monitor: 'pulse', care: 'shield', fans: 'sync', today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
+const MODULE_ICON: Record<string, IconName> = { monitor: 'pulse', care: 'shield', fans: 'sync', dev: 'code', rules: 'bell', today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
 
 function Modules(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p)
@@ -306,6 +309,7 @@ function Touch(p: Shared) {
 }
 
 const HOTKEYS = ['Ctrl+Alt+O', 'Ctrl+Alt+Space', 'CmdOrCtrl+Shift+Space', '']
+const COMMAND_KEYS = ['Ctrl+Alt+K', 'Ctrl+Alt+P', 'CmdOrCtrl+Shift+K', '']
 const HIDE = [60, 300, 900, 1800, 0]
 
 /** Which tabs the popover has, in which order. The first one opens. */
@@ -347,6 +351,7 @@ function General(p: Shared) {
       <div className="pad"><Trouble text={error || (auto.error && problem(auto.error))} />
         <Setting label={t.language}><Choice label={t.language} value={s.lang} options={[{ id: 'en', label: 'English' }, { id: 'id', label: 'Bahasa Indonesia' }]} onPick={(lang) => save({ lang })} /></Setting>
         <Setting label={t.theme}><Choice label={t.theme} value={s.theme} options={(['system', 'dark', 'light'] as const).map((id) => ({ id, label: t.themes[id] }))} onPick={(theme) => save({ theme })} /></Setting>
+        <Setting label={t.commandKey} note={t.commandNote}><Menu label={t.commandKey} value={key(s.command_key)} items={COMMAND_KEYS.map((k) => ({ label: key(k), on: k === s.command_key, run: () => save({ command_key: k }) }))} /></Setting>
         <Setting label={t.hotkey} note={t.hotkeyNote}><Menu label={t.hotkey} value={key(s.hotkey)} items={HOTKEYS.map((k) => ({ label: key(k), on: k === s.hotkey, run: () => save({ hotkey: k }) }))} /></Setting>
         <Setting label={t.selection} note={s.selection && a && !a.selection ? t.selectionAsk : t.selectionNote[a?.os ?? 'linux']}><Switch label={t.selection} on={s.selection} onChange={async (on) => { await save({ selection: on }); if (on) { await call('allow_selection').catch(() => {}); p.reread() } }} /></Setting>
         <Setting label={t.keep} note={t.keepNote}><Switch label={t.keep} on={s.keep} onChange={(keep) => save({ keep })} /></Setting>
@@ -354,6 +359,7 @@ function General(p: Shared) {
         {program(t.editorPick, a?.editors, s.editor, 'editor')}
         {program(t.terminalPick, a?.terminals, s.terminal, 'terminal')}
         <Tabs tabs={s.tabs} mac={mac} save={(tabs) => save({ tabs })} />
+        {mac && Object.entries(c().tiles).map(([id, name]) => <Setting key={id} label={name} note={c().widgets}><Switch label={name} on={!s.hidden_tiles.includes(id)} onChange={(on) => save({ hidden_tiles: on ? s.hidden_tiles.filter((x) => x !== id) : [...s.hidden_tiles, id] })} /></Setting>)}
         <Setting label={t.autostart} note={t.autostartNote}><Switch label={t.autostart} on={!!a?.autostart} onChange={async (on) => { await auto.run('auto', () => call('autostart', { on })); p.reread() }} /></Setting>
       </div>
     </>

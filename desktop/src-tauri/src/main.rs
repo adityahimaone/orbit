@@ -3,6 +3,7 @@
 mod care;
 mod commands;
 mod core;
+mod dev;
 mod engine;
 mod exit;
 mod focus;
@@ -46,16 +47,23 @@ pub fn set_hotkey(app: &AppHandle, core: &Core) -> Result<(), String> {
     let keys = app.global_shortcut();
     let _ = keys.unregister_all();
     let s = core.state().settings.clone();
-    if s.hotkey.is_empty() || !s.on("capture") {
-        return Ok(());
+    let mut done = Ok(());
+    if !s.command_key.is_empty() {
+        done = keys.on_shortcut(s.command_key.as_str(), |app, _, e| {
+            if e.state == ShortcutState::Pressed {
+                windows::command(app);
+            }
+        });
     }
-    keys.on_shortcut(s.hotkey.as_str(), |app, _, e| {
-        if e.state == ShortcutState::Pressed {
-            windows::capture_selection(app);
-        }
-    })
+    if !s.hotkey.is_empty() && s.on("capture") {
+        done = done.and(keys.on_shortcut(s.hotkey.as_str(), |app, _, e| {
+            if e.state == ShortcutState::Pressed {
+                windows::capture_selection(app);
+            }
+        }));
+    }
     // Another program has it.
-    .map_err(|_| "hotkey_taken".into())
+    done.map_err(|_| "hotkey_taken".into())
 }
 
 /// Looks for news in the background, and at the clock.
@@ -113,6 +121,7 @@ fn main() {
             let first = !file.exists();
             let vault = vault::File(file.with_file_name("kept.bin"));
             let core = Arc::new(Core::new(file, Box::new(vault), Box::new(link::ask)));
+            app.manage(dev::Shown::default());
             app.manage(core.clone());
             app.manage(windows::Places::default());
             app.manage(windows::Picked::default());

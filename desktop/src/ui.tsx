@@ -106,9 +106,9 @@ export const Check = ({ label, on, onChange, disabled }: { label: string; on: bo
   <button type="button" role="checkbox" aria-checked={on} aria-label={label} className="check" disabled={disabled} onClick={() => onChange(on !== true)}><span>{on === true ? <Icon name="check" size={14} /> : on === 'mixed' ? <i /> : null}</span></button>
 )
 
-export const Field = ({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint: string }) => {
+export const Field = ({ label, value, onChange, hint, ...rest }: { label: string; value: string; onChange: (v: string) => void; hint: string; 'aria-controls'?: string; 'aria-activedescendant'?: string }) => {
   const id = useId()
-  return <><label className="eyebrow" htmlFor={id}>{label}</label><input id={id} className="big" value={value} maxLength={200} placeholder={hint} autoFocus autoComplete="off" onChange={(e) => onChange(e.target.value)} /></>
+  return <><label className="eyebrow" htmlFor={id}>{label}</label><input id={id} className="big" value={value} maxLength={200} placeholder={hint} autoFocus autoComplete="off" {...rest} onChange={(e) => onChange(e.target.value)} /></>
 }
 
 /** One line of text. A secret is not shown and not remembered. */

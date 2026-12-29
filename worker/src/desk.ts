@@ -8,6 +8,7 @@ import { deny, pending } from './approvals.ts'
 import { record } from './audit.ts'
 import { poke } from './board-hub.ts'
 import { apps } from './modules/apps.ts'
+import { costs } from './modules/costs.ts'
 import { devices } from './modules/devices.ts'
 import { createCard, OWNER } from './modules/kanban.ts'
 import { decide, glance, timed, toCard } from './modules/today.ts'
@@ -85,6 +86,36 @@ async function state(reg: Registry, machine: string, access: string, a: Args) {
   }
 }
 
+type Spent = { tokens: number; cost: number }
+
+/** Tokens and cost of the coding assistants, summed over every computer. No names of computers, models or projects. */
+export function spending(hosts: { rows: { day: string; tool: string; input: number; cache_read: number; cache_write: number; output: number; cost: number }[] }[], today: string) {
+  const add = (to: Record<string, Spent>, key: string, tokens: number, cost: number) => {
+    const at = (to[key] ??= { tokens: 0, cost: 0 })
+    at.tokens += tokens
+    at.cost += cost
+  }
+  const days: Record<string, Spent> = {}, tools: Record<string, Spent> = {}
+  const since = new Date(Date.parse(`${today}T00:00:00Z`) - 29 * DAY * 1000).toISOString().slice(0, 10)
+  for (const r of hosts.flatMap((h) => h.rows)) {
+    if (r.day < since || r.day > today) continue
+    const tokens = r.input + r.cache_read + r.cache_write + r.output
+    add(days, r.day, tokens, r.cost)
+    add(tools, r.tool, tokens, r.cost)
+  }
+  return {
+    days: Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, ...v })),
+    tools: Object.entries(tools).sort(([, a], [, b]) => b.cost - a.cost || b.tokens - a.tokens).slice(0, 8).map(([tool, v]) => ({ tool, ...v })),
+  }
+}
+
+async function usagePart(reg: Registry) {
+  await need(reg, 'costs')
+  const all = await costs.read!(reg) as { average: Record<string, number>; computers: Parameters<typeof spending>[0] }
+  const today = new Date(reg.now() * 1000).toISOString().slice(0, 10)
+  return { today, ...spending(all.computers, today), monthly: all.average }
+}
+
 type Answer = { options: string[]; words: string }
 
 /** One answer of the app: options that were offered, and own words. */
@@ -140,6 +171,7 @@ export async function desk(reg: Registry, machine: string, m: Record<string, unk
     if (await reg.paused()) throw new HttpError(403, 'agents_paused')
     const args = (m.args && typeof m.args === 'object' ? m.args : {}) as Args
     if (m.op === 'state') return { ok: true, result: await state(reg, machine, row.desk, args) }
+    if (m.op === 'usage') return { ok: true, result: await usagePart(reg) }
     const w = Object.hasOwn(writes, String(m.op)) ? writes[String(m.op)] : undefined
     if (!w) throw invalid()
     if (row.desk !== 'write' && row.desk !== 'words') throw new HttpError(403, 'desk_read_only')

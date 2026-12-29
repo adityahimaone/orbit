@@ -11,6 +11,8 @@ pub struct Settings {
     pub theme: Theme,
     /// Empty: no key.
     pub hotkey: String,
+    /// The key for the command bar. Empty: no key.
+    pub command_key: String,
     /// Seconds without input after which titles are hidden. 0: never.
     pub hide_after: u64,
     pub off: Vec<String>,
@@ -36,6 +38,9 @@ pub struct Settings {
     pub doubles_in: Vec<String>,
     /// The tabs of the popover that are shown, in this order. The first one opens.
     pub tabs: Vec<Tab>,
+    pub rules: Vec<Rule>,
+    /// Widgets of the Mac tab that are not shown.
+    pub hidden_tiles: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -45,6 +50,37 @@ pub enum Tab {
     Today,
     Hub,
 }
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    Agent,
+    Battery,
+    Hot,
+    Disk,
+    Meeting,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Then {
+    Quiet,
+    Balanced,
+    Cool,
+    Awake,
+    Hush,
+    Tell,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct Rule {
+    pub when: When,
+    pub then: Then,
+    pub on: bool,
+}
+
+pub const RULES: usize = 20;
+pub const TILES: [&str; 5] = ["readings", "memory", "network", "disk", "fan"];
 
 pub const TABS: [Tab; 3] = [Tab::Mac, Tab::Today, Tab::Hub];
 
@@ -112,6 +148,7 @@ pub enum Theme {
 }
 
 pub const HOTKEYS: [&str; 4] = ["Ctrl+Alt+O", "Ctrl+Alt+Space", "CmdOrCtrl+Shift+Space", ""];
+pub const COMMAND_KEYS: [&str; 4] = ["Ctrl+Alt+K", "Ctrl+Alt+P", "CmdOrCtrl+Shift+K", ""];
 pub const HIDE: [u64; 5] = [60, 300, 900, 1800, 0];
 
 impl Default for Settings {
@@ -120,6 +157,7 @@ impl Default for Settings {
             lang: Lang::En,
             theme: Theme::System,
             hotkey: HOTKEYS[0].into(),
+            command_key: COMMAND_KEYS[0].into(),
             hide_after: 300,
             off: vec![],
             editor: String::new(),
@@ -135,6 +173,8 @@ impl Default for Settings {
             fan: Fan::default(),
             doubles_in: vec!["Downloads".into()],
             tabs: TABS.to_vec(),
+            rules: vec![],
+            hidden_tiles: vec![],
         }
     }
 }
@@ -165,6 +205,9 @@ impl Settings {
         if !HOTKEYS.contains(&self.hotkey.as_str()) {
             self.hotkey = d.hotkey;
         }
+        if !COMMAND_KEYS.contains(&self.command_key.as_str()) {
+            self.command_key = d.command_key;
+        }
         if !HIDE.contains(&self.hide_after) {
             self.hide_after = d.hide_after;
         }
@@ -188,6 +231,10 @@ impl Settings {
         self.doubles_in.retain(|f| DOUBLES.contains(&f.as_str()));
         self.doubles_in.sort();
         self.doubles_in.dedup();
+        self.rules.truncate(RULES);
+        self.hidden_tiles.retain(|t| TILES.contains(&t.as_str()));
+        self.hidden_tiles.sort();
+        self.hidden_tiles.dedup();
         let mut had = vec![];
         self.tabs.retain(|t| {
             !had.contains(t) && {

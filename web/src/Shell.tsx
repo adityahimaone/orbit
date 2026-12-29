@@ -67,6 +67,10 @@ export function Shell({ url, go, auth, reloadAuth, children }: { url: string; go
 
   const count = (module?: string, also?: string) => (module ? openCount((attention.data ?? []).filter((i) => i.module === module || i.module === also)) : 0)
   const open = notices?.actionable ?? 0
+  // The number on the icon of the installed app is the one of the bell.
+  useEffect(() => {
+    if (notices) void (open ? navigator.setAppBadge?.(open) : navigator.clearAppBadge?.())?.catch(() => {})
+  }, [open, !!notices])
   const out = auth.has_pin ? t('nav.lockNow') : t('nav.signOut')
   const onLock = () => { void lock(auth.has_pin, reloadAuth) }
   const live = online && !attention.error

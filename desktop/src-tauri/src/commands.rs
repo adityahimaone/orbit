@@ -23,6 +23,9 @@ pub struct Asking(pub AtomicBool);
 pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         view,
+        crate::dev::dev_about,
+        crate::dev::dev_stop,
+        crate::dev::dev_usage,
         look,
         act,
         settle,
@@ -136,7 +139,7 @@ fn save(app: AppHandle, core: Kept, settings: Settings) -> Done {
     app.state::<crate::machine::Machine>().kick();
     let now = core.state().settings.clone();
     let mut done = Ok(());
-    if (&before.hotkey, before.on("capture")) != (&now.hotkey, now.on("capture")) {
+    if (&before.hotkey, &before.command_key, before.on("capture")) != (&now.hotkey, &now.command_key, now.on("capture")) {
         done = crate::set_hotkey(&app, &core);
     }
     show(&app);

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { desk } from '../src/desk.ts'
+import { desk, spending } from '../src/desk.ts'
 import { LinkHub } from '../src/link.ts'
 import { Registry } from '../src/registry.ts'
 import { modules } from '../src/app.ts'
@@ -223,4 +223,21 @@ it('Emergency takes the access of every computer', async () => {
   await h.login(key)
   await h.call('POST', '/api/emergency')
   expect((await h.db.prepare("SELECT desk FROM machines WHERE id = 'mac'").first<{ desk: string }>())!.desk).toBe('')
+})
+
+describe('what the assistants used', () => {
+  it('sums every computer for the last 30 days, without names of computers or models', async () => {
+    const row = (day: string, tool: string, cost: number) => ({ day, tool, model: 'secret-model', input: 1, cache_read: 2, cache_write: 3, output: 4, cost })
+    expect(spending([{ rows: [row('2026-12-29', 'claude', 2), row('2026-11-29', 'claude', 9)] }, { rows: [row('2026-12-29', 'codex', 5), row('2026-12-28', 'claude', 1)] }], '2026-12-29')).toEqual({
+      days: [{ day: '2026-12-28', tokens: 10, cost: 1 }, { day: '2026-12-29', tokens: 20, cost: 7 }],
+      tools: [{ tool: 'codex', tokens: 10, cost: 5 }, { tool: 'claude', tokens: 20, cost: 3 }],
+    })
+    await allow('read')
+    await h.db.prepare("DELETE FROM meta WHERE key = 'paused'").run()
+    expect(await ask('usage')).toMatchObject({ ok: true })
+    expect((await ask('usage')).result).toMatchObject({ days: [], tools: [], monthly: {} })
+    await h.call('PUT', '/api/modules/costs', { enabled: false })
+    expect(await code('usage')).toBe('module_off')
+    await h.call('PUT', '/api/modules/costs', { enabled: true })
+  })
 })

@@ -77,6 +77,20 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
   The download has to match `SHA256SUMS` of the same release. That protects against a broken download, not against someone who can
   publish releases in this repository.
 
+The **command bar** (`Ctrl+Alt+K`, another key or none in General; also in the icon's menu) is a small window with a
+search field: a new card, scan for junk, the fan modes, the pages of the app and of Orbit on the web. Text that fits no
+entry can be saved as a card. It goes away with Esc or a click elsewhere.
+
+**Developer** (a page of the window): AI tokens and cost of every computer for today and 30 days with the monthly
+subscriptions (from Orbit, without names of computers, models or projects; needs the Costs module and access for this
+computer), and on a Mac the listening ports, each with Stop, and the running containers.
+
+**Rules**: when an agent works here, on battery, at 85 °C, under 10 GB of disk or around a meeting, then set the fan
+(Cool, Balanced or Quiet), keep awake, hold notifications or tell. The fan rules of the page Fan come first. None
+exists until you add one.
+
+The widgets of the Mac tab can be hidden one by one in General.
+
 ## Modules
 
 A module is one file in `desktop/src-tauri/src/modules/` with what it says in the status bar, its keys on the Touch Bar and
@@ -103,7 +117,7 @@ pnpm tauri dev           # the app
 pnpm test && (cd src-tauri && cargo clippy --all-targets && cargo test)
 ```
 
-`?w=` is `popover`, `capture` or `main`. `src/mock.ts` lists the other switches. `ORBIT_LINK_DESK` names another socket file.
+`?w=` is `popover`, `capture`, `command` or `main`. `src/mock.ts` lists the other switches. `ORBIT_LINK_DESK` names another socket file.
 
 ## Releases
 

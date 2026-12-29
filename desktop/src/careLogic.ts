@@ -52,3 +52,31 @@ export const notches = (min: number, max: number, count = 8) => Array.from({ len
 
 /** The notch that a speed stands on, or the closest one. */
 export const notch = (rpm: number, all: number[]) => all.reduce((best, v, i) => (Math.abs(v - rpm) < Math.abs(all[best] - rpm) ? i : best), 0)
+
+export type Box = { x: number; y: number; w: number; h: number }
+
+/** A squarified treemap: a box per value, biggest first, with areas in their shares and shapes close to squares. */
+export function treemap(values: number[], w: number, h: number): Box[] {
+  const total = values.reduce((n, v) => n + v, 0)
+  if (!total) return []
+  const areas = values.map((v) => (v / total) * w * h)
+  const out: Box[] = []
+  let x = 0, y = 0, width = w, height = h, at = 0
+  while (at < areas.length) {
+    // A row runs along the shorter side and grows while its boxes get squarer.
+    const side = Math.min(width, height)
+    const worst = (row: number[]) => { const sum = row.reduce((n, v) => n + v, 0); return Math.max(...row.map((a) => Math.max((side * side * a) / (sum * sum), (sum * sum) / (side * side * a)))) }
+    let end = at + 1
+    while (end < areas.length && areas[end] > 0 && worst(areas.slice(at, end + 1)) <= worst(areas.slice(at, end))) end++
+    const row = areas.slice(at, end), sum = row.reduce((n, v) => n + v, 0), thick = side ? sum / side : 0
+    let along = 0
+    for (const a of row) {
+      const long = thick ? a / thick : 0
+      out.push(width >= height ? { x, y: y + along, w: thick, h: long } : { x: x + along, y, w: long, h: thick })
+      along += long
+    }
+    if (width >= height) { x += thick; width -= thick } else { y += thick; height -= thick }
+    at = end
+  }
+  return out
+}

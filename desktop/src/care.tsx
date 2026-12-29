@@ -1,6 +1,6 @@
 // The pages about the computer itself: the tab in the popover and the pages of the window.
 import { type ReactNode, useEffect, useState } from 'react'
-import { byRule, bend, line, notch, notches, picked, share, short, size, step, thin } from './careLogic'
+import { byRule, bend, line, notch, notches, picked, share, short, size, step, thin, treemap } from './careLogic'
 import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, StartupItem } from './careTypes'
 import { c, trouble } from './careWords'
 import { call, on, put, tell, useDoing, useKept } from './api'
@@ -33,8 +33,27 @@ const percent = (n: number | undefined) => (n === undefined ? c().unknown : `${M
 
 const Meter = ({ value, tone = '' }: { value: number; tone?: string }) => <div className={`meter ${tone}`} aria-hidden="true"><i style={{ transform: `scaleX(${value / 100})` }} /></div>
 
-const Spark = ({ series, label }: { series: { values: number[]; tone: string }[]; label: string }) => (
-  <svg className="spark" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label}>
+/** The same folder as a picture: a box as big as what it holds. The list below says it in words. */
+function TreeMap({ nodes, open }: { nodes: DiskMap['nodes']; open: (path: string) => void }) {
+  const shown = nodes.filter((n) => n.size > 0).slice(0, 16)
+  const boxes = treemap(shown.map((n) => n.size), 16, 9)
+  if (shown.length < 2) return null
+  return (
+    <div className="treemap">
+      {shown.map((n, i) => {
+        const b = boxes[i]
+        return (
+          <button key={n.path} type="button" className={n.folder ? 'folder' : ''} disabled={!n.folder} aria-label={`${n.name}, ${size(n.size)}`} style={{ left: `${(b.x / 16) * 100}%`, top: `${(b.y / 9) * 100}%`, width: `${(b.w / 16) * 100}%`, height: `${(b.h / 9) * 100}%` }} onClick={() => open(n.path)}>
+            {b.w > 2 && b.h > 1.2 && <><span className="cut">{n.name}</span><span className="num">{size(n.size)}</span></>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+const Spark = ({ series, label, small }: { series: { values: number[]; tone: string }[]; label: string; small?: boolean }) => (
+  <svg className={small ? 'spark small' : 'spark'} viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label}>
     {series.map((s) => <polyline key={s.tone} className={s.tone} points={line(s.values)} />)}
   </svg>
 )
@@ -51,30 +70,33 @@ export function MacTab({ view }: { view: View }) {
   const { now } = mac, fan = now.fans[0]
   const mem = now.mem ? share(now.mem.used, now.mem.total) : 0
   const disk = now.disk ? share(now.disk.total - now.disk.free, now.disk.total) : 0
+  const shows = (id: string) => !view.settings.hidden_tiles.includes(id)
+  const trend = (label: string, values: number[], tone: string) => values.length > 1 && <Spark small label={`${label}, ${t.lastMinutes}`} series={[{ values, tone }]} />
   return (
     <div className="mac-tiles">
-      <div className="tile tall">
-        <Reading label={t.cpu} value={percent(now.cpu?.total)} />
+      {shows('readings') && <div className="tile tall">
+        <div><Reading label={t.cpu} value={percent(now.cpu?.total)} />{trend(t.cpu, thin(mac.recent, 'cpu'), 'act')}</div>
         <Reading label={t.temp} value={degrees(now.cpu_temp)} />
         <Reading label={t.fan} value={fan ? t.rpm(fan.rpm) : t.noFan} note={fan ? t.modes[view.settings.fan.mode] : undefined} />
-      </div>
-      <div className="tile">
+      </div>}
+      {shows('memory') && <div className="tile">
         <Reading label={t.ram} value={now.mem ? size(now.mem.used) : t.unknown} note={now.mem ? t.pressure[now.mem.pressure] : undefined} />
         <Meter value={mem} tone={now.mem?.pressure === 'critical' ? 'dng' : now.mem?.pressure === 'warning' ? 'wrn' : ''} />
-      </div>
-      <div className="tile">
+        {trend(t.ram, thin(mac.recent, 'mem'), 'ok')}
+      </div>}
+      {shows('network') && <div className="tile">
         <Reading label={t.network} value={now.net ? `↑ ${t.perSecond(size(now.net.up))}` : t.unknown} />
         <div className="big-num">{now.net ? `↓ ${t.perSecond(size(now.net.down))}` : ''}</div>
-      </div>
-      <div className="tile wide">
+      </div>}
+      {shows('disk') && <div className="tile wide">
         <Reading label={t.disk} value={now.disk ? t.free(size(now.disk.free)) : t.unknown} note={now.disk ? t.of(size(now.disk.total - now.disk.free), size(now.disk.total)) : undefined} />
         <Meter value={disk} tone={tone(disk)} />
         <div className="acts">
           <Button small tone="primary" icon="search" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })}>{t.scan}</Button>
           <Button small onClick={() => tell('window', { page: 'mac' })}>{t.openDetails}</Button>
         </div>
-      </div>
-      {fan && !view.settings.off.includes('fans') && <FanQuick view={view} fan={fan} temp={now.cpu_temp} helper={mac.helper} />}
+      </div>}
+      {fan && shows('fan') && !view.settings.off.includes('fans') && <FanQuick view={view} fan={fan} temp={now.cpu_temp} helper={mac.helper} />}
     </div>
   )
 }
@@ -130,7 +152,7 @@ const Reading = ({ label, value, note }: { label: string; value: string; note?: 
 
 type Page = { view: View; save: (part: Partial<Settings>) => void; error: string }
 
-const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
+export const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
 const Line = ({ label, note, children }: { label: string; note?: ReactNode; children?: ReactNode }) => <div className="module"><div className="words"><div className="t">{label}</div>{note && <div className="n">{note}</div>}</div>{children}</div>
 const Sub = ({ children }: { children: ReactNode }) => <h2 className="sub">{children}</h2>
 
@@ -348,6 +370,7 @@ export function FilesPage({ view, save }: Page) {
         {!looking.busy && tab === 'map' && map && (
           <>
             <Line label={map.at === map.home ? t.home : short(map.at)}>{map.at !== map.home && <Button small icon="left" onClick={() => find(map.at.slice(0, map.at.lastIndexOf('/')))}>{t.up}</Button>}</Line>
+            <TreeMap nodes={map.nodes} open={(path) => find(path)} />
             {map.nodes.slice(0, 100).map((n) => (
               <div className="module" key={n.path}>
                 <Icon name={n.folder ? 'board' : 'log'} />

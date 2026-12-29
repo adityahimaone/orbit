@@ -163,9 +163,18 @@ impl Fans {
             let s = core.state();
             (s.settings.fan.clone(), s.settings.on("fans"), s.link["runs"].as_array().is_some_and(|r| !r.is_empty()))
         };
-        let on_battery = lock(&machine.live).now.battery.as_ref().is_some_and(|b| !b.plugged);
+        let (on_battery, temp, free) = {
+            let now = &lock(&machine.live).now;
+            (now.battery.as_ref().is_some_and(|b| !b.plugged), now.cpu_temp, now.disk.as_ref().map(|d| d.free))
+        };
+        core.rule(temp, free, on_battery);
+        let ruled = core.state().ruled.fan;
         let resting = set.mode == FanMode::Auto && clock() < self.rest;
-        let mode = if on && !resting { fans::mode(&set, works, on_battery) } else { FanMode::Auto };
+        let mut mode = if on && !resting { fans::mode(&set, works, on_battery) } else { FanMode::Auto };
+        // The fan rules of its own page come first.
+        if on && !resting && mode == FanMode::Auto {
+            mode = ruled.unwrap_or(FanMode::Auto);
+        }
         let want = fans::want(&set, mode);
         if want == Want::Auto {
             self.until = None;

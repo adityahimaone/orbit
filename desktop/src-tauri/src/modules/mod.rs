@@ -5,6 +5,7 @@
 pub mod awake;
 mod capture;
 mod care;
+mod dev;
 mod exit;
 pub mod fans;
 mod focus;
@@ -13,6 +14,7 @@ mod link;
 mod monitor;
 mod notify;
 mod open;
+pub mod rules;
 pub mod today;
 mod touchbar;
 mod updates;
@@ -72,6 +74,8 @@ pub const MODULES: &[Module] = &[
     monitor::MODULE,
     care::MODULE,
     fans::MODULE,
+    dev::MODULE,
+    rules::MODULE,
 ];
 
 /// How far the app gets right now.

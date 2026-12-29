@@ -54,6 +54,8 @@ pub struct State {
     last: u64,
     let_sleep: bool,
     pub awake: bool,
+    /// What the rules that hold now ask for.
+    pub ruled: modules::rules::Effects,
     pub closed: Vec<String>,
     pub on_hub: bool,
     pub looking: bool,
@@ -176,7 +178,7 @@ impl Core {
         (self.ask)(op, args)
     }
 
-    fn orbit(&self, op: &str, args: Value) -> Result<Value, String> {
+    pub(crate) fn orbit(&self, op: &str, args: Value) -> Result<Value, String> {
         (self.ask)("orbit", json!({ "op": op, "args": args }))
     }
 
@@ -401,8 +403,20 @@ impl Core {
         if runs == 0 {
             s.let_sleep = false; // that was for the runs that have ended
         }
-        s.awake = awake::wanted(s.settings.on("awake"), s.let_sleep, runs, battery);
+        // A rule keeps it awake without a run, but not against a low battery.
+        let low = battery.is_some_and(|(left, draining)| draining && left < awake::LOW);
+        s.awake = awake::wanted(s.settings.on("awake"), s.let_sleep, runs, battery) || (s.ruled.awake && !low);
         s.awake
+    }
+
+    /// Looks which rules hold, with what the computer says now.
+    pub fn rule(&self, temp: Option<f32>, free: Option<u64>, battery: bool) {
+        let mut s = self.state();
+        let now = clock();
+        let meeting = s.snapshot.iter().filter_map(|x| x.today.as_ref()).flat_map(|t| &t.events).any(|e| modules::rules::meets(e.from, e.to, now));
+        let agent = s.link["runs"].as_array().is_some_and(|r| !r.is_empty());
+        let facts = modules::rules::Facts { agent, battery, temp, free, meeting };
+        s.ruled = if s.settings.on("rules") { modules::rules::effects(&s.settings.rules, &facts) } else { Default::default() };
     }
 
     pub fn let_sleep(&self, on: bool) {
