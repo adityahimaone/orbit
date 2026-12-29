@@ -1785,3 +1785,6 @@ button.treerow{justify-content:flex-start}
   .topo-detail{max-height:45%}
 }
 @media(max-width:560px){.widget.h3[data-w=topology]{grid-row:span 3}}
+
+/* Browser */
+.accounts { display: grid; gap: var(--sp-3); justify-items: start; }

@@ -4,6 +4,7 @@ import i18next from 'i18next'
 import { useSyncExternalStore } from 'react'
 import en from './en'
 import type bell from './bell.en'
+import type browser from './browser.en'
 import type context from './context.en'
 import type costs from './costs.en'
 import type db from './db.en'
@@ -27,7 +28,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof context, 'context'> & Pick<typeof costs, 'costs'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof office, 'office'> & Pick<typeof push, 'push'> & Pick<typeof security, 'security'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
+export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof browser, 'browser'> & Pick<typeof context, 'context'> & Pick<typeof costs, 'costs'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof office, 'office'> & Pick<typeof push, 'push'> & Pick<typeof security, 'security'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -50,6 +51,7 @@ const parts = {
   pages: { en: () => import('./pages.en').then((m) => m.default), id: () => import('./pages.id').then((m) => m.default) },
   settings: { en: () => import('./settings.en').then((m) => ({ settings: m.default })), id: () => import('./settings.id').then((m) => ({ settings: m.default })) },
   t3: { en: () => import('./t3.en').then((m) => m.default), id: () => import('./t3.id').then((m) => m.default) },
+  browser: { en: () => import('./browser.en').then((m) => m.default), id: () => import('./browser.id').then((m) => m.default) },
   jev: { en: () => import('./jev.en').then((m) => m.default), id: () => import('./jev.id').then((m) => m.default) },
   mail: { en: () => import('./mail.en').then((m) => m.default), id: () => import('./mail.id').then((m) => m.default) },
   context: { en: () => import('./context.en').then((m) => m.default), id: () => import('./context.id').then((m) => m.default) },
@@ -78,6 +80,8 @@ export const pageWords = () => words('pages')
 export const settingsWords = () => words('settings')
 /** The same for `t3.*`. */
 export const t3Words = () => words('t3')
+/** The same for `browser.*`. */
+export const browserWords = () => words('browser')
 /** The same for `jev.*`. */
 export const jevWords = () => words('jev')
 /** The same for `costs.*`. */

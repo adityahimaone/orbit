@@ -855,3 +855,10 @@ lock the account.
 
 Taiga has no read-only account token, so the connector signs in with your password. It only reads, but the Keychain entry is
 full access to that account.
+
+## Browser for agents (orbit-browser)
+
+The browser itself is the separate, private repository `orbit-browser`. Its README sets it up on a computer with
+Docker. That computer's Orbit Link then shares it as the MCP server `browser`, and the Browser page appears once
+Orbit has read its tools. In the MCP hub set the rule `browser/owner_*` to **ask**: those tools change what agents
+may reach. `public_url` decides where the live view opens. With the default it opens only on that computer.
