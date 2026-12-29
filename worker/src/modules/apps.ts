@@ -55,6 +55,9 @@ const sources = (env: Env) => (env.ORBIT_CF_ANALYTICS_TOKEN ? [probes, services,
 
 const parse = (r: Record<string, unknown>) => ({ ...r, expect: JSON.parse(r.expect as string), enabled: !!r.enabled }) as unknown as Monitor
 const monitorsSQL = 'SELECT * FROM monitors ORDER BY position, name'
+const monitorRows = (reg: Registry) => reg.memo('monitors', async () => (await reg.db.prepare(monitorsSQL).all<Record<string, unknown>>()).results)
+/** Read by the alerts, the page and the desktop app; the same rows within one request. */
+const usedNow = (reg: Registry) => reg.memo('usage-recent', () => recent(reg.db, reg.now()))
 const covers = (w: Window, id: string) => w.monitor === '*' || w.monitor === id
 
 const unitOk = (u: Unit) => u.active === 'active' || u.active === 'reloading'
@@ -228,7 +231,7 @@ async function view(reg: Registry) {
     addMinute(perDay.get(day)!, r.data)
   }
   const unit = (name: string | null) => c.report.units.find((u) => u.name === name)
-  const used = await recent(reg.db, now)
+  const used = await usedNow(reg)
   const slo = await reg.setting(target)
   const cf = await cloudflareData(reg)
   const monitors = rows.results.map(parse).map((m) => {
@@ -271,6 +274,18 @@ async function view(reg: Registry) {
     max_monitors: MAX_MONITORS,
     slow_ms: await reg.setting(slow),
     workers: cf.workers.map((w) => w.name),
+    sources: c.sources,
+  }
+}
+
+/** States and certificates for the desktop app, without the history the page draws. */
+export async function glance(reg: Registry) {
+  const [c, cf, rows] = await Promise.all([current(reg), cloudflareData(reg), monitorRows(reg)])
+  return {
+    monitors: rows.map(parse).map((m) => ({
+      name: m.name, state: (m.enabled ? c.live[m.id]?.state ?? 'unknown' : 'paused') as AppState,
+      cert_expires: cf.hosts.find((h) => h.name === new URL(m.url).hostname)?.cert_expires || null,
+    })),
     sources: c.sources,
   }
 }
@@ -465,7 +480,7 @@ const MB = 2 ** 20
 async function resources(reg: Registry, monitors: Monitor[], reportLive: boolean, add: (key: string, severity: Item['severity'], code: string, params: Item['params']) => void) {
   const on = monitors.filter((m) => m.enabled)
   if (reportLive) {
-    const used = await recent(reg.db, reg.now())
+    const used = await usedNow(reg)
     const mem = await reg.setting(memLimit), cpu = await reg.setting(cpuLimit)
     for (const m of on) {
       const now = m.unit ? used.now[m.unit] : undefined
@@ -490,7 +505,7 @@ async function resources(reg: Registry, monitors: Monitor[], reportLive: boolean
 
 async function attention(reg: Registry) {
   const c = await current(reg)
-  const monitors = (await reg.db.prepare(monitorsSQL).all<Record<string, unknown>>()).results.map(parse)
+  const monitors = (await monitorRows(reg)).map(parse)
   const out: Item[] = []
   const item = (key: string, severity: Item['severity'], code: string, params: Item['params'], detail?: string) => out.push({ key: `apps:${key}`, module: 'apps', severity, code, params, detail })
   const gone = monitors.filter((m) => m.enabled && c.live[m.id]?.state === 'down' && c.live[m.id].cause === 'vps')

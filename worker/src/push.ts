@@ -109,11 +109,8 @@ async function broken(reg: Registry, since: number, quiet: boolean, lang: 'en' |
   const which = await reg.setting(problems)
   if (which === 'off') return []
   const settle = await reg.setting(wait)
-  const [seen, mutes] = await reg.db.batch<any>([
-    reg.db.prepare('SELECT key, first_seen FROM attention WHERE resolved_at IS NULL'),
-    reg.db.prepare('SELECT module, code FROM notice_mutes'),
-  ])
-  const first = new Map((seen.results as { key: string; first_seen: number }[]).map((r) => [r.key, r.first_seen]))
+  const first = await reg.firstSeen()
+  const mutes = await reg.db.prepare('SELECT module, code FROM notice_mutes').all()
   const muted = new Set((mutes.results as { module: string; code: string }[]).map((r) => `${r.module}/${r.code}`))
   const out = []
   for (const i of await reg.open()) {

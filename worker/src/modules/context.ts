@@ -216,7 +216,10 @@ const day = (now: number) => new Date((now + 7 * 3600) * 1000).toISOString().sli
 const change = (p: Proposal, now: number): Change => ({ kind: p.kind, text: p.text, project: p.project, replaces: p.replaces, agent: p.agent, date: day(now), id: `m-${sha256(p.id).slice(0, 8)}` })
 
 /** The next sync reads the files, whatever the vault says about changes. */
-const forget = (reg: Registry) => reg.db.prepare("UPDATE source_state SET payload = json_remove(payload, '$.head') WHERE source = 'context' AND payload IS NOT NULL").run()
+const forget = async (reg: Registry) => {
+  await reg.db.prepare("UPDATE source_state SET payload = json_remove(payload, '$.head') WHERE source = 'context' AND payload IS NOT NULL").run()
+  reg.forget()
+}
 
 /** Puts one change into its file, read just before so that nothing of the owner is lost. */
 async function rewrite(reg: Registry, c: Change, label: string) {

@@ -49,7 +49,8 @@ const sources = [
   { name: 'tailmon', interval: 60, staleAfter: 300, optional: true },
 ]
 
-async function view(reg: Registry) {
+/** The sources and Orbit's own readings. Enough to judge the devices, without what only the page shows. */
+async function core(reg: Registry) {
   const states: State[] = []
   const byName = new Map<string, Node>()
   // Other names a device answers to. One that two devices share names neither.
@@ -77,12 +78,6 @@ async function view(reg: Registry) {
       Object.assign(have, { load_avg: n.load_avg, mem_pct: n.mem_pct, disk_pct: n.disk_pct, online: have.online ?? n.online })
     }
   }
-  // A computer's own word about its hardware wins over what was probed from outside.
-  const own = await reg.db.prepare('SELECT name, data FROM device_specs').all<{ name: string; data: string }>()
-  for (const s of own.results) {
-    const n = find(s.name)
-    if (n) n.spec = { ...n.spec, ...JSON.parse(s.data) }
-  }
   // Orbit's own readings win over Tailmon's, which is only kept for who still runs it.
   for (const [name, r] of await measured(reg)) {
     const n = find(name)
@@ -93,6 +88,25 @@ async function view(reg: Registry) {
     if (r.mem_total || r.disk_total) n.spec = { ...n.spec, ...(r.mem_total ? { mem_total: r.mem_total } : {}), ...(r.disk_total ? { disk_total: r.disk_total } : {}) }
     Object.assign(n, { cpu_pct: r.cpu_pct, uptime: r.uptime, gpu: r.gpu, battery: r.battery, temp_c: r.temp_c, fan_rpm: r.fan_rpm, mem_pressure: r.mem_pressure, reclaimable_bytes: r.reclaimable_bytes, measured_at: r.at })
   }
+  return { byName, find, states, disk_limit: await reg.setting(disk) }
+}
+
+const sorted = (byName: Map<string, Node>) => [...byName.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, n]) => n)
+
+/** What attention, the chart samples, the map and the desktop app look at. */
+export async function glance(reg: Registry) {
+  const c = await core(reg)
+  return { nodes: sorted(c.byName), sources: c.states, disk_limit: c.disk_limit }
+}
+
+async function view(reg: Registry) {
+  const { byName, find, states, disk_limit } = await core(reg)
+  // A computer's own word about its hardware wins over what was probed from outside.
+  const own = await reg.db.prepare('SELECT name, data FROM device_specs').all<{ name: string; data: string }>()
+  for (const s of own.results) {
+    const n = find(s.name)
+    if (n) n.spec = { ...n.spec, ...JSON.parse(s.data) }
+  }
   const { results } = await reg.db.prepare('SELECT name, lat, lon FROM places').all<{ name: string; lat: number; lon: number }>()
   // Under its own name last, so that it wins over one saved before the device had this name.
   const places = new Map(results.map((p) => [p.name, p]))
@@ -100,12 +114,11 @@ async function view(reg: Registry) {
     const p = places.get(name) ?? places.get(n.host?.toLowerCase() ?? '')
     if (p) Object.assign(n, { lat: p.lat, lon: p.lon })
   }
-  const nodes = [...byName.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, n]) => n)
-  return { nodes, sources: states, disk_limit: await reg.setting(disk), power: await powerTargets(reg), terminals: await terminalTargets(reg) }
+  return { nodes: sorted(byName), sources: states, disk_limit, power: await powerTargets(reg), terminals: await terminalTargets(reg) }
 }
 
 async function attention(reg: Registry) {
-  const v = await view(reg)
+  const v = await glance(reg)
   const out: Item[] = []
   const add = (key: string, severity: Item['severity'], code: string, params: Item['params'], detail?: string) => out.push({ key, module: 'devices', severity, code, params, detail })
   for (const s of v.sources) {
@@ -123,7 +136,7 @@ async function attention(reg: Registry) {
 
 /** For alerts: an item also leaves the list when the agent goes silent, which fixes nothing. */
 async function settled(reg: Registry, key: string): Promise<Settled> {
-  const v = await view(reg)
+  const v = await glance(reg)
   const [, kind, name] = /^devices:(source|key|node|disk):(.+)$/.exec(key) ?? []
   const live = (id: string) => v.sources.some((s) => s.source === id && s.state === 'live')
   if (kind === 'source') return live(name) ? 'ok' : 'unknown'
@@ -139,7 +152,7 @@ async function samples(reg: Registry) {
   const out: Record<string, number> = {}
   let online = 0
   let known = false
-  for (const n of (await view(reg)).nodes) {
+  for (const n of (await glance(reg)).nodes) {
     if (n.online !== null) { known = true; if (n.online) online++ }
     if (n.disk_pct !== null) out[`disk:${n.name}`] = n.disk_pct
     if (n.mem_pct !== null) out[`mem:${n.name}`] = n.mem_pct
@@ -151,7 +164,7 @@ async function samples(reg: Registry) {
 
 /** Devices, and the computers with Orbit Link among them. Both send what they know to Orbit. */
 async function topologyPiece(reg: Registry): Promise<Piece> {
-  const v = await view(reg)
+  const v = await glance(reg)
   const seen = v.sources.find((s) => s.source === 'tailscale')
   const computers = (await reg.db.prepare('SELECT id, name, host, seen_at FROM machines WHERE enabled = 1').all<{ id: string; name: string; host: string; seen_at: number }>()).results
   const nodes: NonNullable<Piece['nodes']> = v.nodes.map((n) => ({
@@ -192,7 +205,7 @@ const writes: Write[] = [
   } },
   { method: 'DELETE', path: /^places\/([^/]+)$/, run: async (reg, [raw]) => {
     const name = decodeURIComponent(raw).toLowerCase()
-    const own = (await view(reg)).nodes.find((n) => n.name.toLowerCase() === name)?.host?.toLowerCase() ?? name
+    const own = (await glance(reg)).nodes.find((n) => n.name.toLowerCase() === name)?.host?.toLowerCase() ?? name
     await reg.db.prepare('DELETE FROM places WHERE name IN (?, ?)').bind(name, own).run()
     return json({ ok: true })
   } },

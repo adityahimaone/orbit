@@ -35,7 +35,7 @@ PIN pepper are set.
 - Passkey session (12 h). Locks after 15 min without input; a PIN reopens it. On a new device the PIN lets you add a passkey for that device, which signs it in. Five wrong PINs remove the PIN and end the session they were typed in. Deleting a passkey or using Emergency removes the PIN too.
   Both times, a lock after leaving the tab, and how long a passkey login counts as recent are settings (Settings > Security).
   Safer values save at once; looser ones, the PIN and passkeys need a recent passkey login.
-- Lock after leaving the tab: visible tabs report every 15 s. "At once" is sent by the browser; if that message is lost, the
+- Lock after leaving the tab: while this lock is on, visible tabs report every 15 s. "At once" is sent by the browser; if that message is lost, the
   Worker locks 45 s after the last report.
 - Settings > Security > Emergency signs out every browser, pauses all agents, turns down waiting approvals, stops runs and closes
   terminals (`worker/src/emergency.ts`). It needs no passkey; letting agents go on does. Monitoring and alerts continue, and so do
@@ -46,7 +46,8 @@ PIN pepper are set.
 - `link.json` of a computer can be edited from Orbit once that computer allows it. Each save is a passkey signature over the new
   text, checked on the computer (`internal/link/edit.go`), not only by the Worker.
 - Audit log is hash-chained and append-only (`node scripts/admin.mjs verify`). Removal of the newest rows is not detectable yet.
-- Tabs poll `/api/events` for a revision number every 15 s. There is no long-lived stream: it would
+- Tabs poll `/api/events` for a revision number every 30 s (15 s with the lock above), and read everything again when it moves
+  or every two minutes. It moves for what should show at once, not for every new reading. There is no long-lived stream: it would
   spend the Worker CPU limit and need D1 polling anyway.
 
 ## Checks
