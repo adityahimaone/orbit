@@ -49,17 +49,27 @@ type Workspace struct {
 	Office string `json:"office,omitempty"`
 }
 
+// refuses says whether this folder is never worked on, or pushed to, with the address in
+// text. The office's own host is what "local" is for; vaults and the like stay refused with it.
+func (w Workspace) refuses(text string) bool {
+	if w.local() {
+		text = officeHost.ReplaceAllString(text, "")
+	}
+	return forbidden.MatchString(text)
+}
+
 // local says whether the code of this folder must not leave the computer.
 func (w Workspace) local() bool { return w.Office == "local" }
 
 var (
-	office    = regexp.MustCompile(`(?i)fast-?8|gadjian|hadirr|baktiku`)
-	uuidRe    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	modelRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,59}$`)
-	runRe     = regexp.MustCompile(`^r_[A-Za-z0-9_-]{11}$`)
-	harnesses = []string{"claude", "agy", "cmd", "dsh"}
-	sessionRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$`)
-	modes     = []string{"default", "accept-edits", "plan", "full"}
+	office     = regexp.MustCompile(`(?i)fast-?8|gadjian|hadirr|baktiku`)
+	officeHost = regexp.MustCompile(`(?i)fast-8\.com`)
+	uuidRe     = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	modelRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,59}$`)
+	runRe      = regexp.MustCompile(`^r_[A-Za-z0-9_-]{11}$`)
+	harnesses  = []string{"claude", "agy", "cmd", "dsh"}
+	sessionRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$`)
+	modes      = []string{"default", "accept-edits", "plan", "full"}
 )
 
 func (r *Runs) check() error {
@@ -112,7 +122,7 @@ func (w Workspace) check() error {
 	if w.Office != "" && !w.local() {
 		return errors.New(`office is "local" or left out`)
 	}
-	if forbidden.Match(remotes) {
+	if w.refuses(string(remotes)) {
 		return errors.New("this folder is never worked on from Orbit")
 	}
 	if !w.local() && (office.MatchString(w.ID+" "+clean) || office.Match(remotes)) {

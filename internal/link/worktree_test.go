@@ -356,6 +356,16 @@ func TestOfficeFolderNeedsLocal(t *testing.T) {
 	if err := w.check(); err != nil {
 		t.Fatal(err)
 	}
+	// The office's own host, as a real clone has it.
+	_ = os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("url = https://dev.fast-8.com:9874/x.git"), 0o600)
+	if err := w.check(); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("url = https://dev.fast-8.com:9874/vaultwarden.git"), 0o600)
+	if w.check() == nil {
+		t.Fatal("a vault was taken")
+	}
+	_ = os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("url = https://git.fast-8.example/a.git"), 0o600)
 	w.Ask = true
 	if w.check() == nil {
 		t.Fatal("ask sends commands out")
