@@ -540,7 +540,14 @@ Safety:
 **Office folders.** With `"office": "local"` Orbit is told only the card's state, the branch and file names, names of tools,
 how many lines changed and whether each check passed. What the harness says, the lines it changed, the commands it ran and
 `AGENTS.md` stay on the computer: the whole output is in `local/<folder>/<card>.log` next to the key of `orbit-link`, and
-**Open on the computer** on the card shows the worktree, the diff and that log. What you write on the card, and branch and
+**Open on the computer** on the card shows the worktree, the diff and that log in the first editor it finds (Zed, VS Code,
+Cursor, Windsurf, Sublime Text).
+
+**Show the changes from this computer** reads the diff and the log into the card page, when the browser is on the computer
+that ran the card. `orbit-link` then serves them on a port of `127.0.0.1` to Orbit's address only, with a ticket that lasts
+five minutes; Orbit carries the port and the ticket and none of the code. Chrome asks once to let the page reach this
+device. Safari does not allow it. Files can be left out there when you keep; notes on lines can not, because a note would
+send the line to Orbit. What you write on the card, and branch and
 file names, still go to Orbit. Only use it where your company allows coding agents on the code. `ask` does not go with it. With `"push": true`,
 Push and Keep-and-push send the card's `sy/` branch to the folder's own `origin`; no link to it goes to Orbit.
 

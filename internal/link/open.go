@@ -11,13 +11,18 @@ import (
 	"time"
 )
 
+// The code editors of a Mac that are tried, in this order.
+var editors = []string{"Zed", "Visual Studio Code", "Cursor", "Windsurf", "Sublime Text"}
+
 // show starts the program that shows files. A variable, so that tests open nothing.
 var show = func(ctx context.Context, paths []string) error {
 	switch runtime.GOOS {
 	case "darwin":
-		// The editor when there is one, else the Finder and the default programs.
-		if exec.CommandContext(ctx, "open", append([]string{"-a", "Visual Studio Code"}, paths...)...).Run() == nil {
-			return nil
+		// An editor when there is one, else the Finder and the default programs.
+		for _, app := range editors {
+			if exec.CommandContext(ctx, "open", append([]string{"-a", app}, paths...)...).Run() == nil {
+				return nil
+			}
 		}
 		return exec.CommandContext(ctx, "open", paths...).Run()
 	case "windows":

@@ -276,6 +276,18 @@ export async function saveAgents(reg: Registry, actor: string, machine: string, 
   return onWorkspace(reg, machine, workspace, { type: 'agents', content: b.content, rev: b.rev })
 }
 
+/** Lets the owner's browser read an office card from the computer it runs on. What comes back is
+ *  a port and a ticket for that computer alone, never the changes. */
+async function peek(reg: Registry, key: string) {
+  await card(reg, key)
+  const r = await lastRun(reg, key, "started_at > 0")
+  if (!r) throw new HttpError(409, 'no_run')
+  const a = (await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action: 'peek', title: '' })) as { port?: unknown; ticket?: unknown }
+  const port = Number(a.port)
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 || typeof a.ticket !== 'string' || !/^[a-f0-9]{64}$/.test(a.ticket)) throw new HttpError(409, 'review_failed')
+  return { port, ticket: a.ticket }
+}
+
 /** Shows the worktree and the changes of a card on the computer that holds them. */
 async function open(reg: Registry, key: string) {
   await card(reg, key)
@@ -427,6 +439,7 @@ export const runWrites: Write[] = [
   // Every harness reads these words, so writing them needs the passkey.
   { method: 'PUT', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/agents$/, own: true, fresh: true, run: async (reg, [machine, workspace], req) => json(await saveAgents(reg, OWNER, machine, workspace, await body(req, 64 * 1024))) },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/open$`), own: true, run: async (reg, [key]) => { await open(reg, key); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/peek$`), own: true, run: async (reg, [key]) => json(await peek(reg, key)) },
   // Code runs on a computer of the owner, so this needs a new passkey login. Stopping does not.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => {
     const id = await startRun(reg, OWNER, key, await body(req, 64 * 1024))

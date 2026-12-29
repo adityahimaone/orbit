@@ -49,7 +49,7 @@ import { hasKey } from './vault.ts'
 
 export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, browser, kanban, usage, jev, mail, databases, context, today, security, costs, office]
 
-const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' http://127.0.0.1:*"
 
 type Ctx = {
   req: Request

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { send } from '../actions'
+import { act, send } from '../actions'
 import { api, ApiError, reason } from '../api'
 import { fitTarget, harnessInfo, places, targeted, targetOf, type Target } from '../delegate'
 import { age, number } from '../format'
 import { harnessName } from '../harness'
 import { t, tx } from '../i18n'
 import { reload, useLive } from '../live'
+import { readHere, type Here } from '../localReview'
 import { modelName } from '../models'
 import type { KanbanDetail, KanbanRunEvent, KanbanRunLog, KanbanTargets } from '../types'
 import { Button } from '../ui/button'
@@ -139,7 +140,9 @@ function Output({ card, run, review }: { card: string; run: Run; review?: Review
   const box = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   useEffect(() => { if (follow.current && box.current) box.current.scrollTop = box.current.scrollHeight }, [events])
-  const diff = events.filter((e) => e.kind === 'diff').map((e) => e.text).join('')
+  // An office folder sends Orbit file names and counts. The lines are read from the computer itself.
+  const [here, setHere] = useState<Here | null>(null)
+  const diff = here?.diff || events.filter((e) => e.kind === 'diff').map((e) => e.text).join('')
   const steps = events.filter((e) => e.kind === 'plan').at(-1)?.steps
   const lines = timeline(events)
   return (
@@ -165,8 +168,38 @@ function Output({ card, run, review }: { card: string; run: Run; review?: Review
         {!lines.length && <p className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</p>}
       </div>
       <Checks events={events} />
-      {diff && <Diff text={diff} review={review} />}
+      {!active(run) && <FromComputer card={card} run={run} here={here} onRead={setHere} />}
+      {diff && <Diff text={diff} review={review} noNotes={!!here} />}
       {!diff && read && !active(run) && run.branch && <p className="m">{t('kanban.run.unchanged')}</p>}
+    </>
+  )
+}
+
+function FromComputer({ card, run, here, onRead }: { card: string; run: Run; here: Here | null; onRead: (h: Here) => void }) {
+  const q = useLive<KanbanTargets>(`${base}/targets`)
+  const [busy, setBusy] = useState(false)
+  const [away, setAway] = useState(false)
+  const [log, setLog] = useState(false)
+  if (!q.data?.machines.find((m) => m.id === run.machine)?.workspaces.find((w) => w.id === run.workspace)?.local) return null
+  const read = async () => {
+    setBusy(true)
+    setAway(false)
+    await act(async () => {
+      const at = await api<{ port: number; ticket: string }>(`${base}/cards/${card}/peek`, 'POST')
+      try {
+        onRead(await readHere(at.port, at.ticket))
+      } catch {
+        setAway(true)
+      }
+    })
+    setBusy(false)
+  }
+  return (
+    <>
+      <p className="row"><Button type="button" className="btn small" disabled={busy} onClick={read}>{t(here ? 'kanban.local.again' : 'kanban.local.read')}</Button></p>
+      {away && <p className="m">{t('kanban.local.away')}</p>}
+      {here?.log && <Button type="button" className="btn small" aria-expanded={log} onClick={() => setLog(!log)}><Icon name={log ? 'down' : 'right'} size={14} />{t('kanban.local.log')}</Button>}
+      {log && <pre className="runlog" tabIndex={0}>{here?.log}</pre>}
     </>
   )
 }

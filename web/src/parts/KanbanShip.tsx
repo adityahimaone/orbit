@@ -34,12 +34,12 @@ function NoteForm({ onSave }: { onSave: (note: string) => void }) {
 }
 
 /** The changes on the branch of the card, file by file. While reviewing, files can be left out and lines noted. */
-export function Diff({ text, review }: { text: string; review?: Reviewing }) {
+export function Diff({ text, review, noNotes }: { text: string; review?: Reviewing; noNotes?: boolean }) {
   const files = useMemo(() => diffFiles(text), [text])
   const cut = cutShort(text)
   const [open, setOpen] = useState<string | null>(null)
   const [at, setAt] = useState<number | null>(null)
-  useEffect(() => { review?.set((m) => ({ ...m, cut, files: files.map((x) => x.path) })) }, [text, !review])
+  useEffect(() => { review?.set((m) => ({ ...m, cut, files: files.map((x) => x.path), notes: noNotes ? [] : m.notes })) }, [text, !review])
   // One file is open from the start.
   const shown = open ?? files[0]?.path
   return (
@@ -61,7 +61,7 @@ export function Diff({ text, review }: { text: string; review?: Reviewing }) {
                     const noted = review?.marks.notes.filter((n) => n.path === f.path && n.line === l) ?? []
                     return (
                       <div key={i}>
-                        {review && /^[+ -]/.test(l) && !/^(\+\+\+|---)/.test(l)
+                        {review && !noNotes && /^[+ -]/.test(l) && !/^(\+\+\+|---)/.test(l)
                           ? <Button type="button" className={`diffline ${mark(l)}`} aria-expanded={at === i} onClick={() => setAt(at === i ? null : i)}>{l || ' '}</Button>
                           : <span className={mark(l)}>{l || ' '}</span>}
                         {noted.map((n, j) => <p key={j} className="noted">{n.note}</p>)}
