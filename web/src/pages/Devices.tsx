@@ -140,6 +140,8 @@ export default function Devices({ go, url }: PageProps) {
                 </Card>
                 {node && (
                   <Card title={node.name} note={<><Brand name={node.os} mark />{node.self ? t('devices.agentHost') : node.os}</>} actions={<Status s={stale ? 'unknown' : status(node, disk_limit)} />} className="detail">
+                    {terminals.some((h) => called(node, h.device)) ? <Terminals key={node.name} hosts={terminals.filter((h) => called(node, h.device))} />
+                      : !/^(ios|android|tvos)$/i.test(node.os) && <NoTerminal key={node.name} name={node.name} />}
                     <dl>
                       <dt>{t('devices.lastSeen')}</dt><dd>{node.online ? t('devices.onlineNow') : node.last_seen && !node.last_seen.startsWith('0001') ? dateTime(node.last_seen) : '—'}</dd>
                       <dt>{t('devices.keyExpiry')}</dt><dd>{node.key_expiry ? dateTime(node.key_expiry) : '—'}</dd>
@@ -181,8 +183,6 @@ export default function Devices({ go, url }: PageProps) {
                 )}
               </div>
               {node && power.filter((p) => called(node, p.device)).map((p) => <Power key={`${p.machine}/${p.id}`} target={p} />)}
-              {node && terminals.some((h) => called(node, h.device)) && <Terminals key={node.name} hosts={terminals.filter((h) => called(node, h.device))} />}
-              {node && !/^(ios|android|tvos)$/i.test(node.os) && !terminals.some((h) => called(node, h.device)) && <NoTerminal name={node.name} />}
               {node && !node.self && <Connection key={node.name} name={node.name} />}
             </>
           )

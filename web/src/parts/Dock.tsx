@@ -57,7 +57,7 @@ export default function Dock() {
         <div className="docktabs">
           {list.map((s) => (
             <span key={s.key} className={`docktab${s.key === active ? ' on' : ''}`}>
-              <Button type="button" className={`btn small quiet${dead.includes(s.key) ? ' dead' : ''}`} aria-current={s.key === active || undefined} aria-label={dead.includes(s.key) ? `${s.id}: ${t('net.term.ended')}` : undefined} onClick={() => showTerm(s.key)}>{s.id}</Button>
+              <Button type="button" className={`btn small quiet${dead.includes(s.key) ? ' dead' : ''}`} aria-current={s.key === active || undefined} aria-label={dead.includes(s.key) ? `${s.id}: ${t('net.term.ended')}` : undefined} onClick={() => showTerm(s.key)}><Icon name="terminal" size={14} />{s.id}</Button>
               <Button type="button" className="icon" aria-label={t('net.term.closeTab', { name: s.id })} onClick={() => { toPlus(); dropTerm(s.key) }}><Icon name="x" size={14} /></Button>
             </span>
           ))}

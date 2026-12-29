@@ -2,17 +2,16 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { send } from '../actions'
 import type { PageProps } from '../App'
 import { age, appMark, bytes, causeText, dateTime, duration, ms, number, percent, rank } from '../format'
-import { locale, netWords, t } from '../i18n'
+import { netWords, t } from '../i18n'
 import { useLive } from '../live'
 import type { AppMonitor, Apps as Data } from '../types'
 import { Brand } from '../ui/brand'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/icons'
 import { Card, Empty, Load, PageHeader, Skeleton, Sources, Status } from '../ui/kit'
-import { Strip } from '../ui/strip'
+import { type Slot, Strip } from '../ui/strip'
 import * as Table from '../ui/table'
 import { type Row as Bar, Rows, Segments } from '../ui/plot'
-import { ThresholdAreaChart } from '../ui/viz'
 
 const AppDetail = lazy(() => import('../parts/AppDetail'))
 const AppPanel = lazy(() => import('../parts/AppPanel'))
@@ -97,22 +96,14 @@ export default function Apps({ go, url }: PageProps) {
           const memory = heavy((m) => m.day?.mem, bytes)
           const cpu = heavy((m) => m.day?.cpu, (v) => `${number(Math.round(v * 10) / 10)}%`)
 
+          // Every app's checks added up per day, oldest first.
           const maxDays = monitors.reduce((acc, m) => Math.max(acc, m.days.length), 0)
-          const dailySeries: { date: Date; uptime: number }[] = []
-          for (let i = 0; i < maxDays; i++) {
-            let good = 0
-            let total = 0
-            for (const m of monitors) {
-              const slot = m.days[m.days.length - maxDays + i]
-              if (!slot) continue
-              good += slot[0]
-              total += slot[0] + slot[1] + slot[2]
-            }
-            if (total > 0) {
-              const dayMs = now - (maxDays - 1 - i) * 86_400_000
-              dailySeries.push({ date: new Date(dayMs), uptime: Number(((good / total) * 100).toFixed(2)) })
-            }
-          }
+          const daily = Array.from({ length: maxDays }, (_, i): Slot => {
+            const sum: [number, number, number] = [0, 0, 0]
+            for (const m of monitors) m.days[m.days.length - maxDays + i]?.forEach((v, k) => { sum[k] += v })
+            return sum[0] + sum[1] + sum[2] ? sum : null
+          })
+          const [good, checks] = daily.reduce(([g, n], d) => (d ? [g + d[0], n + d[0] + d[1] + d[2]] : [g, n]), [0, 0])
 
           return (
             <>
@@ -125,32 +116,26 @@ export default function Apps({ go, url }: PageProps) {
               ))}
               {monitors.length > 0 && (
                 <Card title={t('net.viz.appsOverview')}>
-                  <div className="pageviz">
-                    <div className="pageviz-grid">
+                  <div className="appsum">
+                    <div className="pageviz-pane">
                       {active.length > 0 && (
-                        <div className="pageviz-pane">
+                        <>
                           <p className="m">{t('net.viz.appsNow')}</p>
                           <Segments parts={states} label={t('net.viz.appsStates', { count: active.length })} />
-                        </div>
+                        </>
                       )}
-                      {slowest.length > 0 && (
-                        <div className="pageviz-pane">
-                          <p className="m">{t('net.viz.latencyMs')}</p>
-                          <Rows rows={slowest} label={t('net.viz.appsLatency', { count: slowest.length })} mode="flow" limit={8} />
-                        </div>
+                      {checks > 0 && (
+                        <>
+                          <p className="appsum-line"><span className="m">{t('net.viz.uptimeDays', { count: maxDays })}</span><strong>{percent((good / checks) * 100)}</strong></p>
+                          <Strip slots={daily} label={t('apps.stripRecent', { uptime: percent((good / checks) * 100), coverage: percent((daily.filter(Boolean).length / maxDays) * 100) })} />
+                        </>
                       )}
                     </div>
-                    {dailySeries.length >= 2 && <p className="m">{t('net.viz.uptimeAll')}</p>}
-                    {dailySeries.length >= 2 && (
-                      <ThresholdAreaChart
-                        data={dailySeries}
-                        series={[{ key: 'uptime', name: t('net.viz.uptimePct'), color: 'var(--g1)' }]}
-                        // The chart leaves room above the line; a tick over 100% would name an uptime that cannot exist.
-                        formatValue={(v) => (v > 100 ? '' : percent(v))}
-                        formatX={(d) => (d.date instanceof Date ? d.date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '')}
-                        height={150}
-                        label={t('net.viz.appsUptimeTrend', { count: monitors.length })}
-                      />
+                    {slowest.length > 0 && (
+                      <div className="pageviz-pane">
+                        <p className="m">{t('net.viz.latencyMs')}</p>
+                        <Rows rows={slowest} label={t('net.viz.appsLatency', { count: slowest.length })} mode="flow" limit={4} />
+                      </div>
                     )}
                   </div>
                 </Card>

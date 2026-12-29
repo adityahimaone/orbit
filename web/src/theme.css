@@ -346,6 +346,7 @@ path.area{fill:var(--act);opacity:.16}
 .docktabs{display:flex;gap:var(--sp-1);padding:var(--sp-1);flex:1;min-width:0;overflow-x:auto;align-items:center}
 .docktab{display:flex;align-items:center;border-radius:var(--r-sm);border:1px solid transparent;flex:none}
 .docktab.on{border-color:var(--line);background:var(--bg)}
+.docktab>.btn:first-child{display:inline-flex;align-items:center;gap:var(--sp-1)}
 .docktab .dead{color:var(--ink3);text-decoration:line-through}
 .dockbody{flex:1;min-height:0;position:relative;margin:0 var(--sp-2) var(--sp-2)}
 .dock.min .dockbody{position:absolute;visibility:hidden;height:0;overflow:hidden}
@@ -832,6 +833,19 @@ button[aria-disabled=true]{opacity:.45;cursor:default}
 .apps .strip i{border-radius:1px}
 .app .link[aria-expanded]>svg:last-child{transition:transform .16s var(--out)}
 .app .link[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+/* The Apps summary: state and history on the left, the slowest on the right. */
+.appsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:var(--sp-4) var(--sp-6);padding:var(--sp-4) var(--pad)}
+.appsum .m{margin:0}
+.appsum-line{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-3);margin:var(--sp-2) 0 0}
+.appsum-line strong{font-size:var(--t-lg);font-weight:600;font-variant-numeric:tabular-nums}
+.appsum .strip{gap:1px}
+.appsum .strip i{display:block;border-radius:1px}
+/* The shell button sits at the top of a device's detail. */
+.termbar{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-4) var(--pad) 0}
+.termbar .row{flex-wrap:wrap;gap:var(--sp-2)}
+.termbar p{margin:0}
+.termclose{align-self:flex-start}
+.termopen{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);flex:1 1 180px}
 .appmore{grid-column:1/-1;display:flex;flex-direction:column;gap:var(--sp-3);align-items:flex-start;min-width:0}
 .appmore>.apppanel{align-self:stretch}
 .apppanel{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
