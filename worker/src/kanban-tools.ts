@@ -4,7 +4,7 @@ import type { Tool } from './builtin.ts'
 import { readOthers } from './careful.ts'
 import { addComment, addNeed, type Actor, board, card, createBoard, createCard, editCard, moveCard, removeCard, removeNeed, saveBoard, shown } from './modules/kanban.ts'
 import type { Registry } from './registry.ts'
-import { runLog, startRun, stopRun, targets } from './runs.ts'
+import { onWorkspace, runLog, saveAgents, startRun, stopRun, targets } from './runs.ts'
 import { HttpError } from './util.ts'
 import { modes, startable, statuses } from '../../web/src/kanban.ts'
 
@@ -131,6 +131,18 @@ export const kanbanTools: Record<string, Tool> = {
     return changed(reg, { card: c.id, status })
   }),
   kanban_run_targets: tool('Computers that offer to run a coding harness for a card, with their folders.', {}, [], async (reg) => ({ machines: await targets(reg) })),
+  kanban_workspace_branches: tool('The branches of a folder on a computer, newest first. `fetch` asks origin first.', { machine: str('From kanban_run_targets.'), workspace: str('The folder id.'), fetch: { type: 'boolean' } }, ['machine', 'workspace'], async (reg, a, who) => {
+    const out = await onWorkspace(reg, id(a.machine), id(a.workspace), { type: 'branches', fetch: a.fetch === true })
+    await readOthers(reg, who)
+    return out
+  }),
+  kanban_agents_read: tool('AGENTS.md of a folder: the standing instructions every harness gets there.', { machine: str('From kanban_run_targets.'), workspace: str('The folder id.') }, ['machine', 'workspace'], async (reg, a, who) => {
+    const out = await onWorkspace(reg, id(a.machine), id(a.workspace), { type: 'agents' })
+    await readOthers(reg, who)
+    return out
+  }),
+  // Every later run of the folder follows these words, so the owner approves every write.
+  kanban_agents_write: change('Replace AGENTS.md of a folder. Read it first and pass its hash as rev.', { machine: str('From kanban_run_targets.'), workspace: str('The folder id.'), content: str('The whole new text.'), rev: str('The hash from kanban_agents_read.') }, ['machine', 'workspace', 'content', 'rev'], async (reg, a, who) => saveAgents(reg, actor(who), id(a.machine), id(a.workspace), a), { destroys: true }),
   // Code runs on a computer of the owner, so this is marked like a delete: it always asks.
   kanban_run_start: change('Let a coding harness work on a managed card. The owner approves every call.', { card: CARD, machine: str('From kanban_run_targets, or `auto`.'), workspace: str('The folder id.'), harness: str('One the folder offers.'), model: str('Optional.'), effort: str('Optional: one of the efforts kanban_run_targets lists for the harness.'), resume: { type: 'boolean', description: 'Go on with the last session of this card there.' } }, ['card', 'machine', 'workspace', 'harness'], async (reg, a, who) => {
     const c = await open(reg, a.card, true)

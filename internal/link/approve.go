@@ -1,6 +1,6 @@
 package link
 
-// Asking the owner while a run goes on. Claude Code calls a tool of ours when it would need a
+// The tool server of one run, and asking the owner while it goes on. Claude Code calls a tool of ours when it would need a
 // yes (--permission-prompt-tool). That tool is this program again, speaking MCP on standard
 // input and output, and it passes the question to the runner over the loopback address. Orbit
 // shows it, and only Orbit's answer lets the call through. No answer in time means no.
@@ -27,6 +27,8 @@ const (
 	maxAsked = 100
 	askEnv   = "ORBIT_APPROVE_URL"
 	tokenEnv = "ORBIT_APPROVE_TOKEN"
+	// Set to "1" when the server also offers the tool that asks the owner.
+	asksEnv = "ORBIT_APPROVE_ASK"
 )
 
 type decision struct {
@@ -46,6 +48,7 @@ type gate struct {
 	pending map[string]chan string
 	always  map[string]bool // what the owner allowed for the rest of the run
 	asked   int
+	ask     bool // whether the harness may ask, or only report progress
 }
 
 func randomHex() string {
@@ -62,16 +65,30 @@ func same(tool string, input map[string]any) string {
 	return tool
 }
 
-// openGate listens on the loopback address and writes the configuration that makes Claude Code
-// ask through it. command is how this program is started as the asking tool.
-func (r *Runner) openGate(ctx context.Context, run string, command []string, say func(Event)) (*gate, error) {
+// openGate listens on the loopback address for the tool server of one run. ask lets the
+// server pass the owner a question.
+func (r *Runner) openGate(ctx context.Context, run string, ask bool, say func(Event)) (*gate, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
-	g := &gate{ctx: ctx, say: say, wait: askWait, token: randomHex(), url: "http://" + l.Addr().String(), pending: map[string]chan string{}, always: map[string]bool{}}
+	g := &gate{ask: ask, ctx: ctx, say: say, wait: askWait, token: randomHex(), url: "http://" + l.Addr().String(), pending: map[string]chan string{}, always: map[string]bool{}}
 	g.server = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodPost || req.Header.Get("Authorization") != "Bearer "+g.token {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if req.URL.Path == "/progress" {
+			b, _ := io.ReadAll(io.LimitReader(req.Body, 64<<10))
+			if steps := progressSteps(b); steps != nil {
+				g.say(Event{Kind: "plan", Steps: steps})
+				_ = json.NewEncoder(w).Encode(decision{Allow: true})
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if !g.ask {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -86,14 +103,7 @@ func (r *Runner) openGate(ctx context.Context, run string, command []string, say
 		_ = json.NewEncoder(w).Encode(r.decide(req.Context(), g, q.Tool, q.Input))
 	})}
 	go func() { _ = g.server.Serve(l) }()
-	config := map[string]any{"mcpServers": map[string]any{"orbit": map[string]any{
-		"type": "stdio", "command": command[0], "args": command[1:], "env": map[string]string{askEnv: g.url, tokenEnv: g.token},
-	}}}
 	g.config = filepath.Join(r.dir, run+".mcp.json")
-	if err := os.WriteFile(g.config, raw(config), 0o600); err != nil {
-		g.server.Close()
-		return nil, err
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.gates[run] = g
@@ -168,7 +178,8 @@ func (r *Runner) Answer(run, ask, d string) {
 	}
 }
 
-// ApprovePrompt is the MCP server Claude Code starts: one tool that asks the runner.
+// ApprovePrompt is the MCP server a harness starts: a tool that reports progress, and for
+// Claude Code one that asks the owner.
 func ApprovePrompt(ctx context.Context, in io.Reader, out io.Writer) error {
 	url, token := os.Getenv(askEnv), os.Getenv(tokenEnv)
 	lines := bufio.NewScanner(in)
@@ -179,6 +190,7 @@ func ApprovePrompt(ctx context.Context, in io.Reader, out io.Writer) error {
 			Method string          `json:"method"`
 			Params struct {
 				Protocol  string          `json:"protocolVersion"`
+				Name      string          `json:"name"`
 				Arguments json.RawMessage `json:"arguments"`
 			} `json:"params"`
 		}
@@ -190,9 +202,19 @@ func ApprovePrompt(ctx context.Context, in io.Reader, out io.Writer) error {
 		case "initialize":
 			reply["result"] = map[string]any{"protocolVersion": m.Params.Protocol, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "orbit", "version": Version}}
 		case "tools/list":
-			reply["result"] = map[string]any{"tools": []any{map[string]any{"name": "approve", "description": "Asks the owner whether a tool may run.", "inputSchema": map[string]any{"type": "object"}}}}
+			tools := []any{progressTool}
+			if os.Getenv(asksEnv) == "1" {
+				tools = append(tools, map[string]any{"name": "approve", "description": "Asks the owner whether a tool may run.", "inputSchema": map[string]any{"type": "object"}})
+			}
+			reply["result"] = map[string]any{"tools": tools}
 		case "tools/call":
-			reply["result"] = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(raw(verdict(ctx, url, token, m.Params.Arguments)))}}}
+			var said string
+			if m.Params.Name == "progress" {
+				said = report(ctx, url+"/progress", token, m.Params.Arguments)
+			} else {
+				said = string(raw(verdict(ctx, url, token, m.Params.Arguments)))
+			}
+			reply["result"] = map[string]any{"content": []any{map[string]any{"type": "text", "text": said}}}
 		case "ping":
 			reply["result"] = map[string]any{}
 		default:
@@ -203,6 +225,24 @@ func ApprovePrompt(ctx context.Context, in io.Reader, out io.Writer) error {
 		}
 	}
 	return lines.Err()
+}
+
+// report passes the steps on. A failure is only said: the work goes on without them.
+func report(ctx context.Context, url, token string, args json.RawMessage) string {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(args))
+	if err == nil {
+		req.Header.Set("Authorization", "Bearer "+token)
+		var res *http.Response
+		if res, err = (&http.Client{Transport: &http.Transport{Proxy: nil}}).Do(req); err == nil {
+			defer res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				return "Shown to the owner."
+			}
+		}
+	}
+	return "Not shown. Go on with the task."
 }
 
 // verdict passes the question on and words the answer as Claude Code expects it. Anything that

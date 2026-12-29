@@ -33,7 +33,8 @@ func HarnessPath(name string) string {
 		}
 	}
 	for _, n := range names {
-		if p, err := exec.LookPath(n); err == nil {
+		// A terminal app puts stand-ins of its own on the PATH, which only work inside it.
+		if p, err := exec.LookPath(n); err == nil && !strings.Contains(strings.ToLower(p), "cmux") {
 			return p
 		}
 	}
@@ -223,13 +224,22 @@ func execute(ctx context.Context, dir string, w Workspace, s Spec, strip []strin
 	if bin == "" {
 		return Event{Code: "not_installed"}
 	}
-	cmd := exec.CommandContext(ctx, bin, append(arguments(w, s), extra...)...)
+	args := arguments(w, s)
+	if s.Harness == "dsh" && len(extra) > 0 {
+		// The task's "-" stays last.
+		args = append(append(args[:len(args)-1:len(args)-1], extra...), "-")
+	} else {
+		args = append(args, extra...)
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.Env = harnessEnv(bin, strip)
 	if s.Harness == "dsh" {
 		cmd.Env = append(cmd.Env, dshEnv(s)...)
 	}
-	if len(extra) > 0 {
+	env, _ := ctx.Value(envKey{}).([]string)
+	cmd.Env = append(cmd.Env, env...)
+	if len(extra) > 0 && s.Harness == "claude" {
 		// Claude Code must wait as long as the owner has to answer.
 		cmd.Env = append(cmd.Env, "MCP_TOOL_TIMEOUT="+strconv.FormatInt((askWait+2*time.Minute).Milliseconds(), 10))
 	}
@@ -243,7 +253,14 @@ func execute(ctx context.Context, dir string, w Workspace, s Spec, strip []strin
 	case "agy":
 		read = &agyReader{emit: emit}
 	}
-	out, complaints := &lines{fn: read.line}, &tail{}
+	heard, _ := ctx.Value(heardKey{}).(func())
+	out, complaints := &lines{fn: func(b []byte) {
+		// Any line shows that the harness is alive, also one that says nothing to Orbit.
+		if heard != nil && len(b) > 0 {
+			heard()
+		}
+		read.line(b)
+	}}, &tail{}
 	cmd.Stdout, cmd.Stderr = out, complaints
 	group(cmd)
 	// Ask first, then kill. WaitDelay also covers a helper that keeps the output open.

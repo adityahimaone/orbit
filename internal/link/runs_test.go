@@ -53,6 +53,8 @@ func runner(t *testing.T, runs Runs) (*Runner, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.Close)
+	// No tool server: these tests look at exactly what a harness is given.
+	r.asker = nil
 	return r, dir
 }
 

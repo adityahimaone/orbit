@@ -103,9 +103,10 @@ func (s trees) load(workspace, card string) (tree, bool) {
 	return t, err == nil && st.IsDir()
 }
 
-// open gives the worktree of a card, and makes it the first time. isRepo is false for a folder
+// open gives the worktree of a card, and makes it the first time from the branch named, or
+// else from what is checked out. isRepo is false for a folder
 // without git or without a first commit: the harness then works in the folder itself.
-func (s trees) open(ctx context.Context, w Workspace, card string) (t tree, isRepo bool, err error) {
+func (s trees) open(ctx context.Context, w Workspace, card, base string) (t tree, isRepo bool, err error) {
 	if t, ok := s.load(w.ID, card); ok {
 		return t, true, t.mend()
 	}
@@ -116,6 +117,11 @@ func (s trees) open(ctx context.Context, w Workspace, card string) (t tree, isRe
 	head, err := s.git.run(ctx, w.Path, "rev-parse", "--verify", "HEAD")
 	if err != nil {
 		return t, false, nil
+	}
+	if base != "" {
+		if head, err = s.git.tip(ctx, w.Path, base); err != nil {
+			return t, true, err
+		}
 	}
 	lines := strings.Split(found, "\n")
 	t = tree{Repo: lines[0], Base: strings.TrimSpace(head), Branch: "sy/" + card, Dir: filepath.Join(s.dir, w.ID, card)}
@@ -159,7 +165,7 @@ func (t tree) mend() error {
 
 // stage adds everything, so that new files show in the diff. Attachments stay out.
 func (s trees) stage(ctx context.Context, t tree) error {
-	_, err := s.git.in(ctx, t, "add", "-A", "--", ".", ":(exclude,glob)**/"+attachDir+"/**")
+	_, err := s.git.in(ctx, t, "add", "-A", "--", ".", ":(exclude,glob)**/"+attachDir+"/**", ":(exclude,glob)**/"+agyPlugin+"/**")
 	return err
 }
 

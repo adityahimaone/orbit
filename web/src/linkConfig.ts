@@ -2,13 +2,13 @@
 // internal/link/edit.go has the same rule for what a passkey signs.
 
 export type LinkServer = { name: string; command?: string[]; env?: Record<string, string>; secrets?: string[]; url?: string; socket?: string; path?: string; bearer?: string; tools: string[] }
-export type LinkWorkspace = { id: string; path: string; harness: string[]; permission?: string; checks?: string[]; push?: boolean; ask?: boolean }
+export type LinkWorkspace = { id: string; path: string; harness: string[]; permission?: string; checks?: string[]; push?: boolean; ask?: boolean; office?: string }
 export type LinkPower = { id: string; device: string; on?: string[]; shutdown?: string[]; cut?: string[]; live?: string[]; energy?: string[]; tariff?: number }
 export type LinkTerminal = { id: string; device: string; ssh: string }
 export type LinkProbe = { device: string; ssh: string }
 export type LinkFile = {
   servers?: LinkServer[]
-  runs?: { parallel?: number; minutes?: number; workspaces: LinkWorkspace[] }
+  runs?: { parallel?: number; minutes?: number; idle?: number; workspaces: LinkWorkspace[] }
   power?: LinkPower[]
   terminals?: LinkTerminal[]
   metrics?: boolean

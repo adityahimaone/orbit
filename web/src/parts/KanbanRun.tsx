@@ -15,7 +15,7 @@ import { Icon } from '../ui/icons'
 import { Load } from '../ui/kit'
 import { HarnessTag } from './HarnessTag'
 import { Clock } from './KanbanClock'
-import { Diff, NO_MARKS, Review, type Marks, type Reviewing, Shipped } from './KanbanShip'
+import { Diff, NO_MARKS, OnComputer, Review, type Marks, type Reviewing, Shipped } from './KanbanShip'
 import { SkillPick } from './KanbanExtras'
 import { QuestionForm } from './KanbanQuestion'
 import { KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
@@ -262,6 +262,7 @@ export function KanbanRun({ card, readOnly, edit }: { card: KanbanDetail; readOn
         </section>
       )}
       {reviewing && <Review card={card} review={review} onOpinion={() => setOpinion((n) => n + 1)} />}
+      {!readOnly && !going && <OnComputer card={card} />}
       {!readOnly && !going && <Shipped card={card} />}
       {card.status === 'review' && start}
       {card.runs.length > 1 && (

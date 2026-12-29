@@ -32,7 +32,7 @@ func (r *Runner) push(ctx context.Context, w Workspace, card string) (map[string
 		return nil, &Error{Code: "no_remote"}
 	}
 	remote = strings.TrimSpace(remote)
-	if office.MatchString(remote) || forbidden.MatchString(remote) {
+	if (!w.local() && office.MatchString(remote)) || forbidden.MatchString(remote) {
 		return nil, &Error{Code: "push_off"}
 	}
 	ref := "refs/heads/" + branch
@@ -40,5 +40,9 @@ func (r *Runner) push(ctx context.Context, w Workspace, card string) (map[string
 		// The message of git can hold the address with a token in it, so it stays here.
 		return nil, &Error{Code: "push_failed"}
 	}
-	return map[string]any{"branch": branch, "pushed": true, "compare": compareURL(remote, branch)}, nil
+	compare := compareURL(remote, branch)
+	if w.local() {
+		compare = ""
+	}
+	return map[string]any{"branch": branch, "pushed": true, "compare": compare}, nil
 }

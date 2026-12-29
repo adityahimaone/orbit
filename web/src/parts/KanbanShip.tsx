@@ -146,6 +146,33 @@ export function Review({ card, review, onOpinion }: { card: KanbanDetail; review
   )
 }
 
+/** Opens the work on the computer that did it, and throws it away after a run that went wrong. */
+export function OnComputer({ card }: { card: KanbanDetail }) {
+  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const q = useLive<KanbanTargets>(`${base}/targets`)
+  const ran = card.runs.find((r) => r.started_at)
+  if (!ran) return null
+  const local = q.data?.machines.find((m) => m.id === ran.machine)?.workspaces.find((w) => w.id === ran.workspace)?.local
+  // In review the form above has its own button to throw away.
+  const back = card.runs.some((r) => r.branch && !r.approved_at) && ['backlog', 'todo', 'failed', 'blocked'].includes(card.status)
+  const does = async (what: string, done: string) => {
+    setBusy(true)
+    await send(`${base}/cards/${card.id}/${what}`, 'POST', undefined, done)
+    setBusy(false)
+  }
+  return (
+    <>
+      {local && <p className="m">{t('kanban.local.run')}</p>}
+      <p className="row">
+        <Button type="button" className="btn small" disabled={busy} onClick={() => does('open', t('kanban.local.opened'))}>{t('kanban.local.open')}</Button>
+        {back && <Button type="button" className="btn small danger" disabled={busy} onClick={() => setAsking(true)}>{t('kanban.local.rollback')}</Button>}
+      </p>
+      {asking && <Confirm title={t('kanban.run.discardTitle')} text={t('kanban.run.discardText')} action={t('kanban.run.discard')} onClose={() => setAsking(false)} onYes={() => { setAsking(false); void does('discard', t('kanban.run.discarded')) }} />}
+    </>
+  )
+}
+
 /** After the branch was kept: push it, and open a pull request. */
 export function Shipped({ card }: { card: KanbanDetail }) {
   const run = card.runs.find((r) => r.approved_at)
