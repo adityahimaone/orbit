@@ -11,6 +11,8 @@ pub struct Settings {
     pub theme: Theme,
     /// Empty: no key.
     pub hotkey: String,
+    /// The key for the command bar. Empty: no key.
+    pub command_key: String,
     /// Seconds without input after which titles are hidden. 0: never.
     pub hide_after: u64,
     pub off: Vec<String>,
@@ -112,6 +114,7 @@ pub enum Theme {
 }
 
 pub const HOTKEYS: [&str; 4] = ["Ctrl+Alt+O", "Ctrl+Alt+Space", "CmdOrCtrl+Shift+Space", ""];
+pub const COMMAND_KEYS: [&str; 4] = ["Ctrl+Alt+K", "Ctrl+Alt+P", "CmdOrCtrl+Shift+K", ""];
 pub const HIDE: [u64; 5] = [60, 300, 900, 1800, 0];
 
 impl Default for Settings {
@@ -120,6 +123,7 @@ impl Default for Settings {
             lang: Lang::En,
             theme: Theme::System,
             hotkey: HOTKEYS[0].into(),
+            command_key: COMMAND_KEYS[0].into(),
             hide_after: 300,
             off: vec![],
             editor: String::new(),
@@ -164,6 +168,9 @@ impl Settings {
         let d = Self::default();
         if !HOTKEYS.contains(&self.hotkey.as_str()) {
             self.hotkey = d.hotkey;
+        }
+        if !COMMAND_KEYS.contains(&self.command_key.as_str()) {
+            self.command_key = d.command_key;
         }
         if !HIDE.contains(&self.hide_after) {
             self.hide_after = d.hide_after;

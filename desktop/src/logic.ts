@@ -92,3 +92,16 @@ export function diff(before: string, after: string, around = 2): (Line | null)[]
 }
 
 export const urgentFirst = (s: Snapshot) => [...s.hub.needs].sort((a, b) => Number(b.severity === 'danger') - Number(a.severity === 'danger'))
+
+/** What of a list fits what is typed: every word has to be in it. A match at the start of a word comes first. */
+export function matching<T extends { label: string; also?: string }>(items: T[], typed: string): T[] {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  return items
+    .map((item, at) => {
+      const text = ` ${item.label} ${item.also ?? ''}`.toLowerCase()
+      return { item, at, fits: words.every((w) => text.includes(w)), starts: words.filter((w) => text.includes(` ${w}`)).length }
+    })
+    .filter((x) => x.fits)
+    .sort((a, b) => b.starts - a.starts || a.at - b.at)
+    .map((x) => x.item)
+}
