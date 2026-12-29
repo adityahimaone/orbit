@@ -68,7 +68,6 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_menu_event(|app, e| match e.id().as_ref() {
             "capture" => windows::capture(app),
-            "command" => windows::command(app),
             "window" => windows::main(app, "computer"),
             "quit" => app.exit(0),
             id => {
@@ -122,15 +121,14 @@ pub fn update(app: &AppHandle, core: &Core) {
         let quit = if unsent > 0 { say!(lang, "Quit ({n} not sent yet)", "Keluar ({n} belum terkirim)", n = unsent) } else { say!(lang, "Quit Orbit", "Keluar dari Orbit") };
         let menu = || {
             let new = MenuItem::with_id(app, "capture", say!(lang, "New card", "Kartu baru"), true, None::<&str>)?;
-            let bar = MenuItem::with_id(app, "command", say!(lang, "Command bar", "Bilah perintah"), true, None::<&str>)?;
             let window = MenuItem::with_id(app, "window", say!(lang, "This computer and settings", "Komputer ini dan pengaturan"), true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", quit, true, None::<&str>)?;
-            let Some(now) = fan else { return Menu::with_items(app, &[&bar, &new, &window, &quit]) };
+            let Some(now) = fan else { return Menu::with_items(app, &[&new, &window, &quit]) };
             let modes = Submenu::new(app, say!(lang, "Fan: {mode}", "Kipas: {mode}", mode = fan_name(lang, now)), true)?;
             for (id, mode) in FAN {
                 modes.append(&CheckMenuItem::with_id(app, id, fan_name(lang, mode), true, mode == now, None::<&str>)?)?;
             }
-            Menu::with_items(app, &[&modes, &bar, &new, &window, &quit])
+            Menu::with_items(app, &[&modes, &new, &window, &quit])
         };
         if let Ok(m) = menu() {
             let _ = tray.set_menu(Some(m));

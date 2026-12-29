@@ -118,7 +118,6 @@ pub fn fit(w: &WebviewWindow, height: f64) {
     let width = match w.label() {
         "popover" => POPOVER,
         "capture" => CAPTURE.0,
-        "command" => COMMAND.0,
         _ => return,
     };
     let _ = w.set_size(LogicalSize::new(width, height.clamp(80.0, TALLEST)));
@@ -128,19 +127,6 @@ pub fn fit(w: &WebviewWindow, height: f64) {
 }
 
 const CAPTURE: (f64, f64) = (640.0, 260.0);
-const COMMAND: (f64, f64) = (640.0, 440.0);
-
-/// The command bar. The key opens it and closes it.
-pub fn command(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("command") {
-        let _ = w.destroy();
-        return;
-    }
-    if let Ok(w) = build(app, "command", "command", COMMAND).and_then(floating) {
-        let _ = w.center();
-        front(&w);
-    }
-}
 
 pub fn capture(app: &AppHandle) {
     if !app.state::<Arc<Core>>().state().settings.on("capture") {
@@ -207,12 +193,6 @@ pub fn event(w: &Window, e: &WindowEvent) {
             let _ = w.hide();
             *app.state::<Places>().hidden_at.lock().unwrap() = Some((clock(), std::time::Instant::now()));
             app.state::<Arc<Core>>().state().looking = false;
-        }
-        // Nothing is lost when it goes: it opens again at once.
-        ("command", WindowEvent::Focused(false)) => {
-            if let Some(w) = app.get_webview_window("command") {
-                let _ = w.destroy();
-            }
         }
         // Text that was typed is kept until Esc: a click elsewhere may be to copy something.
         (_, WindowEvent::Destroyed) => {}

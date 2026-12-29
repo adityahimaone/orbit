@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { check } from '../../web/src/lint.test'
-import { cardOf, day, diff, dueDays, filled, mayWrite, neverSetUp, newerLink, nextMeeting, pick, screen, stale, matching } from './logic'
+import { cardOf, day, diff, dueDays, filled, mayWrite, neverSetUp, newerLink, nextMeeting, pick, screen, stale } from './logic'
 import type { About, Item, LinkState, Today, View } from './types'
 import { all } from './words'
 
@@ -91,14 +91,4 @@ it('tells a computer that was never set up from one that is stuck', () => {
   const v = (stuck: string) => ({ stuck }) as View, a = (installed: boolean) => ({ installed }) as About
   expect([neverSetUp(v(''), a(false)), neverSetUp(v('not_installed'), null)]).toEqual([true, true])
   expect([neverSetUp(v(''), a(true)), neverSetUp(v(''), null), neverSetUp(v('silent'), a(false))]).toEqual([false, false, false])
-})
-
-describe('the command bar', () => {
-  it('keeps what has every word, word starts first', () => {
-    const items = [{ label: 'Open costs', also: 'money' }, { label: 'Fan: Cool' }, { label: 'Scan for junk', also: 'clean cooler' }]
-    expect(matching(items, 'co').map((x) => x.label)).toEqual(['Open costs', 'Fan: Cool', 'Scan for junk'])
-    expect(matching(items, 'can').map((x) => x.label)).toEqual(['Scan for junk'])
-    expect(matching(items, 'fan cool').map((x) => x.label)).toEqual(['Fan: Cool', 'Scan for junk'].slice(0, 1))
-    expect(matching(items, '')).toHaveLength(3)
-  })
 })
