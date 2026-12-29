@@ -401,14 +401,14 @@ async function settled(reg: Registry, key: string): Promise<Settled> {
 
 /** Every service Orbit holds a connection to, and the computer it is reached through, if any. */
 async function topologyPiece(reg: Registry): Promise<Piece> {
-  const { results } = await reg.db.prepare('SELECT id, name, url, enabled, ok_at, checked_at, error FROM connections ORDER BY name').all<Pick<Connection, 'id' | 'name' | 'url' | 'enabled' | 'ok_at' | 'checked_at' | 'error'>>()
+  const { results } = await reg.db.prepare('SELECT id, name, url, app, enabled, ok_at, checked_at, error FROM connections ORDER BY name').all<Pick<Connection, 'id' | 'name' | 'url' | 'app' | 'enabled' | 'ok_at' | 'checked_at' | 'error'>>()
   const nodes: NonNullable<Piece['nodes']> = []
   const edges: NonNullable<Piece['edges']> = []
   for (const c of results) {
     if (c.url === SELF) continue
     const id = `account:${c.id}`
     const mark = !c.enabled ? 'off' : c.error ? 'warn' : c.ok_at ? 'ok' : 'unknown'
-    nodes.push({ id, kind: 'account', name: c.name, mark, at: c.ok_at, href: '/tools' })
+    nodes.push({ id, kind: 'account', name: c.name, icon: c.app || undefined, mark, at: c.ok_at, href: '/tools' })
     edges.push({ from: 'module:tools', to: id, kind: 'depends' })
     const machine = machineOf(c.url)
     if (machine) edges.push({ from: id, to: `machine:${machine}`, kind: 'runs' })

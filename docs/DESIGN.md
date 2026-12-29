@@ -61,6 +61,10 @@ The data decides the chart ([ADR 4](adr/0004-data-decides-the-chart.md)), the fe
 - Never merge items with the same short name, never make up a score, and show an unknown value as "—". One reading is
   not a trend: say so instead of drawing a dot.
 
+The Topology widget is a second exception, asked for by the owner: each box takes its own colour (`--topo-*`, without
+green, amber and red) and a light runs along its lines. The name is in the tooltip and the panel under the map, status
+is a shape, nothing moves to or from stale data, and reduced motion shows still lines.
+
 ## Badges and counts
 
 A navigation badge counts open items the owner can act on, with the real number. Use a dot with a tooltip when

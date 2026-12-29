@@ -396,7 +396,7 @@ async function attention(reg: Registry) {
 async function topologyPiece(reg: Registry): Promise<Piece> {
   const { results } = await reg.db.prepare('SELECT m.connection, m.synced_at, m.error, c.name FROM mail_accounts m JOIN connections c ON c.id = m.connection ORDER BY m.added_at').all<{ connection: string; synced_at: number; error: string; name: string }>()
   return {
-    nodes: results.map((a) => ({ id: `account:${a.connection}`, kind: 'account', name: a.name, mark: a.error ? 'warn' : a.synced_at ? 'ok' : 'unknown', at: a.synced_at, href: '/mail' })),
+    nodes: results.map((a) => ({ id: `account:${a.connection}`, kind: 'account', name: a.name, icon: 'gmail', mark: a.error ? 'warn' : a.synced_at ? 'ok' : 'unknown', at: a.synced_at, href: '/mail' })),
     edges: results.map((a) => ({ from: 'module:mail', to: `account:${a.connection}`, kind: 'depends' })),
   }
 }
