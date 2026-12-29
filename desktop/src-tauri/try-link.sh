@@ -58,6 +58,13 @@ echo '{ "servers": [ }' > "$settings/link.json"
 stop; connects "link.json has a mistake"; says bad_config
 echo '{"servers":[]}' > "$settings/link.json"
 
+forget() { if [ "$ext" ]; then rm -f "$settings/secrets.json"; else for n in ORBIT_URL CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET; do security delete-generic-password -s orbit-link -a $n > /dev/null 2>&1 || true; done; fi; }
+fresh; stop; forget
+connects "it starts at login, but its values were never saved"; says missing_value
+desk '{"op":"setup","args":{"url":"orbit.invalid","id":"a","secret":"b"}}'
+for i in $(seq 35); do sleep 2; grep -aq "orbit.invalid/api/agent/link" <(tail -n 2 "$settings/link.log") && break; [ "$i" = 35 ] && { echo "did not go on by itself"; exit 1; }; done
+echo "went on by itself"
+
 stop
 "$old" uninstall
 connects "it was set up once, but nothing starts it at login"

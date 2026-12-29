@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 )
 
 // Settings of this program that are kept with the secrets.
@@ -23,6 +24,9 @@ type Secrets interface {
 	Set(name, value string) error
 }
 
+// stored has the variables that got their value from the store.
+var stored sync.Map
+
 // LoadSecrets puts what the servers and the connection need into this program's variables,
 // where a variable that is already set wins. It returns the names that have no value.
 func LoadSecrets(store Secrets, servers []Server) (missing []string, err error) {
@@ -35,7 +39,8 @@ func LoadSecrets(store Secrets, servers []Server) (missing []string, err error) 
 	}
 	seen := map[string]bool{}
 	for _, n := range names {
-		if seen[n] || os.Getenv(n) != "" {
+		// A value from the store is read again, because it can have been corrected since.
+		if _, ours := stored.Load(n); seen[n] || (os.Getenv(n) != "" && !ours) {
 			continue
 		}
 		seen[n] = true
@@ -50,6 +55,7 @@ func LoadSecrets(store Secrets, servers []Server) (missing []string, err error) 
 		if err := os.Setenv(n, v); err != nil {
 			return nil, err
 		}
+		stored.Store(n, true)
 	}
 	return missing, os.Setenv(OrbitURL, Address(os.Getenv(OrbitURL)))
 }

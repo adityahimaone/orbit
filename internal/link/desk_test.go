@@ -268,3 +268,27 @@ func TestAddressAndMark(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type values map[string]string
+
+func (v values) Get(n string) (string, bool, error) { s, ok := v[n]; return s, ok, nil }
+func (v values) Set(n, s string) error              { v[n] = s; return nil }
+
+func TestLoadSecretsReadsACorrectedValueAgain(t *testing.T) {
+	for _, n := range []string{OrbitURL, AccessID, AccessSecret} {
+		t.Setenv(n, "")
+		t.Cleanup(func() { stored.Delete(n) })
+	}
+	t.Setenv(AccessID, "from outside")
+	v := values{OrbitURL: "http://wrong.example.com", AccessID: "x", AccessSecret: "b"}
+	if missing, err := LoadSecrets(v, nil); err != nil || len(missing) != 0 {
+		t.Fatal(missing, err)
+	}
+	v[OrbitURL] = "orbit.example.com"
+	if _, err := LoadSecrets(v, nil); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv(OrbitURL) != "https://orbit.example.com" || os.Getenv(AccessID) != "from outside" {
+		t.Fatal(os.Getenv(OrbitURL), os.Getenv(AccessID))
+	}
+}
