@@ -24,7 +24,7 @@ var (
 )
 
 // MaxItems is the most Orbit takes in one report.
-const MaxItems = 300
+const MaxItems = 500
 
 // Item is one line. See web/src/office.ts.
 type Item struct {
@@ -38,11 +38,11 @@ type Item struct {
 	URL     string `json:"url,omitempty"`
 }
 
-// Source is one plugin. Address is the server it reads.
+// Source is one plugin. Address is the server it reads. Read also says whether it left some out.
 type Source interface {
 	Kind() string
 	Address() string
-	Read(context.Context) ([]Item, error)
+	Read(context.Context) (items []Item, more bool, err error)
 }
 
 // A redirect would carry the token to another address, so none is followed.
@@ -87,9 +87,10 @@ func unix(v string) int64 {
 }
 
 // finish puts the newest first, caps the report and drops titles that must stay here.
-func finish(items []Item, titles bool) []Item {
+func finish(items []Item, titles bool) ([]Item, bool) {
 	sort.SliceStable(items, func(i, j int) bool { return items[i].At > items[j].At })
-	if len(items) > MaxItems {
+	more := len(items) > MaxItems
+	if more {
 		items = items[:MaxItems]
 	}
 	if !titles {
@@ -97,7 +98,13 @@ func finish(items []Item, titles bool) []Item {
 			items[i].Title = ""
 		}
 	}
-	return items
+	for i := range items {
+		// Orbit keeps 200 characters. Cut here, so a long one never crosses the network.
+		if r := []rune(items[i].Title); len(r) > 200 {
+			items[i].Title = string(r[:200])
+		}
+	}
+	return items, more
 }
 
 // Orbit is where reports go. The token may write office reports and nothing else.
@@ -111,13 +118,14 @@ type Report struct {
 	Plugin    string  `json:"plugin"`
 	Collected string  `json:"collected_at,omitempty"`
 	Items     *[]Item `json:"items,omitempty"`
+	More      bool    `json:"more,omitempty"`
 	Error     string  `json:"error,omitempty"`
 }
 
 // Collect reads one source. A failed read never carries items, so old data stays marked old.
 func Collect(ctx context.Context, company string, s Source, now time.Time) (Report, error) {
 	r := Report{Company: company, Plugin: s.Kind()}
-	items, err := s.Read(ctx)
+	items, more, err := s.Read(ctx)
 	if err != nil {
 		r.Error = ErrAnswer.Error()
 		for _, known := range []error{ErrAuth, ErrUnreachable} {
@@ -130,7 +138,7 @@ func Collect(ctx context.Context, company string, s Source, now time.Time) (Repo
 	if items == nil {
 		items = []Item{}
 	}
-	r.Collected, r.Items = now.UTC().Format(time.RFC3339), &items
+	r.Collected, r.Items, r.More = now.UTC().Format(time.RFC3339), &items, more
 	return r, nil
 }
 

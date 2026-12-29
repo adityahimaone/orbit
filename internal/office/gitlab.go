@@ -62,7 +62,7 @@ type project struct {
 	URL  string `json:"web_url"`
 }
 
-func (g GitLab) Read(ctx context.Context) ([]Item, error) {
+func (g GitLab) Read(ctx context.Context) ([]Item, bool, error) {
 	base := strings.TrimRight(g.URL, "/")
 	header := http.Header{"Private-Token": {g.Token}}
 	read := func(path string, out any) error { return get(ctx, g.Client, base+"/api/v4/"+path, header, out) }
@@ -70,21 +70,24 @@ func (g GitLab) Read(ctx context.Context) ([]Item, error) {
 		ID int `json:"id"`
 	}
 	if err := read("user", &me); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out := []Item{}
 	id := strconv.Itoa(me.ID)
 	// One that is both yours and assigned to you is listed once.
 	seen := map[string]bool{}
+	// A full page means there is another one, which is not read.
+	full := false
 	for _, l := range []struct{ section, query string }{
 		{"review", "scope=all&reviewer_id=" + id},
 		{"mr", "scope=created_by_me"},
 		{"mr", "scope=assigned_to_me"},
 	} {
 		var found []mergeRequest
-		if err := read("merge_requests?state=opened&per_page=50&"+l.query, &found); err != nil {
-			return nil, err
+		if err := read("merge_requests?state=opened&per_page=100&"+l.query, &found); err != nil {
+			return nil, false, err
 		}
+		full = full || len(found) == 100
 		for _, m := range found {
 			if key := l.section + m.Refs.Full; seen[key] {
 				continue
@@ -101,15 +104,16 @@ func (g GitLab) Read(ctx context.Context) ([]Item, error) {
 		}
 	}
 	var todos []todo
-	if err := read("todos?state=pending&per_page=50", &todos); err != nil {
-		return nil, err
+	if err := read("todos?state=pending&per_page=100", &todos); err != nil {
+		return nil, false, err
 	}
+	full = full || len(todos) == 100
 	for _, t := range todos {
 		out = append(out, Item{Section: "todo", Ref: ref(t.Type, t.Target.IID), Title: t.Target.Title, Status: words(t.Action), Project: t.Project.Path, At: unix(t.Created), URL: t.URL})
 	}
 	var events []event
 	if err := read("users/"+url.PathEscape(id)+"/events?per_page=30", &events); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// Events only carry a project's number. A project that can not be read keeps it.
 	projects := map[int]project{}
@@ -135,7 +139,8 @@ func (g GitLab) Read(ctx context.Context) ([]Item, error) {
 		}
 		out = append(out, item)
 	}
-	return finish(out, g.Titles), nil
+	items, more := finish(out, g.Titles)
+	return items, more || full, nil
 }
 
 func words(v string) string { return strings.ReplaceAll(v, "_", " ") }

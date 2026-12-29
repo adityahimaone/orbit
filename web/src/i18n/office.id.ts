@@ -12,6 +12,7 @@ const id: typeof en = {
     waiting: 'Menunggu konektor', live: 'Dikirim {{age}}', stale: 'Data lama, dikirim {{age}}',
     error: { auth_failed: 'Percobaan terakhir ditolak. Cek token atau password di komputer kantor.', unreachable: 'Percobaan terakhir tidak bisa menjangkau server. Apakah komputer itu di jaringan kantor?', bad_answer: 'Percobaan terakhir mendapat jawaban yang tidak dipahami konektor.' },
     section: { story: 'Story', task: 'Task', issue: 'Issue', review: 'Perlu direview', mr: 'Merge request saya', todo: 'To-do', event: 'Aktivitas terbaru' },
+    cut: 'Masih ada lagi: hanya {{count}} item yang dikirim, dari yang terbaru.',
     none: 'Tidak ada yang terbuka.', noTitle: 'Judul tidak dikirim', due: 'tenggat {{date}}', more_one: '{{count}} lagi', more_other: '{{count}} lagi', less: 'Ringkas',
     setupTitle: 'Hubungkan {{name}}', setupLead: 'Jalankan di Mac, di folder repositori orbit. Konektor membaca tiap 15 menit selama VPN kantor tersambung, dan diam saat tidak.',
     setupPolicy: 'Lakukan ini hanya setelah kantor mengizinkan salinan data ini berada di luar kantor. Judul tidak dikirim kecuali kamu menambahkan ORBIT_OFFICE_TITLES=1.',

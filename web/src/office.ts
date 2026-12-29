@@ -16,7 +16,7 @@ export type Item = { section: Section; ref: string; title?: string; status?: str
 
 /** `waiting`: nothing has arrived yet. `stale`: the last report is older than two hours. */
 export type PluginState = 'waiting' | 'live' | 'stale'
-export type OfficePlugin = { kind: PluginId; link: string; state: PluginState; ok_at: number; tried_at: number; error: string; counts: Partial<Record<Section, number>> }
+export type OfficePlugin = { kind: PluginId; link: string; state: PluginState; ok_at: number; tried_at: number; error: string; more: boolean; counts: Partial<Record<Section, number>> }
 export type Company = { id: number; slug: string; name: string; note: string; plugins: OfficePlugin[] }
 export type Companies = { companies: Company[] }
 export type CompanyDetail = { company: Company; items: Partial<Record<PluginId, Item[]>> }

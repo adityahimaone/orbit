@@ -6,14 +6,14 @@ import { body, HttpError, json } from '../util.ts'
 import { connectorErrors, type Company, type Item, isPlugin, type PluginId, plugins, slugOf, STALE_AFTER, webLink } from '../../../web/src/office.ts'
 
 const MAX_COMPANIES = 12
-export const MAX_ITEMS = 300
+export const MAX_ITEMS = 500
 
-type PluginRow = { company: number; kind: PluginId; link: string; ok_at: number | null; tried_at: number | null; error: string; items: string | null }
+type PluginRow = { company: number; kind: PluginId; link: string; ok_at: number | null; tried_at: number | null; error: string; more: number; items: string | null }
 
 async function companies(reg: Registry, only?: number): Promise<{ company: Company; items: Partial<Record<PluginId, Item[]>> }[]> {
   const [list, rows] = await Promise.all([
     reg.db.prepare('SELECT id, slug, name, note FROM office_companies WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id').bind(only ?? null).all<Omit<Company, 'plugins'>>(),
-    reg.db.prepare('SELECT p.company, p.kind, p.link, p.ok_at, p.tried_at, p.error, d.items FROM office_plugins p LEFT JOIN office_data d ON d.company = p.company AND d.kind = p.kind WHERE ?1 IS NULL OR p.company = ?1 ORDER BY p.kind').bind(only ?? null).all<PluginRow>(),
+    reg.db.prepare('SELECT p.company, p.kind, p.link, p.ok_at, p.tried_at, p.error, p.more, d.items FROM office_plugins p LEFT JOIN office_data d ON d.company = p.company AND d.kind = p.kind WHERE ?1 IS NULL OR p.company = ?1 ORDER BY p.kind').bind(only ?? null).all<PluginRow>(),
   ])
   const now = reg.now()
   return list.results.map((c) => {
@@ -22,7 +22,7 @@ async function companies(reg: Registry, only?: number): Promise<{ company: Compa
       const found = (items[r.kind] = r.items ? (JSON.parse(r.items) as Item[]) : [])
       const counts: Partial<Record<Item['section'], number>> = {}
       for (const i of found) counts[i.section] = (counts[i.section] ?? 0) + 1
-      return { kind: r.kind, link: r.link, ok_at: r.ok_at ?? 0, tried_at: r.tried_at ?? 0, error: r.error, counts, state: r.ok_at === null ? 'waiting' as const : now - r.ok_at > STALE_AFTER ? 'stale' as const : 'live' as const }
+      return { kind: r.kind, link: r.link, ok_at: r.ok_at ?? 0, tried_at: r.tried_at ?? 0, error: r.error, more: !!r.more, counts, state: r.ok_at === null ? 'waiting' as const : now - r.ok_at > STALE_AFTER ? 'stale' as const : 'live' as const }
     })
     return { company: { ...c, plugins: own }, items }
   })
@@ -124,7 +124,7 @@ export async function receive(reg: Registry, b: Record<string, unknown>) {
     await reg.db.batch([
       reg.db.prepare('INSERT INTO office_data (company, kind, items) VALUES (?,?,?) ON CONFLICT(company, kind) DO UPDATE SET items = excluded.items').bind(row.id, plugin, JSON.stringify(list)),
       // A clock ahead of ours must not make a report look fresher than it is.
-      reg.db.prepare("UPDATE office_plugins SET ok_at = ?1, tried_at = ?2, error = '' WHERE company = ?3 AND kind = ?4").bind(Math.min(at, now), now, row.id, plugin),
+      reg.db.prepare("UPDATE office_plugins SET ok_at = ?1, tried_at = ?2, error = '', more = ?5 WHERE company = ?3 AND kind = ?4").bind(Math.min(at, now), now, row.id, plugin, b.more === true ? 1 : 0),
     ])
   }
   await reg.changed()

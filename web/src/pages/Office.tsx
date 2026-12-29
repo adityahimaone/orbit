@@ -98,6 +98,7 @@ function Plugin({ p, items, onEdit, onRemove, onSetup }: { p: OfficePlugin; item
       </div>
     )}>
       {p.error && <p className="banner" role="alert">{t(`office.error.${p.error as 'auth_failed'}`)}</p>}
+      {p.more && <p className="pad m">{t('office.cut', { count: items.length })}</p>}
       {p.state === 'waiting' ? <Empty>{t('office.waiting')}</Empty> : !filled.length ? <Empty>{t('office.none')}</Empty> : filled.map(([s, list]) => <Lines key={s} section={s} items={list} />)}
     </Card>
   )

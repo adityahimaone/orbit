@@ -62,12 +62,12 @@ type taigaItem struct {
 	} `json:"status_extra_info"`
 }
 
-func (t Taiga) Read(ctx context.Context) ([]Item, error) {
+func (t Taiga) Read(ctx context.Context) ([]Item, bool, error) {
 	base := strings.TrimRight(t.URL, "/")
 	body, _ := json.Marshal(map[string]string{"type": "normal", "username": t.Username, "password": t.Password})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/auth", bytes.NewReader(body))
 	if err != nil {
-		return nil, ErrUnreachable
+		return nil, false, ErrUnreachable
 	}
 	req.Header.Set("Content-Type", "application/json")
 	var me struct {
@@ -77,20 +77,21 @@ func (t Taiga) Read(ctx context.Context) ([]Item, error) {
 	if err := do(t.Client, req, &me); err != nil {
 		// Taiga answers a wrong password with 400.
 		if strings.HasSuffix(err.Error(), "status 400") {
-			return nil, ErrAuth
+			return nil, false, ErrAuth
 		}
-		return nil, err
+		return nil, false, err
 	}
 	header := http.Header{"Authorization": {"Bearer " + me.Token}, "X-Disable-Pagination": {"True"}}
 	out := []Item{}
 	for _, slug := range t.Projects {
 		found, err := t.project(ctx, base, slug, me.ID, header)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		out = append(out, found...)
 	}
-	return finish(out, t.Titles), nil
+	items, more := finish(out, t.Titles)
+	return items, more, nil
 }
 
 func (t Taiga) project(ctx context.Context, base, slug string, me int, header http.Header) ([]Item, error) {

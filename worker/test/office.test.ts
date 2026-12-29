@@ -40,7 +40,8 @@ describe('office', () => {
   it('keeps known fields only and never a script link', async () => {
     await addToken()
     const id = await company()
-    await push(report())
+    await push(report({ more: true }))
+    expect((await detail(id)).company.plugins[0].more).toBe(true)
     expect((await detail(id)).items.gitlab).toEqual([{ section: 'mr', ref: '!4', title: 'Sample' }])
     expect((await push(report({ items: [{ section: 'story', ref: '#1' }] }, h.clock.now + 1000))).status).toBe(400)
     expect((await push(report({ items: 'all' }))).status).toBe(400)

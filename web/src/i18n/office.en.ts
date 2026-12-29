@@ -10,6 +10,7 @@ export default {
     waiting: 'Waiting for the connector', live: 'Sent {{age}}', stale: 'Old data, sent {{age}}',
     error: { auth_failed: 'The last try was refused. Check the token or password on the office computer.', unreachable: 'The last try could not reach the server. Is that computer on the office network?', bad_answer: 'The last try got an answer the connector does not understand.' },
     section: { story: 'Stories', task: 'Tasks', issue: 'Issues', review: 'To review', mr: 'My merge requests', todo: 'To-dos', event: 'Recent activity' },
+    cut: 'There is more than this: only {{count}} items were sent, newest first.',
     none: 'Nothing open.', noTitle: 'Title not sent', due: 'due {{date}}', more_one: '{{count}} more', more_other: '{{count}} more', less: 'Show less',
     setupTitle: 'Connect {{name}}', setupLead: 'Run this on your Mac, in the folder of the orbit repository. It reads every 15 minutes while the office VPN is connected, and rests while it is not.',
     setupPolicy: 'Do this only once your employer allows a copy of this data outside the office. Titles are not sent unless you add ORBIT_OFFICE_TITLES=1.',

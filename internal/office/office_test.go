@@ -39,8 +39,8 @@ func TestTaigaKeepsOnlyMyOpenWork(t *testing.T) {
 		"/api/v1/tasks":  `[]`,
 		"/api/v1/issues": `[]`,
 	})
-	items, err := Taiga{URL: s.URL, Username: "u", Password: "p", Projects: []string{"board"}, Titles: true, Client: http.DefaultClient}.Read(context.Background())
-	if err != nil || len(items) != 1 {
+	items, more, err := Taiga{URL: s.URL, Username: "u", Password: "p", Projects: []string{"board"}, Titles: true, Client: http.DefaultClient}.Read(context.Background())
+	if err != nil || len(items) != 1 || more {
 		t.Fatalf("items %v, error %v", items, err)
 	}
 	want := Item{Section: "story", Ref: "#1", Title: "Mine", Status: "Doing", Project: "Board", Due: "2027-01-02", At: 1797728400, URL: s.URL + "/project/board/us/1"}
@@ -57,7 +57,7 @@ func TestGitLabLeavesTitlesBehindUnlessAsked(t *testing.T) {
 		"/api/v4/users/5/events": `[{"action_name":"pushed to","project_id":9,"push_data":{"ref":"secret-branch","commit_title":"Secret commit"}}]`,
 		"/api/v4/projects/9":     `{"path_with_namespace":"g/p","web_url":"https://git.example/g/p"}`,
 	})
-	items, err := GitLab{URL: s.URL, Token: "t", Client: http.DefaultClient}.Read(context.Background())
+	items, _, err := GitLab{URL: s.URL, Token: "t", Client: http.DefaultClient}.Read(context.Background())
 	// The same merge request is one to review and, only once, one of yours.
 	if err != nil || len(items) != 4 {
 		t.Fatalf("items %v, error %v", items, err)
@@ -83,5 +83,15 @@ func TestAFailedReadSendsACodeAndNoItems(t *testing.T) {
 		if !errors.Is(err, code) || r.Error != code.Error() || r.Items != nil {
 			t.Errorf("%s: %v, %+v", url, err, r)
 		}
+	}
+}
+
+func TestALongListIsCutAndSaysSo(t *testing.T) {
+	items, more := finish(make([]Item, MaxItems+1), false)
+	if len(items) != MaxItems || !more {
+		t.Fatal(len(items), more)
+	}
+	if _, more = finish(items, false); more {
+		t.Fatal("a list that fits is complete")
 	}
 }
