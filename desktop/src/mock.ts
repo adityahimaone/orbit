@@ -9,7 +9,7 @@ const midnight = new Date().setHours(0, 0, 0, 0) / 1000
 const at = (h: number) => midnight + h * 3600
 const hour = (now - midnight) / 3600
 
-const settings: Settings = { lang: q.get('lang') === 'id' ? 'id' : 'en', theme: q.get('theme') === 'light' ? 'light' : 'dark', hotkey: 'Ctrl+Alt+O', hide_after: 300, off: [], editor: '', terminal: '', touch_always: true, keep: true, selection: false, bar: ['cpu', 'ram', 'net'], bar_style: 'text', bar_auto: false, bar_icon: false, bar_every: 2, fan: { mode: 'auto', rpm: 3000, custom: [[50, 0], [65, 0.35], [75, 0.65], [85, 1]], burst_minutes: 10, agent: null, battery: null }, doubles_in: ['Downloads'], tabs: ['mac', 'today', 'hub'] }
+const settings: Settings = { lang: q.get('lang') === 'id' ? 'id' : 'en', theme: q.get('theme') === 'light' ? 'light' : 'dark', hotkey: 'Ctrl+Alt+O', command_key: 'Ctrl+Alt+K', hide_after: 300, off: [], editor: '', terminal: '', touch_always: true, keep: true, selection: false, bar: ['cpu', 'ram', 'net'], bar_style: 'text', bar_auto: false, bar_icon: false, bar_every: 2, fan: { mode: 'auto', rpm: 3000, custom: [[50, 0], [65, 0.35], [75, 0.65], [85, 1]], burst_minutes: 10, agent: null, battery: null }, doubles_in: ['Downloads'], tabs: ['mac', 'today', 'hub'] }
 const item = { context: '', href: '/today', reasons: [], minutes: 20, pinned: false, canDone: false, canCard: true }
 
 const snapshot: Snapshot = {

@@ -306,6 +306,7 @@ function Touch(p: Shared) {
 }
 
 const HOTKEYS = ['Ctrl+Alt+O', 'Ctrl+Alt+Space', 'CmdOrCtrl+Shift+Space', '']
+const COMMAND_KEYS = ['Ctrl+Alt+K', 'Ctrl+Alt+P', 'CmdOrCtrl+Shift+K', '']
 const HIDE = [60, 300, 900, 1800, 0]
 
 /** Which tabs the popover has, in which order. The first one opens. */
@@ -347,6 +348,7 @@ function General(p: Shared) {
       <div className="pad"><Trouble text={error || (auto.error && problem(auto.error))} />
         <Setting label={t.language}><Choice label={t.language} value={s.lang} options={[{ id: 'en', label: 'English' }, { id: 'id', label: 'Bahasa Indonesia' }]} onPick={(lang) => save({ lang })} /></Setting>
         <Setting label={t.theme}><Choice label={t.theme} value={s.theme} options={(['system', 'dark', 'light'] as const).map((id) => ({ id, label: t.themes[id] }))} onPick={(theme) => save({ theme })} /></Setting>
+        <Setting label={t.commandKey} note={t.commandNote}><Menu label={t.commandKey} value={key(s.command_key)} items={COMMAND_KEYS.map((k) => ({ label: key(k), on: k === s.command_key, run: () => save({ command_key: k }) }))} /></Setting>
         <Setting label={t.hotkey} note={t.hotkeyNote}><Menu label={t.hotkey} value={key(s.hotkey)} items={HOTKEYS.map((k) => ({ label: key(k), on: k === s.hotkey, run: () => save({ hotkey: k }) }))} /></Setting>
         <Setting label={t.selection} note={s.selection && a && !a.selection ? t.selectionAsk : t.selectionNote[a?.os ?? 'linux']}><Switch label={t.selection} on={s.selection} onChange={async (on) => { await save({ selection: on }); if (on) { await call('allow_selection').catch(() => {}); p.reread() } }} /></Setting>
         <Setting label={t.keep} note={t.keepNote}><Switch label={t.keep} on={s.keep} onChange={(keep) => save({ keep })} /></Setting>

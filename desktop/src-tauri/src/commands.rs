@@ -136,7 +136,7 @@ fn save(app: AppHandle, core: Kept, settings: Settings) -> Done {
     app.state::<crate::machine::Machine>().kick();
     let now = core.state().settings.clone();
     let mut done = Ok(());
-    if (&before.hotkey, before.on("capture")) != (&now.hotkey, now.on("capture")) {
+    if (&before.hotkey, &before.command_key, before.on("capture")) != (&now.hotkey, &now.command_key, now.on("capture")) {
         done = crate::set_hotkey(&app, &core);
     }
     show(&app);

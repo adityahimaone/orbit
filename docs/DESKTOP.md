@@ -77,6 +77,10 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
   The download has to match `SHA256SUMS` of the same release. That protects against a broken download, not against someone who can
   publish releases in this repository.
 
+The **command bar** (`Ctrl+Alt+K`, another key or none in General; also in the icon's menu) is a small window with a
+search field: a new card, scan for junk, the fan modes, the pages of the app and of Orbit on the web. Text that fits no
+entry can be saved as a card. It goes away with Esc or a click elsewhere.
+
 ## Modules
 
 A module is one file in `desktop/src-tauri/src/modules/` with what it says in the status bar, its keys on the Touch Bar and
@@ -103,7 +107,7 @@ pnpm tauri dev           # the app
 pnpm test && (cd src-tauri && cargo clippy --all-targets && cargo test)
 ```
 
-`?w=` is `popover`, `capture` or `main`. `src/mock.ts` lists the other switches. `ORBIT_LINK_DESK` names another socket file.
+`?w=` is `popover`, `capture`, `command` or `main`. `src/mock.ts` lists the other switches. `ORBIT_LINK_DESK` names another socket file.
 
 ## Releases
 
