@@ -14,9 +14,11 @@ import (
 type GitLab struct {
 	URL, Token string
 	Titles     bool
+	Client     *http.Client
 }
 
-func (GitLab) Kind() string { return "gitlab" }
+func (GitLab) Kind() string      { return "gitlab" }
+func (g GitLab) Address() string { return g.URL }
 
 type mergeRequest struct {
 	Title   string `json:"title"`
@@ -63,7 +65,7 @@ type project struct {
 func (g GitLab) Read(ctx context.Context) ([]Item, error) {
 	base := strings.TrimRight(g.URL, "/")
 	header := http.Header{"Private-Token": {g.Token}}
-	read := func(path string, out any) error { return get(ctx, base+"/api/v4/"+path, header, out) }
+	read := func(path string, out any) error { return get(ctx, g.Client, base+"/api/v4/"+path, header, out) }
 	var me struct {
 		ID int `json:"id"`
 	}

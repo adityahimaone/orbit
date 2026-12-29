@@ -13,10 +13,12 @@ const id: typeof en = {
     error: { auth_failed: 'Percobaan terakhir ditolak. Cek token atau password di komputer kantor.', unreachable: 'Percobaan terakhir tidak bisa menjangkau server. Apakah komputer itu di jaringan kantor?', bad_answer: 'Percobaan terakhir mendapat jawaban yang tidak dipahami konektor.' },
     section: { story: 'Story', task: 'Task', issue: 'Issue', review: 'Perlu direview', mr: 'Merge request saya', todo: 'To-do', event: 'Aktivitas terbaru' },
     none: 'Tidak ada yang terbuka.', noTitle: 'Judul tidak dikirim', due: 'tenggat {{date}}', more_one: '{{count}} lagi', more_other: '{{count}} lagi', less: 'Ringkas',
-    setupTitle: 'Hubungkan {{name}}', setupLead: 'Jalankan di komputer yang bisa menjangkau jaringan kantor. Password dan token tetap di komputer itu.',
-    setupPolicy: 'Pastikan kantor mengizinkan salinan data ini berada di luar kantor sebelum menjalankannya. Judul tidak dikirim kecuali kamu nyalakan.',
-    setupToken: '1. Buat token yang hanya bisa menulis item kerja:', setupEnv: '2. Simpan ini di file yang hanya bisa kamu baca (chmod 600):', setupRun: '3. Lihat dulu apa yang akan dikirim, lalu jalankan:',
-    copy: 'Salin', copied: 'Disalin',
+    setupTitle: 'Hubungkan {{name}}', setupLead: 'Jalankan di Mac, di folder repositori orbit. Konektor membaca tiap 15 menit selama VPN kantor tersambung, dan diam saat tidak.',
+    setupPolicy: 'Lakukan ini hanya setelah kantor mengizinkan salinan data ini berada di luar kantor. Judul tidak dikirim kecuali kamu menambahkan ORBIT_OFFICE_TITLES=1.',
+    setupBuild: '1. Build dan buat tokennya',
+    setupEnv: '2. ~/.config/orbit-office.env, chmod 600',
+    setupHint: { taiga: 'TAIGA_BOARDS diisi alamat board dari browser, dipisah koma.', gitlab: 'Buat token GitLab dengan scope read_api saja.' },
+    setupSecrets: '3. Rahasia, disimpan di Keychain', setupCheck: '4. Lihat apa yang akan dikirim', setupRun: '5. Mulai sekarang dan setiap login',
   },
 }
 export default id

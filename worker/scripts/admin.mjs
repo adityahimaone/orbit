@@ -58,7 +58,7 @@ if (command === 'bootstrap') {
   const id = token(9)
   audit('agent.token', `${label} ${scopes}`)
   sql(`INSERT INTO agent_tokens (id, label, token_hash, created_at, scopes) VALUES (${quote(id)}, ${quote(label)}, ${quote(sha256(secret))}, ${now}, ${quote(scopes)})`)
-  const place = scopes === 'office' ? 'On the computer in the office put it in the env file of orbit-office as ORBIT_OFFICE_TOKEN' : scopes === 'vault-read' ? 'Paste it into the browser extension when it exists; keep it nowhere else' : /vault|skills/.test(scopes) ? 'On your own computer run "orbit-link set ORBIT_COMPUTER_TOKEN" and paste it there' : 'Put it in /etc/orbit/agent.env as ORBIT_AGENT_TOKEN'
+  const place = scopes === 'office' ? 'On your Mac run "orbit-office set ORBIT_OFFICE_TOKEN" and paste it there' : scopes === 'vault-read' ? 'Paste it into the browser extension when it exists; keep it nowhere else' : /vault|skills/.test(scopes) ? 'On your own computer run "orbit-link set ORBIT_COMPUTER_TOKEN" and paste it there' : 'Put it in /etc/orbit/agent.env as ORBIT_AGENT_TOKEN'
   console.log(`Agent token "${label}" (shown once). ${place}:\n${secret}`)
 } else if (command === 'agent-scopes') {
   checkAgent()

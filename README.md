@@ -124,8 +124,8 @@ passkey login, full access is never asked for. Setup: [docs/DEPLOY.md](docs/DEPL
 ## Office
 
 `/office` lists the companies you work for, one card each, with their work tools as plugins (Taiga and GitLab so far).
-Those tools are only reachable from the office, so a separate program there, `cmd/orbit-office`, reads your open items
-and pushes them. It only reads; Orbit never writes back, no agent tool sees the items, and the database backup leaves them
+Those tools are only reachable over the office VPN, so a separate program on your Mac, `cmd/orbit-office`, reads your open
+items while it is connected and pushes them. It only reads; Orbit never writes back, no agent tool sees the items, and the database backup leaves them
 empty. Deleting a company deletes everything it sent. A new plugin is one entry in `web/src/office.ts` and one reader in
 `internal/office`. Setup: [docs/DEPLOY.md](docs/DEPLOY.md), Office.
 

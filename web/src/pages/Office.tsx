@@ -71,7 +71,7 @@ function Lines({ section, items }: { section: Section; items: Item[] }) {
       <h3 className="worksec">{t(`office.section.${section}`)} <span className="m">{items.length}</span></h3>
       <ul className="list">
         {(all ? items : items.slice(0, SHOWN)).map((i, k) => (
-          <li key={`${i.ref}:${i.at ?? k}`}>
+          <li key={`${i.project}:${i.ref}:${i.at ?? ''}:${k}`}>
             <div>
               <p>{i.title ?? <span className="m">{t('office.noTitle')}</span>}</p>
               <p className="m"><code>{i.ref}</code>{i.project && ` · ${i.project}`}{i.status && ` · ${i.status}`}{i.due && ` · ${t('office.due', { date: date(i.due) })}`}</p>
@@ -125,7 +125,7 @@ function Detail({ id, go }: { id: string; go: PageProps['go'] }) {
             {company.plugins.map((p) => <Plugin key={p.kind} p={p} items={items[p.kind] ?? []} onEdit={() => setPlug(p.kind)} onRemove={() => setUnplug(p.kind)} onSetup={() => setSetup(p.kind)} />)}
             {editing && <CompanyForm company={company} onClose={() => setEditing(false)} />}
             {plug && <PluginForm company={company.id} kind={plug} link={company.plugins.find((p) => p.kind === plug)?.link ?? ''} onClose={() => setPlug(null)} />}
-            {setup && <OfficeSetup slug={company.slug} kind={setup} onClose={() => setSetup(null)} />}
+            {setup && <OfficeSetup slug={company.slug} kind={setup} link={company.plugins.find((p) => p.kind === setup)?.link ?? ''} onClose={() => setSetup(null)} />}
             {unplug && <Confirm title={t('office.unplugTitle', { name: plugins[unplug].name })} text={t('office.unplugText')} action={t('office.remove')} onClose={() => setUnplug(null)} onYes={() => send(`/api/m/office/companies/${company.id}/plugins/${unplug}`, 'DELETE', undefined, t('office.unplugged'))} />}
             {removing && <Confirm title={t('office.removeTitle', { name: company.name })} text={t('office.removeText')} action={t('common.delete')} onClose={() => setRemoving(false)} onYes={async () => { if (await send(`/api/m/office/companies/${company.id}`, 'DELETE', undefined, t('office.removed'))) go('/office') }} />}
           </>

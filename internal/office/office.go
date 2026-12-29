@@ -38,19 +38,22 @@ type Item struct {
 	URL     string `json:"url,omitempty"`
 }
 
-// Source is one plugin.
+// Source is one plugin. Address is the server it reads.
 type Source interface {
 	Kind() string
+	Address() string
 	Read(context.Context) ([]Item, error)
 }
 
 // A redirect would carry the token to another address, so none is followed.
-var client = &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var client = &http.Client{Timeout: 30 * time.Second, CheckRedirect: stay}
 
-func do(req *http.Request, out any) error {
+func stay(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+func do(client *http.Client, req *http.Request, out any) error {
 	res, err := client.Do(req)
 	if err != nil {
-		return ErrUnreachable
+		return fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	defer res.Body.Close()
 	switch {
@@ -65,13 +68,13 @@ func do(req *http.Request, out any) error {
 	return nil
 }
 
-func get(ctx context.Context, url string, header http.Header, out any) error {
+func get(ctx context.Context, client *http.Client, url string, header http.Header, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return ErrUnreachable
 	}
 	req.Header = header
-	return do(req, out)
+	return do(client, req, out)
 }
 
 // unix reads the timestamps of both tools. Zero when there is none.

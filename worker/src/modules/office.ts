@@ -1,5 +1,5 @@
 // Companies the owner works for, and read-only copies of their work tools. Orbit never calls
-// those: they are reachable only from the office, so a connector there (cmd/orbit-office)
+// those: they are reachable only over the office VPN, so a connector on the owner's Mac (cmd/orbit-office)
 // pushes to /api/agent/office. Nothing here writes back, and no agent tool reads it.
 import type { Module, Registry, Write } from '../registry.ts'
 import { body, HttpError, json } from '../util.ts'

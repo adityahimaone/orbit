@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -11,15 +12,41 @@ import (
 	"strings"
 )
 
-// Taiga lists the open stories, tasks and issues of one project that are assigned to the
+// Taiga lists the open stories, tasks and issues of some projects that are assigned to the
 // signed-in user. Taiga has no read-only account token, so the reading only is ours.
 // API: https://docs.taiga.io/api.html
 type Taiga struct {
-	URL, Username, Password, Project string
-	Titles                           bool
+	URL, Username, Password string
+	Projects                []string
+	Titles                  bool
+	Client                  *http.Client
 }
 
-func (Taiga) Kind() string { return "taiga" }
+func (Taiga) Kind() string      { return "taiga" }
+func (t Taiga) Address() string { return t.URL }
+
+// Boards reads the server and the projects from board addresses, as copied from a browser.
+func Boards(list string) (server string, projects []string, err error) {
+	for _, address := range strings.Split(list, ",") {
+		if address = strings.TrimSpace(address); address == "" {
+			continue
+		}
+		base, rest, ok := strings.Cut(address, "/project/")
+		slug := strings.FieldsFunc(rest, func(r rune) bool { return r == '/' || r == '?' || r == '#' })
+		if !ok || len(slug) == 0 || !strings.HasPrefix(base, "http") {
+			return "", nil, errors.New("TAIGA_BOARDS: each address looks like https://taiga.example.com/project/name/kanban")
+		}
+		// The password goes to one server only.
+		if server != "" && server != base {
+			return "", nil, errors.New("TAIGA_BOARDS: all boards must be on one server")
+		}
+		server = base
+		if !slices.Contains(projects, slug[0]) {
+			projects = append(projects, slug[0])
+		}
+	}
+	return server, projects, nil
+}
 
 type taigaItem struct {
 	Ref      int    `json:"ref"`
@@ -47,7 +74,7 @@ func (t Taiga) Read(ctx context.Context) ([]Item, error) {
 		ID    int    `json:"id"`
 		Token string `json:"auth_token"`
 	}
-	if err := do(req, &me); err != nil {
+	if err := do(t.Client, req, &me); err != nil {
 		// Taiga answers a wrong password with 400.
 		if strings.HasSuffix(err.Error(), "status 400") {
 			return nil, ErrAuth
@@ -55,11 +82,23 @@ func (t Taiga) Read(ctx context.Context) ([]Item, error) {
 		return nil, err
 	}
 	header := http.Header{"Authorization": {"Bearer " + me.Token}, "X-Disable-Pagination": {"True"}}
+	out := []Item{}
+	for _, slug := range t.Projects {
+		found, err := t.project(ctx, base, slug, me.ID, header)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, found...)
+	}
+	return finish(out, t.Titles), nil
+}
+
+func (t Taiga) project(ctx context.Context, base, slug string, me int, header http.Header) ([]Item, error) {
 	var project struct {
 		ID   int    `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := get(ctx, base+"/api/v1/projects/by_slug?slug="+url.QueryEscape(t.Project), header, &project); err != nil {
+	if err := get(ctx, t.Client, base+"/api/v1/projects/by_slug?slug="+url.QueryEscape(slug), header, &project); err != nil {
 		return nil, err
 	}
 	out := []Item{}
@@ -68,20 +107,20 @@ func (t Taiga) Read(ctx context.Context) ([]Item, error) {
 		{"task", "tasks", "assigned_to", "task"},
 		{"issue", "issues", "assigned_to", "issue"},
 	} {
-		query := url.Values{"project": {strconv.Itoa(project.ID)}, l.filter: {strconv.Itoa(me.ID)}, "status__is_closed": {"false"}}
+		query := url.Values{"project": {strconv.Itoa(project.ID)}, l.filter: {strconv.Itoa(me)}, "status__is_closed": {"false"}}
 		var found []taigaItem
-		if err := get(ctx, base+"/api/v1/"+l.list+"?"+query.Encode(), header, &found); err != nil {
+		if err := get(ctx, t.Client, base+"/api/v1/"+l.list+"?"+query.Encode(), header, &found); err != nil {
 			return nil, err
 		}
 		for _, f := range found {
 			// Checked here too: a server that does not know a filter returns everybody's work.
-			if f.Closed || f.Status.Closed || (f.To != me.ID && !slices.Contains(f.Users, me.ID)) {
+			if f.Closed || f.Status.Closed || (f.To != me && !slices.Contains(f.Users, me)) {
 				continue
 			}
 			ref := strconv.Itoa(f.Ref)
 			out = append(out, Item{Section: l.section, Ref: "#" + ref, Title: f.Subject, Status: f.Status.Name, Project: project.Name, Due: f.Due, At: unix(f.Modified),
-				URL: base + "/project/" + url.PathEscape(t.Project) + "/" + l.page + "/" + ref})
+				URL: base + "/project/" + url.PathEscape(slug) + "/" + l.page + "/" + ref})
 		}
 	}
-	return finish(out, t.Titles), nil
+	return out, nil
 }
