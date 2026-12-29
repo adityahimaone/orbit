@@ -4,6 +4,7 @@ import { demoMode, type Env } from '../env.ts'
 import type { Item, Module, Registry, Settled, State } from '../registry.ts'
 import { names } from '../settings.ts'
 import { getJSON, StatusError } from './fetch.ts'
+import { type Piece, sourceNode } from '../topology.ts'
 
 const API = 'https://api.github.com'
 
@@ -105,7 +106,17 @@ async function settled(reg: Registry, key: string): Promise<Settled> {
   return (kind === 'ci' ? r.ci === 'success' : r.alerts === 0) ? 'ok' : 'unknown'
 }
 
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  const source = sources(reg.env).find((s) => s.name === 'github')
+  if (!source) return {}
+  return {
+    nodes: [{ id: 'account:github', kind: 'account', name: 'GitHub', href: '/github', ...sourceNode(await reg.state(source)) }],
+    edges: [{ from: 'module:github', to: 'account:github', kind: 'depends' }],
+  }
+}
+
 export const github: Module = {
+  topology: topologyPiece,
   id: 'github',
   sources,
   read: view,

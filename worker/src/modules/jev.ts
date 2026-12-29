@@ -6,6 +6,7 @@ import type { Item, Module, Registry, Source } from '../registry.ts'
 import { CutOff } from '../upstreams.ts'
 import { body, json } from '../util.ts'
 import { addMonths, today } from './renewal.ts'
+import { type Piece, sourceNode } from '../topology.ts'
 
 const PAGE = 50
 
@@ -82,7 +83,16 @@ async function attention(reg: Registry) {
   return out
 }
 
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  if (!sources(reg.env).length) return {}
+  return {
+    nodes: [{ id: 'account:typesafe', kind: 'account', name: 'TypeSafe', href: '/jev', ...sourceNode(await reg.state(source)) }],
+    edges: [{ from: 'module:jev', to: 'account:typesafe', kind: 'depends' }],
+  }
+}
+
 export const jev: Module = {
+  topology: topologyPiece,
   id: 'jev',
   category: 'agents',
   sources,

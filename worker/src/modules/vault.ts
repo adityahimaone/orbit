@@ -4,6 +4,7 @@ import type { Item, Module, Registry, Write } from '../registry.ts'
 import { body, HttpError, json } from '../util.ts'
 import { ITEM, vaultLink } from '../../../web/src/vault.ts'
 import { addMonths, parse, today } from './renewal.ts'
+import { type Piece, sourceNode } from '../topology.ts'
 
 const COUNTS = ['total', 'reused', 'weak', 'old', 'no_totp', 'plain_http', 'leaked'] as const
 export type Counts = Record<Exclude<(typeof COUNTS)[number], 'leaked'>, number> & { leaked: number | null }
@@ -164,4 +165,14 @@ export async function summary(reg: Registry) {
   }
 }
 
-export const vault: Module = { id: 'vault', category: 'security', sources: () => [source], read, attention, settled: async () => 'ok', writes }
+/** Only the counts come in, so this says no more than that a report has arrived. */
+async function topology(reg: Registry): Promise<Piece> {
+  const state = await reg.state(source)
+  if (!state.tried_at) return {}
+  return {
+    nodes: [{ id: 'account:bitwarden', kind: 'account', name: 'Bitwarden', href: '/passwords', ...sourceNode(state) }],
+    edges: [{ from: 'module:vault', to: 'account:bitwarden', kind: 'depends' }],
+  }
+}
+
+export const vault: Module = { id: 'vault', category: 'security', sources: () => [source], read, attention, settled: async () => 'ok', writes, topology }

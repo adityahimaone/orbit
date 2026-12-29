@@ -1733,3 +1733,43 @@ td .spark{position:static;display:block;width:90px;height:28px}
 }
 button.treerow{justify-content:flex-start}
 .list:not(.tree):not(.sub)>li>button.treerow{flex:1 1 200px;width:auto;padding:4px 8px;margin-inline:-8px}
+
+/* The map of what Orbit knows: three columns of boxes with lines between them. A narrow card lists them instead. */
+.topo{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.topo>.sa{flex:1;min-height:0}
+.topo-heads,.topo-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.topo-heads span{padding:0 6%;color:var(--ink3);font:var(--t-xs) var(--mono)}
+.topo-map{position:relative;margin-top:var(--sp-2);min-height:calc(var(--rows) * var(--row))}
+.topo-map>svg{position:absolute;top:0;left:0;width:100%;height:calc(var(--rows) * var(--row));pointer-events:none;overflow:visible}
+.topo path{fill:none;stroke:var(--line2);stroke-width:1.25;vector-effect:non-scaling-stroke;transition:opacity .15s var(--out)}
+.topo path.depends{stroke-dasharray:6 4}
+.topo path.syncs{stroke-dasharray:1.5 4;stroke-linecap:round;stroke-width:2}
+.topo path.far{opacity:.45}
+.topo-map[data-picked] path{opacity:.2}
+.topo-map[data-picked] path.on{opacity:1;stroke:var(--act2)}
+.topo-map ul,.topo-detail ul{list-style:none;margin:0;padding:0}
+.topo-map li{height:var(--row);display:flex;align-items:center;padding:0 6%}
+.topo .topo-node{position:relative;width:100%;min-height:36px;justify-content:flex-start;gap:var(--sp-2);padding:0 var(--sp-3);border-radius:var(--r-sm);background:var(--s1);border-color:var(--line2);font-size:var(--t-sm)}
+.topo-node>span:not(.sr):last-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topo-node[data-kind=module]{background:var(--card);border-style:dashed}
+.topo-node[data-stale]{border-style:dotted;color:var(--ink2)}
+.topo-map[data-picked] .topo-node:not([data-near]){opacity:.4}
+.topo .topo-node[data-near]{border-color:var(--act2)}
+.topo .topo-node[aria-pressed=true]{background:var(--s2);box-shadow:0 0 0 1px var(--act2)}
+@media(hover:hover) and (pointer:fine){.topo .topo-node:hover{background:var(--s2)}}
+@media(pointer:coarse){.topo .topo-node{min-height:40px}}
+.topo-detail{flex:none;max-height:34%;overflow:auto;border-top:1px solid var(--line);padding-top:var(--sp-2)}
+.topo-title,.topo-legend,.topo-detail li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.topo-title .grow{flex:1}
+.topo-legend{margin:0;gap:var(--sp-2) var(--sp-4);font-size:var(--t-xs)}
+.topo-legend>span{display:inline-flex;align-items:center;gap:var(--sp-2)}
+.topo-detail li{min-height:32px}
+.topo-detail li>.m:first-child{width:11ch;flex:none}
+@container (max-width:620px){
+  .topo-heads,.topo-map>svg{display:none}
+  .topo-map{grid-template-columns:minmax(0,1fr);gap:var(--sp-3);min-height:0;margin:0}
+  .topo-map ul::before{content:attr(aria-label);display:block;color:var(--ink3);font:var(--t-xs) var(--mono);padding:var(--sp-1) 0}
+  .topo-map li{padding:0}
+  .topo-detail{max-height:45%}
+}
+@media(max-width:560px){.widget.h3[data-w=topology]{grid-row:span 3}}

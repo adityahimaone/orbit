@@ -1,6 +1,14 @@
 import type en from './pages.en'
 
 export default {
+  topology: {
+    title: 'Topologi', source: 'Dari yang sudah dibaca tiap modul', empty: 'Belum ada yang bisa digambar. Hubungkan perangkat, tambah aplikasi, atau hubungkan layanan.',
+    failed: 'Tidak ada di peta karena gagal dibaca: {{modules}}', open: 'Buka', clear: 'Hapus pilihan', hint: 'Pilih satu kotak untuk melihat sambungannya.',
+    col: { modules: 'Modul', services: 'Layanan', hosts: 'Perangkat dan akun' },
+    kind: { module: 'Modul', service: 'Layanan', device: 'Perangkat', account: 'Akun' },
+    kind_edge: { runs: 'Berjalan di', depends: 'Bergantung pada', syncs: 'Sinkron ke' },
+    rel: { runs: { out: 'Berjalan di', in: 'Menjalankan' }, depends: { out: 'Bergantung pada', in: 'Dipakai oleh' }, syncs: { out: 'Sinkron ke', in: 'Menerima dari' } },
+  },
   hub: {
     title: 'Hub', allClear: 'Tidak ada yang mendesak', untrusted: 'Data belum bisa dipercaya',
     others_one: '{{count}} hal lain bisa menunggu.', others_other: '{{count}} hal lain bisa menunggu.',

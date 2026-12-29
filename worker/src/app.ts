@@ -30,6 +30,7 @@ import { vault } from './modules/vault.ts'
 // After the modules: kanban and runs import each other, and kanban has to be first.
 import { letAgentsGoOn, lockEverything } from './emergency.ts'
 import { closeTerminals } from './terminal.ts'
+import { topology } from './topology.ts'
 import { receiveSkill, receiveTexts, sendMarks } from './skill-imports.ts'
 import { sendSkillFiles, sendSkills } from './skills.ts'
 import { clientDocument } from './oauth.ts'
@@ -238,6 +239,7 @@ const routes: Route[] = [
     return { rev: await c.reg.rev(), idle: await c.reg.setting(idle), away: await c.reg.setting(away) }
   }),
   read('attention', (c) => c.reg.open()),
+  read('topology', (c) => topology(c.reg)),
   read('attention/snoozed', (c) => c.reg.snoozed()),
   route('POST', 'attention/([^/]+)/(snooze|wake)', async (c) => {
     const key = decodeURIComponent(c.params[0])

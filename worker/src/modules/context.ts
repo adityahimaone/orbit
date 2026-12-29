@@ -13,6 +13,7 @@ import { callLog, type Connection, credential, outlet, type ToolRow, verdict } f
 import { active, apply, type Change, DEFAULT_FOLDER, type Entry, entries, type File, fileOf, FILES, type Kind, kinds, lineOf, MAX_TEXT, search, withoutFrontmatter } from '../../../web/src/context.ts'
 import { SECRET } from '../../../web/src/skill.ts'
 import { vaultAttention, vaultReads, vaultView, vaultWrites } from './vault-view.ts'
+import type { Piece } from '../topology.ts'
 
 /** Older than this and the copy is shown as stale. */
 const STALE = 1800
@@ -338,7 +339,14 @@ const reads: Read[] = [
   } },
 ]
 
+/** The notes come from the computer behind the chosen connection. Its node is the tools module's or mail's. */
+async function topologyPiece(reg: Registry): Promise<Piece> {
+  const at = await place(reg)
+  return at ? { edges: [{ from: 'module:context', to: `account:${at.connection}`, kind: 'depends' }] } : {}
+}
+
 export const context: Module = {
+  topology: topologyPiece,
   id: 'context',
   category: 'agents',
   sources: () => [vault, vaultView],
