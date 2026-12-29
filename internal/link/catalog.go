@@ -114,6 +114,8 @@ func (r *Runner) Catalog(ctx context.Context) []Harness {
 		h := Harness{ID: id, Version: version.FindString(ask(ctx, bin, r.strip, "--version")), Efforts: efforts[id]}
 		if id == "claude" {
 			h.Models = claudeModels
+		} else if id == "dsh" {
+			h.Models = dshModels()
 		} else if args := listModels[id]; args != nil {
 			h.Models = parseModels(ask(ctx, bin, r.strip, args...))
 		}

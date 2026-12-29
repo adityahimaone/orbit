@@ -240,6 +240,10 @@ type run struct {
 // Runner owns the harnesses. It lives longer than any connection: what happens while Orbit is
 // away is kept in a file per run and sent afterwards.
 type Runner struct {
+	// Origin is the address of Orbit: the only page that may read an office card here.
+	Origin string
+	desk   reviewDesk
+
 	cfg   Runs
 	dir   string
 	strip []string // variables a harness must not see
@@ -540,7 +544,7 @@ type Verdict struct {
 // Review keeps, drops or pushes the work of a card, when the owner has looked at it.
 func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) (map[string]any, error) {
 	w, ok := r.workspace(workspace)
-	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "discard" && v.Action != "push" && v.Action != "open") {
+	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek") {
 		return nil, &Error{Code: "not_shared"}
 	}
 	r.mu.Lock()
@@ -570,6 +574,11 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 		return r.push(ctx, w, card)
 	case "open":
 		return r.open(ctx, w, card)
+	case "peek":
+		if !w.local() {
+			return nil, &Error{Code: "not_shared"}
+		}
+		return r.peek(ctx, w, card)
 	}
 	message := strings.TrimSpace(cut(v.Message, 2000))
 	if message == "" {
@@ -821,6 +830,7 @@ func (r *Runner) idle() bool {
 
 // Close ends every harness. What was cut off is told to Orbit at the next start.
 func (r *Runner) Close() {
+	r.desk.close()
 	r.mu.Lock()
 	r.closed = true
 	for _, u := range r.runs {

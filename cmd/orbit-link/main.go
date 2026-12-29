@@ -462,6 +462,7 @@ func client(p link.Places, secrets *[]string) (c *link.Client, end func(), err e
 		if c.Runs, err = link.NewRunner(*file.Runs, filepath.Join(filepath.Dir(p.Key), "runs"), hide); err != nil {
 			return nil, nil, err
 		}
+		c.Runs.Origin = u.Scheme + "://" + u.Host
 	}
 	return c, func() {
 		if c.Runs != nil {
