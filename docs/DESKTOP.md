@@ -19,8 +19,9 @@ The app has no sign-in and no token. It talks to `orbit-link` on the same comput
 3. On a new computer the app opens **Set up**. It asks for the address of Orbit and the Access service token, shows the public
    key to add in MCP hub > Computers, and starts Orbit Link now and at every login. The token goes to `orbit-link` and from there
    into the Keychain (Mac) or a file that only your Windows user can decrypt. The app keeps no copy.
-   Where Orbit Link is installed already, **This computer** offers to replace it when the one in the app is newer. It says no while
-   an agent works.
+   Where Orbit Link is installed already and the one in the app is newer, the app replaces it by itself when it starts, and on
+   **Start it**. It leaves it alone while it is paused or an agent works; **This computer** offers the update then. An Orbit Link
+   from before the app could ask can not say whether an agent works, so it is replaced.
 4. In Orbit: MCP hub > Computers > this computer > **Desktop app**: Read, Read and act, or Act and write. This needs your passkey. Taking
    it back does not.
 

@@ -92,6 +92,13 @@ fn agent_file() -> PathBuf {
     std::env::home_dir().unwrap_or_default().join(format!("Library/LaunchAgents/{LABEL}.plist"))
 }
 
+/// The program that starts at login.
+pub fn link_file() -> Option<PathBuf> {
+    let out = Command::new("/usr/bin/plutil").args(["-extract", "ProgramArguments.0", "raw", "-o", "-"]).arg(agent_file()).output().ok()?;
+    let file = String::from_utf8(out.stdout).ok()?;
+    (out.status.success() && !file.trim().is_empty()).then(|| file.trim().into())
+}
+
 pub fn link_installed() -> bool {
     agent_file().exists()
 }

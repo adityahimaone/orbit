@@ -62,6 +62,10 @@ fn watch(app: AppHandle, core: Arc<Core>) {
     #[allow(clippy::default_constructed_unit_structs)] // it is one only where the tests run
     let mut awake = os::Awake::default();
     let (mut looked, mut before) = (0, clock());
+    // After an update of the app, Orbit Link follows without a click.
+    if core.state().settings.on("link") && engine::renew() {
+        std::thread::sleep(Duration::from_secs(2)); // until it answers
+    }
     loop {
         let now = clock();
         // The clock jumped: the computer slept, which is a break too.
