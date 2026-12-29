@@ -104,7 +104,7 @@ function Body({ card: c, cards, open, readOnly, move, edit, remove }: BodyProps 
   const late = c.status !== 'done' && !!c.due && c.due <= today()
   const again = async () => {
     let id = ''
-    const { title, prompt, acceptance, due, labels, priority, mode, skills, interview, machine, workspace, harness, model, effort } = c
+    const { title, prompt, acceptance, due, labels, priority, mode, skills, interview, machine, workspace, harness, model, effort, base } = c
     if (await act(async () => { id = (await api<{ id: string }>(`/api/m/kanban/boards/${c.board_id}/cards`, 'POST', { title, prompt, acceptance, due, labels, priority, mode, skills, interview, machine, workspace, harness, model, effort, base, status: 'todo' })).id }, t('kanban.duplicated'))) open(id)
   }
   const link = () => navigator.clipboard.writeText(`${location.origin}/kanban?b=${c.board_id}&c=${c.id}`).then(() => toast.success(t('kanban.linkCopied')), () => toast.error(t('agents.copyFailed')))
