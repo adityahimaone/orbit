@@ -3,6 +3,7 @@
 // write (and, in production, a Cloudflare Access service token).
 import type { Services, Timer, Unit } from './modules/apps.ts'
 import { report, SOURCE as AI } from './modules/costs.ts'
+import { receive } from './modules/office.ts'
 import { saveUsage, usageReport } from './modules/assistants.ts'
 import type { Node } from './modules/devices.ts'
 import { parseNet, saveNet, spec, watched } from './net.ts'
@@ -176,4 +177,13 @@ export async function sendVault(reg: Registry, req: Request) {
   if (!(await reg.enabled('vault'))) throw new HttpError(403, 'module_off')
   await touch(reg, id)
   return json(await summary(reg))
+}
+
+/** The office connector: one plugin of one company per request. Its token can do nothing else. */
+export async function pushOffice(reg: Registry, req: Request) {
+  const id = await authAgent(reg, req, 'office')
+  if (!(await reg.enabled('office'))) throw new HttpError(403, 'module_off')
+  await receive(reg, await body(req, MAX_BODY))
+  await touch(reg, id)
+  return json({ ok: true })
 }

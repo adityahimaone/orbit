@@ -806,3 +806,38 @@ schema, but shows message codes for alerts until its sources run again.
   should stay well inside them; check D1 metrics after the first day.
 - Certificate expiry comes from the Cloudflare API, because a Worker can not read a TLS certificate.
   Hosts outside Cloudflare show it as unknown.
+
+## Office
+
+**First check that your employer allows a copy of your work items outside the office.** Without that, stop here: the
+page works, it just stays empty.
+
+1. In Orbit, open Office, add the company and add a plugin. The connector can only write for a plugin that was added.
+2. In Cloudflare Access, make a service token for the agent application that only this connector uses, so it can be revoked alone.
+3. On your Mac, follow "Connector setup" on the page: build `orbit-office`, make its token, write
+   `~/.config/orbit-office.env` (`chmod 600`), put the secrets in the Keychain with `orbit-office set NAME`.
+4. Connect the office VPN and run `orbit-office -dry-run`. It prints what would be sent and sends nothing.
+5. `orbit-office install` starts it now and at every login. `orbit-office uninstall` stops it. The log is
+   `~/Library/Logs/orbit-office.log`. After changing a setting or a secret, run `install` again.
+
+| Setting | Value |
+| --- | --- |
+| `ORBIT_URL`, `ORBIT_OFFICE_COMPANY`, `CF_ACCESS_CLIENT_ID` | As shown on the page |
+| `TAIGA_USERNAME`, `TAIGA_BOARDS` | Board addresses from the browser, separated by commas, all on one server |
+| `GITLAB_URL` | Address of GitLab, or of your profile there |
+| `ORBIT_OFFICE_TITLES` | `1` also sends titles, branch and commit names |
+| `ORBIT_OFFICE_VPN` | Empty: any VPN except Tailscale. A network such as `10.8.0.0/24`: only the VPN that gives this Mac an address in it, which is stricter. `0`: no check, for a computer inside the office |
+
+Secrets: `ORBIT_OFFICE_TOKEN`, `CF_ACCESS_CLIENT_SECRET`, `TAIGA_PASSWORD`, `GITLAB_TOKEN` (scope `read_api` only). On Linux
+there is no Keychain, so they go in the settings file.
+
+**What leaves the Mac:** reference, status, project name, dates and the item's address.
+
+**The VPN check.** Each connection to a work tool is checked after it opens and before anything is sent: if it does not go
+through the VPN it is closed. This matters most for Taiga on plain `http://`, where the password would otherwise be readable
+on any other network. Inside the VPN it is still readable between the VPN server and Taiga. Away from the VPN the connector tries one
+connection a minute and Orbit shows the last data as old. A refused password is not tried again for 6 hours, so it can not
+lock the account.
+
+Taiga has no read-only account token, so the connector signs in with your password. It only reads, but the Keychain entry is
+full access to that account.

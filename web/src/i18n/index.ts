@@ -12,6 +12,7 @@ import type kanban from './kanban.en'
 import type link from './link.en'
 import type mail from './mail.en'
 import type net from './net.en'
+import type office from './office.en'
 import type pages from './pages.en'
 import type push from './push.en'
 import type security from './security.en'
@@ -26,7 +27,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof context, 'context'> & Pick<typeof costs, 'costs'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof push, 'push'> & Pick<typeof security, 'security'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
+export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof context, 'context'> & Pick<typeof costs, 'costs'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof office, 'office'> & Pick<typeof push, 'push'> & Pick<typeof security, 'security'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -57,6 +58,7 @@ const parts = {
   db: { en: () => import('./db.en').then((m) => m.default), id: () => import('./db.id').then((m) => m.default) },
   today: { en: () => import('./today.en').then((m) => m.default), id: () => import('./today.id').then((m) => m.default) },
   usage: { en: () => import('./usage.en').then((m) => m.default), id: () => import('./usage.id').then((m) => m.default) },
+  office: { en: () => import('./office.en').then((m) => m.default), id: () => import('./office.id').then((m) => m.default) },
   net: { en: () => import('./net.en').then((m) => m.default), id: () => import('./net.id').then((m) => m.default) },
   link: { en: () => import('./link.en').then((m) => m.default), id: () => import('./link.id').then((m) => m.default) },
   push: { en: () => import('./push.en').then((m) => m.default), id: () => import('./push.id').then((m) => m.default) },
@@ -90,6 +92,8 @@ export const mailWords = () => words('mail')
 export const todayWords = () => words('today')
 /** The same for `usage.*`. */
 export const usageWords = () => words('usage')
+/** The same for `office.*`. */
+export const officeWords = () => words('office')
 /** The same for `net.*`. */
 export const netWords = () => words('net')
 /** The same for `link.*`, and the errors of editing link.json. */

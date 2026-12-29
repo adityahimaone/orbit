@@ -1,0 +1,22 @@
+export default {
+  office: {
+    lead: 'Companies you work for. Read only: Orbit never changes anything in their tools.',
+    add: 'Add company', addTitle: 'Add a company', editTitle: 'Edit company', note: 'Note', noteHint: 'For example your role. Optional.',
+    empty: 'No company yet. Add one, then plug in its work tools.', noPlugins: 'Nothing plugged in yet.',
+    open: 'Open', back: 'All companies',
+    removeTitle: 'Delete {{name}}?', removeText: 'This also deletes every item its tools sent. It can not be undone.', removed: 'Company deleted',
+    plug: 'Add {{name}}', plugTitle: '{{name}} plugin', link: 'Web address', linkHint: 'Where the Open button goes. Kept in your database, never in the code.',
+    unplugTitle: 'Remove {{name}}?', unplugText: 'This deletes the items it sent.', unplugged: 'Plugin removed', remove: 'Remove', setup: 'Connector setup',
+    waiting: 'Waiting for the connector', live: 'Sent {{age}}', stale: 'Old data, sent {{age}}',
+    error: { auth_failed: 'The last try was refused. Check the token or password on the office computer.', unreachable: 'The last try could not reach the server. Is that computer on the office network?', bad_answer: 'The last try got an answer the connector does not understand.' },
+    section: { story: 'Stories', task: 'Tasks', issue: 'Issues', review: 'To review', mr: 'My merge requests', todo: 'To-dos', event: 'Recent activity' },
+    cut: 'There is more than this: only {{count}} items were sent, newest first.',
+    none: 'Nothing open.', noTitle: 'Title not sent', due: 'due {{date}}', more_one: '{{count}} more', more_other: '{{count}} more', less: 'Show less',
+    setupTitle: 'Connect {{name}}', setupLead: 'Run this on your Mac, in the folder of the orbit repository. It reads every 15 minutes while the office VPN is connected, and rests while it is not.',
+    setupPolicy: 'Do this only once your employer allows a copy of this data outside the office. Titles are not sent unless you add ORBIT_OFFICE_TITLES=1.',
+    setupBuild: '1. Build it and make its token',
+    setupEnv: '2. ~/.config/orbit-office.env, chmod 600',
+    setupHint: { taiga: 'TAIGA_BOARDS takes board addresses from your browser, separated by commas.', gitlab: 'Make a GitLab token with the scope read_api and nothing else.' },
+    setupSecrets: '3. Secrets, kept in the Keychain', setupCheck: '4. See what would be sent', setupRun: '5. Start now and at every login',
+  },
+}

@@ -124,6 +124,14 @@ It is an MCP server of the hub (`worker/src/modules/t3.ts` calls its tools), so 
 apply. Only projects you choose are read, titles and status are stored, messages are not. Starting and messaging need a recent
 passkey login, full access is never asked for. Setup: [docs/DEPLOY.md](docs/DEPLOY.md), under T3 Code.
 
+## Office
+
+`/office` lists the companies you work for, one card each, with their work tools as plugins (Taiga and GitLab so far).
+Those tools are only reachable over the office VPN, so a separate program on your Mac, `cmd/orbit-office`, reads your open
+items while it is connected and pushes them. It only reads; Orbit never writes back, no agent tool sees the items, and the database backup leaves them
+empty. Deleting a company deletes everything it sent. A new plugin is one entry in `web/src/office.ts` and one reader in
+`internal/office`. Setup: [docs/DEPLOY.md](docs/DEPLOY.md), Office.
+
 ## Log
 
 `/logs` shows the audit chain together with source syncs, attention changes and proxied DNS changes.
