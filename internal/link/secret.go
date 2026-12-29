@@ -51,7 +51,16 @@ func LoadSecrets(store Secrets, servers []Server) (missing []string, err error) 
 			return nil, err
 		}
 	}
-	return missing, nil
+	return missing, os.Setenv(OrbitURL, Address(os.Getenv(OrbitURL)))
+}
+
+// Address takes the address of Orbit the way people type it, without https:// in front.
+func Address(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || strings.Contains(v, "://") {
+		return v
+	}
+	return "https://" + v
 }
 
 // SecretNames are the variables that hold the secrets of shared servers.

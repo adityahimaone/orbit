@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { check } from '../../web/src/lint.test'
-import { cardOf, day, diff, dueDays, filled, mayWrite, newerLink, nextMeeting, pick, screen, stale } from './logic'
+import { cardOf, day, diff, dueDays, filled, mayWrite, neverSetUp, newerLink, nextMeeting, pick, screen, stale } from './logic'
 import type { About, Item, LinkState, Today, View } from './types'
 import { all } from './words'
 
@@ -85,4 +85,10 @@ it('follows the UI rules', () => {
   const files = import.meta.glob('./*.tsx', { query: '?raw', eager: true, import: 'default' }) as Record<string, string>
   const own = /native <button>|native <span>/ // plain buttons with a style of their own are fine here
   expect(Object.entries(files).filter(([p]) => p !== './ui.tsx').flatMap(([p, s]) => check(p, s)).filter((x) => !own.test(x))).toEqual([])
+})
+
+it('tells a computer that was never set up from one that is stuck', () => {
+  const v = (stuck: string) => ({ stuck }) as View, a = (installed: boolean) => ({ installed }) as About
+  expect([neverSetUp(v(''), a(false)), neverSetUp(v('not_installed'), null)]).toEqual([true, true])
+  expect([neverSetUp(v(''), a(true)), neverSetUp(v(''), null), neverSetUp(v('silent'), a(false))]).toEqual([false, false, false])
 })

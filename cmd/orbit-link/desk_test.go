@@ -25,14 +25,14 @@ func TestEnterChecksEverythingBeforeItSaves(t *testing.T) {
 	}
 	k := kept{}
 	want(enter(k, deskArgs{URL: "https://orbit.example.com", ID: "a"}), "missing_value")
-	for _, u := range []string{"http://orbit.example.com", "orbit.example.com", "https://", "https://a:b@orbit.example.com"} {
+	for _, u := range []string{"http://orbit.example.com", "https://", "https://a:b@orbit.example.com"} {
 		want(enter(k, deskArgs{URL: u, ID: "a", Secret: "b"}), "bad_address")
 	}
 	want(enter(k, deskArgs{URL: "https://orbit.example.com", ID: "a", Secret: "b\nadd-generic-password"}), "bad_value")
 	if len(k) != 0 {
 		t.Fatal(k)
 	}
-	want(enter(k, deskArgs{URL: " https://orbit.example.com/today ", ID: "a", Secret: "b"}), "")
+	want(enter(k, deskArgs{URL: " orbit.example.com/today ", ID: "a", Secret: "b"}), "")
 	if k[link.OrbitURL] != "https://orbit.example.com" {
 		t.Fatal(k)
 	}
@@ -100,5 +100,19 @@ func TestCopyToKeepsTheOldOne(t *testing.T) {
 	}
 	if _, err := copyTo(to, to); err != nil || read() != "2" {
 		t.Fatal(err, read())
+	}
+}
+
+func TestSpareTakesANameThatIsFree(t *testing.T) {
+	to := filepath.Join(t.TempDir(), "orbit-link")
+	// A folder with something in it can not be removed, like a program that runs on Windows.
+	if err := os.MkdirAll(filepath.Join(to+".old", "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(to+".old1", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := spare(to); got != to+".old1" {
+		t.Fatal(got)
 	}
 }

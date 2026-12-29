@@ -170,6 +170,7 @@ main>.pad:last-child{padding-bottom:24px}
 .fact{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
 .fact dt{width:140px;flex:none;align-self:flex-start;color:var(--ink2)}
 .fact dd{flex:1;min-width:0}
+.fact .raw{margin-top:4px;font:12px/1.6 var(--mono);color:var(--ink2);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .log{flex:1;min-height:120px;margin:8px 32px 24px;padding:12px 16px;overflow:auto;border-radius:var(--r-md);border:1px solid var(--line);background:var(--bg);font:12px/1.7 var(--mono);color:var(--ink2);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .module{display:flex;align-items:center;gap:16px;min-height:56px;padding:8px 0;border-top:1px solid var(--line)}
 .module>.ic{color:var(--ink2)}

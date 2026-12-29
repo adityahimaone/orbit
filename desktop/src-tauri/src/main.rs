@@ -63,9 +63,10 @@ fn watch(app: AppHandle, core: Arc<Core>) {
     let mut awake = os::Awake::default();
     let (mut looked, mut before) = (0, clock());
     // After an update of the app, Orbit Link follows without a click.
-    if core.state().settings.on("link") && engine::renew() {
-        std::thread::sleep(Duration::from_secs(2)); // until it answers
+    if core.state().settings.on("link") {
+        core.connected(engine::connect());
     }
+    let mut again = engine::Again::default();
     loop {
         let now = clock();
         // The clock jumped: the computer slept, which is a break too.
@@ -79,6 +80,12 @@ fn watch(app: AppHandle, core: Arc<Core>) {
         if core.take_kick() || now - looked >= every {
             looked = now;
             core.look();
+            // Windows does not start a program again that ended.
+            let stopped = core.state().reach == modules::Reach::Stopped && core.state().settings.on("link");
+            if again.due(stopped, now) {
+                core.connected(engine::connect());
+                core.look();
+            }
         }
         awake.set(core.stay_awake(os::battery()));
         updates::daily(&app);

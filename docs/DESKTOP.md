@@ -19,8 +19,11 @@ The app has no sign-in and no token. It talks to `orbit-link` on the same comput
 3. On a new computer the app opens **Set up**. It asks for the address of Orbit and the Access service token, shows the public
    key to add in MCP hub > Computers, and starts Orbit Link now and at every login. The token goes to `orbit-link` and from there
    into the Keychain (Mac) or a file that only your Windows user can decrypt. The app keeps no copy.
-   Where Orbit Link is installed already and the one in the app is newer, the app replaces it by itself when it starts, and on
-   **Start it**. It leaves it alone while it is paused or an agent works; **This computer** offers the update then. An Orbit Link
+   On a computer that was set up before, with the app or with `orbit-link setup`, nothing has to be done: when the app starts, and on
+   **Start it**, it replaces an Orbit Link that is older than its own, starts one that is stopped, and puts back one that no longer
+   starts at login. While it stays stopped the app tries again after 1, 5 and 15 minutes, then every hour. To keep Orbit Link off,
+   switch off its module in the app. Being on the tailnet is not enough for this: the address and the Access token are never taken
+   from Tailscale. It leaves it alone while it is paused or an agent works; **This computer** offers the update then. An Orbit Link
    from before the app could ask can not say whether an agent works, so it is replaced.
 4. In Orbit: MCP hub > Computers > this computer > **Desktop app**: Read, Read and act, or Act and write. This needs your passkey. Taking
    it back does not.
@@ -101,5 +104,12 @@ merge to `main` makes the release `desktop-v<version>`, with `orbit-link` built 
 (`tauri.release.conf.json`). A build on your own computer has none, unless you put it in `src-tauri/binaries/` or name one in
 `ORBIT_LINK_BIN` (debug builds only). The version is in `desktop/src-tauri/tauri.conf.json`: raise it with
 each change of the app, or the check of the pull request fails.
+
+## When it does not connect
+
+The app says why under **Orbit Link is not running**, or in **This computer**, with the end of `link.log`. Orbit Link keeps
+answering the app while its address, Access token or `link.json` is wrong, and goes on by itself once that is corrected.
+**Enter the connection again** opens the three values. `desktop/src-tauri/try-link.sh` repeats these cases in CI on a real Windows and
+a real Mac.
 
 Orbit Link has its own releases (`v*`): Actions > release > Run workflow, with the version.

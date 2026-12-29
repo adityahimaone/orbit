@@ -13,7 +13,11 @@ const en = {
   empty: 'Nothing is waiting for you.', emptyNext: (t: string, at: string) => `Next is ${t} at ${at}. You are free until then.`, emptyText: 'New cards, mail and problems show up here.',
   todayOff: 'Today is switched off in Orbit.', modOff: 'This part is switched off in this app.', turnOn: 'Modules',
   hidden: 'Titles are hidden', hiddenText: 'You were away for a while. Counts stay visible, names do not.', show: { macos: 'Show with Touch ID', windows: 'Show with Windows Hello', linux: 'Show' }, countToday: 'open today', countAsks: (n: number): string => (n === 1 ? 'agent asks' : 'agents ask'), countProblems: (n: number): string => (n === 1 ? 'problem' : 'problems'),
-  down: 'Orbit Link is not running', downText: 'Today and Hub come through it, and agents cannot use this computer until it is back.', start: 'Start it', showLog: 'Show the log', stillDown: 'It did not answer. An older Orbit Link does not know this app. Update it on the page of this computer.',
+  down: 'Orbit Link is not running', downText: 'Today and Hub come through it, and agents cannot use this computer until it is back.', start: 'Start it', showLog: 'Show the log', lastLog: 'End of the log', enterAgain: 'Enter the connection again',
+  linkWhy: {
+    silent: 'Orbit Link was started, but it ended again or does not answer. The log says why.', bad_address: 'The saved address of Orbit is not right. Enter it again.', missing_value: 'The address of Orbit or its Access token is missing on this computer.', not_saved: 'The newer Orbit Link could not take the place of the old one. Restart this computer, then try again.',
+    not_started: 'This computer did not let Orbit Link start. A virus scanner may hold it back.',
+  } as Record<string, string>,
   paused: 'Orbit Link is paused', pausedText: 'Orbit cannot reach this computer, and this app gets no news.', resume: 'Resume',
   refusedTitle: 'Orbit gives this computer no access', needs: 'Needs you', noNeeds: 'Nothing is broken.', urgent: 'Urgent', warn: 'Warning', snooze: 'Snooze', snoozed: 'Snoozed.',
   agents: 'Agents', noAgents: 'No agent is working.', reviews: (n: number) => (n === 1 ? '1 card waits for your review' : `${n} cards wait for your review`), asks: 'Asks you', answer: 'Answer', working: 'Working', queued: 'Waiting to start', here: 'here', stop: 'Stop', stopSure: 'Stop it?', stopped: 'Stopped.',
@@ -73,7 +77,11 @@ const id: typeof en = {
   empty: 'Tidak ada yang menunggu.', emptyNext: (t, at) => `Berikutnya ${t} pukul ${at}. Kamu kosong sampai saat itu.`, emptyText: 'Kartu, email, dan masalah baru muncul di sini.',
   todayOff: 'Hari ini dimatikan di Orbit.', modOff: 'Bagian ini dimatikan di aplikasi ini.', turnOn: 'Modul',
   hidden: 'Judul disembunyikan', hiddenText: 'Kamu sempat pergi. Jumlah tetap terlihat, nama tidak.', show: { macos: 'Tampilkan dengan Touch ID', windows: 'Tampilkan dengan Windows Hello', linux: 'Tampilkan' }, countToday: 'terbuka hari ini', countAsks: () => 'agent bertanya', countProblems: () => 'masalah',
-  down: 'Orbit Link tidak berjalan', downText: 'Hari ini dan Hub lewat situ, dan agent tidak bisa memakai komputer ini sampai ia kembali.', start: 'Jalankan', showLog: 'Lihat log', stillDown: 'Tidak ada jawaban. Orbit Link lama belum mengenal aplikasi ini. Perbarui di halaman komputer ini.',
+  down: 'Orbit Link tidak berjalan', downText: 'Hari ini dan Hub lewat situ, dan agent tidak bisa memakai komputer ini sampai ia kembali.', start: 'Jalankan', showLog: 'Lihat log', lastLog: 'Akhir log', enterAgain: 'Isi ulang koneksi',
+  linkWhy: {
+    silent: 'Orbit Link sudah dijalankan, tetapi berhenti lagi atau tidak menjawab. Penyebabnya ada di log.', bad_address: 'Alamat Orbit yang tersimpan salah. Isi lagi.', missing_value: 'Alamat Orbit atau token Access belum ada di komputer ini.', not_saved: 'Orbit Link yang baru tidak bisa menggantikan yang lama. Mulai ulang komputer ini, lalu coba lagi.',
+    not_started: 'Komputer ini tidak mengizinkan Orbit Link berjalan. Mungkin ditahan antivirus.',
+  },
   paused: 'Orbit Link dijeda', pausedText: 'Orbit tidak bisa menjangkau komputer ini, dan aplikasi ini tidak mendapat kabar.', resume: 'Lanjutkan',
   refusedTitle: 'Orbit tidak memberi akses ke komputer ini', needs: 'Butuh kamu', noNeeds: 'Tidak ada yang rusak.', urgent: 'Mendesak', warn: 'Peringatan', snooze: 'Tunda', snoozed: 'Ditunda.',
   agents: 'Agent', noAgents: 'Tidak ada agent yang bekerja.', reviews: (n) => `${n} kartu menunggu review-mu`, asks: 'Bertanya', answer: 'Jawab', working: 'Bekerja', queued: 'Menunggu mulai', here: 'di sini', stop: 'Hentikan', stopSure: 'Hentikan?', stopped: 'Dihentikan.',
@@ -131,6 +139,8 @@ let lang: Lang = 'en'
 export const speak = (l: Lang) => { lang = l; document.documentElement.lang = l }
 export const w = () => all[lang]
 export const problem = (code: string) => w().error[code] ?? w().failed
+/** Why Orbit Link does not run or connect here. */
+export const whyDown = (code: string) => w().linkWhy[code] ?? problem(code)
 export const reason = (code: string) => (w().web.reason as Record<string, string>)[code]
 
 /** Minutes as "45 min" or "1 h 20 m". */

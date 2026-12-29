@@ -2,7 +2,7 @@
 //! file of this user, never a port. orbit-link passes on what is about Orbit.
 use serde_json::{Value, json};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::PathBuf,
     time::Duration,
 };
@@ -30,6 +30,23 @@ fn folder() -> PathBuf {
     #[cfg(not(windows))]
     let base = std::env::home_dir().unwrap_or_default().join("Library/Application Support");
     base.join("orbit-link")
+}
+
+/// The last lines of its log, for when it does not run.
+pub fn last_log() -> Vec<String> {
+    const MOST: u64 = 32 * 1024;
+    let read = || -> std::io::Result<Vec<u8>> {
+        let mut f = std::fs::File::open(folder().join("link.log"))?;
+        let from = f.metadata()?.len().saturating_sub(MOST);
+        f.seek(SeekFrom::Start(from))?;
+        let mut b = vec![];
+        f.take(MOST).read_to_end(&mut b)?;
+        Ok(b)
+    };
+    let b = read().unwrap_or_default();
+    let text = String::from_utf8_lossy(&b);
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(100)..].iter().map(|l| l.to_string()).collect()
 }
 
 /// Asks once. An error is a code: `stopped` when nothing answers here, or what the other side said.

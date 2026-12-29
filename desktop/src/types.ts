@@ -36,7 +36,7 @@ export type BarItem = 'cpu' | 'ram' | 'net' | 'temp' | 'fan' | 'disk' | 'power'
 export type FanMode = 'auto' | 'manual' | 'burst' | 'quiet' | 'balanced' | 'cool' | 'custom'
 export type FanSettings = { mode: FanMode; rpm: number; custom: [number, number][]; burst_minutes: number; agent: FanMode | null; battery: FanMode | null }
 export type LinkState = {
-  version: string; built?: number; host: string; connected: boolean; paused: boolean; since: number; problem: string; config: string; log: string
+  version: string; built?: number; host: string; connected: boolean; paused: boolean; since: number; problem: string; broken?: string; config: string; log: string
   runs: { card: string; harness: string; running: boolean }[]; origin: string; servers: number; workspaces: string[]; terminals: number; manage: boolean; waiting: boolean
 }
 export type Focus = { key: string; title: string; left: number; worked: number; planned: number; running: boolean }
@@ -49,7 +49,7 @@ export type Refused = { id: number; op: string; args: Record<string, unknown>; c
 export type View = {
   reach: 'starting' | 'live' | 'offline' | 'paused' | 'stopped' | (string & {}); hidden: boolean; read_at: number
   counts: { today: number; asks: number; problems: number }; snapshot: Snapshot | null; trees: Tree[]
-  queued: number; refused: Refused[]; link: LinkState | null; awake: boolean; sleeps: boolean; settings: Settings; focus: Focus | null; update: Update | null
+  queued: number; refused: Refused[]; link: LinkState | null; stuck: string; awake: boolean; sleeps: boolean; settings: Settings; focus: Focus | null; update: Update | null
 }
 export type Program = { id: string; name: string }
 export type About = {

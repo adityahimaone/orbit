@@ -39,6 +39,8 @@ pub struct State {
     pub settings: Settings,
     pub reach: Reach,
     pub link: Value,
+    /// The code of why Orbit Link could not be started here, or "".
+    pub stuck: String,
     trees: Vec<Value>,
     pub here: Vec<String>,
     raw: Value,
@@ -149,6 +151,11 @@ impl Core {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Keeps why Orbit Link could not be started, for the pages.
+    pub fn connected(&self, done: Result<(), String>) {
+        self.state().stuck = done.err().unwrap_or_default();
+    }
+
     /// Looks now instead of later.
     pub fn kick(&self) {
         self.state().kick = true;
@@ -198,6 +205,9 @@ impl Core {
             }
         }
         let mut s = self.state();
+        if link.is_ok() {
+            s.stuck.clear();
+        }
         s.link = link.unwrap_or(Value::Null);
         s.trees = trees.and_then(|t| t["trees"].as_array().cloned()).unwrap_or_default();
         s.here = s.trees.iter().filter_map(|t| t["card"].as_str().map(String::from)).collect();
@@ -522,7 +532,7 @@ impl State {
                 "left": f.left(clock()), "worked": f.seconds(clock()) / 60, "planned": f.planned, "running": f.running(),
             })),
             "update": self.update, "queued": self.queue.len(), "refused": if names { json!(self.refused) } else { json!([]) },
-            "link": self.link, "awake": self.awake, "sleeps": self.let_sleep, "settings": self.settings,
+            "link": self.link, "stuck": self.stuck, "awake": self.awake, "sleeps": self.let_sleep, "settings": self.settings,
         })
     }
 }

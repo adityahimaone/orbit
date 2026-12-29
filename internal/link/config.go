@@ -106,6 +106,8 @@ func Parse(b []byte) (File, error) {
 	if len(b) > maxConfig {
 		return c, errors.New("the file is too large")
 	}
+	// Editors on Windows put this mark in front.
+	b = bytes.TrimPrefix(b, []byte("\ufeff"))
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&c); err != nil {

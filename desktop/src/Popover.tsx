@@ -4,11 +4,11 @@ import { call, on, tell, useAbout, useDoing } from './api'
 import { MacTab } from './care'
 import { c } from './careWords'
 import { AskPage, HubTab, OpenPage } from './Hub'
-import { clock, screen } from './logic'
+import { clock, neverSetUp, screen, wantsSetUp } from './logic'
 import { TodayTab } from './Today'
 import type { View } from './types'
 import { Button, Dot, Icon, IconButton, Notice, Section, Skeleton, useEscape } from './ui'
-import { problem, since, w } from './words'
+import { problem, since, w, whyDown } from './words'
 
 type PopTab = 'today' | 'hub' | 'mac'
 const asTab = (s: string | null): PopTab => (s === 'hub' || s === 'mac' ? s : 'today')
@@ -152,17 +152,19 @@ function Stuck({ view }: { view: View }) {
   const [about] = useAbout()
   const { busy, error, run } = useDoing()
   const log = <Button onClick={() => tell('window', { page: 'computer' })}>{t.showLog}</Button>
+  const again = <Button onClick={() => tell('window', { page: 'setup' })}>{t.enterAgain}</Button>
   switch (screen(view)) {
     case 'stopped':
-      if (about && !about.installed) return <Notice icon="plug" title={t.notSetUp} text={t.notSetUpText}><Button tone="primary" onClick={() => tell('window', { page: 'setup' })}>{t.setUp}</Button></Notice>
+      if (neverSetUp(view, about)) return <Notice icon="plug" title={t.notSetUp} text={t.notSetUpText}><Button tone="primary" onClick={() => tell('window', { page: 'setup' })}>{t.setUp}</Button></Notice>
       return (
-        <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={error && (error === 'stopped' ? t.stillDown : problem(error))}>
-          <Button tone="primary" busy={!!busy} onClick={() => run('start', async () => { await call('start'); await call('local', { op: 'log', args: {} }) })}>{t.start}</Button>{log}
+        <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={(error || view.stuck) && whyDown(error || view.stuck)}>
+          <Button tone="primary" busy={!!busy} onClick={() => run('start', () => call('start'))}>{t.start}</Button>{wantsSetUp(error || view.stuck) ? again : log}
         </Notice>
       )
     case 'paused':
       return <Notice icon="plug" tone="wrn" title={t.paused} text={t.pausedText} error={error && problem(error)}><Button tone="primary" busy={!!busy} onClick={() => run('resume', () => call('local', { op: 'resume', args: {} }))}>{t.resume}</Button></Notice>
     case 'offline':
+      if (view.link?.broken) return <Notice icon="plug" tone="dng" title={t.offlineTitle} text={whyDown(view.link.broken)}>{wantsSetUp(view.link.broken) && again}{log}</Notice>
       return <Notice icon="cloud" tone="wrn" title={t.offlineTitle} text={t.offlineText}>{log}</Notice>
     default:
       return <Notice icon="shield" tone="wrn" title={t.refusedTitle} text={problem(view.reach)}><Button tone="primary" icon="external" onClick={() => tell('go', { to: '/tools/computers' })}>{t.openOrbit}</Button></Notice>

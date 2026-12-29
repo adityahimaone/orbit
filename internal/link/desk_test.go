@@ -216,3 +216,55 @@ func TestDeskKeepsWhatTheAppReadOnTheMac(t *testing.T) {
 		t.Fatal("an old word still counts")
 	}
 }
+
+func TestDeskSaysWhyItCanNotStart(t *testing.T) {
+	dir := t.TempDir()
+	p := Places{Config: filepath.Join(dir, "link.json"), Log: filepath.Join(dir, "link.log")}
+	if err := os.WriteFile(p.Log, []byte("one\ntwo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &Client{}
+	d, ask := newDesk(t, c, p)
+	back := make(chan bool)
+	go func() { back <- d.Broken(t.Context(), p, &Error{Code: "bad_address", Message: "no URL"}) }()
+	state := func() map[string]any { return ask("status", nil)["result"].(map[string]any) }
+	for state()["broken"] != "bad_address" {
+		time.Sleep(time.Millisecond)
+	}
+	if s := state(); s["problem"] != "no URL" || s["connected"] != false {
+		t.Fatal(s)
+	}
+	if m := ask("log", nil); len(m["result"].(map[string]any)["lines"].([]any)) != 2 {
+		t.Fatal(m)
+	}
+	if m := ask("orbit", map[string]any{"op": "state"}); m["code"] != "offline" {
+		t.Fatal(m)
+	}
+	if m := ask("restart", nil); m["ok"] != true || !<-back {
+		t.Fatal(m)
+	}
+	d.Use(c, p, func() {})
+	if s := state(); s["broken"] != "" || s["problem"] != "" {
+		t.Fatal(s)
+	}
+	// Correcting the file is enough too.
+	go func() { back <- d.Broken(t.Context(), p, &Error{Code: "bad_config"}) }()
+	time.Sleep(50 * time.Millisecond)
+	if err := os.WriteFile(p.Config, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !<-back {
+		t.Fatal("did not see the new file")
+	}
+}
+
+func TestAddressAndMark(t *testing.T) {
+	for in, want := range map[string]string{"": "", " orbit.example.com ": "https://orbit.example.com", "http://localhost:1": "http://localhost:1", "https://orbit.example.com": "https://orbit.example.com"} {
+		if got := Address(in); got != want {
+			t.Fatalf("%q: %q", in, got)
+		}
+	}
+	if _, err := Parse([]byte("\ufeff{\"servers\":[]}")); err != nil {
+		t.Fatal(err)
+	}
+}

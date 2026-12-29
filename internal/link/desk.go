@@ -29,6 +29,7 @@ const (
 	deskAtOnce  = 16
 	deskTimeout = 25 * time.Second
 	logTail     = 64 * 1024
+	brokenWait  = time.Minute
 	// careFresh is how long the app's last word counts. It speaks every minute.
 	careFresh = 3 * time.Minute
 )
@@ -53,6 +54,7 @@ type Desk struct {
 	send    func([]byte) error // nil: not connected
 	since   time.Time          // of the state it is in
 	problem string
+	broken  string // the code of what keeps it from starting
 	paused  bool
 	wake    chan struct{}
 	waiting map[string]chan []byte
@@ -152,6 +154,14 @@ func (d *Desk) do(ask deskAsk) (any, error) {
 		d.care, d.careAt = said, time.Now()
 		return nil, nil
 	}
+	// The two that help when it can not start.
+	if ask.Op == "log" {
+		return map[string]any{"lines": lastLines(p.Log, 200)}, nil
+	}
+	if c == nil && ask.Op == "restart" {
+		d.retry()
+		return nil, nil
+	}
 	if c == nil {
 		return nil, errOffline // it is just starting
 	}
@@ -167,8 +177,6 @@ func (d *Desk) do(ask deskAsk) (any, error) {
 	switch ask.Op {
 	case "orbit":
 		return d.relay(a.Op, a.Args)
-	case "log":
-		return map[string]any{"lines": lastLines(p.Log, 200)}, nil
 	case "trees":
 		if c.Runs == nil {
 			return map[string]any{"trees": []any{}}, nil
@@ -229,7 +237,7 @@ func (d *Desk) status() map[string]any {
 	host, _ := os.Hostname()
 	out := map[string]any{
 		"version": Version, "built": Built(), "host": strings.TrimSuffix(host, ".local"), "connected": d.send != nil, "paused": d.paused,
-		"since": d.since.Unix(), "problem": d.problem, "config": d.places.Config, "log": d.places.Log, "runs": []any{},
+		"since": d.since.Unix(), "problem": d.problem, "broken": d.broken, "config": d.places.Config, "log": d.places.Log, "runs": []any{},
 	}
 	c := d.client
 	if c == nil {
@@ -275,7 +283,47 @@ func (d *Desk) Use(c *Client, p Places, again context.CancelFunc) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	c.Desk = d
-	d.client, d.places, d.again = c, p, again
+	d.client, d.places, d.again, d.problem, d.broken = c, p, again, "", ""
+}
+
+// Broken keeps the app informed while the files here do not allow a connection. It returns when
+// one of them changed, the owner asks, or after a while, or false when ctx ends.
+func (d *Desk) Broken(ctx context.Context, p Places, err error) bool {
+	code, text := "failed", err.Error()
+	if e := (*Error)(nil); errors.As(err, &e) {
+		code, text = e.Code, e.Message
+	}
+	d.mu.Lock()
+	if d.broken == "" {
+		d.since = time.Now()
+	}
+	d.client, d.places, d.problem, d.broken = nil, p, text, code
+	wake := d.wake
+	d.mu.Unlock()
+	look := time.NewTicker(lookEvery)
+	defer look.Stop()
+	end := time.After(brokenWait)
+	for was := Stamp(p); ; {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-wake:
+			return true
+		case <-end:
+			return true
+		case <-look.C:
+			if Stamp(p) != was {
+				return true
+			}
+		}
+	}
+}
+
+func (d *Desk) retry() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	close(d.wake)
+	d.wake = make(chan struct{})
 }
 
 // Wait returns when the owner has not paused it, or false when ctx ends.

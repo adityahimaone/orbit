@@ -34,6 +34,7 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         go,
         go_here,
         start,
+        last_log,
         sleep,
         fit,
         capture,
@@ -243,13 +244,16 @@ fn start(core: Kept) -> Done {
     if !core.state().settings.on("link") {
         return Err("module_off".into());
     }
-    // An older one would start and still not answer.
-    if !engine::renew() {
-        os::start_link()?;
-    }
-    std::thread::sleep(std::time::Duration::from_secs(2));
+    let done = engine::connect();
+    core.connected(done.clone());
     core.kick();
-    Ok(())
+    done
+}
+
+/// The end of the log while Orbit Link itself can not be asked for it.
+#[tauri::command(async)]
+fn last_log() -> Vec<String> {
+    link::last_log()
 }
 
 #[tauri::command]
@@ -363,8 +367,10 @@ fn set_up(core: Kept, op: String, args: Value) -> Done<Value> {
     }
     let done = engine::ask(&op, args)?;
     if op == "install" {
-        std::thread::sleep(std::time::Duration::from_secs(2));
+        let answers = engine::answers(engine::PATIENCE);
+        core.connected(answers.clone());
         core.kick();
+        answers?;
     }
     Ok(done)
 }
