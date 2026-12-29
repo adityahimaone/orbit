@@ -1812,3 +1812,6 @@ button.treerow{justify-content:flex-start}
 @container (max-width:620px){.topo-detail{max-height:45%}}
 @media(prefers-reduced-motion:reduce){.topo .beam{display:none}.topo .topo-map>svg .topo-edge>path:first-child{stroke:var(--hue)}}
 @media(max-width:560px){.widget.h3[data-w=topology]{grid-row:span 3}}
+
+/* Browser */
+.accounts { display: grid; gap: var(--sp-3); justify-items: start; }

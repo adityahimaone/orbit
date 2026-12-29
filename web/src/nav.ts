@@ -34,6 +34,7 @@ export const menu: Group[] = [
       { id: 'work', label: 'nav.work', icon: 'board', module: 'kanban', children: [{ to: '/kanban', label: 'nav.boards' }, { to: '/kanban/runs', label: 'nav.runs' }, { to: '/kanban/workspaces', label: 'nav.workspaces' }, { to: '/kanban/harness', label: 'nav.harness' }, { to: '/t3code', label: 'nav.t3' }] },
       { id: 'jev', label: 'nav.jev', icon: 'jev', module: 'jev', children: [{ to: '/jev', label: 'nav.overview' }, { to: '/jev/log', label: 'nav.callLog' }, { to: '/jev/playground', label: 'nav.playground' }] },
       { id: 'context', label: 'nav.context', icon: 'brain', module: 'context', children: [{ to: '/context', label: 'nav.overview' }, { to: '/context/memory', label: 'nav.ctxMemory' }, { to: '/context/vault', label: 'nav.ctxVault' }, { to: '/context/sync', label: 'nav.ctxSync' }] },
+      { id: 'browser', to: '/browser', label: 'nav.browser', icon: 'globe', module: 'browser' },
       { id: 'github', to: '/github', label: 'nav.github', icon: 'git', module: 'github' },
       { id: 'tools', label: 'nav.tools', icon: 'plug', module: 'tools', children: [{ to: '/tools', label: 'mcp.tabs.apps', lead: 'tools.lead' }, tool('agents'), tool('accounts'), tool('tools'), tool('skills'), tool('views'), tool('activity'), tool('computers')] },
     ],

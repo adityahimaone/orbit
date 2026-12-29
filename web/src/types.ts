@@ -201,3 +201,12 @@ export type SecurityData = {
 export type AppUsage = { unit: string | null; points: (number | null)[][] | null; host: (number | null)[][] }
 /** Worker points are [time, requests, errors, CPU ms p50, p99]; traffic points [time, requests, visits, bytes]. */
 export type AppEdge = { configured: boolean; script: string | null; worker: (number | null)[][] | null; traffic: (number | null)[][] | null; deploys: number[]; errors: Record<string, string> }
+
+export type BrowserProfile = { id: string; name: string; level: 'sandbox' | 'signed-in' | 'watch'; route: string; domains: string[]; accounts: { id: string; label: string; item: string }[]; timezone: string; locale: string; extension: boolean }
+export type BrowserConnection = {
+  id: string; name: string; enabled: boolean; can: { edit: boolean; open: boolean; live: boolean }; at: number; error: string; routes: string[]; max_sessions: number; accounts: boolean
+  profiles: BrowserProfile[]
+  sessions: { id: string; profile: string; started: number; used: number; waiting: string }[]
+  activity: { at: number; session: string; profile: string; tool: string; host: string; ok: boolean }[]
+}
+export type Browser = { hub: boolean; sources: SourceState[]; connections: BrowserConnection[] }
