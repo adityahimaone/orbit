@@ -806,3 +806,23 @@ schema, but shows message codes for alerts until its sources run again.
   should stay well inside them; check D1 metrics after the first day.
 - Certificate expiry comes from the Cloudflare API, because a Worker can not read a TLS certificate.
   Hosts outside Cloudflare show it as unknown.
+
+## Office
+
+**First check that your employer allows a copy of your work items outside the office.** Without that, stop here: the
+page works, it just stays empty.
+
+1. In Orbit, open Office, add the company and add a plugin. A connector can only write for a plugin that was added.
+2. Make a token that can write work items and nothing else: `cd worker && node scripts/admin.mjs agent-token office office`.
+3. In Cloudflare Access, give this computer its own service token on the agent application, so it can be revoked alone.
+4. On a computer that reaches the office network, write `~/.config/orbit-office.env` and `chmod 600` it. The page shows the
+   lines to fill in under "Connector setup". `TAIGA_PROJECT` is the part after `/project/` in the address of the board.
+5. `go run ./cmd/orbit-office -env ~/.config/orbit-office.env -dry-run` prints what would be sent. Run it without
+   `-dry-run` to send every 15 minutes.
+
+What leaves the office: reference, status, project name, dates and the item's address. Titles, branch and commit names
+only with `ORBIT_OFFICE_TITLES=1`. Passwords and tokens stay on that computer.
+
+GitLab needs a token with `read_api` only. Taiga has no read-only account token, so the connector signs in with your
+password: it only reads, but the file holds full access to your account. An `http://` address sends that sign-in
+unencrypted over the office network. Do not install it on a machine you are not allowed to.

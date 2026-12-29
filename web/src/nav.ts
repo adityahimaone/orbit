@@ -41,6 +41,7 @@ export const menu: Group[] = [
   {
     label: 'nav.records',
     entries: [
+      { id: 'office', to: '/office', label: 'nav.office', icon: 'office', module: 'office' },
       { id: 'renewal', to: '/renewal', label: 'nav.renewal', icon: 'ren', module: 'renewal' },
       { id: 'costs', to: '/costs', label: 'nav.costs', icon: 'coin', module: 'costs' },
       { id: 'vault', to: '/passwords', label: 'nav.vault', icon: 'key', module: 'vault' },

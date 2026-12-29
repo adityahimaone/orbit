@@ -23,7 +23,9 @@ const FLUSH_STATEMENTS = 20
 /** Failed steps in a row before a run is given up. */
 const TRIES = 3
 /** Rows that only matter to a running Orbit; their tables are copied empty. */
-const EPHEMERAL = new Set(['sessions', 'ceremonies', 'limits', 'bootstrap'])
+const EPHEMERAL = new Set(['sessions', 'ceremonies', 'limits', 'bootstrap',
+  // Work items of an employer: they stay in this one database, see modules/office.ts.
+  'office_data'])
 /** Mail of a work account stays out of a second provider, see docs/adr/0001. */
 const SKIP_ROWS: Record<string, string> = {
   mails: "account NOT IN (SELECT connection FROM mail_accounts WHERE kind = 'work')",

@@ -1733,3 +1733,8 @@ td .spark{position:static;display:block;width:90px;height:28px}
 }
 button.treerow{justify-content:flex-start}
 .list:not(.tree):not(.sub)>li>button.treerow{flex:1 1 200px;width:auto;padding:4px 8px;margin-inline:-8px}
+
+/* Office: the sections of one plugin share its card, parted by their headings. */
+.worksec{margin:0;padding:14px var(--pad) 4px;font-size:var(--t-sm);border-top:1px solid var(--line)}
+.well>.worksec:first-child{border-top:0}
+.shelf>li>.card{height:100%}

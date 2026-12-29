@@ -1,0 +1,142 @@
+package office
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// GitLab lists merge requests to review and of your own, pending to-dos and recent activity.
+// A personal access token with the read_api scope is enough and can write nothing.
+// API: https://docs.gitlab.com/api/
+type GitLab struct {
+	URL, Token string
+	Titles     bool
+}
+
+func (GitLab) Kind() string { return "gitlab" }
+
+type mergeRequest struct {
+	Title   string `json:"title"`
+	URL     string `json:"web_url"`
+	Updated string `json:"updated_at"`
+	Draft   bool   `json:"draft"`
+	Refs    struct {
+		Full string `json:"full"`
+	} `json:"references"`
+}
+
+type todo struct {
+	Action  string `json:"action_name"`
+	Type    string `json:"target_type"`
+	URL     string `json:"target_url"`
+	Created string `json:"created_at"`
+	Target  struct {
+		IID   int    `json:"iid"`
+		Title string `json:"title"`
+	} `json:"target"`
+	Project struct {
+		Path string `json:"path_with_namespace"`
+	} `json:"project"`
+}
+
+type event struct {
+	Action  string `json:"action_name"`
+	Type    string `json:"target_type"`
+	IID     int    `json:"target_iid"`
+	Title   string `json:"target_title"`
+	Project int    `json:"project_id"`
+	Created string `json:"created_at"`
+	Push    *struct {
+		Ref    string `json:"ref"`
+		Commit string `json:"commit_title"`
+	} `json:"push_data"`
+}
+
+type project struct {
+	Path string `json:"path_with_namespace"`
+	URL  string `json:"web_url"`
+}
+
+func (g GitLab) Read(ctx context.Context) ([]Item, error) {
+	base := strings.TrimRight(g.URL, "/")
+	header := http.Header{"Private-Token": {g.Token}}
+	read := func(path string, out any) error { return get(ctx, base+"/api/v4/"+path, header, out) }
+	var me struct {
+		ID int `json:"id"`
+	}
+	if err := read("user", &me); err != nil {
+		return nil, err
+	}
+	out := []Item{}
+	id := strconv.Itoa(me.ID)
+	for _, l := range []struct{ section, query string }{
+		{"review", "scope=all&reviewer_id=" + id},
+		{"mr", "scope=assigned_to_me"},
+	} {
+		var found []mergeRequest
+		if err := read("merge_requests?state=opened&per_page=50&"+l.query, &found); err != nil {
+			return nil, err
+		}
+		for _, m := range found {
+			status := ""
+			if m.Draft {
+				status = "draft"
+			}
+			path, _, _ := strings.Cut(m.Refs.Full, "!")
+			_, number, _ := strings.Cut(m.Refs.Full, "!")
+			out = append(out, Item{Section: l.section, Ref: "!" + number, Title: m.Title, Status: status, Project: path, At: unix(m.Updated), URL: m.URL})
+		}
+	}
+	var todos []todo
+	if err := read("todos?state=pending&per_page=50", &todos); err != nil {
+		return nil, err
+	}
+	for _, t := range todos {
+		out = append(out, Item{Section: "todo", Ref: ref(t.Type, t.Target.IID), Title: t.Target.Title, Status: words(t.Action), Project: t.Project.Path, At: unix(t.Created), URL: t.URL})
+	}
+	var events []event
+	if err := read("users/"+url.PathEscape(id)+"/events?per_page=30", &events); err != nil {
+		return nil, err
+	}
+	// Events only carry a project's number. A project that can not be read keeps it.
+	projects := map[int]project{}
+	for _, e := range events {
+		p, seen := projects[e.Project]
+		if !seen {
+			if err := read("projects/"+strconv.Itoa(e.Project)+"?simple=true", &p); err != nil {
+				p = project{}
+			}
+			projects[e.Project] = p
+		}
+		item := Item{Section: "event", Ref: ref(e.Type, e.IID), Title: e.Title, Status: words(e.Action), Project: p.Path, At: unix(e.Created), URL: p.URL}
+		if e.Push != nil {
+			// Branch and commit names are words of the work, so they count as a title.
+			item.Ref, item.Title = "push", strings.TrimSpace(e.Push.Ref+": "+e.Push.Commit)
+		}
+		switch {
+		case p.URL == "" || e.IID == 0:
+		case e.Type == "MergeRequest":
+			item.URL = p.URL + "/-/merge_requests/" + strconv.Itoa(e.IID)
+		case e.Type == "Issue":
+			item.URL = p.URL + "/-/issues/" + strconv.Itoa(e.IID)
+		}
+		out = append(out, item)
+	}
+	return finish(out, g.Titles), nil
+}
+
+func words(v string) string { return strings.ReplaceAll(v, "_", " ") }
+
+// ref is the short name GitLab itself uses: !12 for a merge request, #12 for an issue.
+func ref(kind string, iid int) string {
+	switch {
+	case iid == 0:
+		return "activity"
+	case kind == "MergeRequest":
+		return "!" + strconv.Itoa(iid)
+	}
+	return "#" + strconv.Itoa(iid)
+}
