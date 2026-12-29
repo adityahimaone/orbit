@@ -9,11 +9,14 @@ Monitor, cleaner and fan control for a Mac, inside [Orbit Desktop](DESKTOP.md). 
 
 | Module | What |
 |---|---|
-| `monitor` | Processor, memory and pressure, network, disk, battery, temperature and fans. A tab in the popover, the page **Mac** with 24 hours of history and the heaviest apps, and live values in the status bar (text, compact or graph; `auto` shows the one thing that matters now). Warnings for a full disk (under 10 GB), critical memory pressure, battery health under 80% and a fan the helper took back. |
+| `monitor` | Processor, memory and pressure, network, disk, battery, temperature and fans. A tab in the popover (first by default; General has the order and which tabs show), with the fan’s mode, the page **Mac** with 24 hours of history and the heaviest apps, and live values in the status bar (text, compact or graph; `auto` shows the one thing that matters now). Warnings for a full disk (under 10 GB), critical memory pressure, battery health under 80% and a fan the helper took back. |
 | `care` | **Cleaner** (caches, logs, old installers, Trash, browser caches, Xcode, package managers, resting `node_modules` and `target`, finished git worktrees), **Files** (large, doubles, a map of one folder), **Apps** (uninstall with leftovers), **Tools** (free memory, flush DNS, rebuild Spotlight, Homebrew and Docker cleanup, speed test, traffic per app, startup items). |
-| `fans` | Auto (macOS), manual, full burst, quiet, balanced, cool and an own curve. Optional rules while an agent works or on battery. Keys on the Touch Bar. |
+| `fans` | Auto (macOS), manual, full burst, quiet, balanced, cool and an own curve. Optional rules while an agent works or on battery. Keys on the Touch Bar, and in the menu of the status bar icon (right click). |
 
 Each module can be turned off under General, and then its commands are refused.
+
+Values chosen for the status bar stay there. When something needs you, the Orbit icon with a dot comes beside them and the
+tooltip says what.
 
 ## Rules of the cleaner
 
@@ -47,15 +50,14 @@ Once a minute the app tells Orbit Link the processor temperature, fan speed, mem
 Orbit Link sends them with its own readings, and **Devices** shows them. Agents see them through the `devices` tool. Nothing can
 be changed from there. This needs a new Orbit Link (the one inside the app is enough).
 
-## Not tried on a real Mac
+## What was tried on a real Mac
 
-Everything here builds and is tested without one; CI runs the readings on a Mac runner, which has no fans. Before you rely on it:
+On a 13-inch MacBook Pro M1: the probe (one fan, 1199 to 7199 rpm) and the fan on manual and back to auto. Full burst, the
+presets and the cleaner have not been confirmed there. The probe lists no graphics sensor on that Mac while the graphics sleeps.
 
-1. Install the build and open **Mac**. Compare the values with Activity Monitor.
-2. Before installing the helper, see what it finds. This only reads and needs no password:
-   `"/Applications/Orbit.app/Contents/MacOS/orbit-helper" probe`
-3. Install it from **Fan**, try manual at a middle speed, then **Auto**, and listen that the fan goes back.
-4. Scan in **Cleaner** and read the list before the first clean.
+```sh
+"/Applications/Orbit.app/Contents/MacOS/orbit-helper" probe   # only reads, no password
+```
 
 The app is not signed by Apple. Full Disk Access and Accessibility may have to be given again after an update.
 

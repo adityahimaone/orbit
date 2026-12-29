@@ -270,3 +270,40 @@ main>.trouble{padding:0 32px 8px}
 main>.decide{position:sticky;bottom:0;background:var(--card);align-items:center}
 main>.pad,main>.decide,main>.head{flex:none}
 .pad .skeleton{padding:16px 0}
+
+/* A scan or a clean that runs */
+.working{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 0;text-align:center;animation:in .2s var(--out)}
+.working .cut{max-width:100%}
+.orbits{position:relative;width:200px;height:200px;margin-bottom:8px}
+.orbits>svg{position:absolute;inset:0;fill:none}
+.orbits .track{stroke:var(--line2);stroke-width:4}
+.orbits .arc{stroke:var(--act2);stroke-width:4;stroke-linecap:round;transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .4s var(--out)}
+.orbits .path{stroke:var(--line2);stroke-width:1;stroke-dasharray:2 6}
+.orbits .planet{fill:var(--actink)}
+.orbits .turn{transform-origin:100px 100px}
+.working:not(.done) .turn.a{animation:turn 6s linear infinite}
+.working:not(.done) .turn.b{animation:turn 3.5s linear infinite reverse}
+.sweep{position:absolute;inset:8px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 70%,color-mix(in srgb,var(--act) 35%,transparent));animation:turn 2.4s linear infinite}
+.pull{position:absolute;inset:0}
+.pull span{position:absolute;inset:0}
+.pull i{position:absolute;top:16px;left:98px;width:4px;height:4px;border-radius:50%;background:var(--actink);opacity:0;animation:pull 1.2s cubic-bezier(.5,0,.75,0) infinite}
+.orbits .core{position:absolute;inset:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:50%;background:var(--card);box-shadow:0 0 32px -4px color-mix(in srgb,var(--act) 60%,transparent)}
+.orbits .core b{font-size:16px;font-weight:600}
+.working.scan .core,.working.clean .core{animation:breathe 2.4s ease-in-out infinite}
+.working.done .arc{stroke:var(--ok)}
+.working.done .core{color:var(--ok);animation:land .3s var(--out)}
+.working.done .core b{color:var(--ink)}
+.working.done .orbits::after{content:'';position:absolute;inset:8px;border:2px solid var(--ok);border-radius:50%;opacity:0;animation:wave .6s var(--out)}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes pull{0%{transform:translateY(0) scale(1);opacity:0}30%{opacity:1}100%{transform:translateY(56px) scale(.5);opacity:0}}
+@keyframes breathe{50%{transform:scale(1.04)}}
+@keyframes land{from{transform:scale(.9);opacity:0}}
+@keyframes wave{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.12);opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  .working *,.working .orbits::after{animation:none!important;transition:none!important}
+  .sweep,.pull{display:none}
+}
+
+/* The fan from the popover */
+.fan-quick{display:flex;flex-direction:column;gap:8px}
+.fan-quick .acts{display:flex;align-items:center;gap:8px}

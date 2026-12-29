@@ -5,8 +5,8 @@ import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, ToolsPage } from './
 import { c } from './careWords'
 import { diff, newerLink } from './logic'
 import { useNow } from './Popover'
-import type { About, SetUp, Settings, View, Waiting } from './types'
-import { Button, Chip, Choice, Dot, Icon, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
+import type { About, PopTab, SetUp, Settings, View, Waiting } from './types'
+import { Button, Chip, Choice, Dot, Icon, IconButton, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w } from './words'
 
 const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'modules', 'touchbar', 'general'] as const
@@ -241,6 +241,30 @@ function Touch(p: Shared) {
 const HOTKEYS = ['Ctrl+Alt+O', 'Ctrl+Alt+Space', 'CmdOrCtrl+Shift+Space', '']
 const HIDE = [60, 300, 900, 1800, 0]
 
+/** Which tabs the popover has, in which order. The first one opens. */
+function Tabs({ tabs, mac, save }: { tabs: PopTab[]; mac: boolean; save: (tabs: PopTab[]) => void }) {
+  const t = w()
+  const all: PopTab[] = mac ? ['mac', 'today', 'hub'] : ['today', 'hub']
+  const label = { mac: c().mac, today: t.today, hub: t.hub }
+  const shown = tabs.filter((x) => all.includes(x))
+  const hidden = all.filter((x) => !shown.includes(x))
+  const up = (x: PopTab) => { const at = shown.indexOf(x), next = [...shown]; next.splice(at, 1); next.splice(at - 1, 0, x); save(next) }
+  // Today and Hub are not both hidden.
+  const last = (x: PopTab) => x !== 'mac' && shown.filter((y) => y !== 'mac').length === 1 && shown.includes(x)
+  return (
+    <>
+      <Setting label={t.tabs} note={t.tabsNote}><div /></Setting>
+      {[...shown, ...hidden].map((x, at) => (
+        <div className="module child" key={x}>
+          <div className="words"><div className="t">{label[x]}</div>{at === 0 && <div className="n">{t.opensFirst}</div>}</div>
+          {shown.includes(x) && at > 0 && <IconButton label={t.earlier(label[x])} icon="up" onClick={() => up(x)} />}
+          <Switch label={label[x]} on={shown.includes(x)} disabled={last(x)} onChange={(on) => save(on ? [...shown, x] : shown.filter((y) => y !== x))} />
+        </div>
+      ))}
+    </>
+  )
+}
+
 function General(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p), a = p.about, mac = a?.os === 'macos'
   const auto = useDoing()
@@ -262,6 +286,7 @@ function General(p: Shared) {
         <Setting label={t.hide} note={t.hideNote}><Menu label={t.hide} value={hide(s.hide_after)} items={HIDE.map((n) => ({ label: hide(n), on: n === s.hide_after, run: () => save({ hide_after: n }) }))} /></Setting>
         {program(t.editorPick, a?.editors, s.editor, 'editor')}
         {program(t.terminalPick, a?.terminals, s.terminal, 'terminal')}
+        <Tabs tabs={s.tabs} mac={mac} save={(tabs) => save({ tabs })} />
         <Setting label={t.autostart} note={t.autostartNote}><Switch label={t.autostart} on={!!a?.autostart} onChange={async (on) => { await auto.run('auto', () => call('autostart', { on })); p.reread() }} /></Setting>
       </div>
     </>

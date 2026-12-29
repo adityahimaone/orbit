@@ -3,10 +3,16 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { byRule, bend, line, picked, share, short, size, step, thin } from './careLogic'
 import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, StartupItem } from './careTypes'
 import { c, trouble } from './careWords'
-import { call, on, tell, useDoing } from './api'
+import { call, on, put, tell, useDoing, useKept } from './api'
+import { Working } from './Working'
 import type { BarItem, FanMode, Settings, View } from './types'
 import { Button, Check, Chip, Choice, Icon, IconButton, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { since, span } from './words'
+
+type ScanStep = { rule: string; done: number; of: number; bytes: number; items: number }
+type CleanStep = { done: number; of: number; bytes: number; name: string | null }
+on<ScanStep>('care-scan', (s) => put('clean.looked', s))
+on<CleanStep>('care-clean', (s) => put('clean.cleared', s))
 
 /** The readings. The Rust side sends new ones while a window looks. */
 export function useMac(processes: boolean) {
@@ -64,10 +70,36 @@ export function MacTab({ view }: { view: View }) {
         <Reading label={t.disk} value={now.disk ? t.free(size(now.disk.free)) : t.unknown} note={now.disk ? t.of(size(now.disk.total - now.disk.free), size(now.disk.total)) : undefined} />
         <Meter value={disk} tone={tone(disk)} />
       </div>
+      {fan && !view.settings.off.includes('fans') && <FanQuick view={view} fan={fan} helper={mac.helper} />}
       <div className="acts wide">
         <Button tone="primary" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })}>{t.scan}</Button>
         <Button onClick={() => tell('window', { page: 'mac' })}>{t.openDetails}</Button>
       </div>
+    </div>
+  )
+}
+
+const QUICK: FanMode[] = ['auto', 'quiet', 'balanced', 'cool', 'burst', 'manual']
+
+/** The fan, set from the popover. The settings of the window have the rest. */
+function FanQuick({ view, fan, helper }: { view: View; fan: Mac['now']['fans'][number]; helper: Mac['helper'] }) {
+  const t = c(), s = view.settings.fan
+  const doing = useDoing('fan.quick')
+  const set = (part: Partial<Settings['fan']>) => doing.run('save', () => call('save', { settings: { ...view.settings, fan: { ...s, ...part } } }))
+  const fans = () => tell('window', { page: 'fans' })
+  return (
+    <div className="tile wide fan-quick">
+      <h2>{t.fans}</h2>
+      <Choice wrap label={t.mode} value={s.mode} options={QUICK.map((id) => ({ id, label: t.modes[id] }))} onPick={(mode) => (mode !== 'auto' && !helper.running ? fans() : void set({ mode }))} />
+      {s.mode === 'manual' && helper.running && (
+        <div className="acts">
+          <span className="fill n">{t.rpm(step(s.rpm, 0, fan.min, fan.max))}</span>
+          <Button small onClick={() => set({ rpm: step(s.rpm, -400, fan.min, fan.max) })}>{t.slower}</Button>
+          <Button small onClick={() => set({ rpm: step(s.rpm, 400, fan.min, fan.max) })}>{t.faster}</Button>
+        </div>
+      )}
+      {!helper.running && <div className="acts"><span className="fill n">{t.needHelper}</span><Button small onClick={fans}>{t.setUpFan}</Button></div>}
+      <Trouble text={doing.error && trouble(doing.error)} />
     </div>
   )
 }
@@ -84,9 +116,9 @@ const ITEMS: BarItem[] = ['cpu', 'ram', 'net', 'temp', 'fan', 'disk', 'power']
 
 export function MacPage({ view, save, error }: Page) {
   const t = c(), mac = useMac(true), s = view.settings
-  const speed = useDoing(), traffic = useDoing(), quit = useDoing()
-  const [fast, setFast] = useState<Speed | null>(null)
-  const [used, setUsed] = useState<[string, number, number][] | null>(null)
+  const speed = useDoing('mac.speed'), traffic = useDoing('mac.traffic'), quit = useDoing('mac.quit')
+  const [fast, setFast] = useKept<Speed | null>('mac.fast', null)
+  const [used, setUsed] = useKept<[string, number, number][] | null>('mac.used', null)
   const [said, say] = useState('')
   if (!mac) return <Skeleton />
   const { now } = mac, b = now.battery
@@ -127,6 +159,7 @@ export function MacPage({ view, save, error }: Page) {
             {ITEMS.map((i) => <button key={i} type="button" aria-pressed={s.bar.includes(i)} onClick={() => save({ bar: s.bar.includes(i) ? s.bar.filter((x) => x !== i) : [...s.bar, i] })}>{t.item[i]}</button>)}
           </div>
         </Line>
+        {s.bar_auto && s.bar.length > 1 && <div className="n">{t.oneShows}</div>}
         {s.bar.length > 1 && <Line label=""><div className="chips">{s.bar.map((i, at) => <span key={i} className="order">{at > 0 && <IconButton label={t.moveUp(t.item[i])} icon="left" onClick={() => move(i)} />}<Chip>{t.item[i]}</Chip></span>)}</div></Line>}
         <Line label={t.style}><Choice label={t.style} value={s.bar_style} options={(['text', 'compact', 'graph'] as const).map((id) => ({ id, label: t.styles[id] }))} onPick={(bar_style) => save({ bar_style })} /></Line>
         <Line label={t.auto} note={t.autoNote}><Switch label={t.auto} on={s.bar_auto} onChange={(bar_auto) => save({ bar_auto })} /></Line>
@@ -141,17 +174,20 @@ const RISK = { safe: '', check: '', careful: 'wrn' } as const
 
 export function CleanPage({ view }: Page) {
   const t = c()
-  const [scan, setScan] = useState<Scan | null>(null)
-  const [ids, setIds] = useState<Set<number>>(new Set())
-  const [open, setOpen] = useState<Set<string>>(new Set())
-  const [out, setOut] = useState<Outcome | null>(null)
-  const [done, setDone] = useState<Cleaned[] | null>(null)
-  const looking = useDoing(), cleaning = useDoing(), back = useDoing()
+  const [scan, setScan] = useKept<Scan | null>('clean.scan', null)
+  const [ids, setIds] = useKept<Set<number>>('clean.ids', new Set())
+  const [open, setOpen] = useKept<Set<string>>('clean.open', new Set())
+  const [out, setOut] = useKept<Outcome | null>('clean.out', null)
+  const [done, setDone] = useKept<Cleaned[] | null>('clean.history', null)
+  const [looked] = useKept<ScanStep | null>('clean.looked', null)
+  const [cleared] = useKept<CleanStep | null>('clean.cleared', null)
+  const looking = useDoing('clean.scan'), cleaning = useDoing('clean.run'), back = useDoing('clean.back')
   const history = () => { call<Cleaned[]>('care_history').then(setDone, () => setDone([])) }
   useEffect(history, [])
   if (view.settings.off.includes('care')) return <Notice icon="x" title={c().clean} text={c().off_monitor} />
   const run = () => looking.run('scan', async () => {
     setOut(null)
+    put('clean.looked', null)
     const s = await call<Scan>('care_scan')
     setScan(s)
     setIds(new Set(s.found.filter((f) => f.ticked).map((f) => f.id)))
@@ -159,6 +195,7 @@ export function CleanPage({ view }: Page) {
   const chosen = scan ? picked(scan.found, ids) : []
   const total = chosen.reduce((a, f) => a + f.size, 0)
   const clean = () => cleaning.run('run', async () => {
+    put('clean.cleared', null)
     const r = await call<Outcome>('care_run', { ids: chosen.map((f) => f.id) })
     setOut(r)
     setScan(null)
@@ -174,12 +211,14 @@ export function CleanPage({ view }: Page) {
       <div className="pad grows">
         <Trouble text={error && trouble(error)} />
         <div role="status">
-          {looking.busy && <><div className="n">{t.scanning}</div><Skeleton /></>}
+          {looking.busy && <Working kind="scan" bytes={looked?.bytes ?? 0} share={looked ? looked.done / looked.of : 0} title={looked ? (t.rules[looked.rule] ?? looked.rule) : t.scanning} detail={looked ? t.foundSoFar(looked.items) : undefined} />}
+          {cleaning.busy && <Working kind="clean" bytes={cleared?.bytes ?? 0} share={cleared ? cleared.done / cleared.of : 0} title={t.cleaning} detail={cleared ? `${cleared.done}/${cleared.of} · ${cleared.name ?? ''}` : undefined} />}
+          {out && !looking.busy && <Working kind="done" bytes={out.freed + out.trashed} share={1} title={t.cleanDone} />}
           {out && <div className="alert"><Icon name="okay" /><div>{out.freed > 0 && <div><strong>{t.freed(size(out.freed))}</strong></div>}{out.trashed > 0 && <div>{t.trashed(size(out.trashed))}</div>}{out.failed.length > 0 && <div>{t.failed(out.failed.length)} {[...new Set(out.failed.map((f) => trouble(f[1])))].join(' ')}</div>}</div></div>}
         </div>
-        {!looking.busy && scan && scan.closed.length > 0 && <Line label={t.closedFolders(scan.closed.length)} note={t.accessNote}><Button small onClick={() => tell('care_access')}>{t.giveAccess}</Button></Line>}
-        {!looking.busy && scan && scan.found.length === 0 && <Notice icon="okay" tone="ok" title={t.nothingFound} />}
-        {!looking.busy && scan && (['developer', 'system', 'browser'] as const).map((g) => {
+        {!looking.busy && !cleaning.busy && scan && scan.closed.length > 0 && <Line label={t.closedFolders(scan.closed.length)} note={t.accessNote}><Button small onClick={() => tell('care_access')}>{t.giveAccess}</Button></Line>}
+        {!looking.busy && !cleaning.busy && scan && scan.found.length === 0 && <Notice icon="okay" tone="ok" title={t.nothingFound} />}
+        {!looking.busy && !cleaning.busy && scan && (['developer', 'system', 'browser'] as const).map((g) => {
           const rules = byRule(scan.found).filter((r) => r.group === g)
           return rules.length > 0 && (
             <div key={g}><Sub>{t.group[g]}</Sub>
@@ -241,13 +280,13 @@ function FileRow({ file, on: ticked, set }: { file: LargeFile; on: boolean; set:
 
 export function FilesPage({ view, save }: Page) {
   const t = c()
-  const [tab, setTab] = useState<'large' | 'doubles' | 'map'>('large')
-  const [large, setLarge] = useState<LargeFile[] | null>(null)
-  const [doubles, setDoubles] = useState<LargeFile[][] | null>(null)
-  const [map, setMap] = useState<DiskMap | null>(null)
-  const [ids, setIds] = useState<Set<string>>(new Set())
-  const [said, say] = useState('')
-  const looking = useDoing(), moving = useDoing()
+  const [tab, setTab] = useKept<'large' | 'doubles' | 'map'>('files.tab', 'large')
+  const [large, setLarge] = useKept<LargeFile[] | null>('files.large', null)
+  const [doubles, setDoubles] = useKept<LargeFile[][] | null>('files.doubles', null)
+  const [map, setMap] = useKept<DiskMap | null>('files.map', null)
+  const [ids, setIds] = useKept<Set<string>>('files.ids', new Set())
+  const [said, say] = useKept('files.said', '')
+  const looking = useDoing('files.look'), moving = useDoing('files.move')
   if (view.settings.off.includes('care')) return <Notice icon="x" title={t.files} text={t.off_monitor} />
   const find = (at?: string) => looking.run('find', async () => {
     say('')
@@ -279,7 +318,7 @@ export function FilesPage({ view, save }: Page) {
         {tab === 'doubles' && <Line label={t.in}><div className="chips" role="group" aria-label={t.in}>{Object.entries(t.folder).map(([id, label]) => <button key={id} type="button" aria-pressed={view.settings.doubles_in.includes(id)} onClick={() => save({ doubles_in: view.settings.doubles_in.includes(id) ? view.settings.doubles_in.filter((x) => x !== id) : [...view.settings.doubles_in, id] })}>{label}</button>)}</div></Line>}
         <Trouble text={error && trouble(error)} />
         <div role="status" className="n">{looking.busy ? t.looking : said}</div>
-        {looking.busy && <Skeleton />}
+        {looking.busy && <Working kind="scan" bytes={0} share={0} title={t.looking} />}
         {!looking.busy && tab === 'large' && large && (large.length ? large.map((f) => <FileRow key={f.path} file={f} on={ids.has(f.path)} set={tick(f.path)} />) : <Notice icon="okay" title={t.noLarge} />)}
         {!looking.busy && tab === 'doubles' && doubles && (doubles.filter((g) => g.length > 1).length ? doubles.filter((g) => g.length > 1).map((g) => (
           <div key={g[0].path}><Sub>{`${t.copies(g.length)}, ${size(g[0].size)}`}</Sub>{g.map((f) => <FileRow key={f.path} file={f} on={ids.has(f.path)} set={tick(f.path)} />)}</div>
@@ -307,11 +346,11 @@ const w_open = () => (document.documentElement.lang === 'id' ? 'Buka' : 'Open')
 
 export function AppsPage({ view }: Page) {
   const t = c()
-  const [apps, setApps] = useState<AppInfo[] | null>(null)
-  const [one, setOne] = useState<{ app: AppInfo; left: LargeFile[] } | null>(null)
-  const [ids, setIds] = useState<Set<string>>(new Set())
-  const [said, say] = useState('')
-  const looking = useDoing(), moving = useDoing()
+  const [apps, setApps] = useKept<AppInfo[] | null>('apps.list', null)
+  const [one, setOne] = useKept<{ app: AppInfo; left: LargeFile[] } | null>('apps.one', null)
+  const [ids, setIds] = useKept<Set<string>>('apps.ids', new Set())
+  const [said, say] = useKept('apps.said', '')
+  const looking = useDoing('apps.look'), moving = useDoing('apps.remove')
   if (view.settings.off.includes('care')) return <Notice icon="x" title={t.apps} text={t.off_monitor} />
   const list = () => looking.run('list', async () => { setOne(null); setApps(await call<AppInfo[]>('care_apps')) })
   const look = (app: AppInfo) => looking.run(app.path, async () => {
@@ -355,9 +394,9 @@ const TOOLS = ['purge', 'dns', 'spotlight', 'openwith', 'brew', 'docker'] as con
 
 export function ToolsPage({ view }: Page) {
   const t = c()
-  const [items, setItems] = useState<StartupItem[] | null>(null)
-  const [said, say] = useState<Record<string, string>>({})
-  const doing = useDoing(), starting = useDoing()
+  const [items, setItems] = useKept<StartupItem[] | null>('tools.startup', null)
+  const [said, say] = useKept<Record<string, string>>('tools.said', {})
+  const doing = useDoing('tools.run'), starting = useDoing('tools.start')
   const off = view.settings.off.includes('care')
   const read = () => { call<StartupItem[]>('care_startup').then(setItems, () => setItems([])) }
   useEffect(() => { if (!off) read() }, [off])

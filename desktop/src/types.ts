@@ -30,9 +30,10 @@ export type Snapshot = { now: number; access: 'read' | 'write' | 'words'; origin
 export type Tree = { card: string; workspace: string; branch: string; dir: string; changed: number }
 export type Settings = {
   lang: 'en' | 'id'; theme: 'system' | 'dark' | 'light'; hotkey: string; hide_after: number; off: string[]; editor: string; terminal: string; touch_always: boolean; keep: boolean; selection: boolean
-  bar: BarItem[]; bar_style: 'text' | 'compact' | 'graph'; bar_auto: boolean; bar_icon: boolean; bar_every: number; fan: FanSettings; doubles_in: string[]
+  bar: BarItem[]; bar_style: 'text' | 'compact' | 'graph'; bar_auto: boolean; bar_icon: boolean; bar_every: number; fan: FanSettings; doubles_in: string[]; tabs: PopTab[]
 }
 export type BarItem = 'cpu' | 'ram' | 'net' | 'temp' | 'fan' | 'disk' | 'power'
+export type PopTab = 'mac' | 'today' | 'hub'
 export type FanMode = 'auto' | 'manual' | 'burst' | 'quiet' | 'balanced' | 'cool' | 'custom'
 export type FanSettings = { mode: FanMode; rpm: number; custom: [number, number][]; burst_minutes: number; agent: FanMode | null; battery: FanMode | null }
 export type LinkState = {

@@ -255,14 +255,33 @@ fn projects(home: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Where a scan is, so that the page can show it.
+#[derive(Serialize, Clone, Debug)]
+pub struct Step {
+    pub rule: &'static str,
+    /// Rules finished and in all.
+    pub done: u32,
+    pub of: u32,
+    /// Found so far.
+    pub bytes: u64,
+    pub items: u32,
+}
+
 pub fn scan(g: &Ground) -> Scan {
+    scan_with(g, &mut |_| {})
+}
+
+pub fn scan_with(g: &Ground, note: &mut dyn FnMut(Step)) -> Scan {
     let mut out = Scan::default();
+    let mut bytes = 0;
     let mut projects_found: Option<Vec<PathBuf>> = None;
     let mut taken = HashSet::new();
-    for r in RULES.iter().filter(|r| !g.off.iter().any(|o| o == r.id)) {
+    let rules: Vec<&Rule> = RULES.iter().filter(|r| !g.off.iter().any(|o| o == r.id)).collect();
+    for (at, r) in rules.iter().enumerate() {
         if g.cancel.load(Ordering::Relaxed) {
             break;
         }
+        note(Step { rule: r.id, done: at as u32, of: rules.len() as u32, bytes, items: out.found.len() as u32 });
         let mut paths = vec![];
         for f in r.find {
             match *f {
@@ -309,6 +328,8 @@ pub fn scan(g: &Ground) -> Scan {
             .unwrap_or_default();
             let busy = r.closed.iter().copied().find(|c| g.running.iter().any(|x| x == c));
             out.found.push(Found { id: out.found.len() as u32, rule: r.id, group: r.group, risk: r.risk, action: r.action, name, path, size, ticked: r.ticked && busy.is_none(), busy });
+            bytes += size;
+            note(Step { rule: r.id, done: at as u32, of: rules.len() as u32, bytes, items: out.found.len() as u32 });
         }
     }
     out.found.sort_by_key(|f| std::cmp::Reverse(f.size));

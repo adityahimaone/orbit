@@ -23,7 +23,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 type Kept<'a> = State<'a, Arc<Core>>;
 type Res<T = ()> = Result<T, String>;
@@ -106,12 +106,15 @@ pub fn mac_about(core: Kept, machine: State<Machine>, processes: bool) -> Value 
 }
 
 #[tauri::command(async)]
-pub fn care_scan(core: Kept, care: State<Care>, machine: State<Machine>) -> Res<Value> {
+pub fn care_scan(app: AppHandle, core: Kept, care: State<Care>, machine: State<Machine>) -> Res<Value> {
     let home = may(&core, "care")?;
     let _job = care.job()?;
     let running = lock(&machine.processes).names();
     let trees = worktrees(&core);
-    let scan = clean::scan(&Ground { home: &home, running: &running, worktrees: &trees, off: &[], cancel: &care.cancel });
+    let ground = Ground { home: &home, running: &running, worktrees: &trees, off: &[], cancel: &care.cancel };
+    let scan = clean::scan_with(&ground, &mut |step| {
+        let _ = app.emit_to("main", "care-scan", step);
+    });
     let v = serde_json::to_value(&scan).map_err(|_| "bad_answer")?;
     *lock(&care.scan) = Some(scan);
     Ok(v)
@@ -127,7 +130,12 @@ pub fn care_run(app: AppHandle, core: Kept, care: State<Care>, machine: State<Ma
     let running = lock(&machine.processes).names();
     let trees = worktrees(&core);
     let ground = Ground { home: &home, running: &running, worktrees: &trees, off: &[], cancel: &care.cancel };
-    Ok(clean::run(&ground, &scan, &ids, &mut |d| clean::write_history(&log, d)))
+    let (of, mut done, mut bytes) = (ids.len(), 0, 0);
+    Ok(clean::run(&ground, &scan, &ids, &mut |d| {
+        clean::write_history(&log, d);
+        (done, bytes) = (done + 1, bytes + d.size);
+        let _ = app.emit_to("main", "care-clean", json!({ "done": done, "of": of, "bytes": bytes, "name": d.path.file_name().map(|n| n.to_string_lossy()) }));
+    }))
 }
 
 #[tauri::command]

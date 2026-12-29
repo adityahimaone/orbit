@@ -37,6 +37,10 @@ pub fn encode(kind: &str, value: f32) -> Option<Vec<u8>> {
 /// Whether a key is a temperature of the processor or of the graphics. Apple renames the sensors
 /// with each chip, so they are found by their first letters and not by a list.
 pub fn sensor(key: &str) -> Option<Part> {
+    // The charger sits next to the battery, not on the processor.
+    if key == "TCHP" {
+        return None;
+    }
     match key.get(..2)? {
         "Tp" | "Te" | "TC" => Some(Part::Cpu),
         "Tg" | "TG" => Some(Part::Gpu),
