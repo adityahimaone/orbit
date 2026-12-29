@@ -301,6 +301,9 @@ func importServers(p link.Places, args []string) error {
 	return nil
 }
 
+// warned keeps the same line from filling the log while it waits for a value.
+var warned string
+
 // servers reads link.json and puts the secrets it names in place.
 func servers(p link.Places) ([]link.Server, error) {
 	list, err := link.Load(p.Config)
@@ -308,8 +311,10 @@ func servers(p link.Places) ([]link.Server, error) {
 		return nil, err
 	}
 	missing, err := link.LoadSecrets(link.Store(p), list)
-	if len(missing) > 0 {
-		slog.Warn("these variables have no value", "names", strings.Join(missing, ", "))
+	if names := strings.Join(missing, ", "); names != warned {
+		if warned = names; names != "" {
+			slog.Warn("these variables have no value", "names", names)
+		}
 	}
 	return list, err
 }

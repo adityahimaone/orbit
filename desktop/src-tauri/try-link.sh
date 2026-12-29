@@ -28,7 +28,7 @@ stop() {
   if [ "$ext" ]; then taskkill /F /IM orbit-link.exe > /dev/null 2>&1 || true; else launchctl bootout "gui/$(id -u)/space.adityahimaone.orbit-link" 2> /dev/null || true; fi
   sleep 1
 }
-fresh() { stop; cp "$tmp/old$ext" "$old"; "$old" install; sleep 1; }
+fresh() { stop; echo '{"servers":[]}' > "$settings/link.json"; cp "$tmp/old$ext" "$old"; "$old" install; sleep 1; }
 connects() {
   echo "== $1"
   cargo test --locked -- --exact engine::tests::replaces_and_starts_the_real_one --nocapture > "$tmp/out" 2>&1 || { tail -n 30 "$tmp/out"; echo "-- log"; tail -n 20 "$settings/link.log"; exit 1; }

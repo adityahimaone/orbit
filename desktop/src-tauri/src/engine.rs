@@ -220,7 +220,13 @@ mod tests {
             return;
         }
         assert_eq!(connect(), Ok(()));
-        let s = link::ask("status", Value::Null).unwrap();
+        let look = || link::ask("status", Value::Null).unwrap();
+        let mut s = look();
+        // Until it has read its files.
+        while s["config"] == "" {
+            std::thread::sleep(Duration::from_millis(100));
+            s = look();
+        }
         assert_eq!(s["built"], own()["built"], "{s}");
         println!("Orbit Link answers: {s}");
         assert_eq!(connect(), Ok(()));
