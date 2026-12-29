@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,7 +10,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/adityahimaone/orbit/internal/link"
 )
@@ -24,18 +27,29 @@ type deskArgs struct {
 	Secret string `json:"secret"`
 }
 
+// handArgs are for a setup that comes from another computer.
+type handArgs struct {
+	File string `json:"file"`
+	Code string `json:"code"`
+}
+
 func code(c string) error { return &link.Error{Code: c} }
 
 func deskOnce(p link.Places, in io.Reader, out io.Writer) error {
 	var ask struct {
-		Op   string   `json:"op"`
-		Args deskArgs `json:"args"`
+		Op   string          `json:"op"`
+		Args json.RawMessage `json:"args"`
 	}
 	line, err := bufio.NewReader(io.LimitReader(in, 64*1024)).ReadBytes('\n')
 	if err != nil || json.Unmarshal(line, &ask) != nil {
 		return errors.New("this command is for the desktop app")
 	}
-	res, err := deskDo(p, ask.Op, ask.Args)
+	var a deskArgs
+	var h handArgs
+	if len(ask.Args) > 0 && (json.Unmarshal(ask.Args, &a) != nil || json.Unmarshal(ask.Args, &h) != nil) {
+		return errors.New("this command is for the desktop app")
+	}
+	res, err := deskDo(p, ask.Op, a, h)
 	reply := map[string]any{"ok": true, "result": res}
 	if err != nil {
 		e := &link.Error{Code: "failed"}
@@ -45,7 +59,7 @@ func deskOnce(p link.Places, in io.Reader, out io.Writer) error {
 	return json.NewEncoder(out).Encode(reply)
 }
 
-func deskDo(p link.Places, op string, a deskArgs) (any, error) {
+func deskDo(p link.Places, op string, a deskArgs, h handArgs) (any, error) {
 	if op == "version" {
 		return map[string]any{"version": link.Version, "built": link.Built()}, nil
 	}
@@ -55,7 +69,15 @@ func deskDo(p link.Places, op string, a deskArgs) (any, error) {
 	store := link.Store(p)
 	switch op {
 	case "about":
-	case "setup":
+	case "pack":
+		return pack(store, time.Now())
+	case "setup", "unpack":
+		if op == "unpack" {
+			var err error
+			if a, err = unpack(h.File, h.Code, time.Now()); err != nil {
+				return nil, err
+			}
+		}
 		if err := enter(store, a); err != nil {
 			return nil, err
 		}
@@ -101,7 +123,7 @@ func deskAbout(p link.Places, store link.Secrets) (any, error) {
 
 // enter saves the three values. An empty one keeps what is there.
 func enter(store link.Secrets, a deskArgs) error {
-	values := [][2]string{{link.OrbitURL, strings.TrimSpace(a.URL)}, {link.AccessID, strings.TrimSpace(a.ID)}, {link.AccessSecret, strings.TrimSpace(a.Secret)}}
+	values := [][2]string{{link.OrbitURL, link.Address(a.URL)}, {link.AccessID, strings.TrimSpace(a.ID)}, {link.AccessSecret, strings.TrimSpace(a.Secret)}}
 	if v := values[0][1]; v != "" {
 		u, err := url.Parse(v)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
@@ -142,33 +164,54 @@ func replace(p link.Places) error {
 	if real, err := filepath.EvalSymlinks(to); err == nil {
 		to = real
 	}
+	// One that is set up already is replaced even when its files have a mistake: only the new one
+	// can tell the app which.
+	known := installed() != ""
 	undo, err := copyTo(bin, to)
 	if err != nil {
 		return code("not_saved")
 	}
-	if err := installAt(to, p); err != nil {
+	if err := installAt(to, p, known); err != nil {
 		undo()
 		return err
 	}
 	return nil
 }
 
-func installAt(bin string, p link.Places) error {
-	list, err := link.Load(p.Config)
-	if err != nil {
-		return code("bad_config")
-	}
-	missing, err := link.LoadSecrets(link.Store(p), list)
-	if err != nil {
-		return code("no_store")
-	}
-	if len(missing) > 0 {
-		return code("missing_value")
+func installAt(bin string, p link.Places, known bool) error {
+	if !known {
+		if _, err := link.Load(p.Config); err != nil {
+			return code("bad_config")
+		}
+		// A server without its secret only stays away itself, so this asks for those of Orbit.
+		missing, err := link.LoadSecrets(link.Store(p), nil)
+		if err != nil {
+			return code("no_store")
+		}
+		if len(missing) > 0 {
+			return code("missing_value")
+		}
 	}
 	if err := install(bin, p); err != nil {
 		return code("not_started")
 	}
 	return nil
+}
+
+// spare is a free name for the program that is replaced. One of before can still run, and then
+// Windows does not let go of it.
+func spare(to string) string {
+	free := ""
+	for n := range 9 {
+		name := to + ".old"
+		if n > 0 {
+			name += strconv.Itoa(n)
+		}
+		if err := os.Remove(name); free == "" && (err == nil || errors.Is(err, fs.ErrNotExist)) {
+			free = name
+		}
+	}
+	return cmp.Or(free, to+".old")
 }
 
 // copyTo replaces a program in one step. The old one stays next to it until the next time, which
@@ -189,7 +232,7 @@ func copyTo(from, to string) (undo func(), err error) {
 		return nil, err
 	}
 	defer src.Close()
-	fresh, old := to+".new", to+".old"
+	fresh, old := to+".new", spare(to)
 	dst, err := os.OpenFile(fresh, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
 	if err != nil {
 		return nil, err
@@ -198,7 +241,6 @@ func copyTo(from, to string) (undo func(), err error) {
 	if err = errors.Join(err, dst.Close()); err != nil {
 		return nil, errors.Join(err, os.Remove(fresh))
 	}
-	_ = os.Remove(old)
 	had := os.Rename(to, old) == nil
 	undo = func() {
 		if had {

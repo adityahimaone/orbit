@@ -38,6 +38,7 @@ func connection(p link.Places) (agent.Config, error) {
 		}
 		*to = v
 	}
+	cfg.URL = link.Address(cfg.URL)
 	if err := cfg.Validate(); err != nil {
 		return cfg, fmt.Errorf("%w (orbit-link setup asks for the address and the Access token)", err)
 	}

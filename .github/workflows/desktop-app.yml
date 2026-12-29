@@ -91,6 +91,10 @@ jobs:
           CGO_ENABLED=0 GOARCH=${{ matrix.arch }} go build -trimpath -ldflags="-s -w -X github.com/adityahimaone/orbit/internal/link.built=$built" -o "$file" ./cmd/orbit-link
           grep -aq "$built" "$file"
         working-directory: .
+      # The app on a computer that has an older Orbit Link, for real: it is replaced, started and answers. Nothing here reaches an Orbit.
+      - name: replace and start an older Orbit Link
+        env: { GH_TOKEN: '${{ github.token }}', MSYS_NO_PATHCONV: '1', ORBIT_TRY_LINK: '1' }
+        run: bash src-tauri/try-link.sh
       - run: pnpm tauri build --target ${{ matrix.target }} --config src-tauri/${{ matrix.name == 'mac' && 'tauri.release.mac.conf.json' || 'tauri.release.conf.json' }} -- --locked
       - uses: actions/upload-artifact@v4
         with:

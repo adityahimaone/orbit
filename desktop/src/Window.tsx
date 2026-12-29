@@ -3,11 +3,11 @@ import { Badge } from '../../web/src/Logo'
 import { call, on, tell, useAbout, useDoing } from './api'
 import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, ToolsPage } from './care'
 import { c } from './careWords'
-import { diff, newerLink } from './logic'
+import { diff, neverSetUp, newerLink, wantsSetUp } from './logic'
 import { useNow } from './Popover'
-import type { About, PopTab, SetUp, Settings, View, Waiting } from './types'
+import type { About, Near, PopTab, SetUp, Settings, View, Waiting } from './types'
 import { Button, Chip, Choice, Dot, Icon, IconButton, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
-import { problem, since, span, w } from './words'
+import { problem, since, span, w, whyDown } from './words'
 
 const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'modules', 'touchbar', 'general'] as const
 /** Pages about the computer itself. They are for a Mac. */
@@ -67,17 +67,25 @@ function Computer({ view, about, reread }: Shared) {
   const [said, say] = useState('')
   const up = !!l
   useEffect(() => {
-    if (!up) return
-    const read = () => { call<{ lines: string[] }>('local', { op: 'log', args: {} }).then((r) => setLog(r.lines), () => setLog([])) }
+    const read = () => { (up ? call<{ lines: string[] }>('local', { op: 'log', args: {} }).then((r) => r.lines) : call<string[]>('last_log')).then(setLog, () => setLog([])) }
     read()
     const x = setInterval(read, 5000)
     return () => clearInterval(x)
   }, [up])
   const local = (op: string) => run(op, () => call('local', { op, args: {} }))
   if (view.reach === 'starting') return <Skeleton />
-  if (!l && about && !about.installed) return <Notice icon="plug" title={t.notSetUp} text={t.notSetUpText}><Button tone="primary" onClick={() => tell('window', { page: 'setup' })}>{t.setUp}</Button></Notice>
+  if (!l && neverSetUp(view, about)) return <Notice icon="plug" title={t.notSetUp} text={t.notSetUpText}><Button tone="primary" onClick={() => tell('window', { page: 'setup' })}>{t.setUp}</Button></Notice>
   const upgrade = () => run('engine', async () => { await call('set_up', { op: 'install', args: {} }); reread(); say(t.linkUpdated) })
-  if (!l) return <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={error && (error === 'stopped' ? t.stillDown : problem(error))}><Button tone="primary" busy={!!busy} onClick={() => run('start', async () => { await call('start'); await call('local', { op: 'log', args: {} }) })}>{t.start}</Button>{about?.engine && <Button busy={busy === 'engine'} onClick={upgrade}>{t.updateLink}</Button>}</Notice>
+  const again = <Button onClick={() => tell('window', { page: 'setup' })}>{t.enterAgain}</Button>
+  if (!l) {
+    const code = error || view.stuck
+    return (
+      <>
+        <Notice icon="plug" tone="dng" title={t.down} text={t.downText} error={code && whyDown(code)}><Button tone="primary" busy={!!busy} onClick={() => run('start', () => call('start'))}>{t.start}</Button>{wantsSetUp(code) && again}</Notice>
+        {!!log?.length && <Log label={t.lastLog} lines={log} />}
+      </>
+    )
+  }
   const access = view.snapshot?.access
   const u = view.update, fresh = newerLink(about, l)
   const look = async () => { if (await run('update', () => call('update', { install: false }))) { say(t.looked); setTimeout(() => say(''), 4000) } }
@@ -90,10 +98,11 @@ function Computer({ view, about, reread }: Shared) {
       </Head>
       <div className="pad"><Trouble text={error && problem(error)} /><div role="status" className="n">{said}</div></div>
       <dl className="pad">
-        <Fact label={t.connection} value={l.paused ? t.paused : l.connected ? t.connectedFor(since(l.since, now)) : t.waitsFor(since(l.since, now))} note={l.connected || l.paused ? undefined : t.trying} />
+        <Fact label={t.connection} value={l.paused ? t.paused : l.connected ? t.connectedFor(since(l.since, now)) : t.waitsFor(since(l.since, now))} note={l.connected || l.paused ? undefined : <>{l.broken ? whyDown(l.broken) : t.trying}</>}>{wantsSetUp(l.broken ?? '') && again}</Fact>
         <Fact label={t.access} value={access === 'words' ? t.accessWords : access === 'write' ? t.accessWrite : access === 'read' ? t.accessRead : refused ? problem(view.reach) : t.accessNone} note={t.accessNote}>{l.origin && <Button small icon="external" onClick={() => tell('go', { to: '/tools/computers' })}>{t.change}</Button>}</Fact>
         <Fact label={t.shared} value={t.sharedCount(l.workspaces?.length ?? 0, l.servers ?? 0, l.terminals ?? 0)} note={t.fromFile} />
         <Fact label={t.stay} value={view.settings.off.includes('awake') ? t.stayOff : t.stayOn} note={t.stayNote(l.runs.length)} />
+        {l.connected && <SendSetUp />}
         <Fact label={t.version} value={t.versions(about?.version ?? '', l.version)} note={fresh ? t.newerLink : u ? (u.stage === 'busy' ? t.installing : u.stage === 'failed' ? t.notInstalled : t.ready(u.version)) : undefined}>
           {fresh ? <Button small busy={busy === 'engine'} onClick={upgrade}>{t.updateLink}</Button>
             : u ? <Button small tone="primary" busy={busy === 'update' || u.stage === 'busy'} onClick={() => run('update', () => call('update', { install: true }))}>{t.install}</Button>
@@ -101,8 +110,65 @@ function Computer({ view, about, reread }: Shared) {
             : <Button small busy={busy === 'update'} onClick={look}>{t.look}</Button>}
         </Fact>
       </dl>
-      <div className="log" role="log" aria-label={t.log} tabIndex={0}>{log === null ? '' : log.length ? [...log].reverse().map((x, i) => <div key={i}>{x}</div>) : t.noLog}</div>
+      <Log label={t.log} lines={log} />
     </>
+  )
+}
+
+/** The newest line comes first. */
+const Log = ({ label, lines }: { label: string; lines: string[] | null }) => <div className="log" role="log" aria-label={label} tabIndex={0}>{lines === null ? '' : lines.length ? [...lines].reverse().map((x, i) => <div key={i}>{x}</div>) : w().noLog}</div>
+
+/** Hands the setup of this computer to another one of the owner. */
+function SendSetUp() {
+  const t = w()
+  const [near, setNear] = useState<Near[] | null>(null)
+  const [sent, setSent] = useState<{ name: string; code: string } | null>(null)
+  const { busy, error, run } = useDoing()
+  const look = () => run('near', async () => { setSent(null); setNear(await call<Near[]>('near')) })
+  const send = (n: Near) => run(n.id, async () => { setSent({ name: n.name, code: await call<string>('hand_over', { id: n.id }) }) })
+  return (
+    <Fact label={t.another} value={sent ? t.sent(sent.name) : near && !near.length ? t.noNear : t.anotherText} note={<>
+      {sent && <><div className="code" role="status">{sent.code}</div>{t.sentNext}</>}
+      {!sent && !!near?.length && <div className="acts">{near.map((n) => <Button key={n.id} icon="dev" busy={busy === n.id} disabled={!!busy} onClick={() => send(n)}>{t.sendTo(n.name)}</Button>)}</div>}
+      <Trouble text={error && problem(error)} />
+    </>}>
+      {(!near?.length || sent) && <Button small busy={busy === 'near'} onClick={look}>{t.setUpAnother}</Button>}
+    </Fact>
+  )
+}
+
+/** Waits for a setup from another computer and opens it with the code. */
+function TakeSetUp({ done }: { done: (s: SetUp) => void }) {
+  const t = w()
+  const [step, setStep] = useState<'idle' | 'waits' | 'came'>('idle')
+  const [code, setCode] = useState('')
+  const { busy, error, run } = useDoing()
+  useEffect(() => {
+    if (step !== 'waits') return
+    let on = true
+    const look = () => { call<boolean>('handed').then((yes) => { if (on && yes) setStep('came') }, () => {}) }
+    look()
+    const x = setInterval(look, 2000)
+    return () => { on = false; clearInterval(x) }
+  }, [step])
+  const take = () => run('take', async () => {
+    const got = await call<SetUp>('take_over', { code })
+    setCode('')
+    done(got)
+    await call('set_up', { op: 'install', args: {} })
+  })
+  return (
+    <section className="pad hand">
+      <h2>{t.handIn}</h2>
+      <p className="n" role="status">{step === 'came' ? t.handCame : step === 'waits' ? t.handInHow : t.handInText}</p>
+      {step === 'came' ? (
+        <form onSubmit={(e) => { e.preventDefault(); void take() }}>
+          <Line label={t.code} value={code} hint="XXXX-XXXX-XXXX" autoFocus onChange={setCode} />
+          <Button type="submit" tone="primary" busy={!!busy} disabled={!code.trim()}>{t.connect}</Button>
+        </form>
+      ) : <div className="acts"><Button tone="primary" busy={step === 'waits'} onClick={() => setStep('waits')}>{step === 'waits' ? t.handWaits : t.handWait}</Button></div>}
+      <Trouble text={error && whyDown(error)} />
+    </section>
   )
 }
 
@@ -124,6 +190,7 @@ function SetUpPage({ view, about, reread }: Shared) {
   return (
     <>
       <Head title={t.setUp} text={t.setUpText} />
+      {!on && <><TakeSetUp done={(got) => { set(got); setUrl(got.url); reread() }} /><h2 className="pad or">{t.orByHand}</h2></>}
       <ol className="pad steps">
         <li data-done={saved || undefined}>
           <h2>{t.stepAddress}</h2><p className="n">{t.stepAddressText}</p>
@@ -141,7 +208,7 @@ function SetUpPage({ view, about, reread }: Shared) {
         </li>
         <li aria-disabled={!saved || undefined} data-done={on || undefined}>
           <h2>{t.stepStart}</h2><p className="n">{t.stepStartText}</p>
-          <Trouble text={starting.error && problem(starting.error)} />
+          <Trouble text={(starting.error || view.link?.broken) && whyDown(starting.error || view.link?.broken || '')} />
           {saved && <div className="acts"><Button tone={on ? 'plain' : 'primary'} busy={!!starting.busy} onClick={() => starting.run('install', async () => { await call('set_up', { op: 'install', args: {} }); reread() })}>{t.startLink}</Button><span className="n" role="status">{on ? t.connected : view.link ? t.waitsForOrbit : ''}</span></div>}
         </li>
         <li aria-disabled={!on || undefined}>
