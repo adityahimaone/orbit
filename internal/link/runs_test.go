@@ -312,3 +312,12 @@ func TestLimitsOfOrbit(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// dsh refuses "--patch" once it has read an option of the headless profile.
+func TestDshOptionsOfARunComeFirst(t *testing.T) {
+	args := arguments(Workspace{Permission: "full"}, Spec{Harness: "dsh"})
+	got := strings.Join(withExtra("dsh", args, []string{"--patch", "f"}), " ")
+	if got != "--profile headless --patch f --json --permission-mode danger-full-access -" {
+		t.Fatal(got)
+	}
+}
