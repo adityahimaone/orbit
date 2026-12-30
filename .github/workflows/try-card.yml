@@ -1,0 +1,35 @@
+# Temporary: shows a card on a real Mac. Removed before the merge.
+name: try a card
+on:
+  pull_request:
+    paths: ['.github/workflows/try-card.yml', 'desktop/**']
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    defaults: { run: { working-directory: desktop, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: rustup update --no-self-update stable && rustup default stable
+      - run: pnpm install --frozen-lockfile && pnpm tauri build --debug --no-bundle
+      - run: |
+          mkdir -p shots "$HOME/Library/Application Support/space.adityahimaone.orbit-desktop"
+          echo '{"bar":["ram","cpu"],"bar_style":"stacked","theme":"dark"}' > "$HOME/Library/Application Support/space.adityahimaone.orbit-desktop/settings.json"
+          ls src-tauri/target/debug | head -30
+          ORBIT_TRY_CARD=1 src-tauri/target/debug/orbit-desktop > shots/out.txt 2>&1 &
+          sleep 9
+          (screencapture -v -V 14 -x shots/card.mov || echo "no video") &
+          for i in $(seq -w 1 60); do screencapture -x -t jpg shots/s$i.jpg; sleep 0.05; done
+          sleep 1
+          for i in a b c d e f g h; do screencapture -x -t jpg shots/z$i.jpg; sleep 2; done
+          log show --last 2m --predicate 'process == "orbit-desktop"' --style compact 2>/dev/null | grep -i -E "error|exception|fault" | tail -20 || true
+          cat shots/out.txt; ls -la shots | tail -80
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: try-card, path: desktop/shots }
