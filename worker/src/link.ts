@@ -2,6 +2,7 @@
 // the computer opened. It passes a request down and an answer up, and decides nothing.
 // The computer has the last word on what it runs: Orbit can name a server, never a command.
 import { poke } from './board-hub.ts'
+import { herdrReport } from './herdr.ts'
 import { readings, saveMetrics } from './metrics.ts'
 import { host, spec } from './net.ts'
 import { noticeStmt } from './notices.ts'
@@ -149,6 +150,7 @@ export class LinkHub {
       }
       case '/call': return Response.json(await this.call(await req.json<Call>()))
       case '/state': return Response.json({ online: !!this.live() })
+      case '/herdr': return Response.json({ online: !!this.live(), report: (await this.state.storage.get('herdr')) ?? null })
       case '/run': return Response.json({ ok: this.send({ type: 'run', ...(await req.json<Job>()) }) })
       case '/flush': {
         const { machine } = await req.json<{ machine: string }>()
@@ -337,7 +339,14 @@ export class LinkHub {
     else if (m?.type === 'metrics') await this.metrics(ws, m.readings)
     else if (m?.type === 'scan') await this.scan(ws, m)
     else if (m?.type === 'desk') await this.desk(ws, m)
+    else if (m?.type === 'herdr') await this.herdr(m)
     else if (m?.type === 'term' || m?.type === 'term-closed') await this.terms.computer(m.id, m.data, m.type === 'term-closed')
+  }
+
+  /** What the owner runs in Herdr on this computer. Kept here only, so it costs D1 nothing. */
+  private async herdr(m: Record<string, unknown>) {
+    const report = herdrReport(m)
+    if (report) await this.state.storage.put({ herdr: { ...report, at: seconds() } })
   }
 
   /** The desktop app on this computer asks something. What it may do is decided in desk.ts. */

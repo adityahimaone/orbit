@@ -192,6 +192,7 @@ func (c *Client) once(ctx context.Context) error {
 		go c.Runs.deliver(ctx, func(b []byte) error { return conn.Write(ctx, websocket.MessageText, b) })
 		// Asking each harness about itself takes a while, so it follows the hello.
 		go c.catalogue(connected, conn)
+		go c.Runs.Herdr(connected, func(b []byte) error { return conn.Write(connected, websocket.MessageText, b) })
 	}
 	slog.Info("connected to Orbit", "servers", len(offers))
 	defer c.Desk.connected(func(b []byte) error { return conn.Write(connected, websocket.MessageText, b) })()

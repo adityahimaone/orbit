@@ -50,6 +50,9 @@ type Workspace struct {
 	// Office "local" allows a folder of office code. What the harness says and the lines it
 	// changes then stay on this computer: Orbit is told states and file names only.
 	Office string `json:"office,omitempty"`
+	// Herdr tells Orbit about the Claude Code sessions the owner runs in this folder in
+	// Herdr, and which files they changed. It starts and types nothing.
+	Herdr bool `json:"herdr,omitempty"`
 }
 
 // refuses says whether this folder is never worked on, or pushed to, with the address in
@@ -133,6 +136,9 @@ func (w Workspace) check() error {
 	}
 	if w.local() && w.Ask {
 		return errors.New("ask sends commands to Orbit, which an office folder never does")
+	}
+	if w.local() && w.Herdr {
+		return errors.New("herdr sends file names of what you do by hand, which an office folder never does")
 	}
 	if st, err := os.Stat(clean); err != nil || !st.IsDir() {
 		return errors.New("there is no such folder")
@@ -260,6 +266,9 @@ type Runner struct {
 	wg      sync.WaitGroup
 	gates   map[string]*gate // runs that may ask the owner
 	asker   []string         // how this program is started as the tool that asks
+
+	herdrMu    sync.Mutex
+	herdrBases map[string]string // a session in Herdr and its checkout -> the commit it was first seen at
 
 	cat       sync.Mutex
 	catalog   []Harness
