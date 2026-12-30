@@ -1,5 +1,6 @@
 // MCP connections and the rules for their tools: which server is trusted with which
 // credential, and what an agent may run. hub.ts asks `verdict` before every call.
+import { pairedWrites } from '../paired.ts'
 import { agentReads, agentWrites, listAgents, pruneCalls } from '../agents.ts'
 import { approvalReads, approvalWrites, pruneApprovals, waiting } from '../approvals.ts'
 import { record } from '../audit.ts'
@@ -248,6 +249,7 @@ const saveApi = (reg: Registry, id: string, operations: Operation[], signIn: Api
 
 const writes: Write[] = [
   ...agentWrites,
+  ...pairedWrites,
   ...approvalWrites,
   ...registryWrites,
   ...ruleWrites,

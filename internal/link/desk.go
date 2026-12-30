@@ -25,7 +25,9 @@ import (
 )
 
 const (
-	deskMax     = 64 * 1024
+	deskMax = 64 * 1024
+	// A request of an app carries the input of a tool, so it may be larger than the app's own.
+	deskHubMax  = hubMax + 1024
 	deskAtOnce  = 16
 	deskTimeout = 25 * time.Second
 	logTail     = 64 * 1024
@@ -121,10 +123,16 @@ func (d *Desk) accept() {
 
 // serve reads one request and writes one answer, each a line.
 func (d *Desk) serve(c io.ReadWriter) {
-	line, err := bufio.NewReader(io.LimitReader(c, deskMax)).ReadBytes('\n')
+	line, err := bufio.NewReader(io.LimitReader(c, deskHubMax)).ReadBytes('\n')
 	var ask deskAsk
-	if err != nil || json.Unmarshal(line, &ask) != nil {
+	if err != nil || json.Unmarshal(line, &ask) != nil || (ask.Op != "hub" && len(line) > deskMax) {
 		return
+	}
+	if ask.Op == "hub" {
+		// A tool can take longer than anything the app asks.
+		if d, ok := c.(interface{ SetDeadline(time.Time) error }); ok {
+			_ = d.SetDeadline(time.Now().Add(hubTimeout + 5*time.Second))
+		}
 	}
 	res, err := d.do(ask)
 	reply := map[string]any{"ok": true, "result": res}
@@ -164,6 +172,22 @@ func (d *Desk) do(ask deskAsk) (any, error) {
 	}
 	if c == nil {
 		return nil, errOffline // it is just starting
+	}
+	if ask.Op == "hub" {
+		var h struct {
+			App     string          `json:"app"`
+			Message json.RawMessage `json:"message"`
+		}
+		if json.Unmarshal(ask.Args, &h) != nil || !ValidApp(h.App) || len(h.Message) == 0 {
+			return nil, errDeskAsk
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), hubTimeout)
+		defer cancel()
+		status, body, err := c.hub().Post(ctx, h.App, h.Message, time.Now())
+		if err != nil {
+			return nil, errOffline
+		}
+		return map[string]any{"status": status, "body": string(body)}, nil
 	}
 	var a struct {
 		Op   string          `json:"op"`

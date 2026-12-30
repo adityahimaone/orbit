@@ -13,6 +13,7 @@ import { serveAgent } from './hub.ts'
 import { exportLog, facets, search } from './log.ts'
 import { FIXED, LOCKS, type LockId, locked, lockState, saveLockdown, saveOff } from './locks.ts'
 import { connectMachine } from './machines.ts'
+import { serveApp } from './paired-hub.ts'
 import { apps } from './modules/apps.ts'
 import { cloudflare } from './modules/cloudflare.ts'
 import { context } from './modules/context.ts'
@@ -518,6 +519,7 @@ export function createApp(deps: Deps = realDeps) {
       const skill = /^\/api\/agent\/skills\/([a-z0-9][a-z0-9-]{0,63})$/.exec(url.pathname)?.[1]
       if (skill && req.method === 'GET') return sendSkillFiles(reg, req, skill, url.searchParams.get('after') ?? '')
       if (url.pathname === '/api/agent/link' && req.method === 'GET') return connectMachine(reg, req)
+      if (url.pathname === '/api/agent/hub' && req.method === 'POST') return serveApp(reg, req)
       throw new HttpError(404, 'not_found')
     }
 

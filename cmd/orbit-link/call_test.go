@@ -22,7 +22,7 @@ func TestHubRun(t *testing.T) {
 		_, _ = io.WriteString(w, answer)
 	}))
 	defer s.Close()
-	h := hub{s.URL, "secret", "id", "x"}
+	h := hub{URL: s.URL, Token: "secret", AccessID: "id", AccessSecret: "x"}
 
 	answer = `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"hi"},{"type":"image","data":"x"}],"isError":true}}`
 	text, failed, err := h.run("call", map[string]any{"tool": "a/b"})
@@ -50,6 +50,18 @@ func TestOpenHub(t *testing.T) {
 		t.Setenv("ORBIT_MCP_URL", url)
 		if _, err := openHub(link.Places{}); (err == nil) != ok {
 			t.Errorf("%s: %v", url, err)
+		}
+	}
+}
+
+func TestAppFlag(t *testing.T) {
+	app, rest, err := appFlag([]string{"--app", "herdr", "orbit/kanban_boards", "{}"})
+	if app != "herdr" || strings.Join(rest, " ") != "orbit/kanban_boards {}" || err != nil {
+		t.Errorf("%q %q %v", app, rest, err)
+	}
+	for _, args := range [][]string{{"--app"}, {"--app", ""}, {"--app", "a", "--app", "b"}} {
+		if _, _, err := appFlag(args); err == nil {
+			t.Error(args)
 		}
 	}
 }

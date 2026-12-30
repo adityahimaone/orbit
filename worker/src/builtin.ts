@@ -12,9 +12,9 @@ import type { Registry, State } from './registry.ts'
 import { kanbanTools } from './kanban-tools.ts'
 import { history, HOST } from './unit-usage.ts'
 import { listSkills, readSkill, readSkillFile } from './skills.ts'
-import { HttpError } from './util.ts'
+import { HttpError, SELF } from './util.ts'
 
-export const SELF = 'orbit://self'
+export { SELF }
 
 /** `who` is the id of the agent that called. */
 type Run = (reg: Registry, a: Record<string, unknown>, who: string) => Promise<unknown>

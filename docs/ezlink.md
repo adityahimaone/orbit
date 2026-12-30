@@ -1,7 +1,8 @@
 # ezlink: connect an app to Orbit like pairing a device
 
-Brainstorm, 2026-12-30. **Nothing here is built or approved.** "Checked" means read in this repository or in the vendor's
-documentation; nothing was run against live Orbit for this document.
+Brainstorm, 2026-12-30, approved the same day with the three defaults of section 10. **Phase 1 is built** (setup:
+"Connect an app without a token" in [DEPLOY.md](DEPLOY.md)); phases 2 and 3 are not. Sections 1 to 8 are the design as it
+was proposed. Phase 1 was run end to end on a local Orbit, not on live Orbit or a Mac.
 
 ## Recommendation
 
@@ -62,7 +63,7 @@ wrong machine. One pending request per computer and app, gone after 10 minutes. 
 ### What a signed request needs
 
 Today's signature covers only Orbit's address and the time. A hub request must also cover the path, the app name and a hash
-of the body, with a nonce and a 60 second window. It goes to a new route under `/api/agent/`, so the existing Access
+of the body, with a nonce and a five minute window, as the Link connection allows. It goes to a new route under `/api/agent/`, so the existing Access
 application covers it, and then through the same rules, approvals, limits and log as `/mcp/<agent>`.
 
 Two alternatives were rejected. Relaying over the WebSocket, as the desktop app does, keeps the Durable Object busy for up
@@ -162,7 +163,9 @@ Link share one Access service token. One per computer makes revoking a computer 
 Tests in phase 1: wrong signature, stale time, replayed nonce, changed body, removed or switched-off agent, disabled
 computer, app not paired, preset never loosening a rule.
 
-## 10. Your decisions
+## 10. Decisions
+
+All three defaults were approved on 2026-12-30.
 
 1. **Build on "apps go through `orbit-link`" (option B)?** Default: yes.
 2. **May Connect set unreviewed read-only Orbit tools to allow, for all agents, in the same passkey step?** Default: yes.
