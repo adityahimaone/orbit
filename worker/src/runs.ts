@@ -336,7 +336,7 @@ async function onComputer(reg: Registry, machine: string, what: Record<string, u
 }
 
 /** Only an address of GitHub is kept: it becomes a link on a page. */
-const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/sy\/[\w-]+\?expand=1$/.test(k.compare) ? k.compare : '')
+const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/(sy\/[\w-]+|orbit\/[\w-]+\/[\w-]+)\?expand=1$/.test(k.compare) ? k.compare : '')
 
 async function pushed(reg: Registry, key: string, run: string, k: Kept) {
   const compare = compareOf(k)

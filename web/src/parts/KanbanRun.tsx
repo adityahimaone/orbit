@@ -161,10 +161,12 @@ function Output({ card, run, review }: { card: string; run: Run; review?: Review
   const diff = here?.diff || events.filter((e) => e.kind === 'diff').map((e) => e.text).join('')
   const steps = events.filter((e) => e.kind === 'plan').at(-1)?.steps
   const log = lines(events)
+  const started = events.find((e) => e.kind === 'started' && e.text)
   return (
     <>
       {active(run) && !online && <p className="m">{t('kanban.run.away')}</p>}
       {run.state === 'running' && <Asks card={card} events={events} />}
+      {started && <p className="m mono kbranch">{started.base ? t('kanban.run.branchFrom', { branch: started.text ?? '', base: started.base.slice(0, 8) }) : started.text}</p>}
       <Stats run={run} tools={events.filter((e) => e.kind === 'tool').length} />
       <Phases run={run} events={events} />
       {!!steps?.length && (

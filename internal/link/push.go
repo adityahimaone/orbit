@@ -24,9 +24,12 @@ func (r *Runner) push(ctx context.Context, w Workspace, card string) (map[string
 	if !w.Push {
 		return nil, &Error{Code: "push_off"}
 	}
-	// The name is made here from the card, so no other branch can be asked for.
-	branch := "sy/" + card
 	git := r.trees.git
+	// The branch is the one approved for this card, so no other can be asked for.
+	branch := r.trees.kept(ctx, w.Path, card)
+	if branch == "" {
+		return nil, &Error{Code: "push_failed"}
+	}
 	remote, err := git.run(ctx, w.Path, "remote", "get-url", "--push", "origin")
 	if err != nil {
 		return nil, &Error{Code: "no_remote"}

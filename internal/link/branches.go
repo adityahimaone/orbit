@@ -75,7 +75,7 @@ func (r *Runner) Branches(ctx context.Context, workspace string, fetch bool) (ma
 			name, _ = strings.CutPrefix(ref, "refs/remotes/origin/")
 		}
 		// The branches Orbit made for cards are not something to start from.
-		if name == "HEAD" || strings.HasPrefix(name, "sy/") || !goodBranch(name) {
+		if name == "HEAD" || strings.HasPrefix(name, "sy/") || strings.HasPrefix(name, "orbit/") || !goodBranch(name) {
 			continue
 		}
 		if i, seen := at[name]; seen {

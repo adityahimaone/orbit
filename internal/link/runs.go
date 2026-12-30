@@ -184,6 +184,8 @@ type Event struct {
 	At   int64  `json:"at"`
 	Text string `json:"text,omitempty"`
 	Tool string `json:"tool,omitempty"`
+	// For started: the commit the card's branches started from.
+	Base string `json:"base,omitempty"`
 	// For ask and answered.
 	Ask string `json:"ask,omitempty"`
 	// For plan: the steps the harness gave itself.
@@ -463,14 +465,15 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 	dir, t, isRepo := w.Path, tree{}, false
 	if s.Card != "" {
 		var err error
-		if t, isRepo, err = r.trees.open(ctx, w, s.Card, s.Base); err != nil {
+		r.sweep(ctx)
+		if t, isRepo, err = r.trees.open(ctx, w, s.Card, s.Base, s.ID); err != nil {
 			return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
 		}
 		if isRepo {
 			dir = t.work()
 		}
 	}
-	say(Event{Kind: "started", Text: t.Branch})
+	say(Event{Kind: "started", Text: t.Branch, Base: t.Base})
 	if isRepo && t.Unready {
 		if end, ok := r.setup(ctx, w, s.Card, t, say, beat); !ok {
 			return end
@@ -528,8 +531,29 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 		for _, piece := range linePieces(diff, chunk) {
 			say(Event{Kind: "diff", Text: piece})
 		}
+		// What this run left stays, whatever the next one does.
+		if _, err := r.trees.snapshot(context.WithoutCancel(ctx), t, "refs/orbit/run/"+s.Card+"/"+s.ID, "orbit: end of run"); err != nil {
+			slog.Warn("could not keep the result of a run", "error", err)
+		}
 	}
 	return end
+}
+
+// sweep takes away worktrees that were left alone for long. A card in use is left be.
+func (r *Runner) sweep(ctx context.Context) {
+	r.trees.sweep(ctx, time.Now(), func(key string) (func(), bool) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.busy[key] {
+			return nil, false
+		}
+		r.busy[key] = true
+		return func() {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.busy[key] = false
+		}, true
+	})
 }
 
 // Verdict is what the owner says about the work of a card.
@@ -572,7 +596,7 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 			if err := r.trees.remove(ctx, w.ID, card, t); err != nil {
 				return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
 			}
-			_, _ = r.trees.git.run(ctx, t.Repo, "branch", "-D", t.Branch)
+			r.trees.drop(ctx, t.Repo, card)
 		}
 		return map[string]any{}, nil
 	case "push":

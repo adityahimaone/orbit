@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,6 +36,10 @@ type tree struct {
 	// Unready: the folder's setup commands have not run through here yet. No harness has
 	// worked here while it is set.
 	Unready bool `json:"unready,omitempty"`
+	// Setup: the folder has setup commands, to run again in a worktree that came back.
+	Setup bool `json:"setup,omitempty"`
+	// Expired is the commit that holds the files of a worktree that was taken away.
+	Expired string `json:"expired,omitempty"`
 }
 
 // work is where the harness runs.
@@ -98,22 +103,48 @@ func (s trees) file(workspace, card string) string {
 	return filepath.Join(s.dir, workspace, card+".json")
 }
 
-func (s trees) load(workspace, card string) (tree, bool) {
+// read gives what is remembered about the worktree of a card.
+func (s trees) read(workspace, card string) (tree, bool) {
 	var t tree
 	b, err := os.ReadFile(s.file(workspace, card))
-	if err != nil || json.Unmarshal(b, &t) != nil {
+	return t, err == nil && json.Unmarshal(b, &t) == nil
+}
+
+// load gives the worktree of a card, and makes it again when it had expired.
+func (s trees) load(workspace, card string) (tree, bool) {
+	t, ok := s.read(workspace, card)
+	if !ok {
 		return t, false
+	}
+	if t.Expired != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		var err error
+		if t, err = s.restore(ctx, workspace, card, t); err != nil {
+			slog.Warn("could not bring a worktree back", "card", card, "error", err)
+			return t, false
+		}
 	}
 	st, err := os.Stat(t.Dir)
 	return t, err == nil && st.IsDir()
 }
 
 // open gives the worktree of a card, and makes it the first time from the branch named, or
-// else from what is checked out. isRepo is false for a folder
-// without git or without a first commit: the harness then works in the folder itself.
-func (s trees) open(ctx context.Context, w Workspace, card, base string) (t tree, isRepo bool, err error) {
+// else from what is checked out. With the id of a run, the run gets a branch of its own.
+// isRepo is false for a folder without git or without a first commit: the harness then works
+// in the folder itself.
+func (s trees) open(ctx context.Context, w Workspace, card, base string, run ...string) (t tree, isRepo bool, err error) {
 	if t, ok := s.load(w.ID, card); ok {
-		return t, true, t.mend()
+		if err := t.mend(); err != nil {
+			return t, true, err
+		}
+		t.Setup = len(w.Setup) > 0
+		if len(run) > 0 {
+			if err := s.next(ctx, w.ID, card, run[0], &t); err != nil {
+				return t, true, err
+			}
+		}
+		return t, true, s.save(w.ID, card, t)
 	}
 	found, err := s.git.run(ctx, w.Path, "rev-parse", "--show-toplevel", "--show-prefix")
 	if err != nil {
@@ -138,9 +169,16 @@ func (s trees) open(ctx context.Context, w Workspace, card, base string) (t tree
 	}
 	_, _ = s.git.run(ctx, t.Repo, "worktree", "prune")
 	_ = os.RemoveAll(t.Dir)
-	// A branch of this card that is left from before is gone on with.
-	args := []string{"worktree", "add", "-b", t.Branch, t.Dir, t.Base}
-	if _, err := s.git.run(ctx, t.Repo, "rev-parse", "--verify", "refs/heads/"+t.Branch); err == nil {
+	// What was approved on this card before is gone on with.
+	from, before := t.Base, s.kept(ctx, t.Repo, card)
+	if before != "" {
+		from = before
+	}
+	args := []string{"worktree", "add", "-b", t.Branch, t.Dir, from}
+	if len(run) > 0 {
+		t.Branch = runBranch(card, run[0])
+		args = []string{"worktree", "add", "-B", t.Branch, t.Dir, from}
+	} else if before == t.Branch {
 		args = []string{"worktree", "add", t.Dir, t.Branch}
 	}
 	if _, err := s.git.run(ctx, t.Repo, args...); err != nil {
@@ -151,7 +189,7 @@ func (s trees) open(ctx context.Context, w Workspace, card, base string) (t tree
 		return t, true, err
 	}
 	t.GitDir = strings.TrimSpace(gitDir)
-	t.Unready = len(w.Setup) > 0
+	t.Unready, t.Setup = len(w.Setup) > 0, len(w.Setup) > 0
 	return t, true, s.save(w.ID, card, t)
 }
 
@@ -273,18 +311,7 @@ func omitted(f change) string {
 
 // leave keeps everything a card changed under a ref of its own, before files are dropped from it.
 func (s trees) leave(ctx context.Context, t tree, card string) error {
-	if err := s.stage(ctx, t); err != nil {
-		return err
-	}
-	tree, err := s.git.in(ctx, t, "write-tree")
-	if err != nil {
-		return err
-	}
-	commit, err := s.git.in(ctx, t, "commit-tree", strings.TrimSpace(tree), "-p", "HEAD", "-m", "orbit: before review")
-	if err != nil {
-		return err
-	}
-	_, err = s.git.in(ctx, t, "update-ref", fmt.Sprintf("refs/orbit/left/%s/%d", card, time.Now().UnixNano()), strings.TrimSpace(commit))
+	_, err := s.snapshot(ctx, t, fmt.Sprintf("refs/orbit/left/%s/%d", card, time.Now().UnixNano()), "orbit: before review")
 	return err
 }
 
@@ -340,6 +367,9 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 	}
 	head, err := s.git.in(ctx, t, "rev-parse", "HEAD")
 	if err != nil {
+		return "", "", err
+	}
+	if _, err := s.git.run(ctx, t.Repo, "symbolic-ref", keptRef(card), "refs/heads/"+t.Branch); err != nil {
 		return "", "", err
 	}
 	return t.Branch, strings.TrimSpace(head), s.remove(ctx, workspace, card, t)

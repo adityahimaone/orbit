@@ -20,7 +20,7 @@ export type RunOffer = { parallel: number; workspaces: { id: string; harness: st
 export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
 export type Step = { text: string; state: string }
 export type Usage = { in: number; out: number; turns: number; cost: number }
-export type RunEvent = { ask?: string; steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
+export type RunEvent = { base?: string; ask?: string; steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
 export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; from?: string; model: string; effort: string; minutes?: number; turns?: number; budget?: number; files: { name: string; data: string }[] }
 export type Review = { workspace: string; card: string; action: 'approve' | 'discard' | 'push' | 'open'; title: string; message?: string; paths?: string[]; push?: boolean }
 
@@ -94,6 +94,7 @@ function event(v: any): RunEvent | null {
   if (typeof v.text === 'string') e.text = v.text.slice(0, 32 * 1024)
   if (typeof v.tool === 'string') e.tool = v.tool.slice(0, 100)
   if (typeof v.code === 'string') e.code = v.code.slice(0, 40)
+  if (typeof v.base === 'string' && /^[0-9a-f]{40,64}$/.test(v.base)) e.base = v.base
   if (v.ok === true) e.ok = true
   if (typeof v.ask === 'string' && /^a_[a-f0-9]{12}$/.test(v.ask)) e.ask = v.ask
   if (Array.isArray(v.steps)) e.steps = v.steps.filter((s: any) => typeof s?.text === 'string').slice(0, 30).map((s: any) => ({ text: s.text.slice(0, 310), state: ['in_progress', 'completed'].includes(s.state) ? s.state : 'pending' }))
