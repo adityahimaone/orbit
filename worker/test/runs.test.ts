@@ -444,6 +444,14 @@ describe('runs', () => {
     expect(needs.map((n: any) => [n.title, n.status])).toEqual([['Asking', 'in_progress'], ['Reviewed', 'review']])
   })
 
+  it('puts the runs of the last weeks on the timeline', async () => {
+    const c = await card({ title: 'Timed' })
+    const id = (await start(c)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'plan', steps: [{ text: 'a', state: 'completed' }, { text: 'b', state: 'pending' }] }])
+    const { runs } = (await h.call('GET', `${K}/timeline`)).data
+    expect(runs).toMatchObject([{ id, card_id: c, title: 'Timed', state: 'running', done: 1, total: 2 }])
+  })
+
   it('takes the session of the other harnesses from their answer', async () => {
     await join([], { parallel: 2, workspaces: [{ id: 'orbit', harness: ['cmd', 'dsh'], permission: 'full' }] })
     const c = await card()

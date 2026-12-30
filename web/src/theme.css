@@ -1844,3 +1844,37 @@ html[data-vt=board]::view-transition-group(*){animation-duration:.32s;animation-
 @media(prefers-reduced-motion:no-preference){.needs .need{animation:rise .2s var(--out) backwards}.needs .need:nth-child(2){animation-delay:40ms}.needs .need:nth-child(3){animation-delay:75ms}.needs .need:nth-child(n+4){animation-delay:105ms}}
 .needs li>div{flex:1 1 220px;min-width:0}
 .klive .kstuck{justify-content:flex-start}
+
+/* The timeline: bars grow from their start, the running one breathes. */
+.tltools{flex-wrap:wrap;gap:var(--sp-2)}
+.tlgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:var(--sp-4);align-items:start}
+.tlrows{list-style:none;margin:0;padding:0}
+.tlrow,.tlhead{display:grid;grid-template-columns:220px minmax(0,1fr);width:100%;gap:var(--sp-3);padding:0 var(--pad);text-align:left}
+.tlrow{min-height:52px;border:0;border-top:1px solid var(--line);border-radius:0;align-items:center;justify-content:stretch}
+.tlrow:active:not(:disabled){transform:none}
+.tlrow[aria-pressed=true]{background:var(--tint)}
+.tlname{display:flex;flex-direction:column;min-width:0}
+.tlname b,.tlname .m{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tlname b{font-weight:500}
+.tlname .m{display:flex;align-items:center;gap:6px;font-size:12px}
+.tltrack{position:relative;display:block;height:100%;min-height:28px}
+.tlhead i{position:absolute;top:6px;font:400 12px var(--mono);color:var(--ink3);white-space:nowrap}
+.tlbar{position:absolute;top:50%;height:14px;margin-top:-7px;border-radius:6px;background:var(--s2);box-shadow:inset 0 0 0 1px var(--agent);overflow:hidden}
+.tlbar i{display:block;height:100%;background:var(--agent);opacity:.7;transform-origin:left}
+.tlmark{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;rotate:45deg;background:var(--ink);box-shadow:0 0 0 2px var(--card)}
+.tlmark.failed{rotate:0deg;border-radius:99px;background:var(--dng)}
+.tlmark.approved{background:var(--ok)}
+.tlmark.pushed{background:var(--act2)}
+.tlnow{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--act2);opacity:.6}
+.tldur{position:absolute;top:50%;translate:0 -50%;padding:0 10px;font-size:12px;color:var(--ink2);white-space:nowrap}
+.tlfacts{display:grid;grid-template-columns:auto 1fr;gap:6px var(--sp-3);margin:0;padding:var(--pad)}
+.tlfacts>div{display:contents}
+.tlfacts dd{margin:0;text-align:right}
+@media(prefers-reduced-motion:no-preference){
+  .tlrows .tlbar{animation:grow-x .45s var(--out) backwards;animation-delay:calc(var(--i)*35ms);transform-origin:left}
+  .tlbar.live{animation:grow-x .45s var(--out) backwards,breathe 2.4s ease-in-out .5s infinite}
+  .tlmark{animation:fade .3s var(--out) .35s backwards}
+  @keyframes grow-x{from{transform:scaleX(0)}}
+}
+@media(max-width:1100px){.tlgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.tlrow{grid-template-columns:minmax(0,1fr) 90px}.tlhead{display:none}.tlrow .tlbar,.tlrow .tlmark,.tlrow .tlnow{display:none}.tlrow .tldur{left:auto!important;right:0!important;padding:0}}

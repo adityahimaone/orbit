@@ -34,6 +34,7 @@ const pages = {
   '/browser': page(() => import('./pages/Browser'), browserWords),
   '/kanban': page(() => import('./pages/Kanban'), kanbanWords),
   '/kanban/needs': page(() => import('./pages/Needs'), kanbanWords),
+  '/kanban/timeline': page(() => import('./pages/Timeline'), kanbanWords),
   '/kanban/runs': page(() => import('./pages/Runs'), kanbanWords),
   '/kanban/workspaces': page(() => import('./pages/Workspaces'), kanbanWords),
   '/kanban/harness': page(() => import('./pages/Harness'), kanbanWords),
