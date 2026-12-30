@@ -55,3 +55,29 @@ export const dropped = (group: Group, from: CardStatus): CardStatus => ((group.h
 /** A run with no event for this long is called stuck. */
 export const STUCK_AFTER = 5 * 60
 export const quietFor = (at: number | undefined, started: number, now: number) => (started ? Math.max(0, now - Math.max(at ?? 0, started)) : 0)
+
+type Ran = { id: string; title: string; status: CardStatus; run?: { machine: string; workspace: string; approved_at: number; progress: { paths?: string[]; merged?: number; applied?: number } } | null }
+/** A change that is still on its own: not yet brought into the folder. */
+const unlanded = (c: Ran) => !!c.run && !c.run.progress.merged && !c.run.progress.applied && (c.status === 'review' || c.status === 'in_progress' || (c.status === 'done' && !!c.run.approved_at))
+
+/** For each card, the other open cards of the same folder that changed one of the same files. */
+export function overlaps(cards: Ran[]) {
+  const touched = new Map<string, Ran[]>()
+  for (const c of cards.filter(unlanded)) {
+    for (const path of c.run!.progress.paths ?? []) {
+      const key = `${c.run!.machine}/${c.run!.workspace}/${path}`
+      touched.set(key, [...(touched.get(key) ?? []), c])
+    }
+  }
+  const out = new Map<string, string[]>()
+  for (const group of touched.values()) {
+    for (const c of group) {
+      const others = group.filter((x) => x.id !== c.id).map((x) => x.title)
+      if (others.length) out.set(c.id, [...new Set([...(out.get(c.id) ?? []), ...others])])
+    }
+  }
+  return out
+}
+
+/** The approved branches that wait to be merged, oldest work first. */
+export const mergeQueue = <T extends Ran & { updated_at: number }>(cards: T[]) => cards.filter((c) => c.status === 'done' && !!c.run?.approved_at && !c.run.progress.merged && !c.run.progress.applied).sort((a, b) => a.updated_at - b.updated_at)

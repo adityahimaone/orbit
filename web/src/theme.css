@@ -1919,3 +1919,4 @@ html[data-vt=board]::view-transition-group(*){animation-duration:.32s;animation-
 .phasebar i{background:var(--tone)}
 @media(prefers-reduced-motion:no-preference){.phasebar{animation:fill .4s var(--out);transform-origin:left}}
 .kbranch{margin:0;font-size:var(--t-xs);overflow-wrap:anywhere}
+.mergequeue{flex-wrap:wrap;margin:var(--sp-2) 0}

@@ -11,6 +11,7 @@ import { harnessName } from '../harness'
 import { canMove, type CardStatus, dropped, groupOf, groups, place } from '../kanban'
 import { reload, useLive, useQuick } from '../live'
 import { type Card, KanbanColumn, needsYou } from '../parts/KanbanColumn'
+import { MergeQueue } from '../parts/KanbanQueue'
 import { KanbanDetail } from '../parts/KanbanDetail'
 import { CardForm } from '../parts/KanbanComposer'
 import { BoardForm } from '../parts/KanbanForms'
@@ -165,6 +166,7 @@ function Board({ view: latest, card, open, add, adding }: { view: KanbanView; ca
         {filtered && <Button type="button" className="btn" onClick={() => { setText(''); setLabel(''); setPriority(''); setHarness(''); setProject(''); setMine(false) }}>{t('kanban.clear')}</Button>}
         <Computers />
       </div>
+      {!readOnly && <MergeQueue cards={cards} open={open} />}
       {filtered && !visible.length && !!cards.length && <Empty>{t('common.noMatch')}</Empty>}
       <div className={`edges${rows[0] === null ? '' : ' klanes'}`} ref={edges}><Scroll label={t('kanban.columns')} axis="horizontal" className="kboard">
         <div className="krows">

@@ -324,24 +324,26 @@ async function open(reg: Registry, key: string) {
   await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action: 'open', title: '' })
 }
 
-type Kept = { branch?: string; commit?: string; pushed?: boolean; compare?: string; push_error?: string }
+type Kept = { branch?: string; commit?: string; pushed?: boolean; compare?: string; push_error?: string; into?: string }
 const PUSH_ERRORS = ['push_off', 'push_failed', 'no_remote']
 const GIT_ERRORS = ['machine_offline', 'no_answer', 'not_shared', 'fetch_failed', 'no_git', 'office_local', 'agents_unreadable', 'agents_too_long', 'agents_changed']
+
+const NEW_ACTIONS = ['approve-hunks', 'merge', 'apply', 'pr']
 
 async function onComputer(reg: Registry, machine: string, what: Record<string, unknown>) {
   const res = await link(reg, machine)?.fetch('https://link/review', { method: 'POST', body: JSON.stringify(what) })
   const a = res ? await res.json<{ type: string; code?: string; result?: Kept }>() : { type: 'error', code: 'machine_offline', result: undefined }
-  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : a.code === 'not_shared' && what.action === 'approve-hunks' ? 'link_outdated' : a.code === 'changes_moved' || PUSH_ERRORS.includes(a.code ?? '') ? a.code! : 'review_failed')
+  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : a.code === 'not_shared' && NEW_ACTIONS.includes(what.action as string) ? 'link_outdated' : a.code === 'changes_moved' || SHIP_ERRORS.includes(a.code ?? '') || PUSH_ERRORS.includes(a.code ?? '') ? a.code! : 'review_failed')
   return a.result ?? {}
 }
 
 /** Only an address of GitHub is kept: it becomes a link on a page. */
-const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/(sy\/[\w-]+|orbit\/[\w-]+\/[\w-]+)\?expand=1$/.test(k.compare) ? k.compare : '')
+const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/(sy\/[\w-]+|orbit\/[\w-]+\/[\w-]+)\?expand=1$|^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(k.compare) ? k.compare : '')
 
 async function pushed(reg: Registry, key: string, run: string, k: Kept) {
   const compare = compareOf(k)
   await reg.db.prepare('UPDATE runs SET pushed_at = ?, compare = ? WHERE id = ?').bind(reg.now(), compare, run).run()
-  await addComment(reg, 'orbit', key, `Pushed to origin.${compare ? ` Open a pull request: ${compare}` : ''}`)
+  await addComment(reg, 'orbit', key, `Pushed to origin.${compare ? ` ${compare.includes('/pull/') ? 'Pull request' : 'Open a pull request'}: ${compare}` : ''}`)
 }
 
 const HUNK = /^-\d{1,9}(,\d{1,9})? \+\d{1,9}(,\d{1,9})?$/
@@ -387,6 +389,22 @@ async function review(reg: Registry, key: string, action: 'approve' | 'discard',
   if (kept.commit) await addComment(reg, 'orbit', key, `Kept on branch ${String(kept.branch).slice(0, 100)}, commit ${String(kept.commit).slice(0, 12)}.`)
   if (r && kept.pushed) await pushed(reg, key, r.id, kept)
   return { push_error: PUSH_ERRORS.includes(kept.push_error ?? '') ? kept.push_error : undefined }
+}
+
+const SHIP_ERRORS = ['merge_off', 'merge_nothing', 'merge_detached', 'merge_dirty', 'merge_conflict', 'merge_checks', 'merge_moved', 'apply_conflict']
+
+/** Merges, applies or opens a pull request for the branch of a card that was approved. */
+async function ship(reg: Registry, key: string, action: 'merge' | 'apply' | 'pr') {
+  const c = await card(reg, key)
+  if (await busy(reg, key)) throw new HttpError(409, 'card_running')
+  const r = await lastRun(reg, key, 'approved_at > 0')
+  if (!r || c.status !== 'done') throw new HttpError(409, 'move_not_allowed')
+  await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}: ${c.title}`)
+  const kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title })
+  if (action === 'pr') return pushed(reg, key, r.id, kept)
+  const at = action === 'merge' ? '$.merged' : '$.applied'
+  await reg.db.prepare("UPDATE runs SET progress = json_set(CASE progress WHEN '' THEN '{}' ELSE progress END, ?, ?) WHERE id = ?").bind(at, reg.now(), r.id).run()
+  await addComment(reg, 'orbit', key, action === 'merge' ? `Merged into ${String(kept.into ?? '').slice(0, 100)}.` : 'Applied to the folder, not committed.')
 }
 
 /** Pushes the branch of a card that was kept before. */
@@ -499,6 +517,7 @@ export const runWrites: Write[] = [
   { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, fresh: true, run: async (reg, [key], req) => json({ ok: true, ...(await review(reg, key, 'approve', req.body ? await body(req, 256 * 1024) : {})) }) },
   // Sends code off the computer, so it needs the passkey.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/push$`), own: true, fresh: true, run: async (reg, [key]) => { await push(reg, key); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/(merge|apply|pr)$`), own: true, fresh: true, run: async (reg, [key, action]) => { await ship(reg, key, action as 'merge' | 'apply' | 'pr'); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/discard$`), own: true, fresh: true, run: async (reg, [key]) => { await review(reg, key, 'discard'); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/reject$`), own: true, run: async (reg, [key], req) => { await reject(reg, key, await body(req, 16 * 1024)); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/files$`), own: true, run: async (reg, [key], req) => { await addFile(reg, key, await body(req, 1500 * 1024)); return json({ ok: true }) } },

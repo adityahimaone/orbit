@@ -45,6 +45,9 @@ type Workspace struct {
 	Setup []string `json:"setup,omitempty"`
 	// Push lets an approved branch of a card be pushed to "origin".
 	Push bool `json:"push,omitempty"`
+	// Merge lets an approved branch be merged into what the folder has checked out, or applied
+	// to its files.
+	Merge bool `json:"merge,omitempty"`
 	// Ask lets Claude Code ask the owner in Orbit instead of being refused.
 	Ask bool `json:"ask,omitempty"`
 	// Office "local" allows a folder of office code. What the harness says and the lines it
@@ -250,6 +253,7 @@ type Runner struct {
 	dir   string
 	strip []string // variables a harness must not see
 
+	merging sync.Mutex // one merge or apply at a time
 	mu      sync.Mutex
 	runs    map[string]*run
 	queue   []string
@@ -309,7 +313,7 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "ask": w.Ask, "local": w.local(), "git": true})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "merge": w.Merge, "ask": w.Ask, "local": w.local(), "git": true})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -569,7 +573,7 @@ type Verdict struct {
 // Review keeps, drops or pushes the work of a card, when the owner has looked at it.
 func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) (map[string]any, error) {
 	w, ok := r.workspace(workspace)
-	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "approve-hunks" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek") {
+	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "approve-hunks" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek" && v.Action != "merge" && v.Action != "apply" && v.Action != "pr") {
 		return nil, &Error{Code: "not_shared"}
 	}
 	r.mu.Lock()
@@ -601,6 +605,16 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 		return map[string]any{}, nil
 	case "push":
 		return r.push(ctx, w, card)
+	case "pr":
+		return r.pr(ctx, w, card, strings.TrimSpace(cut(strings.ReplaceAll(v.Title, "\n", " "), 200)))
+	case "merge", "apply":
+		// Two of them in one folder would write over each other.
+		r.merging.Lock()
+		defer r.merging.Unlock()
+		if v.Action == "merge" {
+			return r.merge(ctx, w, card)
+		}
+		return r.apply(ctx, w, card)
 	case "open":
 		return r.open(ctx, w, card)
 	case "peek":

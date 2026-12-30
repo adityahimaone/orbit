@@ -1,10 +1,10 @@
-import { useEffect, useState, type DragEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react'
 import { send } from '../actions'
 import { reason } from '../api'
 import { date, number, today } from '../format'
 import { harnessName } from '../harness'
 import { t, tx } from '../i18n'
-import { type CardStatus, type Group, groupOf, quietFor, startable, STUCK_AFTER } from '../kanban'
+import { type CardStatus, type Group, groupOf, overlaps, quietFor, startable, STUCK_AFTER } from '../kanban'
 import { modelName } from '../models'
 import type { KanbanView } from '../types'
 import { Button } from '../ui/button'
@@ -76,7 +76,7 @@ function RunFace({ card: c, answer }: { card: Card; answer: () => void }) {
   return null
 }
 
-function Face({ card: c, all, open, answer }: { card: Card; all: Map<string, Card>; open: () => void; answer: () => void }) {
+function Face({ card: c, all, clash, open, answer }: { card: Card; all: Map<string, Card>; clash?: string[]; open: () => void; answer: () => void }) {
   const children = [...all.values()].filter((x) => x.parent_id === c.id)
   const waits = c.needs.filter((id) => all.get(id)?.status !== 'done').length
   const late = c.status !== 'done' && !!c.due && c.due <= today()
@@ -96,6 +96,7 @@ function Face({ card: c, all, open, answer }: { card: Card; all: Map<string, Car
       {ran && harness !== c.harness && <p className="m">{t('kanban.nextRun', { harness: harnessName(c.harness) })}</p>}
       {ran?.branch && <p className="kbranch mono m">{ran.branch}</p>}
       <RunFace card={c} answer={answer} />
+      {!!clash && <p className="kstate warn"><Icon name="alert" size={14} /><span>{t('kanban.face.clash', { cards: clash.join(', ') })}</span></p>}
       {(!!c.labels.length || !!c.due || !!waits || !!children.length || !!c.comments) && (
         <p className="kfoot m">
           {c.labels.map((l) => <span key={l} className="klabel">{l}</span>)}
@@ -150,6 +151,7 @@ export function KanbanColumn({ board, group, cards, all, readOnly, dragged, acce
   /** Where the dragged card would land: in front of a card, or null for the end. */
   const [spot, setSpot] = useState<string | null | undefined>(undefined)
   const name = t(`kanban.group.${status}`)
+  const clashes = useMemo(() => overlaps([...all.values()]), [all])
   const target = accepts ? spot : undefined
   const over = (e: DragEvent, before: string | null) => {
     if (!accepts) return
@@ -193,7 +195,7 @@ export function KanbanColumn({ board, group, cards, all, readOnly, dragged, acce
             onDragEnd={() => onDrag(null)}
             onDragOver={(e) => over(e, half(e, i))}
           >
-            <Face card={c} all={all} open={() => open(c.id)} answer={() => answer(c.id)} />
+            <Face card={c} all={all} clash={clashes.get(c.id)} open={() => open(c.id)} answer={() => answer(c.id)} />
           </li>
         ))}
       </ul>

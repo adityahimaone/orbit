@@ -134,6 +134,33 @@ describe('runs', () => {
     expect((await read(c)).status).toBe('review')
   })
 
+  it('merges and opens a pull request only for an approved card', async () => {
+    const c = await card()
+    await finish((await start(c)).data.id as string)
+    await h.db.prepare("UPDATE runs SET branch = 'orbit/c_x/r_y'").run()
+    expect((await h.call('POST', `${K}/cards/${c}/merge`)).data.error).toBe('move_not_allowed')
+    const approve = h.call('POST', `${K}/cards/${c}/approve`, {})
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(1))
+    await say({ type: 'result', id: sent('review')[0].id, result: { branch: 'orbit/c_x/r_y', commit: 'abc' } })
+    await approve
+    const failed = h.call('POST', `${K}/cards/${c}/merge`)
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(2))
+    await say({ type: 'error', id: sent('review')[1].id, code: 'merge_checks' })
+    expect((await failed).data.error).toBe('merge_checks')
+    expect((await read(c)).runs[0].progress.merged).toBeUndefined()
+    const merged = h.call('POST', `${K}/cards/${c}/merge`)
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(3))
+    expect(sent('review')[2]).toMatchObject({ action: 'merge', card: c })
+    await say({ type: 'result', id: sent('review')[2].id, result: { merged: true, into: 'main' } })
+    expect((await merged).status).toBe(200)
+    expect((await read(c)).runs[0].progress.merged).toBeGreaterThan(0)
+    const pr = h.call('POST', `${K}/cards/${c}/pr`)
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(4))
+    await say({ type: 'result', id: sent('review')[3].id, result: { branch: 'orbit/c_x/r_y', pushed: true, compare: 'https://github.com/a/b/pull/7' } })
+    await pr
+    expect((await read(c)).runs[0].compare).toBe('https://github.com/a/b/pull/7')
+  })
+
   it('adds the skills of a card to its first run, keeps workspace defaults and lists files', async () => {
     await h.db.prepare("INSERT INTO skills (name, description, body, enabled, updated_at) VALUES ('tidy', 'd', 'Keep it small.', 1, 1), ('off', 'd', 'Secret.', 0, 1)").run()
     expect((await start(await card({ skills: ['off'] }))).data.error).toBe('unknown_skill')
@@ -412,7 +439,7 @@ describe('runs', () => {
     await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'plan', steps: [{ text: 'a', state: 'completed' }, { text: 'b', state: 'pending' }] }, { seq: 3, kind: 'tool', tool: 'Edit', text: 'a.ts' }, { seq: 4, kind: 'ask', ask: 'a_0123456789ab', tool: 'Bash' }])
     expect(await face()).toMatchObject({ id, state: 'running', machine_name: 'Mac', progress: { done: 1, total: 2, now: 'Edit a.ts', asks: [{ id: 'a_0123456789ab', tool: 'Bash' }] } })
     await events(id, [{ seq: 5, kind: 'answered', ask: 'a_0123456789ab' }, { seq: 6, kind: 'check', ok: true }, { seq: 7, kind: 'diff', text: 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n-one\n+two and' }, { seq: 8, kind: 'diff', text: '+half\n+three\n' }, { seq: 9, kind: 'done', ok: true }])
-    expect((await face()).progress).toEqual({ at: expect.any(Number), done: 1, total: 2, tools: 1, passed: 1, files: 1, add: 2, del: 1 })
+    expect((await face()).progress).toEqual({ at: expect.any(Number), done: 1, total: 2, tools: 1, passed: 1, files: 1, paths: ['a.ts'], add: 2, del: 1 })
   })
 
   it('keeps every message of a run when the database answers them out of order', async () => {
