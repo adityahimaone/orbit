@@ -31,6 +31,10 @@ pub struct Settings {
     pub bar_auto: bool,
     /// Keep the icon next to the values.
     pub bar_icon: bool,
+    /// A dot beside the values, or in the icon, while something needs the owner.
+    pub bar_needs: bool,
+    /// Counts down to the next meeting.
+    pub bar_meeting: bool,
     /// Seconds between two looks.
     pub bar_every: u64,
     pub fan: Fan,
@@ -41,6 +45,80 @@ pub struct Settings {
     pub rules: Vec<Rule>,
     /// Widgets of the Mac tab that are not shown.
     pub hidden_tiles: Vec<String>,
+    pub notify: Notify,
+}
+
+/// What a notification is about. Each kind has its own switch.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Meeting,
+    Approval,
+    Ask,
+    /// A run that ended.
+    Run,
+    /// Something in Orbit is broken.
+    Alert,
+    Renewal,
+    Focus,
+    /// The computer itself.
+    Computer,
+    /// The app and Orbit Link.
+    App,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Delivery {
+    /// Cards of our own, while macOS says that no Focus is on.
+    Cards,
+    System,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Notify {
+    pub delivery: Delivery,
+    pub off: Vec<Kind>,
+    /// Minutes before a meeting.
+    pub meeting_lead: i64,
+    pub quiet: Quiet,
+    /// Off: only what kind of thing it is.
+    pub names: bool,
+    pub sound: bool,
+}
+
+/// Full hours. From 22 to 7 goes over midnight.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(default)]
+pub struct Quiet {
+    pub on: bool,
+    pub from: u8,
+    pub to: u8,
+    /// Meetings come through.
+    pub meetings: bool,
+}
+
+pub const LEADS: [i64; 4] = [1, 5, 10, 15];
+
+impl Default for Quiet {
+    fn default() -> Self {
+        Quiet { on: true, from: 22, to: 7, meetings: false }
+    }
+}
+
+impl Default for Notify {
+    fn default() -> Self {
+        Notify { delivery: Delivery::Cards, off: vec![], meeting_lead: 10, quiet: Quiet::default(), names: true, sound: false }
+    }
+}
+
+impl Quiet {
+    /// `minute` is the minute of the day here. The same hour twice is no time at all.
+    pub fn holds(&self, minute: i64) -> bool {
+        let (from, to) = (i64::from(self.from) * 60, i64::from(self.to) * 60);
+        self.on && if from <= to { (from..to).contains(&minute) } else { minute >= from || minute < to }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -101,6 +179,8 @@ pub enum Style {
     Text,
     Compact,
     Graph,
+    /// The first two values above each other, in a fixed width.
+    Stacked,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
@@ -169,12 +249,15 @@ impl Default for Settings {
             bar_style: Style::Text,
             bar_auto: false,
             bar_icon: false,
+            bar_needs: true,
+            bar_meeting: true,
             bar_every: 2,
             fan: Fan::default(),
             doubles_in: vec!["Downloads".into()],
             tabs: TABS.to_vec(),
             rules: vec![],
             hidden_tiles: vec![],
+            notify: Notify::default(),
         }
     }
 }
@@ -235,6 +318,19 @@ impl Settings {
         self.hidden_tiles.retain(|t| TILES.contains(&t.as_str()));
         self.hidden_tiles.sort();
         self.hidden_tiles.dedup();
+        if !LEADS.contains(&self.notify.meeting_lead) {
+            self.notify.meeting_lead = d.notify.meeting_lead;
+        }
+        if self.notify.quiet.from > 23 || self.notify.quiet.to > 23 {
+            (self.notify.quiet.from, self.notify.quiet.to) = (d.notify.quiet.from, d.notify.quiet.to);
+        }
+        let mut kinds = vec![];
+        self.notify.off.retain(|k| {
+            !kinds.contains(k) && {
+                kinds.push(*k);
+                true
+            }
+        });
         let mut had = vec![];
         self.tabs.retain(|t| {
             !had.contains(t) && {
@@ -267,6 +363,22 @@ mod tests {
         assert_eq!(t(vec![Tab::Hub, Tab::Mac, Tab::Hub]), [Tab::Hub, Tab::Mac]);
         assert_eq!(t(vec![Tab::Mac]), [Tab::Mac, Tab::Today]);
         assert_eq!(t(vec![]), [Tab::Today]);
+    }
+
+    #[test]
+    fn quiet_hours_go_over_midnight() {
+        let q = Quiet::default();
+        let at = |h: i64, m: i64| q.holds(h * 60 + m);
+        assert_eq!([at(21, 59), at(22, 0), at(0, 0), at(6, 59), at(7, 0)], [false, true, true, true, false]);
+        let day = Quiet { from: 12, to: 13, ..q };
+        assert_eq!([day.holds(11 * 60), day.holds(12 * 60 + 30), day.holds(13 * 60)], [false, true, false]);
+        assert!(!Quiet { from: 9, to: 9, ..q }.holds(9 * 60) && !Quiet { on: false, ..q }.holds(0));
+        let n = Notify { meeting_lead: 7, off: vec![Kind::Run, Kind::Run], quiet: Quiet { from: 40, ..q }, ..Default::default() };
+        let n = Settings { notify: n, ..Default::default() }.tidy().notify;
+        assert_eq!((n.meeting_lead, n.off, n.quiet), (10, vec![Kind::Run], q));
+        // A file from before there were any of these.
+        let old: Settings = serde_json::from_str(r#"{"bar_style":"compact"}"#).unwrap();
+        assert_eq!((old.notify, old.bar_needs, old.bar_style), (Notify::default(), true, Style::Compact));
     }
 
     #[test]

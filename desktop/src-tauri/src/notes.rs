@@ -1,23 +1,102 @@
-//! Decides which notifications are new, and which are over.
+//! Decides which notifications are new, which wait, which are over, and how they are shown.
 use crate::{
-    core::Core,
-    modules::{self, Note, Press, Reach},
+    cards,
+    core::{Core, State, clock},
+    dnd,
+    modules::{self, Key, Look, Note, Press, Reach},
     os, say,
-    settings::When,
-    words::Lang,
+    settings::{Delivery, Kind, When},
+    words::{Lang, short},
 };
+use serde::Serialize;
+use serde_json::{Value, json};
 use std::collections::HashSet;
 
-/// The new ones, and the ids of those that no longer count.
-fn news(now: Vec<Note>, noted: &mut HashSet<String>, quiet: bool) -> (Vec<Note>, Vec<String>) {
-    let ids: HashSet<_> = now.iter().map(|n| n.id.clone()).collect();
-    let over: Vec<_> = noted.difference(&ids).cloned().collect();
-    let new = now.into_iter().filter(|n| !noted.contains(&n.id) && !quiet).collect();
-    *noted = ids;
-    (new, over)
+/// How long "pause" in the menu lasts.
+pub const PAUSE: i64 = 3600;
+/// A warning about the computer counts as news for this long.
+const FRESH: i64 = 3600;
+
+/// What was told, and what waits until the quiet ends.
+#[derive(Default)]
+pub struct Book {
+    pub noted: HashSet<String>,
+    pub waited: HashSet<String>,
 }
 
-fn told(lang: Lang, when: When, hidden: bool) -> Note {
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Hold {
+    No,
+    All,
+    /// Quiet hours in which meetings come through.
+    NotMeetings,
+}
+
+fn hold(s: &State, at: i64) -> Hold {
+    let minute = (at + os::zone(at)).rem_euclid(86_400) / 60;
+    let q = s.settings.notify.quiet;
+    if s.ruled.hush || s.paused_until > at {
+        Hold::All
+    } else if !q.holds(minute) {
+        Hold::No
+    } else if q.meetings {
+        Hold::NotMeetings
+    } else {
+        Hold::All
+    }
+}
+
+/// Without a connection nobody knows whether these still wait.
+fn unsure(id: &str) -> bool {
+    id == "changes" || ["approval:", "need:", "renewal:", "ask:", "ended:"].iter().any(|p| id.starts_with(p))
+}
+
+impl Book {
+    /// The new ones, and the ids of those that no longer count.
+    fn news(&mut self, now: Vec<Note>, live: bool, hold: Hold, looking: bool, lang: Lang) -> (Vec<Note>, Vec<String>) {
+        let ids: HashSet<_> = now.iter().map(|n| n.id.clone()).collect();
+        let gone = |id: &String| !ids.contains(id) && (live || !unsure(id));
+        let over: Vec<_> = self.noted.iter().filter(|i| gone(i)).cloned().collect();
+        self.noted.retain(|i| !gone(i));
+        self.waited.retain(|i| !gone(i));
+        let mut new: Vec<_> = now.into_iter().filter(|n| !self.noted.contains(&n.id) && (live || !unsure(&n.id))).collect();
+        if hold != Hold::No {
+            let (tell, wait): (Vec<_>, Vec<_>) = new.into_iter().partition(|n| hold == Hold::NotMeetings && n.kind == Kind::Meeting);
+            self.waited.extend(wait.into_iter().map(|n| n.id));
+            new = tell;
+        }
+        if looking {
+            // It is on screen already. Only a meeting is easily missed there, so it comes later.
+            new.retain(|n| n.kind != Kind::Meeting);
+        }
+        self.noted.extend(new.iter().map(|n| n.id.clone()));
+        let (waited, mut tell): (Vec<_>, Vec<_>) = new.into_iter().partition(|n| self.waited.contains(&n.id) && n.kind != Kind::Meeting);
+        if hold == Hold::No {
+            self.waited.clear();
+        }
+        if waited.len() > 1 {
+            tell.push(summary(lang, &waited))
+        } else {
+            tell.extend(waited)
+        }
+        if looking { (vec![], over) } else { (tell, over) }
+    }
+}
+
+/// One for all that waited. It names nothing, so it is the same after a break.
+fn summary(lang: Lang, all: &[Note]) -> Note {
+    let mut kinds: Vec<&str> = vec![];
+    for n in all {
+        if !kinds.contains(&n.plain.as_str()) {
+            kinds.push(&n.plain);
+        }
+    }
+    let title = say!(lang, "{n} things came while it was quiet", "{n} hal datang selama waktu tenang", n = all.len());
+    let keys = vec![Key::new(say!(lang, "Show", "Tampilkan"), Look::Main, Press::HubTab)];
+    Note { body: short(&kinds.join(", "), 160), keys, ..Note::new(Kind::App, "waited", title, Press::HubTab) }
+}
+
+fn told(lang: Lang, when: When) -> Note {
     let (id, title) = match when {
         When::Agent => ("agent", say!(lang, "An agent works on this computer", "Agen sedang bekerja di komputer ini")),
         When::Battery => ("battery", say!(lang, "On battery now", "Sekarang memakai baterai")),
@@ -25,51 +104,205 @@ fn told(lang: Lang, when: When, hidden: bool) -> Note {
         When::Disk => ("disk", say!(lang, "The disk is almost full", "Disk hampir penuh")),
         When::Meeting => ("meeting", say!(lang, "A meeting starts soon", "Rapat segera mulai")),
     };
-    let open = if hidden { Press::Unlock } else { Press::Today };
-    Note { id: format!("rule:{id}"), plain: title.clone(), title, body: String::new(), keys: vec![], open }
+    Note::new(Kind::Computer, format!("rule:{id}"), title, Press::Today)
+}
+
+/// All that could be told now.
+fn all(s: &mut State, at: i64) -> Vec<Note> {
+    let noted = &s.book.noted;
+    s.warned.retain(|(t, n)| at - t < FRESH || !noted.contains(&n.id));
+    let mut now = modules::notes(&s.settings, &s.now());
+    let own = s.ruled.tell.iter().map(|&when| told(s.settings.lang, when)).chain(s.warned.iter().map(|w| w.1.clone()));
+    now.extend(own.filter(|n| !s.settings.notify.off.contains(&n.kind)).map(|n| modules::dress(&s.settings, s.hidden, n)));
+    now
 }
 
 pub fn update(app: &tauri::AppHandle, core: &Core) {
-    let (new, over) = {
+    let at = clock();
+    let (new, over, set) = {
         let mut s = core.state();
         let on = s.settings.on("notify");
         os::notify::ready(app, on);
-        // Without a connection nobody knows whether an old question still waits.
-        if !on || s.reach != Reach::Live {
-            return;
+        if !on {
+            s.cards.clear();
+            s.warned.clear();
+            drop(s);
+            return cards::sync(app);
         }
-        // A rule holds them back. They come when it ends.
-        if s.ruled.hush {
-            return;
-        }
-        let mut now = modules::notes(&s.settings, &s.now());
-        now.extend(s.ruled.tell.iter().map(|&when| told(s.settings.lang, when, s.hidden)));
-        let quiet = s.looking; // it is on screen already
-        news(now, &mut s.noted, quiet)
+        let now = all(&mut s, at);
+        cards::refresh(&mut s, &now, at);
+        let live = !matches!(s.reach, Reach::Starting | Reach::Offline | Reach::Stopped | Reach::Paused);
+        let (hold, looking, lang) = (hold(&s, at), s.looking, s.settings.lang);
+        let (new, over) = s.book.news(now, live, hold, looking, lang);
+        s.cards.retain(|c| !over.contains(&c.note.id));
+        (new, over, s.settings.notify.clone())
     };
     os::notify::clear(&over);
-    for n in new {
-        os::notify::post(app, n);
+    if !new.is_empty() {
+        let own = set.delivery == Delivery::Cards && uses(at) == Uses::Cards;
+        for n in new {
+            if own { cards::add(core, n) } else { os::notify::post(app, n, set.sound) }
+        }
+        if own && set.sound {
+            os::chime(app);
+        }
     }
+    cards::sync(app);
+}
+
+#[derive(Serialize, PartialEq, Debug, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Uses {
+    Cards,
+    /// A Focus is on, so macOS gets them and keeps them silent.
+    Focus,
+    /// Nobody knows whether one is on.
+    Unknown,
+    /// No cards on this system.
+    None,
+}
+
+/// What stands in the way of cards now.
+pub fn uses(at: i64) -> Uses {
+    if !cfg!(target_os = "macos") {
+        return Uses::None;
+    }
+    match dnd::on((at + os::zone(at)).rem_euclid(86_400) / 60) {
+        Some(false) => Uses::Cards,
+        Some(true) => Uses::Focus,
+        None => Uses::Unknown,
+    }
+}
+
+/// For the page of the settings.
+pub fn about(core: &Core) -> Value {
+    let at = clock();
+    json!({ "uses": uses(at), "quiet": hold(&core.state(), at) != Hold::No })
+}
+
+/// Holds all of them for an hour, or lets them come again.
+pub fn pause(core: &Core, on: bool) {
+    core.state().paused_until = if on { clock() + PAUSE } else { 0 };
+    core.keep();
+    core.kick();
+}
+
+/// A made-up meeting, to see how a card looks and moves.
+pub fn sample(lang: Lang, at: i64) -> Note {
+    let title = say!(lang, "Design review", "Tinjauan desain");
+    let keys = vec![
+        Key::new(say!(lang, "Join", "Gabung"), Look::Main, Press::Nothing),
+        Key::new(say!(lang, "Snooze 5 min", "Tunda 5 mnt"), Look::Plain, Press::Nothing),
+        Key::new(say!(lang, "Dismiss", "Tutup"), Look::Plain, Press::Nothing),
+    ];
+    let body = say!(lang, "This is a test", "Ini percobaan");
+    let plain = say!(lang, "A meeting starts soon", "Rapat segera mulai");
+    Note { title, body, keys, at: Some(at + 600), until: Some(at + 20), ..Note::new(Kind::Meeting, format!("test:{at}"), plain, Press::Nothing) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::{Press, tests};
+    use crate::{
+        modules::{tests, today},
+        settings::{Notify, Settings},
+    };
+
+    fn note(id: &str, kind: Kind) -> Note {
+        Note::new(kind, id, id.into(), Press::Today)
+    }
+    fn ids(v: &[Note]) -> Vec<&str> {
+        v.iter().map(|n| n.id.as_str()).collect()
+    }
 
     #[test]
     fn each_one_is_shown_once_until_it_is_over() {
-        let note = |id: &str| Note { id: id.into(), plain: String::new(), title: String::new(), body: String::new(), keys: vec![], open: Press::Today };
-        let ids = |v: &[Note]| v.iter().map(|n| n.id.clone()).collect::<Vec<_>>();
-        let mut noted = HashSet::new();
-        assert_eq!(ids(&news(vec![note("a")], &mut noted, false).0), ["a"]);
-        let (new, over) = news(vec![note("a"), note("b")], &mut noted, false);
-        assert_eq!((ids(&new), over), (vec!["b".to_string()], vec![]));
-        let (new, over) = news(vec![note("b"), note("c")], &mut noted, true);
+        let n = |id| note(id, Kind::Computer);
+        let mut b = Book::default();
+        let mut go = |now: Vec<Note>, looking| b.news(now, true, Hold::No, looking, Lang::En);
+        assert_eq!(ids(&go(vec![n("a")], false).0), ["a"]);
+        let (new, over) = go(vec![n("a"), n("b")], false);
+        assert_eq!((ids(&new), over), (vec!["b"], vec![]));
+        let (new, over) = go(vec![n("b"), n("c"), note("m", Kind::Meeting)], true);
         assert_eq!((new.len(), over), (0, vec!["a".to_string()]));
-        // Seen in the popover, so it is not told again.
-        assert!(news(vec![note("c")], &mut noted, false).0.is_empty());
+        // Seen in the popover, so it is not told again. The meeting is, once the popover is closed.
+        assert_eq!(ids(&go(vec![n("c"), note("m", Kind::Meeting)], false).0), ["m"]);
+    }
+
+    #[test]
+    fn what_waited_comes_as_one_and_meetings_may_come_through() {
+        let now = || vec![note("approval:1", Kind::Approval), note("meeting:x", Kind::Meeting), note("ask:1", Kind::Ask)];
+        let mut b = Book::default();
+        assert!(b.news(now(), true, Hold::All, false, Lang::En).0.is_empty());
+        assert_eq!(ids(&b.news(now(), true, Hold::NotMeetings, false, Lang::En).0), ["meeting:x"]);
+        // Another one while it is quiet, and one that was settled before the end.
+        let (new, _) = b.news([now(), vec![note("ended:1", Kind::Run)]].concat()[1..].to_vec(), true, Hold::NotMeetings, false, Lang::En);
+        assert!(new.is_empty());
+        let (new, _) = b.news(vec![note("ask:1", Kind::Ask), note("ended:1", Kind::Run), note("need:1", Kind::Alert)], true, Hold::No, false, Lang::En);
+        assert_eq!(ids(&new), ["need:1", "waited"]);
+        assert_eq!((new[1].title.as_str(), new[1].body.as_str()), ("2 things came while it was quiet", "ask:1, ended:1"));
+        // One alone comes as itself.
+        let mut b = Book::default();
+        b.news(vec![note("ask:1", Kind::Ask)], true, Hold::All, false, Lang::En);
+        assert_eq!(ids(&b.news(vec![note("ask:1", Kind::Ask)], true, Hold::No, false, Lang::En).0), ["ask:1"]);
+    }
+
+    #[test]
+    fn offline_only_what_is_known_here_counts() {
+        let mut b = Book::default();
+        b.news(vec![note("ask:1", Kind::Ask)], true, Hold::No, false, Lang::En);
+        let (new, over) = b.news(vec![note("ask:2", Kind::Ask), note("meeting:x", Kind::Meeting)], false, Hold::No, false, Lang::En);
+        assert_eq!((ids(&new), over), (vec!["meeting:x"], vec![]));
+        let (new, over) = b.news(vec![note("ask:1", Kind::Ask), note("ask:2", Kind::Ask)], true, Hold::No, false, Lang::En);
+        assert_eq!((ids(&new), over), (vec!["ask:2"], vec!["meeting:x".to_string()]));
+    }
+
+    #[test]
+    fn a_kind_that_is_off_is_not_told() {
+        let (s, reach) = (tests::snapshot(), Reach::Live);
+        let now = modules::Now { at: 1200, waiting: true, update: Some("9.9.9"), ..tests::now(&s, &reach) };
+        let kinds = |off: Vec<Kind>| modules::notes(&Settings { notify: Notify { off, ..Default::default() }, ..Default::default() }, &now).iter().map(|n| n.kind).collect::<Vec<_>>();
+        let every = kinds(vec![]);
+        assert_eq!(every, [Kind::Meeting, Kind::Ask, Kind::App, Kind::App]);
+        for k in [Kind::Meeting, Kind::Ask, Kind::App] {
+            assert_eq!(kinds(vec![k]), every.iter().copied().filter(|x| *x != k).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn a_meeting_comes_as_early_as_chosen_and_waits_when_snoozed() {
+        let (mut s, live, off) = (tests::snapshot(), Reach::Live, Reach::Offline);
+        s.today.as_mut().unwrap().events[0].place = "Google Meet".into();
+        let start = 1720;
+        let told = |now: &modules::Now| modules::notes(&Default::default(), now).into_iter().find(|n| n.kind == Kind::Meeting);
+        let at = |at, lead| modules::Now { at, lead, ..tests::now(&s, &live) };
+        assert!(told(&at(start - 301, 5)).is_none());
+        let n = told(&at(start - 300, 5)).unwrap();
+        let labels = |n: &Note| n.keys.iter().map(|k| k.label.clone()).collect::<Vec<_>>().join(",");
+        // 1720 seconds after 1970 began.
+        assert_eq!((n.body.as_str(), labels(&n).as_str(), n.until), ("00:28 – 00:58, Google Meet", "Join,Snooze 4 min,Dismiss", Some(start + 300)));
+        assert_eq!(labels(&told(&at(start - 600, 10)).unwrap()), "Join,Snooze 5 min,Dismiss");
+        // Too close to put off. It stays a little after the start.
+        assert_eq!(labels(&told(&at(start - 30, 5)).unwrap()), "Join,Dismiss");
+        assert!(told(&at(start + 299, 5)).is_some() && told(&at(start + 300, 5)).is_none());
+        let id = s.today.as_ref().unwrap().events[0].id();
+        let snoozed = std::collections::HashMap::from([(id, start - 200)]);
+        assert!(told(&modules::Now { snoozed: &snoozed, ..at(start - 201, 5) }).is_none());
+        assert!(told(&modules::Now { snoozed: &snoozed, ..at(start - 200, 5) }).is_some());
+        // A calendar that may be old says so.
+        let n = told(&modules::Now { reach: &off, read_at: 60, zone: 7 * 3600, ..at(start - 60, 5) }).unwrap();
+        assert_eq!(n.body, "07:28 – 07:58, Google Meet, calendar read at 07:01");
+        assert_eq!([today::snooze(1000, 400), today::snooze(1000, 800), today::snooze(1000, 940)], [Some(700), Some(940), None]);
+    }
+
+    #[test]
+    fn names_can_stay_away_from_the_cards() {
+        let (s, live) = (tests::snapshot(), Reach::Live);
+        let set = Settings { notify: Notify { names: false, ..Default::default() }, ..Default::default() };
+        let all = modules::notes(&set, &modules::Now { at: 1200, ..tests::now(&s, &live) });
+        let line = |n: &Note| (n.title.clone(), n.body.clone(), n.keys.len());
+        assert_eq!(all.iter().map(line).collect::<Vec<_>>(), [("A meeting starts soon".into(), String::new(), 3), ("Codex asks".into(), String::new(), 0)]);
+        assert_eq!(all[1].open, Press::HubTab);
     }
 
     #[test]
@@ -79,7 +312,7 @@ mod tests {
             serde_json::json!([{ "id": "a1", "agent": "Muse", "tool": "vercel/deploy", "until": 1100, "href": "/tools?approval=a1" }, { "id": "a2", "agent": "Muse", "tool": "x/y", "until": 1000 }]),
         )
         .unwrap();
-        s.hub.needs = serde_json::from_value(serde_json::json!([{ "key": "apps:down", "severity": "danger", "title": "Vault is down" }, { "key": "w", "severity": "warn", "title": "Old" }])).unwrap();
+        s.hub.needs = serde_json::from_value(serde_json::json!([{ "key": "apps:down", "severity": "danger", "title": "Vault is down" }, { "key": "w", "severity": "warn", "title": "Old" }, { "key": "tools:approval:a1", "severity": "danger", "title": "Muse" }, { "key": "r", "module": "renewal", "severity": "warn", "title": "Domain" }])).unwrap();
         let agents = s.agents.as_mut().unwrap();
         agents.asks.clear();
         agents.ended = serde_json::from_value(serde_json::json!([{ "run": "r1", "card": "c_9", "board": "b", "title": "Tidy up", "harness": "codex", "state": "failed" }])).unwrap();
@@ -89,11 +322,16 @@ mod tests {
             modules::notes(&Default::default(), &now).into_iter().map(|n| (n.id, n.title, n.keys.into_iter().map(|k| k.label).collect::<Vec<_>>().join(","))).collect::<Vec<_>>()
         };
         let line = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
-        let mut want =
-            vec![line("approval:a1", "Muse waits for your approval", "Review,Deny"), line("need:apps:down", "Something is broken", "Open"), line("ended:r1", "Codex failed", "Review,Open here")];
+        let mut want = vec![
+            line("approval:a1", "Muse waits for your approval", "Review,Deny"),
+            line("need:apps:down", "Something is broken", "Open,Later"),
+            line("renewal:r", "Something renews soon", "Open"),
+            line("ended:r1", "Codex failed", "Review,Open here"),
+        ];
         assert_eq!(told(&s), want);
         s.access = "read".into();
         want[0].2 = "Review".into();
+        want[1].2 = "Open".into();
         assert_eq!(told(&s), want);
     }
 

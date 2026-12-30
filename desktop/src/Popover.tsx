@@ -41,6 +41,20 @@ export function Popover({ view }: { view: View }) {
     const x = setTimeout(() => setToast(null), TOAST)
     return () => clearTimeout(x)
   }, [toast])
+  const mac = onMacOs()
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return
+      const to = tabs[Number(e.key) - 1]
+      if (to) { setTab(to); setSub(null); setToast(null) }
+      else if (e.key === ',') tell('window', { page: 'computer' })
+      else if (e.key === 'n' && !view.settings.off.includes('capture')) tell('capture')
+      else return
+      e.preventDefault()
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [tabs.join(), view.settings.off.join(), mac])
   useEscape(() => (sub ? setSub(null) : tell('close')))
 
   const ask = sub && 'ask' in sub ? view.snapshot?.agents?.asks.find((a) => a.run === sub.ask) : undefined
@@ -61,6 +75,7 @@ export function Popover({ view }: { view: View }) {
       )}
       <div className="body" key={inside ? 'inside' : tab}>
         {!inside && show !== 'wait' && <News view={view} />}
+        {!inside && tab !== 'hub' && tabs.includes('hub') && !view.settings.off.includes('hub') && <Needed view={view} show={() => setTab('hub')} />}
         {tab === 'mac' && !inside ? <MacTab view={view} /> : show === 'main' ? (
           ask ? <AskPage ask={ask} view={view} done={(x) => { setSub(null); say(x) }} />
           : tree ? <OpenPage view={view} tree={tree} done={(x) => { setSub(null); say(x) }} />
@@ -108,6 +123,15 @@ function News({ view }: { view: View }) {
       )}
     </>
   )
+}
+
+/** An agent waits for the owner, whichever tab is open. The names stay out while titles are hidden. */
+function Needed({ view, show }: { view: View; show: () => void }) {
+  const t = w(), s = view.reach === 'live' ? view.snapshot : null
+  const titles = s ? [...(s.approvals ?? []).map((a) => a.tool), ...(s.agents?.asks ?? []).map((a) => a.title)] : []
+  const count = titles.length || (view.reach === 'live' || view.reach === 'hidden' ? view.counts.asks : 0)
+  if (!count) return null
+  return <div className="needed" role="status"><Dot tone="wrn" /><strong>{t.needsYou(count)}</strong><span className="fill cut n">{view.hidden ? '' : titles[0]}</span><Button small tone="ghost" onClick={show}>{t.showIt}</Button></div>
 }
 
 function Offline({ view }: { view: View }) {

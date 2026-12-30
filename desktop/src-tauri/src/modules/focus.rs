@@ -1,6 +1,6 @@
 //! A timer for one item. What it took makes the estimates of Today better.
 use super::*;
-use crate::{focus::Do, say};
+use crate::{focus::Do, say, settings::Kind};
 
 pub const MODULE: Module = Module { id: "focus", scope: Scope::Writes, ops: &["focus"], say, bar, notes, ..super::MODULE };
 
@@ -40,6 +40,6 @@ fn notes(n: &Now, out: &mut Vec<Note>) {
     if let Some(f) = n.focus.filter(|f| f.running() && f.left(n.at) == 0) {
         let up = say!(n.lang, "Time is up", "Waktu habis");
         // With more time it can be up again.
-        out.push(Note { id: format!("focus:{}:{}", f.started, f.planned), plain: up.clone(), title: up, body: f.title.clone(), keys: keys(n, f), open: Press::Today });
+        out.push(Note { body: f.title.clone(), keys: keys(n, f), ..Note::new(Kind::Focus, format!("focus:{}:{}", f.started, f.planned), up, Press::Today) });
     }
 }

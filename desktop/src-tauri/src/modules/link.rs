@@ -1,6 +1,6 @@
 //! Orbit Link on this computer: whether it works, and changes of link.json that wait for a yes.
 use super::*;
-use crate::say;
+use crate::{say, settings::Kind};
 
 pub const MODULE: Module = Module { id: "link", scope: Scope::Access, say, bar, notes, ..super::MODULE };
 
@@ -34,6 +34,6 @@ fn notes(n: &Now, out: &mut Vec<Note>) {
     if n.waiting {
         let title = say!(n.lang, "Orbit wants to change this computer", "Orbit ingin mengubah komputer ini");
         let body = say!(n.lang, "Read the change of link.json before it counts.", "Baca perubahan link.json sebelum berlaku.");
-        out.push(Note { id: "changes".into(), plain: title.clone(), title, body, keys: vec![review(n)], open: Press::Window("changes") });
+        out.push(Note { body, keys: vec![review(n)], ..Note::new(Kind::App, "changes", title, Press::Window("changes")) });
     }
 }

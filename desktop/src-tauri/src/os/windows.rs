@@ -201,6 +201,24 @@ pub fn settings_page(_url: &str) -> Result<(), String> {
     Err("not_here".into())
 }
 
+/// No sound of our own: the system plays one with its notifications.
+pub fn chime(_app: &tauri::AppHandle) {}
+
+/// Seconds that the clock here is ahead of UTC now.
+pub fn zone(_at: i64) -> i64 {
+    use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
+    let (here, utc) = unsafe { (GetLocalTime(), GetSystemTime()) };
+    let minutes = |t: &windows::Win32::Foundation::SYSTEMTIME| i64::from(t.wHour) * 60 + i64::from(t.wMinute);
+    let day = match (i64::from(here.wDayOfWeek) - i64::from(utc.wDayOfWeek)).rem_euclid(7) {
+        1 => 1440,
+        6 => -1440,
+        _ => 0,
+    };
+    // Zones are quarters of an hour, and a minute may have begun between the two.
+    let ahead = minutes(&here) - minutes(&utc) + day;
+    (ahead as f64 / 15.0).round() as i64 * 900
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

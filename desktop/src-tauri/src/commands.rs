@@ -79,7 +79,17 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         care_quit,
         care_access,
         helper_install,
-        helper_remove
+        helper_remove,
+        bar_looks,
+        notes_about,
+        notes_pause,
+        cards,
+        card_press,
+        card_gone,
+        card_test,
+        card_light,
+        card_over,
+        card_more
     ]
 }
 
@@ -133,8 +143,12 @@ fn touch() -> Value {
 }
 
 #[tauri::command(async)]
-fn save(app: AppHandle, core: Kept, settings: Settings) -> Done {
+fn save(app: AppHandle, window: WebviewWindow, core: Kept, settings: Settings) -> Done {
     let before = core.state().settings.clone();
+    if opens(&before, &settings) {
+        confirm(&app, &window, say!(before.lang, "stop asking before titles are shown", "berhenti bertanya sebelum judul ditampilkan"))?;
+        core.state().hidden = false;
+    }
     core.save(settings)?;
     app.state::<crate::machine::Machine>().kick();
     let now = core.state().settings.clone();
@@ -144,6 +158,73 @@ fn save(app: AppHandle, core: Kept, settings: Settings) -> Done {
     }
     show(&app);
     done
+}
+
+/// Whether titles would no longer be hidden after a break. That is asked with Touch ID or Windows
+/// Hello, as showing them is.
+fn opens(before: &Settings, next: &Settings) -> bool {
+    before.hide_after > 0 && next.clone().tidy().hide_after == 0
+}
+
+/// How the status bar would look in each style now, and how wide it is.
+#[tauri::command(async)]
+fn bar_looks(app: AppHandle, core: Kept) -> Value {
+    let s = core.state().settings.clone();
+    let machine = app.state::<crate::machine::Machine>();
+    let looks = crate::machine::looks(&s, &crate::machine::lock(&machine.live));
+    json!({ "looks": looks, "width": crate::tray::width(&app) })
+}
+
+#[tauri::command(async)]
+fn notes_about(core: Kept) -> Value {
+    crate::notes::about(&core)
+}
+
+#[tauri::command(async)]
+fn notes_pause(app: AppHandle, core: Kept, on: bool) {
+    crate::notes::pause(&core, on);
+    show(&app);
+}
+
+#[tauri::command]
+fn cards(core: Kept, places: State<windows::Places>) -> Value {
+    json!({ "now": crate::cards::view(&core.state()), "from": *places.from.lock().unwrap() })
+}
+
+#[tauri::command(async)]
+fn card_press(app: AppHandle, core: Kept, id: u64, key: Option<usize>) {
+    crate::cards::act(&app, &core, id, key);
+}
+
+#[tauri::command(async)]
+fn card_gone(app: AppHandle, core: Kept, id: u64) {
+    crate::cards::gone(&app, &core, id);
+}
+
+/// The icon lights up while something comes out of it or goes back.
+#[tauri::command]
+fn card_light(app: AppHandle, on: bool) {
+    crate::tray::light(&app, on);
+}
+
+/// Whether the pointer is over the cards. Their page is not told, because its window never gets the keys.
+#[tauri::command]
+fn card_over(app: AppHandle, window: WebviewWindow) -> bool {
+    let (Ok(at), Ok(from), Ok(size)) = (app.cursor_position(), window.outer_position(), window.outer_size()) else { return false };
+    let (x, y) = (at.x - f64::from(from.x), at.y - f64::from(from.y));
+    (0.0..f64::from(size.width)).contains(&x) && (0.0..f64::from(size.height)).contains(&y)
+}
+
+/// The rest of them is in the popover, which takes the place of the cards.
+#[tauri::command(async)]
+fn card_more(app: AppHandle, core: Kept) {
+    core.state().cards.clear();
+    crate::press::act(&app, crate::modules::Press::HubTab);
+}
+
+#[tauri::command(async)]
+fn card_test(app: AppHandle, core: Kept) {
+    crate::cards::test(&app, &core);
 }
 
 #[tauri::command(async)]
@@ -287,6 +368,8 @@ fn window(app: AppHandle, page: String) {
 fn close(window: WebviewWindow) {
     if window.label() == "popover" {
         let _ = window.hide();
+    } else if window.label() == "cards" {
+        windows::cards_done(&window);
     } else {
         let _ = window.destroy();
     }
@@ -433,7 +516,15 @@ fn allow_selection() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::address;
+    use super::{Settings, address, opens};
+
+    #[test]
+    fn only_switching_the_break_off_is_confirmed() {
+        let after = |hide_after| Settings { hide_after, ..Default::default() };
+        assert_eq!([opens(&after(300), &after(0)), opens(&after(300), &after(60)), opens(&after(0), &after(0)), opens(&after(0), &after(300))], [true, false, false, false]);
+        // A value that does not exist becomes the default, not "never".
+        assert!(!opens(&after(300), &after(7)));
+    }
 
     #[test]
     fn only_orbit_and_https_open() {

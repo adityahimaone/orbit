@@ -67,9 +67,12 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
   size on the card (`2h`) wins.
 - **Approvals**: a call of an agent that waits for a yes shows in Hub, the status bar and the Touch Bar, with the agent and the tool but
   without its arguments. Deny works from the app. A yes is given in Orbit, where the arguments are.
-- **Notifications** for an approval, a question, a run that ended, an urgent problem, a meeting, a change of `link.json`, a new version and the end of the timer, with buttons.
-  While titles are hidden they name nothing. If the browser on the same computer has Orbit's notifications too, you get both:
-  turn that device off in Orbit.
+- **Notifications** for a meeting, an approval, a question, a run that ended, an urgent problem, a renewal, a change of `link.json`,
+  a new version, the end of the timer and what the computer itself has to say, with buttons. The page **Notifications** has a
+  switch for each kind, how early a meeting is told (1, 5, 10 or 15 minutes), quiet hours (22:00 to 07:00 at first), a pause of an hour (also in
+  the icon's menu), names off and sound. What comes in quiet hours or a pause waits and comes as one summary. A meeting that was
+  read before is told while Orbit is offline too, and says when the calendar was read. While titles are hidden they name nothing. If the browser on the same
+  computer has Orbit's notifications too, you get both: turn that device off in Orbit.
 - **Selected text** (off by default): the key for a new card brings the selected text along. A Mac asks for Accessibility access,
   and again after each update, because the app is not signed by Apple.
 - **Exit node**: which one Tailscale uses on this computer. Only the local `tailscale` program is asked. Orbit does not hear of it.
@@ -89,7 +92,27 @@ computer), and on a Mac the listening ports, each with Stop, and the running con
 (Cool, Balanced or Quiet), keep awake, hold notifications or tell. The fan rules of the page Fan come first. None
 exists until you add one.
 
-The widgets of the Mac tab can be hidden one by one in General.
+The widgets of the Mac tab can be hidden one by one in General. In the popover `⌘1` to `⌘3` change the tab, `⌘N` makes a card and
+`⌘,` opens the window (`Ctrl` on Windows).
+
+**Privacy and prompts** (in General) has the switch for Touch ID or Windows Hello after a break. Turning it off asks once
+more. A change of `link.json` and sending the setup to another computer always ask. Passkeys are not asked in the app: what
+needs one in Orbit is set there, in Settings > Security > Passkey locks.
+
+## Cards of the menu bar
+
+![A card grows out of the menu bar item, another one joins it, and both go back](screenshots/desktop-cards.gif)
+
+On a Mac a notification is a card that grows out of Orbit's place in the menu bar and goes back into it. The window (`cards`) never takes the
+keyboard. At most three cards show, the rest is a line that opens the Hub. A card with something to decide stays: a meeting until 5 minutes after it began, an
+approval until it ends. The others leave by themselves after 8 or 12 seconds, and the pointer on a card stops that clock.
+
+The outline is one line (`src/blob.ts`), drawn for each frame of 620 ms and not at all after that. It is longer than DESIGN.md allows for motion, at the owner's wish.
+With reduced motion a card only fades.
+
+macOS tells no app whether a Focus is on, and a window of an app is not held back by it. So Orbit reads the file in which macOS keeps
+it, which needs **Full Disk Access**. While a Focus is on, or when it cannot be read, the notification goes to macOS, which
+then decides. The page Notifications says which of the two is used now. Apple does not document that file, so a new macOS can end this, and the access probably has to be given again after each update of the app. macOS notifications are what is left then. Windows always uses its own.
 
 ## Modules
 
@@ -98,8 +121,8 @@ the requests it may make, plus one line in the list in `mod.rs` and its words in
 off, and then its requests are refused before they leave the app.
 
 The status bar says one thing, the first that applies: no connection, a meeting within 30 minutes, an agent asks, something
-is down, an agent works. On a Mac it can show live values of the computer instead ([Orbit Care](CARE.md)). Calls stay in front
-unless you turn that off.
+is down, an agent works. On a Mac it can show live values of the computer instead ([Orbit Care](CARE.md)): an amber dot beside
+them says that something needs you, and a meeting takes their place 10 minutes before it starts. Both can be turned off.
 
 ## Touch Bar
 
@@ -117,7 +140,7 @@ pnpm tauri dev           # the app
 pnpm test && (cd src-tauri && cargo clippy --all-targets && cargo test)
 ```
 
-`?w=` is `popover`, `capture`, `command` or `main`. `src/mock.ts` lists the other switches. `ORBIT_LINK_DESK` names another socket file.
+`?w=` is `popover`, `capture`, `command`, `cards` or `main`. `src/mock.ts` lists the other switches. `ORBIT_LINK_DESK` names another socket file.
 
 ## Releases
 

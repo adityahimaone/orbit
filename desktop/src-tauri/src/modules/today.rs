@@ -1,6 +1,6 @@
 //! What to do next, and the next meeting.
 use super::*;
-use crate::{say, words::reason};
+use crate::{model::Meeting, say, settings::Kind, words::reason};
 use serde_json::json;
 
 pub const MODULE: Module = Module { id: "today", scope: Scope::Writes, ops: &["mark", "tocard"], say, bar, notes, ..super::MODULE };
@@ -8,18 +8,49 @@ pub const MODULE: Module = Module { id: "today", scope: Scope::Writes, ops: &["m
 /// Minutes before a meeting that the status bar counts down, and that the Touch Bar opens.
 const COUNT: i64 = 30;
 pub const OPENS: i64 = 10;
+/// The most minutes before a meeting that it can be announced.
+pub const EARLIEST: i64 = 15;
 
 fn minutes(at: i64, now: i64) -> i64 {
     (at - now + 59).div_euclid(60)
 }
 
+/// A meeting stays announced until this many seconds after it began.
+const LATE: i64 = 300;
+/// How long a snooze is, and how long before the start it ends at the latest.
+const SNOOZE: i64 = 300;
+const LAST: i64 = 60;
+/// A calendar that was read longer ago than this is said to be old.
+const OLD: i64 = 600;
+
 fn say(n: &Now) -> Option<Say> {
-    if *n.reach != Reach::Live {
+    if *n.reach != Reach::Live || !n.counts {
         return None;
     }
-    let e = n.snapshot?.today.as_ref()?.events.iter().find(|e| (1..=COUNT).contains(&minutes(e.from, n.at)))?;
-    let title = if e.title.is_empty() { say!(n.lang, "Meeting", "Rapat") } else { short(&e.title, 20) };
-    Some(Say { rank: if minutes(e.from, n.at) <= OPENS { 12 } else { 20 }, text: format!("{title} {}m", minutes(e.from, n.at)), calls: false })
+    let (left, text) = countdown(n, COUNT)?;
+    Some(Say { rank: if left <= OPENS { 12 } else { 20 }, text, calls: false })
+}
+
+/// The next meeting within so many minutes, as the status bar says it.
+fn countdown(n: &Now, within: i64) -> Option<(i64, String)> {
+    let e = n.snapshot?.today.as_ref()?.events.iter().find(|e| (1..=within).contains(&minutes(e.from, n.at)))?;
+    let title = if e.title.is_empty() || n.hidden { say!(n.lang, "Meeting", "Rapat") } else { short(&e.title, 20) };
+    let left = minutes(e.from, n.at);
+    Some((left, format!("{title} {left}m")))
+}
+
+/// Takes the place of the values of the computer shortly before a meeting.
+pub fn takes_over(n: &Now) -> Option<String> {
+    if *n.reach != Reach::Live || !n.counts {
+        return None;
+    }
+    countdown(n, OPENS).map(|c| c.1)
+}
+
+/// Until when a snooze that is asked for now lasts. None: the meeting is too close.
+pub fn snooze(from: i64, now: i64) -> Option<i64> {
+    let until = (now + SNOOZE).min(from - LAST);
+    (until > now).then_some(until)
 }
 
 /// The meeting that is about to start and was not closed.
@@ -28,7 +59,7 @@ pub fn soon<'a>(n: &Now<'a>) -> Option<&'a crate::model::Meeting> {
     s.today.as_ref()?.events.iter().find(|e| (1..=OPENS).contains(&minutes(e.from, n.at)) && !n.closed.contains(&e.id()))
 }
 
-fn meeting_keys(n: &Now, e: &crate::model::Meeting) -> Vec<Key> {
+fn meeting_keys(n: &Now, e: &Meeting) -> Vec<Key> {
     let mut keys = vec![];
     if !e.join.is_empty() {
         keys.push(Key::new(say!(n.lang, "Join", "Gabung"), Look::Main, Press::Go(e.join.clone())));
@@ -38,12 +69,36 @@ fn meeting_keys(n: &Now, e: &crate::model::Meeting) -> Vec<Key> {
 }
 
 fn notes(n: &Now, out: &mut Vec<Note>) {
-    if let Some(e) = soon(n) {
+    let events = n.snapshot.and_then(|s| s.today.as_ref()).map_or(&[][..], |t| &t.events);
+    let near = |e: &&Meeting| n.at >= e.from - n.lead * 60 && n.at < e.from + LATE;
+    for e in events.iter().filter(near).filter(|e| !n.closed.contains(&e.id()) && n.snoozed.get(&e.id()).is_none_or(|&u| u <= n.at)).take(3) {
         let plain = say!(n.lang, "A meeting starts soon", "Rapat segera mulai");
         // The number of minutes would be wrong while it stands there, the time is not.
-        let body = say!(n.lang, "Starts within {m} minutes", "Mulai dalam {m} menit", m = OPENS);
-        let title = if e.title.is_empty() { plain.clone() } else { short(&e.title, 80) };
-        out.push(Note { id: format!("meeting:{}", e.id()), plain, title, body, keys: meeting_keys(n, e), open: Press::Today });
+        let mut body = vec![if e.to > e.from { format!("{} – {}", n.clock(e.from), n.clock(e.to)) } else { n.clock(e.from) }];
+        if !e.place.is_empty() {
+            body.push(short(&e.place, 60));
+        }
+        // It may have moved since.
+        if *n.reach != Reach::Live || n.at - n.read_at > OLD {
+            body.push(say!(n.lang, "calendar read at {t}", "kalender dibaca {t}", t = n.clock(n.read_at)));
+        }
+        let mut keys = vec![];
+        if !e.join.is_empty() {
+            keys.push(Key::new(say!(n.lang, "Join", "Gabung"), Look::Main, Press::Go(e.join.clone())));
+        }
+        if let Some(until) = snooze(e.from, n.at) {
+            let m = minutes(until, n.at);
+            keys.push(Key::new(say!(n.lang, "Snooze {m} min", "Tunda {m} mnt", m = m), Look::Plain, Press::SnoozeMeeting { id: e.id(), from: e.from }));
+        }
+        keys.push(Key::new(say!(n.lang, "Dismiss", "Tutup"), Look::Plain, Press::CloseMeeting(e.id())));
+        out.push(Note {
+            title: if e.title.is_empty() { plain.clone() } else { short(&e.title, 80) },
+            body: body.join(", "),
+            keys,
+            at: Some(e.from),
+            until: Some(e.from + LATE),
+            ..Note::new(Kind::Meeting, format!("meeting:{}", e.id()), plain, Press::Today)
+        });
     }
 }
 

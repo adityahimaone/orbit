@@ -66,6 +66,9 @@ pub struct Meeting {
     pub from: i64,
     pub to: i64,
     pub title: String,
+    /// A room or a service, such as Google Meet.
+    #[serde(rename = "where")]
+    pub place: String,
     pub join: String,
 }
 
@@ -87,6 +90,7 @@ pub struct Hub {
 #[serde(default)]
 pub struct Need {
     pub key: String,
+    pub module: String,
     pub severity: String,
     pub title: String,
     pub href: String,

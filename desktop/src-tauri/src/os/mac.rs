@@ -22,6 +22,15 @@ pub fn settings_page(url: &str) -> Result<(), String> {
     Command::new("/usr/bin/open").arg(url).status().map(drop).map_err(|_| "not_opened".into())
 }
 
+/// The sound of a card.
+pub fn chime(app: &tauri::AppHandle) {
+    let _ = app.run_on_main_thread(|| {
+        if let Some(s) = objc2_app_kit::NSSound::soundNamed(&NSString::from_str("Glass")) {
+            s.play();
+        }
+    });
+}
+
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     Command::new(program)
 }

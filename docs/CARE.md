@@ -9,14 +9,19 @@ Monitor, cleaner and fan control for a Mac, inside [Orbit Desktop](DESKTOP.md). 
 
 | Module | What |
 |---|---|
-| `monitor` | Processor, memory and pressure, network, disk, battery, temperature and fans. A tab in the popover (first by default; General has the order and which tabs show), with the fan’s mode, the page **Mac** with 24 hours of history and the heaviest apps, and live values in the status bar (text, compact or graph; `auto` shows the one thing that matters now). Warnings for a full disk (under 10 GB), critical memory pressure, battery health under 80% and a fan the helper took back. |
+| `monitor` | Processor, memory and pressure, network, disk, battery, temperature and fans. A tab in the popover (first by default; General has the order and which tabs show), with the fan’s mode, the page **Mac** with 24 hours of history and the heaviest apps, and live values in the status bar (the page **Menu bar**: stacked, one line, columns or graph, each with a picture of what it draws and how wide it is; `auto` shows the one thing that matters now). Warnings for a full disk (under 10 GB), critical memory pressure, battery health under 80% and a fan the helper took back. |
 | `care` | **Cleaner** (caches, logs, old installers, Trash, browser caches, Xcode, package managers, resting `node_modules` and `target`, finished git worktrees), **Files** (large, doubles, a map of one folder), **Apps** (uninstall with leftovers), **Tools** (free memory, flush DNS, rebuild Spotlight, Homebrew and Docker cleanup, speed test, traffic per app, startup items). |
-| `fans` | Auto (macOS), manual, full burst, quiet, balanced, cool and an own curve. Optional rules while an agent works or on battery. In the popover and on the page Fan the modes are steps from gentle to full, and eight notches set a manual speed. Keys on the Touch Bar, and in the menu of the status bar icon (right click). |
+| `fans` | Auto (macOS), manual, full burst, quiet, balanced, cool and an own curve. Optional rules while an agent works or on battery. In the popover the modes are one row, with a slider for a manual speed. On the page Fan they are steps from gentle to full, and eight notches set the speed. Keys on the Touch Bar, and in the menu of the status bar icon (right click). |
 
 Each module can be turned off under General, and then its commands are refused.
 
-Values chosen for the status bar stay there. When something needs you, the Orbit icon with a dot comes beside them and the
-tooltip says what.
+Values chosen for the status bar stay there. When something needs you, an amber dot comes beside them and the tooltip says what.
+A meeting takes their place 10 minutes before it starts.
+
+![The page Menu bar](screenshots/desktop-menubar.png)
+
+**Free RAM** in the popover lists the three apps that use the most memory, each with Quit. An app with unsaved work asks by itself. It
+does not empty caches: macOS gives those back when an app needs them, so that number would only look better.
 
 ## Rules of the cleaner
 

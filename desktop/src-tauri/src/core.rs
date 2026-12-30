@@ -11,7 +11,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::{Condvar, Mutex, MutexGuard},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -65,7 +65,15 @@ pub struct State {
     pub readout: Option<crate::machine::Readout>,
     pub fan: Option<crate::modules::FanNow>,
     /// Notifications that were shown, so none is shown twice.
-    pub noted: HashSet<String>,
+    pub book: crate::notes::Book,
+    /// Until when a meeting is not mentioned.
+    pub snoozed: HashMap<String, i64>,
+    /// All notifications wait until then.
+    pub paused_until: i64,
+    /// What runs out on this computer, and since when it is news.
+    pub warned: Vec<(i64, crate::modules::Note)>,
+    pub cards: Vec<crate::cards::Card>,
+    pub last_card: u64,
     kick: bool,
 }
 
@@ -82,6 +90,8 @@ struct Kept {
     last: u64,
     closed: Vec<String>,
     noted: Vec<String>,
+    snoozed: std::collections::BTreeMap<String, i64>,
+    paused_until: i64,
     focus: Option<Focus>,
 }
 
@@ -123,7 +133,7 @@ impl Core {
         if !s.settings.keep {
             return;
         }
-        let mut noted: Vec<_> = s.noted.iter().cloned().collect();
+        let mut noted: Vec<_> = s.book.noted.iter().cloned().collect();
         noted.sort();
         let mut k = Kept {
             raw: s.raw.clone(),
@@ -135,6 +145,8 @@ impl Core {
             last: s.last,
             closed: s.closed.clone(),
             noted,
+            snoozed: s.snoozed.clone().into_iter().collect(),
+            paused_until: s.paused_until,
             focus: s.focus.clone(),
         };
         drop(s);
@@ -419,6 +431,17 @@ impl Core {
         s.ruled = if s.settings.on("rules") { modules::rules::effects(&s.settings.rules, &facts) } else { Default::default() };
     }
 
+    /// Mentions a meeting again in a few minutes, but before it starts.
+    pub fn snooze_meeting(&self, id: String, from: i64) {
+        let now = clock();
+        let mut s = self.state();
+        s.snoozed.retain(|_, u| *u > now);
+        // Too close to put off, so it only leaves the screen.
+        if let Some(until) = modules::today::snooze(from, now) {
+            s.snoozed.insert(id, until);
+        }
+    }
+
     pub fn let_sleep(&self, on: bool) {
         self.state().let_sleep = on;
         self.kick();
@@ -467,7 +490,9 @@ impl State {
         self.hidden = k.hidden || (self.settings.hide_after > 0 && now - k.saved_at >= self.settings.hide_after as i64);
         self.gone = k.queue.iter().filter_map(|q| hides(&q.op, &q.args)).collect();
         (self.queue, self.refused, self.last, self.closed) = (k.queue, k.refused, k.last, k.closed);
-        self.noted = k.noted.into_iter().collect();
+        self.book.noted = k.noted.into_iter().collect();
+        self.snoozed = k.snoozed.into_iter().filter(|x| x.1 > now).collect();
+        self.paused_until = k.paused_until;
         self.focus = k.focus;
         // It did not run while the app was closed.
         if let Some(f) = self.focus.as_mut().filter(|f| f.running() && now - k.saved_at > 60) {
@@ -525,6 +550,11 @@ impl State {
             focus: self.focus.as_ref(),
             update: self.update.as_ref().filter(|u| u.stage != Stage::Busy).map(|u| u.version.as_str()),
             fan: self.fan.filter(|_| self.settings.on("fans")),
+            read_at: self.read_at,
+            zone: crate::os::zone(clock()),
+            lead: self.settings.notify.meeting_lead,
+            counts: self.settings.bar_meeting,
+            snoozed: &self.snoozed,
         }
     }
 
@@ -545,6 +575,7 @@ impl State {
                 "key": if names { &f.key } else { "" }, "title": if names { &f.title } else { "" },
                 "left": f.left(clock()), "worked": f.seconds(clock()) / 60, "planned": f.planned, "running": f.running(),
             })),
+            "paused_until": if self.paused_until > clock() { self.paused_until } else { 0 },
             "update": self.update, "queued": self.queue.len(), "refused": if names { json!(self.refused) } else { json!([]) },
             "link": self.link, "stuck": self.stuck, "awake": self.awake, "sleeps": self.let_sleep, "settings": self.settings,
         })

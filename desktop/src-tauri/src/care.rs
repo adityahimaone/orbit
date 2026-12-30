@@ -426,7 +426,8 @@ pub fn care_quit(core: Kept, machine: State<Machine>, name: String) -> Res {
 /// Opens the page of System Settings for Full Disk Access.
 #[tauri::command(async)]
 pub fn care_access(core: Kept) -> Res {
-    may(&core, "care")?;
+    // The cleaner reads folders with it, the notifications whether a Focus is on.
+    may(&core, "care").or_else(|_| may(&core, "notify"))?;
     os::settings_page("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
 }
 

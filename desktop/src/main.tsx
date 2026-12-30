@@ -3,13 +3,14 @@ import { createRoot } from 'react-dom/client'
 import './app.css'
 import { useView } from './api'
 import { Capture } from './Capture'
+import { Cards } from './Cards'
 import { Command } from './Command'
 import { Main } from './Window'
 import { Popover } from './Popover'
 import { speak } from './words'
 
 const kind = new URLSearchParams(location.search).get('w') ?? 'popover'
-const Page = { popover: Popover, capture: Capture, command: Command, main: Main }[kind] ?? Popover
+const Page = { popover: Popover, capture: Capture, command: Command, cards: Cards, main: Main }[kind] ?? Popover
 
 function App() {
   const view = useView()

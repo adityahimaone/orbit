@@ -31,8 +31,21 @@ export type Snapshot = { now: number; access: 'read' | 'write' | 'words'; origin
 export type Tree = { card: string; workspace: string; branch: string; dir: string; changed: number }
 export type Settings = {
   lang: 'en' | 'id'; theme: 'system' | 'dark' | 'light'; hotkey: string; command_key: string; rules: Rule[]; hidden_tiles: string[]; hide_after: number; off: string[]; editor: string; terminal: string; touch_always: boolean; keep: boolean; selection: boolean
-  bar: BarItem[]; bar_style: 'text' | 'compact' | 'graph'; bar_auto: boolean; bar_icon: boolean; bar_every: number; fan: FanSettings; doubles_in: string[]; tabs: PopTab[]
+  bar: BarItem[]; bar_style: BarStyle; bar_auto: boolean; bar_icon: boolean; bar_needs: boolean; bar_meeting: boolean; notify: NotifySettings; bar_every: number; fan: FanSettings; doubles_in: string[]; tabs: PopTab[]
 }
+export type BarStyle = 'text' | 'compact' | 'graph' | 'stacked'
+/** What the status bar draws: one line, or two above each other. */
+export type Readout = { line: string } | { two: [string, string] } | null
+export type Looks = { looks: Record<BarStyle, Readout>; width: number | null }
+export type NoteKind = 'meeting' | 'approval' | 'ask' | 'run' | 'alert' | 'renewal' | 'focus' | 'computer' | 'app'
+export type NotifySettings = { delivery: 'cards' | 'system'; off: NoteKind[]; meeting_lead: number; quiet: { on: boolean; from: number; to: number; meetings: boolean }; names: boolean; sound: boolean }
+/** `uses`: whether cards can be used now, and if not, why. */
+export type NotesAbout = { uses: 'cards' | 'focus' | 'unknown' | 'none'; quiet: boolean }
+/** `stay`: seconds until it leaves by itself. Null: at `until`. */
+export type Card = { id: number; kind: NoteKind; title: string; body: string; at: number | null; until: number | null; stay: number | null; keys: { label: string; tone: 'primary' | 'plain' | 'danger' }[]; hidden?: boolean }
+export type Deck = { cards: Card[]; more: number; hidden: boolean }
+/** Where the icon in the status bar is, seen from the window of the cards. */
+export type From = { x: number; width: number }
 export type BarItem = 'cpu' | 'ram' | 'net' | 'temp' | 'fan' | 'disk' | 'power'
 export type PopTab = 'mac' | 'today' | 'hub'
 export type FanMode = 'auto' | 'manual' | 'burst' | 'quiet' | 'balanced' | 'cool' | 'custom'
@@ -53,7 +66,7 @@ export type Refused = { id: number; op: string; args: Record<string, unknown>; c
 export type View = {
   reach: 'starting' | 'live' | 'offline' | 'paused' | 'stopped' | (string & {}); hidden: boolean; read_at: number
   counts: { today: number; asks: number; problems: number }; snapshot: Snapshot | null; trees: Tree[]
-  queued: number; refused: Refused[]; link: LinkState | null; stuck: string; awake: boolean; sleeps: boolean; settings: Settings; focus: Focus | null; update: Update | null
+  queued: number; refused: Refused[]; link: LinkState | null; stuck: string; awake: boolean; sleeps: boolean; settings: Settings; focus: Focus | null; update: Update | null; paused_until: number
 }
 export type Program = { id: string; name: string }
 export type About = {
