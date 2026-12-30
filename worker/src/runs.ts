@@ -2,6 +2,7 @@
 // that the computer offers, and sends the words of the task. It never sends a command.
 import { keepRuns } from './events.ts'
 import { record } from './audit.ts'
+import { herdrSessions } from './herdr.ts'
 import { caps, refusal, saveLimits, type Limits } from './harness-limits.ts'
 import { readSkill } from './skills.ts'
 import type { Harness, RunEvent, RunOffer, Usage } from './link.ts'
@@ -492,6 +493,7 @@ export async function runLog(reg: Registry, id: string, after: number, wait: boo
 export const runReads: Read[] = [
   { path: /^targets$/, run: async (reg) => ({ machines: await targets(reg) }) },
   { path: /^runs$/, run: (reg) => overview(reg) },
+  { path: /^herdr$/, run: async (reg) => ({ machines: await herdrSessions(reg) }) },
   { path: /^questions$/, run: (reg) => questions(reg) },
   { path: /^needs$/, run: (reg) => needs(reg) },
   { path: /^timeline$/, run: (reg) => timeline(reg) },

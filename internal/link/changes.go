@@ -125,6 +125,7 @@ func compareRuns(a, b *Runs) []Difference {
 		d.field("merge", x.Merge == y.Merge, y.Merge)
 		d.field("ask", x.Ask == y.Ask, y.Ask)
 		d.field("office", x.Office == y.Office, y.local())
+		d.field("herdr", x.Herdr == y.Herdr, y.Herdr)
 		return
 	})
 	var d diff

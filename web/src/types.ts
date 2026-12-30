@@ -217,3 +217,5 @@ export type BrowserConnection = {
 export type Browser = { hub: boolean; sources: SourceState[]; connections: BrowserConnection[] }
 export type KanbanNeed = { id: string; title: string; status: CardStatus; board_id: string; board: string; emoji: string; workspace: string; harness: string; machine_name: string; ended_at: number; question: string; progress: KanbanProgress }
 export type KanbanNeeds = { needs: KanbanNeed[] }
+export type HerdrSession = { id: string; folder: string; branch: string; state: string; kind: string; turn: number; since: number; files: { path: string; add: number; del: number; new?: boolean }[]; more: number; no_diff: boolean }
+export type HerdrMachine = { machine: string; name: string; online: boolean; at: number; herdr: 'ok' | 'absent'; sessions: HerdrSession[] }

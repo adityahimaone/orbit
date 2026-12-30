@@ -573,6 +573,21 @@ Where it works: made for a Mac or a Windows PC. The hardened systemd unit of a s
 the VPS run `orbit-link` as your own user instead if you want runs there. On Windows, Command Code is looked for as `cmdc`,
 never as `cmd`, which is the system's shell.
 
+### Herdr: see your own Claude Code sessions (optional)
+
+[Herdr](https://herdr.dev) runs terminals in its own program, `herdr-core` (`hc`). For a folder marked
+`"herdr": true` under `runs.workspaces`, orbit-link tells Orbit about the Claude Code sessions you run there
+yourself, also in its git worktrees: the folder, branch, state (working, needs you, finished a turn) and the names and
+line counts of files changed since the session was first seen. They show under **Runs**.
+
+It only listens. It starts no terminal, types nothing and sends no screen text, title or command. A folder with
+`"office": "local"` can not be marked. File names include changes you made by hand. The list lives in the computer's
+Durable Object, not in D1. Needs Claude Code 2.1.295 or later (interactive, not `claude -p`) and a macOS or Linux
+computer. If `hc` uses its own socket path, set `HC_SOCKET` for orbit-link.
+
+To use it: update `orbit-link` on the computer, tick the folder in **Devices**, `link.json` (or add `"herdr": true`),
+and confirm the change.
+
 ### Disk, memory, processor and graphics
 
 A computer running `orbit-link` tells Orbit every minute how busy and full it is, on Linux, macOS and Windows. Nothing

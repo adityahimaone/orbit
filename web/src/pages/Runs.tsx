@@ -3,6 +3,7 @@ import type { PageProps } from '../App'
 import { age, number } from '../format'
 import { t, tx } from '../i18n'
 import { useLive } from '../live'
+import { HerdrSessions } from '../parts/Herdr'
 import { Questions } from '../parts/KanbanQuestion'
 import { endStep, flow, runName, runParts, runState } from '../parts/summaries'
 import type { KanbanListedRun, KanbanOverview } from '../types'
@@ -70,6 +71,7 @@ export default function Runs({ go }: PageProps) {
   return (
     <>
       <PageHeader title={t('nav.runs')} lead={t('kanban.all.lead')} />
+      <HerdrSessions />
       <Load q={q}>
         {({ waiting, active, recent }) => {
           const all = [...waiting, ...active, ...recent]
