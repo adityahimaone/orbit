@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { t, tx } from '../i18n'
-import { cutShort, diffFiles, folded, hunksOf, pairs, risks, tokens, type FileDiff, type Hunk, type Note, type Row } from '../rundiff'
+import { bared, cutShort, diffFiles, folded, hunksOf, pairs, risks, tokens, type FileDiff, type Hunk, type Note, type Row } from '../rundiff'
 import { Button } from '../ui/button'
 import { Check } from '../ui/checkbox'
 import { TextField } from '../ui/form'
@@ -99,6 +99,7 @@ export function Diff({ text, review, noNotes, failed = 0 }: { text: string; revi
   const files = useMemo(() => [...diffFiles(text)].sort((a, b) => folder(a.path).localeCompare(folder(b.path)) || a.path.localeCompare(b.path)), [text])
   const flagged = useMemo(() => risks(files), [files])
   const cut = cutShort(text)
+  const unread = bared(text)
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [split, setSplit] = useState(() => localStorage.getItem(VIEW) === 'split')
   // A file without its lines was not read, so it starts left out.
@@ -128,6 +129,7 @@ export function Diff({ text, review, noNotes, failed = 0 }: { text: string; revi
           {flagged.map((r) => <li key={r.code}><Icon name="alert" size={14} /><strong>{tx(`kanban.diff.risk.${r.code}`, r.code)}</strong> <span className="m mono">{r.paths.slice(0, 3).join(', ')}{r.paths.length > 3 ? ` +${r.paths.length - 3}` : ''}</span></li>)}
         </ul>
       )}
+      {unread && <p className="m">{t('kanban.diff.onComputer')}</p>}
       <ul className="difffiles">
         {files.map((f, i) => {
           const kept = !review?.marks.unticked.includes(f.path)
@@ -139,12 +141,12 @@ export function Diff({ text, review, noNotes, failed = 0 }: { text: string; revi
               {dir && dir !== folder(files[i - 1]?.path ?? '') && <p className="difffolder">{dir}</p>}
               <div className={dir ? 'difffile in' : 'difffile'}>
                 {review && !cut && <Check label={t('kanban.ship.keep', { file: f.path })} checked={kept} onChange={(on) => review.set((m) => ({ ...m, unticked: on ? m.unticked.filter((p) => p !== f.path) : [...m.unticked, f.path] }))} />}
-                <Button type="button" className="textlink" aria-expanded={shown} aria-label={f.path} onClick={() => setOpen({ ...open, [f.path]: !shown })}><Icon name={shown ? 'down' : 'right'} size={14} /><span>{f.path.slice(dir.length)}</span></Button>
+                {unread ? <span className="mono">{f.path.slice(dir.length)}</span> : <Button type="button" className="textlink" aria-expanded={shown} aria-label={f.path} onClick={() => setOpen({ ...open, [f.path]: !shown })}><Icon name={shown ? 'down' : 'right'} size={14} /><span>{f.path.slice(dir.length)}</span></Button>}
                 {why && <span className="difftag">{t(`kanban.diff.${why}`)}</span>}
                 <span className="num added">+{f.added}</span><span className="num removed">−{f.removed}</span>
               </div>
               {f.omitted && <p className="m diffomitted">{t(review && !kept ? 'kanban.ship.omittedOut' : 'kanban.ship.omitted')}</p>}
-              {shown && !f.omitted && <FileBody f={f} review={review} noNotes={noNotes} split={split} />}
+              {shown && !unread && !f.omitted && <FileBody f={f} review={review} noNotes={noNotes} split={split} />}
             </li>
           )
         })}
