@@ -253,6 +253,19 @@ export async function faces(reg: Registry, boardId: string) {
   return new Map(results.map(({ card_id, question, progress, ...r }) => [card_id, { ...r, question: question ? (JSON.parse(question) as Question) : null, progress: progressed(progress) }]))
 }
 
+/**
+ * Everything that waits for the owner, across the boards: permissions, questions, then reviews.
+ * It starts at the boards, so each column is read from its index and no table is scanned.
+ */
+export async function needs(reg: Registry) {
+  const { results } = await reg.db.prepare(`SELECT c.id, c.title, c.status, c.board_id, b.name AS board, b.emoji, COALESCE(r.workspace, '') AS workspace, COALESCE(r.harness, '') AS harness, COALESCE(m.name, r.machine, '') AS machine_name, COALESCE(r.ended_at, 0) AS ended_at, COALESCE(r.question, '') AS question, COALESCE(r.progress, '') AS progress
+    FROM boards b JOIN cards c ON c.board_id = b.id AND c.status IN ('waiting_input', 'review', 'in_progress') LEFT JOIN runs r ON r.card_id = c.id AND ${NEWEST} LEFT JOIN machines m ON m.id = r.machine
+    WHERE b.archived_at = 0 AND (c.status <> 'in_progress' OR instr(r.progress, '"asks":') > 0) ORDER BY ended_at LIMIT 100`)
+    .all<{ status: string; question: string; progress: string }>()
+  const rank = (s: string) => (s === 'in_progress' ? 0 : s === 'waiting_input' ? 1 : 2)
+  return { needs: results.sort((a, b) => rank(a.status) - rank(b.status)).map(({ question, progress, ...r }) => ({ ...r, question: question ? (JSON.parse(question) as Question).question : '', progress: progressed(progress) })) }
+}
+
 /** Every question that waits for the owner, oldest first. */
 export async function questions(reg: Registry) {
   const { results } = await reg.db.prepare(`${LISTED.replace('c.board_id,', 'c.board_id, c.interview, r.summary, r.ended_at, (SELECT COUNT(*) FROM runs a WHERE a.card_id = r.card_id AND a.question <> \'\') AS round,')} WHERE b.archived_at = 0 AND c.status = 'waiting_input' AND r.question <> '' AND ${NEWEST} ORDER BY r.ended_at LIMIT 50`)
@@ -411,6 +424,7 @@ export const runReads: Read[] = [
   { path: /^targets$/, run: async (reg) => ({ machines: await targets(reg) }) },
   { path: /^runs$/, run: (reg) => overview(reg) },
   { path: /^questions$/, run: (reg) => questions(reg) },
+  { path: /^needs$/, run: (reg) => needs(reg) },
   { path: /^workspaces$/, run: (reg) => workspaces(reg) },
   { path: /^skills$/, run: async (reg) => ({ skills: (await reg.db.prepare('SELECT name, description FROM skills WHERE enabled = 1 ORDER BY name').all()).results }) },
   { path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/branches$/, run: (reg, [machine, workspace]) => onWorkspace(reg, machine, workspace, { type: 'branches' }) },

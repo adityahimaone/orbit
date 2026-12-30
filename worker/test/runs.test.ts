@@ -397,7 +397,7 @@ describe('runs', () => {
     await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'plan', steps: [{ text: 'a', state: 'completed' }, { text: 'b', state: 'pending' }] }, { seq: 3, kind: 'tool', tool: 'Edit', text: 'a.ts' }, { seq: 4, kind: 'ask', ask: 'a_0123456789ab', tool: 'Bash' }])
     expect(await face()).toMatchObject({ id, state: 'running', machine_name: 'Mac', progress: { done: 1, total: 2, now: 'Edit a.ts', asks: [{ id: 'a_0123456789ab', tool: 'Bash' }] } })
     await events(id, [{ seq: 5, kind: 'answered', ask: 'a_0123456789ab' }, { seq: 6, kind: 'check', ok: true }, { seq: 7, kind: 'diff', text: 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n-one\n+two and' }, { seq: 8, kind: 'diff', text: '+half\n+three\n' }, { seq: 9, kind: 'done', ok: true }])
-    expect((await face()).progress).toEqual({ done: 1, total: 2, tools: 1, passed: 1, files: 1, add: 2, del: 1 })
+    expect((await face()).progress).toEqual({ at: expect.any(Number), done: 1, total: 2, tools: 1, passed: 1, files: 1, add: 2, del: 1 })
   })
 
   it('keeps every message of a run when the database answers them out of order', async () => {
@@ -431,6 +431,17 @@ describe('runs', () => {
     expect(face.progress).toMatchObject({ files: 1, add: 900, del: 2, omitted: 1 })
     // Without saying which files stay, the one nobody read would be kept.
     expect((await h.call('POST', `${K}/cards/${c}/approve`, {})).data.error).toBe('changes_cut')
+  })
+
+  it('collects what waits for the owner across boards, permissions first', async () => {
+    const reviewed = await card({ title: 'Reviewed' })
+    await finish((await start(reviewed)).data.id as string)
+    const asking = await card({ title: 'Asking' })
+    const id = (await start(asking)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'ask', ask: 'a_0123456789ab', tool: 'Bash' }])
+    await card({ title: 'Idle' })
+    const { needs } = (await h.call('GET', `${K}/needs`)).data
+    expect(needs.map((n: any) => [n.title, n.status])).toEqual([['Asking', 'in_progress'], ['Reviewed', 'review']])
   })
 
   it('takes the session of the other harnesses from their answer', async () => {

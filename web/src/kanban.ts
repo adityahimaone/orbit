@@ -34,3 +34,24 @@ export function place<T extends Placed>(cards: T[], id: string, status: CardStat
   const next = { ...card, status }
   return at < 0 ? [...rest, next] : [...rest.slice(0, at), next, ...rest.slice(at)]
 }
+
+/** The columns of the board: what the agent is doing. Each holds some of the states a card is stored with. */
+export const groups = [
+  { id: 'backlog', holds: ['backlog'], drop: 'backlog' },
+  { id: 'ready', holds: ['todo', 'blocked'], drop: 'todo' },
+  { id: 'running', holds: ['in_progress'], drop: 'in_progress' },
+  { id: 'review', holds: ['review'], drop: 'review' },
+  { id: 'input', holds: ['waiting_input'], drop: 'waiting_input' },
+  { id: 'done', holds: ['done', 'failed'], drop: 'done' },
+] as const satisfies readonly { id: string; holds: readonly CardStatus[]; drop: CardStatus }[]
+export type Group = (typeof groups)[number]
+
+/** A run that waits for a permission needs the owner, although its card is still in progress. */
+export const groupOf = (status: CardStatus, asks: boolean): Group['id'] => (status === 'in_progress' && asks ? 'input' : groups.find((g) => (g.holds as readonly CardStatus[]).includes(status))!.id)
+
+/** Where a card goes when it is dropped on a column: it keeps its state when the column holds it. */
+export const dropped = (group: Group, from: CardStatus): CardStatus => ((group.holds as readonly CardStatus[]).includes(from) ? from : group.drop)
+
+/** A run with no event for this long is called stuck. */
+export const STUCK_AFTER = 5 * 60
+export const quietFor = (at: number | undefined, started: number, now: number) => (started ? Math.max(0, now - Math.max(at ?? 0, started)) : 0)

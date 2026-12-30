@@ -1,12 +1,14 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { act, toast } from '../actions'
 import { api, ApiError } from '../api'
 import type { PageProps } from '../App'
 import { t } from '../i18n'
 import { startsOnMove, targetOf } from '../delegate'
 import { said, startCard } from '../delegateRun'
-import { canMove, type CardStatus, place, statuses } from '../kanban'
+import { harnessName } from '../harness'
+import { canMove, type CardStatus, dropped, groupOf, groups, place } from '../kanban'
 import { reload, useLive, useQuick } from '../live'
 import { type Card, KanbanColumn, needsYou } from '../parts/KanbanColumn'
 import { KanbanDetail } from '../parts/KanbanDetail'
@@ -23,6 +25,7 @@ import { type Choice, Picker } from '../ui/picker'
 import { Scroll } from '../ui/scroll'
 
 const LAST = 'orbit.board'
+const LANES = 'orbit.kanban.lanes'
 type Move = { id: string; to: CardStatus; before: string | null }
 
 /** The computers that can take a card, and how busy they are. */
@@ -58,10 +61,30 @@ function useKeys(add: (() => void) | null) {
   }, [])
 }
 
-function Board({ view, card, open, add, adding }: { view: KanbanView; card: string | null; open: (id: string | null, board?: string) => void; add: () => void; adding: boolean }) {
+/** New data is shown through a view transition when a card changes column, so it can be followed. */
+function useGlide(next: KanbanView) {
+  const [shown, setShown] = useState(next)
+  useLayoutEffect(() => {
+    if (next === shown) return
+    const where = (v: KanbanView) => v.cards.map((c) => `${c.id}:${groupOf(c.status, !!c.run?.progress.asks?.length)}`).join()
+    const root = document.documentElement
+    if (!document.startViewTransition || where(next) === where(shown) || matchMedia('(prefers-reduced-motion: reduce)').matches) return setShown(next)
+    root.dataset.vt = 'board'
+    void document.startViewTransition(() => flushSync(() => setShown(next))).finished.finally(() => delete root.dataset.vt)
+  }, [next, shown])
+  return shown
+}
+
+const projectOf = (c: Card) => c.workspace || c.run?.workspace || ''
+
+function Board({ view: latest, card, open, add, adding }: { view: KanbanView; card: string | null; open: (id: string | null, board?: string) => void; add: () => void; adding: boolean }) {
   const [text, setText] = useState('')
   const [label, setLabel] = useState('')
   const [priority, setPriority] = useState('')
+  const [harness, setHarness] = useState('')
+  const [project, setProject] = useState('')
+  const [lanes, setLanes] = useState(() => localStorage.getItem(LANES) === '1')
+  const view = useGlide(latest)
   const [mine, setMine] = useState(false)
   /** The card whose question was asked for. */
   const [asked, setAsked] = useState<string | null>(null)
@@ -119,10 +142,14 @@ function Board({ view, card, open, add, adding }: { view: KanbanView; card: stri
   const q = text.trim().toLowerCase()
   // A label that was filtered on can disappear from the board; then the filter goes too.
   const wanted = labels.includes(label) ? label : ''
-  const match = (c: Card) => (!q || [c.title, c.workspace, c.harness, ...c.labels].some((v) => v.toLowerCase().includes(q))) && (!wanted || c.labels.includes(wanted)) && (!priority || c.priority === Number(priority)) && (!mine || needsYou(c))
+  const harnesses = [...new Set(view.cards.map((c) => c.run?.harness ?? c.harness).filter(Boolean))].sort()
+  const projects = [...new Set(view.cards.map(projectOf).filter(Boolean))].sort()
+  const byHarness = harnesses.includes(harness) ? harness : '', byProject = projects.includes(project) ? project : ''
+  const match = (c: Card) => (!byHarness || (c.run?.harness ?? c.harness) === byHarness) && (!byProject || projectOf(c) === byProject) && (!q || [c.title, c.workspace, c.harness, ...c.labels].some((v) => v.toLowerCase().includes(q))) && (!wanted || c.labels.includes(wanted)) && (!priority || c.priority === Number(priority)) && (!mine || needsYou(c))
   const visible = cards.filter(match)
   const yours = cards.filter(needsYou).length
-  const filtered = !!q || !!wanted || !!priority || mine
+  const filtered = !!q || !!wanted || !!priority || !!byHarness || !!byProject || mine
+  const rows = lanes && projects.length > 1 ? [...projects, ''].filter((p) => visible.some((c) => projectOf(c) === p)) : [null]
   const held = dragged ? all.get(dragged) : undefined
   return (
     <>
@@ -131,24 +158,37 @@ function Board({ view, card, open, add, adding }: { view: KanbanView; card: stri
         <SearchBox label={t('kanban.find')} placeholder={t('kanban.findHint')} value={text} onChange={setText} keys="/" />
         {!!labels.length && <Picker label={t('kanban.label')} hideLabel value={wanted} options={[['', t('kanban.anyLabel')] as const, ...labels.map((l) => [l, l] as const)]} onChange={setLabel} />}
         <Picker label={t('kanban.priority')} hideLabel value={priority} options={[['', t('kanban.anyPriority')] as const, ...(['3', '2', '1'] as const).map((l) => [l as string, t(`kanban.level.p${l}`)] as const)]} onChange={setPriority} />
+        {!!harnesses.length && <Picker label={t('kanban.harnessFilter')} hideLabel value={byHarness} options={[['', t('kanban.anyHarness')] as const, ...harnesses.map((x) => [x, harnessName(x)] as const)]} onChange={setHarness} />}
+        {projects.length > 1 && <Picker label={t('kanban.project')} hideLabel value={byProject} options={[['', t('kanban.anyProject')] as const, ...projects.map((x) => [x, x] as const)]} onChange={setProject} />}
+        {projects.length > 1 && <Button type="button" className="btn" aria-pressed={lanes} onClick={() => { localStorage.setItem(LANES, lanes ? '' : '1'); setLanes(!lanes) }}>{t('kanban.lanes')}</Button>}
         {(yours > 0 || mine) && <Button type="button" className="btn kyours" aria-pressed={mine} onClick={() => setMine(!mine)}>{t('kanban.needsYou')}<span className="count num">{yours}</span></Button>}
-        {filtered && <Button type="button" className="btn" onClick={() => { setText(''); setLabel(''); setPriority(''); setMine(false) }}>{t('kanban.clear')}</Button>}
+        {filtered && <Button type="button" className="btn" onClick={() => { setText(''); setLabel(''); setPriority(''); setHarness(''); setProject(''); setMine(false) }}>{t('kanban.clear')}</Button>}
         <Computers />
       </div>
       {filtered && !visible.length && !!cards.length && <Empty>{t('common.noMatch')}</Empty>}
-      <div className="edges" ref={edges}><Scroll label={t('kanban.columns')} axis="horizontal" className="kboard">
-        {statuses.map((s) => {
-          const column = visible.filter((c) => c.status === s)
-          return (
-            <KanbanColumn
-              key={s} board={view.board.id} status={s} all={all} readOnly={readOnly} dragged={dragged} open={open} answer={setAsked} onDrag={setDragged}
-              // Finished cards pile up, so the latest one is on top.
-              cards={s === 'done' ? column.sort((a, b) => b.updated_at - a.updated_at) : column}
-              accepts={!!held && canMove(held.mode, held.status, s) && !(s === 'done' && held.status === s)}
-              onDrop={(before) => { if (dragged && before !== dragged) void move(dragged, s, s === 'done' ? null : before); setDragged(null) }}
-            />
-          )
-        })}
+      <div className={`edges${rows[0] === null ? '' : ' klanes'}`} ref={edges}><Scroll label={t('kanban.columns')} axis="horizontal" className="kboard">
+        <div className="krows">
+          {rows.map((lane) => (
+            <div key={lane ?? 'all'} className="klane">
+              {lane !== null && <h2 className="klanename">{lane || t('kanban.noProject')}</h2>}
+              <div className="kcols">
+                {groups.map((g) => {
+                  const column = visible.filter((c) => (lane === null || projectOf(c) === lane) && groupOf(c.status, !!c.run?.progress.asks?.length) === g.id)
+                  const to = held ? dropped(g, held.status) : g.drop
+                  return (
+                    <KanbanColumn
+                      key={g.id} board={view.board.id} group={g} all={all} readOnly={readOnly} dragged={dragged} open={open} answer={setAsked} onDrag={setDragged}
+                      // Finished cards pile up, so the latest one is on top.
+                      cards={g.id === 'done' ? column.sort((a, b) => b.updated_at - a.updated_at) : column}
+                      accepts={!!held && canMove(held.mode, held.status, to) && !(to === 'done' && held.status === to)}
+                      onDrop={(before) => { if (dragged && before !== dragged) void move(dragged, to, to === 'done' ? null : before); setDragged(null) }}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
       </Scroll></div>
       <p className="kkeys m" aria-hidden="true"><kbd>C</kbd>{t('kanban.keys.add')}<kbd>/</kbd>{t('kanban.keys.find')}<kbd>J</kbd><kbd>K</kbd>{t('kanban.keys.walk')}<kbd>↵</kbd>{t('kanban.keys.open')}</p>
       <Questions quiet={!!card || adding || !!dragged} wanted={asked} onClose={() => setAsked(null)} open={(x) => open(x.card_id, x.board_id)} />

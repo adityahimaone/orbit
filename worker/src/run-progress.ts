@@ -13,6 +13,8 @@ export type Progress = {
   omitted?: number
   /** Not every changed file is listed. */
   cut?: boolean
+  /** When it was last heard of, to the minute, so that it is not written for every line. */
+  at?: number
   /** The last piece of the changes ended inside a line. */
   mid?: boolean
   /** Permissions it waits for. */
@@ -25,6 +27,7 @@ export const urgent = (e: RunEvent) => ['plan', 'check', 'ask', 'answered', 'dif
 export function progressOf(before: Progress, events: RunEvent[]): Progress {
   const p = { ...before }
   for (const e of events) {
+    if (e.at) p.at = Math.max(p.at ?? 0, e.at - (e.at % 60))
     if (e.kind === 'tool') {
       p.tools = (p.tools ?? 0) + 1
       p.now = `${e.tool ?? ''} ${(e.text ?? '').split('\n')[0]}`.trim().slice(0, 120)

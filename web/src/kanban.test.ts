@@ -1,3 +1,4 @@
+import { dropped, groupOf, groups, quietFor, STUCK_AFTER } from './kanban'
 import { describe, expect, it } from 'vitest'
 import { labelsOf, place } from './kanban'
 
@@ -15,5 +16,23 @@ describe('kanban', () => {
 
   it('reads labels from text', () => {
     expect(labelsOf(' ui, api ,,ui ')).toEqual(['ui', 'api'])
+  })
+})
+
+describe('board columns', () => {
+  it('puts a card where its agent is', () => {
+    expect(groupOf('blocked', false)).toBe('ready')
+    expect(groupOf('in_progress', false)).toBe('running')
+    expect(groupOf('in_progress', true)).toBe('input')
+    expect(groupOf('failed', false)).toBe('done')
+  })
+  it('keeps the state of a card that is reordered inside its column', () => {
+    expect(dropped(groups[1], 'blocked')).toBe('blocked')
+    expect(dropped(groups[1], 'backlog')).toBe('todo')
+  })
+  it('counts the silence from the last event, or from the start', () => {
+    expect(quietFor(undefined, 100, 460)).toBeGreaterThan(STUCK_AFTER)
+    expect(quietFor(400, 100, 460)).toBe(60)
+    expect(quietFor(undefined, 0, 460)).toBe(0)
   })
 })

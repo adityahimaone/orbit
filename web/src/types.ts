@@ -107,7 +107,7 @@ export type KanbanBoards = { boards: (KanbanBoard & { cards: number; open: numbe
 export type KanbanCard = { id: string; board_id: string; parent_id: string | null; title: string; status: CardStatus; mode: CardMode; machine: string; workspace: string; harness: string; model: string; effort: string; base: string; priority: number; due: string; labels: string[]; skills: string[]; interview: boolean; version: number; created_at: number; updated_at: number; needs: string[] }
 export type KanbanAsked = { question: string; options: string[]; recommended?: string; why?: string; multiple?: boolean }
 export type KanbanQuestion = KanbanAsked & { more?: KanbanAsked[] }
-export type KanbanProgress = { now?: string; done?: number; total?: number; tools?: number; add?: number; del?: number; files?: number; passed?: number; failed?: number; asks?: { id: string; tool: string }[] }
+export type KanbanProgress = { now?: string; done?: number; total?: number; tools?: number; add?: number; del?: number; files?: number; passed?: number; failed?: number; asks?: { id: string; tool: string }[]; at?: number; cut?: boolean; omitted?: number }
 export type KanbanFace = { id: string; machine: string; machine_name: string; workspace: string; harness: string; model: string; state: KanbanRunState; code: string; started_at: number; ended_at: number; branch: string; approved_at: number; pushed_at: number; question: KanbanQuestion | null; progress: KanbanProgress }
 export type KanbanView = { board: KanbanBoard; cards: (KanbanCard & { comments: number; waiting: boolean; run: KanbanFace | null })[] }
 export type KanbanOpenQuestion = { id: string; card_id: string; title: string; board_id: string; board: string; emoji: string; machine_name: string; workspace: string; harness: string; interview: boolean; round: number; summary: string; ended_at: number; question: KanbanQuestion }
@@ -215,3 +215,5 @@ export type BrowserConnection = {
   activity: { at: number; session: string; profile: string; tool: string; host: string; ok: boolean }[]
 }
 export type Browser = { hub: boolean; sources: SourceState[]; connections: BrowserConnection[] }
+export type KanbanNeed = { id: string; title: string; status: CardStatus; board_id: string; board: string; emoji: string; workspace: string; harness: string; machine_name: string; ended_at: number; question: string; progress: KanbanProgress }
+export type KanbanNeeds = { needs: KanbanNeed[] }

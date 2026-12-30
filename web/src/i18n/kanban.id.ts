@@ -1,7 +1,7 @@
 import type en from './kanban.en'
 
 export default {
-  kanban: { nextRun: 'Run berikutnya: {{harness}}', fold: 'Ciutkan {{column}}', unfold: 'Buka {{column}}', noCards: 'Belum ada kartu.',
+  kanban: { inbox: { permission: 'Izin', question: 'Pertanyaan', review: 'Review', openReview: 'Buka review', none: 'Tidak ada yang menunggu kamu.', count_one: '{{count}} hal menunggu kamu', count_other: '{{count}} hal menunggu kamu' }, group: { backlog: 'Backlog', ready: 'Siap', running: 'Berjalan', review: 'Perlu review', input: 'Perlu jawaban', done: 'Selesai / Gagal' }, harnessFilter: 'Harness', anyHarness: 'Semua harness', project: 'Proyek', anyProject: 'Semua proyek', noProject: 'Tanpa proyek', lanes: 'Jalur', nextRun: 'Run berikutnya: {{harness}}', fold: 'Ciutkan {{column}}', unfold: 'Buka {{column}}', noCards: 'Belum ada kartu.',
     needsYou: 'Perlu kamu',
     clear: 'Hapus filter',
     boardMenu: 'Lainnya untuk board',
@@ -23,7 +23,7 @@ export default {
     keys: { add: 'Kartu baru', find: 'Cari', walk: 'Kartu berikut dan sebelumnya', open: 'Buka' },
     effort: { off: 'Mati', low: 'Rendah', medium: 'Sedang', high: 'Tinggi', xhigh: 'Sangat tinggi', max: 'Maksimal' },
     interview: { on: 'Wawancarai aku dulu', note: 'Harness menanyakan hal yang belum jelas, selangkah demi selangkah dengan sarannya, sebelum mengubah apa pun. Kamu yang menentukan kapan cukup.' },
-    face: { asks: 'Minta izin memakai {{tool}}', thinking: 'Berpikir', step: 'Langkah {{done}} dari {{total}}', tools_one: '{{count}} langkah', tools_other: '{{count}} langkah', answer: 'Jawab', checksFailed_one: '{{count}} pemeriksaan tidak lolos', checksFailed_other: '{{count}} pemeriksaan tidak lolos', checksPassed: 'Pemeriksaan lolos', pushed: 'Sudah di-push' },
+    face: { stuck: 'Macet: tidak ada kejadian selama {{minutes}} menit', asks: 'Minta izin memakai {{tool}}', thinking: 'Berpikir', step: 'Langkah {{done}} dari {{total}}', tools_one: '{{count}} langkah', tools_other: '{{count}} langkah', answer: 'Jawab', checksFailed_one: '{{count}} pemeriksaan tidak lolos', checksFailed_other: '{{count}} pemeriksaan tidak lolos', checksPassed: 'Pemeriksaan lolos', pushed: 'Sudah di-push' },
     emptyColumn: { backlog: 'Ide untuk nanti.', todo: 'Belum ada tugas. Tambah kartu untuk mulai.', blocked: 'Tidak ada kartu yang menunggu kartu lain.', in_progress: 'Tidak ada harness yang bekerja.', waiting_input: 'Tidak ada pertanyaan terbuka.', review: 'Tidak ada yang perlu direview.', done: 'Belum ada yang selesai.', failed: 'Tidak ada yang gagal.' },
     wrong: { empty: 'Tulis judul atau tugasnya dulu.', long: 'Terlalu panjang. Paling banyak {{max}} karakter.', many: 'Paling banyak {{max}} label.', noPlace: 'Pilih komputer, workspace, dan harness untuk mulai.', gone: 'Komputer ini tidak lagi menawarkan workspace ini dengan {{harness}}. Pilih ulang.', off: '{{harness}} dimatikan di komputer ini.', missing: '{{harness}} belum terpasang di komputer ini.', foreign: 'Model ini milik harness lain.' },
     all: { lead: 'Semua run dari seluruh board.', waiting: 'Perlu kamu', active: 'Sedang jalan', recent: 'Terakhir', none: 'Belum ada run. Mulai dari sebuah kartu.', review: 'Perlu direview', question: 'Bertanya: {{question}}', open: 'Buka kartu', flow: 'Alur run', flowNote: '{{count}} run melintasi board, komputer, harness, dan status', flowAria: 'Diagram alur run untuk {{count}} run' },

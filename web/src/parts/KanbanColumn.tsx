@@ -1,10 +1,10 @@
-import { useState, type DragEvent, type FormEvent } from 'react'
+import { useEffect, useState, type DragEvent, type FormEvent } from 'react'
 import { send } from '../actions'
 import { reason } from '../api'
 import { date, number, today } from '../format'
 import { harnessName } from '../harness'
 import { t, tx } from '../i18n'
-import { type CardStatus, startable } from '../kanban'
+import { type CardStatus, type Group, groupOf, quietFor, startable, STUCK_AFTER } from '../kanban'
 import { modelName } from '../models'
 import type { KanbanView } from '../types'
 import { Button } from '../ui/button'
@@ -19,10 +19,22 @@ const PAGE = 50
 /** Columns the owner folded or opened by hand. The others fold while they are empty. */
 const FOLDED = 'orbit.kanban.folded', OPENED = 'orbit.kanban.opened'
 /** The way of most cards. These stay open, also when empty. */
-const MAIN: readonly CardStatus[] = ['todo', 'in_progress', 'review']
+const MAIN: readonly Group['id'][] = ['ready', 'running', 'review']
 
 /** Whether a card waits for the owner. */
 export const needsYou = (c: Card) => c.status === 'waiting_input' || c.status === 'review' || (c.status === 'in_progress' && !!c.run?.progress.asks?.length)
+
+/** Says so when a running agent has been quiet for long. */
+function Quiet({ at, from }: { at?: number; from: number }) {
+  const [now, setNow] = useState(() => Date.now() / 1000)
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now() / 1000), 30_000)
+    return () => clearInterval(id)
+  }, [])
+  const quiet = quietFor(at, from, now)
+  if (quiet < STUCK_AFTER) return null
+  return <p className="kstate warn kstuck"><Icon name="alert" size={14} />{t('kanban.face.stuck', { minutes: Math.floor(quiet / 60) })}</p>
+}
 
 /** What the run of a card is about right now. Only what holds for the column the card is in. */
 function RunFace({ card: c, answer }: { card: Card; answer: () => void }) {
@@ -35,6 +47,7 @@ function RunFace({ card: c, answer }: { card: Card; answer: () => void }) {
     if (r.state !== 'running' && r.state !== 'queued') return null
     return (
       <div className="klive">
+        <Quiet at={p.at} from={r.started_at} />
         <p><i className="working" aria-hidden="true" /><span className="now">{p.now || t(r.state === 'queued' ? 'kanban.run.state.queued' : 'kanban.face.thinking')}</span></p>
         {!!p.total && p.total <= 12 && <span className="ksteps" aria-hidden="true">{Array.from({ length: p.total }, (_, i) => <i key={i} data-done={i < (p.done ?? 0) ? '' : undefined} />)}</span>}
         <p className="m mono"><span>{p.total ? t('kanban.face.step', { done: p.done ?? 0, total: p.total }) : p.tools ? t('kanban.face.tools', { count: p.tools }) : ''}</span><Clock from={r.started_at} to={0} /></p>
@@ -75,12 +88,13 @@ function Face({ card: c, all, open, answer }: { card: Card; all: Map<string, Car
   const where = run ? [c.workspace, c.machine === 'auto' ? t('kanban.run.any') : c.run?.machine === c.machine ? c.run.machine_name : ''].filter(Boolean).join(' · ') : ''
   return (
     <>
-      {(where || !!c.priority) && (
-        <p className="ktop mono"><span className="where">{where}</span>{!!c.priority && <span className={`prio p${c.priority}`}><Icon name="flag" size={12} />{t(`kanban.level.p${c.priority as 1 | 2 | 3}`)}</span>}</p>
+      {(where || !!c.priority || c.status === 'blocked' || c.status === 'failed') && (
+        <p className="ktop mono"><span className="where">{where}</span>{(c.status === 'blocked' || c.status === 'failed') && <span className={`kchip ${c.status}`}>{t(`kanban.status.${c.status}`)}</span>}{!!c.priority && <span className={`prio p${c.priority}`}><Icon name="flag" size={12} />{t(`kanban.level.p${c.priority as 1 | 2 | 3}`)}</span>}</p>
       )}
       <Button type="button" className="ktitle" data-card={c.id} onClick={open}>{c.title}</Button>
       {run && <p className="kwith"><HarnessDot id={harness} /><span>{harnessName(harness)}</span>{(model || (!ran && c.effort)) && <span className="m">{[model && modelName(harness, model), !ran && c.effort && tx(`kanban.effort.${c.effort}`, c.effort)].filter(Boolean).join(' · ')}</span>}</p>}
       {ran && harness !== c.harness && <p className="m">{t('kanban.nextRun', { harness: harnessName(c.harness) })}</p>}
+      {ran?.branch && <p className="kbranch mono m">{ran.branch}</p>}
       <RunFace card={c} answer={answer} />
       {(!!c.labels.length || !!c.due || !!waits || !!children.length || !!c.comments) && (
         <p className="kfoot m">
@@ -116,13 +130,14 @@ function QuickAdd({ board, status, onClose }: { board: string; status: CardStatu
 const listed = (key: string) => (localStorage.getItem(key) ?? '').split(' ').filter(Boolean)
 
 type Props = {
-  board: string; status: CardStatus; cards: Card[]; all: Map<string, Card>; readOnly: boolean
+  board: string; group: Group; cards: Card[]; all: Map<string, Card>; readOnly: boolean
   /** The card being dragged, and whether it may be dropped here. */
   dragged: string | null; accepts: boolean
   onDrag: (id: string | null) => void; onDrop: (before: string | null) => void; open: (id: string) => void; answer: (id: string) => void
 }
 
-export function KanbanColumn({ board, status, cards, all, readOnly, dragged, accepts, onDrag, onDrop, open, answer }: Props) {
+export function KanbanColumn({ board, group, cards, all, readOnly, dragged, accepts, onDrag, onDrop, open, answer }: Props) {
+  const status = group.id
   const [adding, setAdding] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const [choice, setChoice] = useState<'folded' | 'opened' | null>(() => (listed(FOLDED).includes(status) ? 'folded' : listed(OPENED).includes(status) ? 'opened' : null))
@@ -134,7 +149,7 @@ export function KanbanColumn({ board, status, cards, all, readOnly, dragged, acc
   }
   /** Where the dragged card would land: in front of a card, or null for the end. */
   const [spot, setSpot] = useState<string | null | undefined>(undefined)
-  const name = t(`kanban.status.${status}`)
+  const name = t(`kanban.group.${status}`)
   const target = accepts ? spot : undefined
   const over = (e: DragEvent, before: string | null) => {
     if (!accepts) return
@@ -149,7 +164,7 @@ export function KanbanColumn({ board, status, cards, all, readOnly, dragged, acc
   }
   return (
     <section
-      data-status={status}
+      data-status={group.drop}
       className={`kcol${folded ? ' folded' : ''}${dragged && !accepts ? ' no' : ''}${target !== undefined ? ' over' : ''}`} aria-label={name}
       onDragOver={(e) => over(e, null)}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setSpot(undefined) }}
@@ -163,15 +178,17 @@ export function KanbanColumn({ board, status, cards, all, readOnly, dragged, acc
         <header>
           <h2>{name}</h2><span className="count num">{cards.length}</span>
           <Tip text={t('kanban.fold', { column: name })}><Button type="button" className="icon fold" aria-expanded aria-label={t('kanban.fold', { column: name })} onClick={fold}><Icon name="left" size={14} /></Button></Tip>
-          {!readOnly && startable.includes(status) && <Button type="button" className="icon" aria-expanded={adding} aria-label={t('kanban.addTo', { column: name })} onClick={() => setAdding(!adding)}><Icon name={adding ? 'x' : 'plus'} size={16} /></Button>}
+          {!readOnly && startable.includes(group.drop) && <Button type="button" className="icon" aria-expanded={adding} aria-label={t('kanban.addTo', { column: name })} onClick={() => setAdding(!adding)}><Icon name={adding ? 'x' : 'plus'} size={16} /></Button>}
         </header>
       )}
-      {adding && <QuickAdd board={board} status={status} onClose={() => setAdding(false)} />}
-      {!folded && !cards.length && !adding && <p className="m empty-column">{t(`kanban.emptyColumn.${status}`)}</p>}
+      {adding && <QuickAdd board={board} status={group.drop} onClose={() => setAdding(false)} />}
+      {!folded && !cards.length && !adding && <p className="m empty-column">{t(`kanban.emptyColumn.${group.drop}`)}</p>}
       <ul hidden={folded}>
         {cards.slice(0, shown).map((c, i) => (
           <li
             key={c.id} draggable={!readOnly} className={`kcard${needsYou(c) ? ' you' : c.status === 'in_progress' && c.run?.state === 'running' ? ' live' : ''}${dragged === c.id ? ' held' : ''}${target === c.id ? ' before' : ''}`}
+            // A card that changes column glides there, where the browser can do that.
+            style={{ viewTransitionName: c.id }}
             onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.title); onDrag(c.id) }}
             onDragEnd={() => onDrag(null)}
             onDragOver={(e) => over(e, half(e, i))}

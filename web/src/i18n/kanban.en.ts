@@ -1,6 +1,6 @@
 // Words of the Kanban page. They load with it, see kanbanWords in index.ts.
 export default {
-  kanban: { nextRun: 'Next run: {{harness}}', fold: 'Collapse {{column}}', unfold: 'Expand {{column}}', noCards: 'No cards.',
+  kanban: { inbox: { permission: 'Permission', question: 'Question', review: 'Review', openReview: 'Open review', none: 'Nothing is waiting for you.', count_one: '{{count}} thing needs you', count_other: '{{count}} things need you' }, group: { backlog: 'Backlog', ready: 'Ready', running: 'Running', review: 'Needs review', input: 'Needs input', done: 'Done / Failed' }, harnessFilter: 'Harness', anyHarness: 'All harnesses', project: 'Project', anyProject: 'All projects', noProject: 'No project', lanes: 'Lanes', nextRun: 'Next run: {{harness}}', fold: 'Collapse {{column}}', unfold: 'Expand {{column}}', noCards: 'No cards.',
     needsYou: 'Needs you',
     clear: 'Clear filters',
     boardMenu: 'More for boards',
@@ -22,7 +22,7 @@ export default {
     keys: { add: 'New card', find: 'Search', walk: 'Next and previous card', open: 'Open' },
     effort: { off: 'Off', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' },
     interview: { on: 'Interview me first', note: 'The harness asks what is unclear, step by step and with its own advice, before it changes anything. You end it when it knows enough.' },
-    face: { asks: 'Asks to use {{tool}}', thinking: 'Thinking', step: 'Step {{done}} of {{total}}', tools_one: '{{count}} step', tools_other: '{{count}} steps', answer: 'Answer', checksFailed_one: '{{count}} check did not pass', checksFailed_other: '{{count}} checks did not pass', checksPassed: 'Checks passed', pushed: 'Pushed' },
+    face: { stuck: 'Stuck: no event for {{minutes}} min', asks: 'Asks to use {{tool}}', thinking: 'Thinking', step: 'Step {{done}} of {{total}}', tools_one: '{{count}} step', tools_other: '{{count}} steps', answer: 'Answer', checksFailed_one: '{{count}} check did not pass', checksFailed_other: '{{count}} checks did not pass', checksPassed: 'Checks passed', pushed: 'Pushed' },
     emptyColumn: { backlog: 'Ideas for later.', todo: 'Nothing to do. Add a card to start.', blocked: 'No card waits for another.', in_progress: 'No harness is working.', waiting_input: 'No question is open.', review: 'Nothing to review.', done: 'Nothing finished yet.', failed: 'Nothing failed.' },
     wrong: { empty: 'Write a title or a task first.', long: 'Too long. At most {{max}} characters.', many: 'At most {{max}} labels.', noPlace: 'Choose a computer, a workspace and a harness to start.', gone: 'This computer no longer offers this workspace with {{harness}}. Choose again.', off: '{{harness}} is switched off on this computer.', missing: '{{harness}} is not installed on this computer.', foreign: 'This model belongs to another harness.' },
     all: { lead: 'Every run across your boards.', waiting: 'Needs you', active: 'Working now', recent: 'Lately', none: 'No run yet. Start one from a card.', review: 'To review', question: 'Asks: {{question}}', open: 'Open card', flow: 'Run flow', flowNote: '{{count}} runs across boards, computers, harnesses and states', flowAria: 'Run flow diagram for {{count}} runs' },
