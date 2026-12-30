@@ -32,3 +32,6 @@ export async function body(req: Request, max = 4096): Promise<Record<string, unk
   } catch { /* reported below */ }
   throw bad
 }
+
+/** The address of Orbit's own tools. */
+export const SELF = 'orbit://self'

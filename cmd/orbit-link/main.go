@@ -64,6 +64,8 @@ orbit-link tools WORDS    find tools of the hub
 orbit-link describe TOOL  show what a tool does and its input
 orbit-link call TOOL JSON run a tool; - reads the input from stdin
 orbit-link resume ID      run a call after you approved it in Orbit
+    --app NAME            with any of these four: as an app connected in Orbit > MCP hub >
+                          Agents > Connect app. It needs no token and works over SSH.
 
 On a Mac or a Windows PC also:
 orbit-link setup       enter the address of Orbit and the Access service token, make the key

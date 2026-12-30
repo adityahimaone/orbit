@@ -296,6 +296,20 @@ id; you approve or refuse on the MCP hub page within 15 minutes (Settings > Agen
 alerts on, Telegram says when something waits. Approvals need `ORBIT_VAULT_KEY`, because the input is stored encrypted. To stop an agent, switch it off or remove it on the same page; the next call already fails. To stop
 all agents at once, use Settings > Security > Emergency.
 
+### Connect an app without a token
+
+For an app on a computer that already runs Orbit Link (design: [ezlink.md](ezlink.md)). It needs `orbit-link` version 7
+there: put the new program in place and run `orbit-link install` again.
+
+1. MCP hub > Agents > **Connect app**: the computer, the app (Herdr or Terminal), **Connect**. It asks for your passkey.
+2. Orbit asks that computer to make one real call. "Works" means it did. An offline computer is tested when it returns.
+3. The app runs `orbit-link call --app herdr orbit/kanban_boards`. `tools`, `describe` and `resume` take `--app` too.
+
+There is nothing to save or paste, and it works over SSH, because the running `orbit-link` sends the request. **Test**
+repeats the call. Removing the connection stops it at once, and so does removing the computer. Every program of your user
+on that computer can use the name of any app connected there, so keep the tools of each app few. With `--app` the values
+of the `terminal` connection below are never used.
+
 ### The hub from a terminal
 
 `orbit-link` is an agent too, so the same rules, approvals and log apply. Make a connection named `terminal` in MCP hub > Agents and

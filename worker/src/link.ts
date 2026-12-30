@@ -166,6 +166,10 @@ export class LinkHub {
         return Response.json({ ticket: await this.terms.ticket(t.machine, t.target) })
       }
       case '/term': return this.terms.attach(new URL(req.url))
+      case '/probe': {
+        const { ms, ...c } = await req.json<{ app: string; tool: string; ms: number }>()
+        return Response.json(await this.ask({ type: 'probe', ...c }, ms))
+      }
       case '/scan': return Response.json({ ok: this.send({ type: 'scan', id: 'scan' }) })
       case '/term-end': await this.terms.endAll('closed from Orbit'); return Response.json({ ok: true })
       case '/power': {
@@ -440,6 +444,10 @@ export class LinkHub {
       await finishRun(db, r.id, { ok: false, code: 'lost', summary: '', denied: [] }, seconds())
       await retry(db, r.id, this.job, seconds())
     }
+    // An app that was connected while this computer was away proves itself now. The answer is not
+    // awaited: the call itself is what Orbit records.
+    const waiting = await db.prepare('SELECT app, proof FROM app_links WHERE machine = ? AND ok_at = 0').bind(machine).all<{ app: string; proof: string }>()
+    for (const w of waiting.results) this.send({ type: 'probe', id: crypto.randomUUID(), app: w.app, tool: w.proof })
     await flush(db, machine, this.job, seconds())
     await poke(this.env)
   }

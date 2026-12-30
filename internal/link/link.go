@@ -18,7 +18,7 @@ import (
 )
 
 // Version is sent to Orbit.
-const Version = "6"
+const Version = "7"
 
 // built is set by the build of the desktop app, which is made more often than this program changes.
 var built string
@@ -97,6 +97,9 @@ type call struct {
 	Data string `json:"data"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
+	// For the proof that an app of this computer is connected.
+	App  string `json:"app"`
+	Tool string `json:"tool"`
 	// For link.json.
 	Edit
 }
@@ -231,6 +234,17 @@ func (c *Client) once(ctx context.Context) error {
 			continue
 		}
 		switch {
+		case m.Type == "probe":
+			go func() {
+				work, cancel := context.WithTimeout(ctx, 25*time.Second)
+				defer cancel()
+				text, failed := c.hub().prove(work, m.App, m.Tool)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": map[string]any{"text": text}}
+				if failed != nil {
+					reply = map[string]any{"type": "error", "id": m.ID, "code": failed.Code, "message": failed.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
 		case m.Type == "scan" && c.Scan != nil:
 			c.Scan.Ask()
 		case m.Type == "call":
@@ -321,6 +335,10 @@ func (c *Client) once(ctx context.Context) error {
 			c.Runs.Watch(m.On)
 		}
 	}
+}
+
+func (c *Client) hub() Hub {
+	return Hub{Origin: c.URL, AccessClientID: c.AccessClientID, AccessSecret: c.AccessSecret, Key: c.Key}
 }
 
 // Idle says whether nothing would be cut off by starting again with another link.json.

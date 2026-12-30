@@ -12,11 +12,11 @@ const ID = '([a-z0-9][a-z0-9-]{0,39})'
 
 export async function listAgents(reg: Registry) {
   const [agents, calls] = await reg.db.batch<any>([
-    reg.db.prepare('SELECT id, name, client, connections, only_tools, direct, cautious, signer, enabled, expires_at, used_at, created_at FROM agents ORDER BY name'),
+    reg.db.prepare('SELECT a.id, name, client, connections, only_tools, direct, cautious, signer, enabled, expires_at, used_at, a.created_at, l.machine, l.app, l.ok_at, l.error, l.error_at FROM agents a LEFT JOIN app_links l ON l.agent = a.id ORDER BY name'),
     reg.db.prepare('SELECT agent, COUNT(*) AS n FROM tool_calls WHERE at > ? GROUP BY agent').bind(reg.now() - 86400),
   ])
   const n = new Map((calls.results as { agent: string; n: number }[]).map((r) => [r.agent, r.n]))
-  return agents.results.map(({ signer, ...a }: any) => ({ ...a, browser: !!signer, connections: JSON.parse(a.connections), only_tools: JSON.parse(a.only_tools), direct: !!a.direct, cautious: !!a.cautious, enabled: !!a.enabled, expired: a.expires_at !== null && a.expires_at <= reg.now(), calls: n.get(a.id) ?? 0 }))
+  return agents.results.map(({ signer, machine, app, ok_at, error, error_at, ...a }: any) => ({ ...a, ...(app ? { link: { machine, app, ok_at, error, error_at } } : {}), browser: !!signer, connections: JSON.parse(a.connections), only_tools: JSON.parse(a.only_tools), direct: !!a.direct, cautious: !!a.cautious, enabled: !!a.enabled, expired: a.expires_at !== null && a.expires_at <= reg.now(), calls: n.get(a.id) ?? 0 }))
 }
 
 export const pruneCalls = async (reg: Registry) => reg.db.prepare('DELETE FROM tool_calls WHERE at < ?').bind(reg.now() - (await reg.setting(keepCalls))).run()
@@ -40,6 +40,8 @@ async function input(reg: Registry, req: Request) {
 }
 
 const reach = (i: { connections: string[]; only: string[] }) => `${i.connections.join(', ')}${i.only.length ? ` (only ${i.only.join(', ')})` : ''}`.slice(0, 2000)
+/** An app on a computer has no token and no browser sign-in: its computer signs for it. */
+const unpaired = async (reg: Registry, id: string) => { if (await reg.db.prepare('SELECT 1 FROM app_links WHERE agent = ?').bind(id).first()) throw new HttpError(409, 'app_has_no_token') }
 const note = (reg: Registry, action: string, target: string) => record(reg.db, reg.now(), 'owner', action, target)
 const one = (r: D1Result) => { if (r.meta.changes !== 1) throw new HttpError(404, 'not_found') }
 
@@ -65,6 +67,7 @@ export const agentWrites: Write[] = [
     return json({ ok: true })
   } },
   { method: 'POST', path: new RegExp(`^agents/${ID}/token$`), own: true, lock: 'tools.tokens', fresh: true, run: async (reg, [id]) => {
+    await unpaired(reg, id)
     const secret = token()
     await note(reg, 'tools.agent_token', id)
     // Whoever held the old token must not leave requests behind.
@@ -74,6 +77,7 @@ export const agentWrites: Write[] = [
   } },
   // From now on only this person can use the address, by signing in at Cloudflare Access. The token stops working.
   { method: 'POST', path: new RegExp(`^agents/${ID}/browser$`), own: true, lock: 'tools.agent_browser', fresh: true, run: async (reg, [id], req) => {
+    await unpaired(reg, id)
     // Already verified for this request, see app.ts.
     let sub: unknown
     try { sub = JSON.parse(Buffer.from((req.headers.get('Cf-Access-Jwt-Assertion') ?? '').split('.')[1], 'base64url').toString()).sub } catch { /* no Access in front, as in development */ }
@@ -86,6 +90,7 @@ export const agentWrites: Write[] = [
   { method: 'DELETE', path: new RegExp(`^agents/${ID}$`), own: true, run: async (reg, [id]) => {
     await note(reg, 'tools.agent_removed', id)
     await reg.db.prepare('DELETE FROM approvals WHERE agent = ?').bind(id).run()
+    await reg.db.prepare('DELETE FROM app_links WHERE agent = ?').bind(id).run()
     one(await reg.db.prepare('DELETE FROM agents WHERE id = ?').bind(id).run())
     return json({ ok: true })
   } },

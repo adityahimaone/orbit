@@ -139,7 +139,14 @@ export const machineWrites = (sync: (reg: Registry, id: string) => Promise<void>
     await one(reg, id)
     if (await reg.db.prepare('SELECT 1 FROM connections WHERE url LIKE ?').bind(`link://${id}/%`).first()) throw new HttpError(409, 'machine_in_use')
     await record(reg.db, reg.now(), 'owner', 'tools.machine_removed', id)
-    await reg.db.prepare('DELETE FROM machines WHERE id = ?').bind(id).run()
+    // Its apps go with it: a computer added later under this name must not get them.
+    const apps = 'SELECT agent FROM app_links WHERE machine = ?'
+    await reg.db.batch([
+      reg.db.prepare(`DELETE FROM approvals WHERE agent IN (${apps})`).bind(id),
+      reg.db.prepare(`DELETE FROM agents WHERE id IN (${apps})`).bind(id),
+      reg.db.prepare('DELETE FROM app_links WHERE machine = ?').bind(id),
+      reg.db.prepare('DELETE FROM machines WHERE id = ?').bind(id),
+    ])
     await hangUp(reg, id)
     return ok()
   } },

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +19,45 @@ import (
 
 // hub is one agent's address in Orbit. The terminal is an agent like any other: the same
 // rules, approvals and log apply to it.
-type hub struct{ URL, Token, AccessID, AccessSecret string }
+type hub struct {
+	URL, Token, AccessID, AccessSecret string
+	// send is set for an app of this computer, which has no token.
+	send func(message []byte) (status int, body []byte, err error)
+}
+
+// openApp reaches the hub for an app. The orbit-link that runs does the sending; on a server
+// without one, this program signs with the key itself.
+func openApp(p link.Places, app string) (hub, error) {
+	if !link.ValidApp(app) {
+		return hub{}, errors.New("--app takes a short name such as herdr")
+	}
+	if p.Desk != "" {
+		if _, err := os.Stat(p.Desk); err == nil || link.Desktop {
+			return hub{send: func(m []byte) (int, []byte, error) { return link.AskDesk(p.Desk, app, m) }}, nil
+		}
+	}
+	v := map[string]string{}
+	store := link.Store(p)
+	for _, n := range []string{link.OrbitURL, link.AccessID, link.AccessSecret} {
+		if v[n] = os.Getenv(n); v[n] == "" {
+			v[n], _, _ = store.Get(n)
+		}
+	}
+	u, err := url.Parse(link.Address(v[link.OrbitURL]))
+	local := err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
+	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && !(u.Scheme == "http" && local)) {
+		return hub{}, errors.New("set ORBIT_URL to the https address of Orbit")
+	}
+	if _, err := os.Stat(p.Key); err != nil {
+		return hub{}, errors.New("this computer has no key yet: run orbit-link setup, then add it in Orbit")
+	}
+	key, err := link.Key(p.Key)
+	if err != nil {
+		return hub{}, err
+	}
+	h := link.Hub{Origin: u.Scheme + "://" + u.Host, AccessClientID: v[link.AccessID], AccessSecret: v[link.AccessSecret], Key: key}
+	return hub{send: func(m []byte) (int, []byte, error) { return h.Post(context.Background(), app, m, time.Now()) }}, nil
+}
 
 func openHub(p link.Places) (hub, error) {
 	var h hub
@@ -61,21 +100,14 @@ func (h hub) run(tool string, args map[string]any) (text string, failed bool, er
 	if err != nil {
 		return "", false, err
 	}
-	req, err := http.NewRequest(http.MethodPost, h.URL, bytes.NewReader(b))
-	if err != nil {
-		return "", false, errors.New("ORBIT_MCP_URL is not an address")
+	send := h.send
+	if send == nil {
+		send = h.post
 	}
-	for k, v := range map[string]string{"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
-		"Authorization": "Bearer " + h.Token, "CF-Access-Client-Id": h.AccessID, "CF-Access-Client-Secret": h.AccessSecret} {
-		if v != "" {
-			req.Header.Set(k, v)
-		}
-	}
-	res, err := hubClient.Do(req)
+	status, answer, err := send(b)
 	if err != nil {
 		return "", false, err
 	}
-	defer res.Body.Close()
 	var reply struct {
 		Error  *struct{ Message string }
 		Result *struct {
@@ -83,8 +115,8 @@ func (h hub) run(tool string, args map[string]any) (text string, failed bool, er
 			Content []struct{ Type, Text string }
 		}
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&reply); err != nil || (reply.Error == nil && reply.Result == nil) {
-		return "", false, fmt.Errorf("Orbit answered with status %d and no result. Check the Access token and the address", res.StatusCode)
+	if err := json.Unmarshal(answer, &reply); err != nil || (reply.Error == nil && reply.Result == nil) {
+		return "", false, fmt.Errorf("Orbit answered with status %d and no result. Check the Access token and the address", status)
 	}
 	if reply.Error != nil {
 		return "", false, errors.New(clean(reply.Error.Message))
@@ -100,6 +132,27 @@ func (h hub) run(tool string, args map[string]any) (text string, failed bool, er
 	return strings.Join(parts, "\n"), reply.Result.IsError, nil
 }
 
+// post sends a request with the token of an agent.
+func (h hub) post(b []byte) (int, []byte, error) {
+	req, err := http.NewRequest(http.MethodPost, h.URL, bytes.NewReader(b))
+	if err != nil {
+		return 0, nil, errors.New("ORBIT_MCP_URL is not an address")
+	}
+	for k, v := range map[string]string{"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
+		"Authorization": "Bearer " + h.Token, "CF-Access-Client-Id": h.AccessID, "CF-Access-Client-Secret": h.AccessSecret} {
+		if v != "" {
+			req.Header.Set(k, v)
+		}
+	}
+	res, err := hubClient.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	return res.StatusCode, body, err
+}
+
 // clean keeps text of another server from controlling the terminal.
 func clean(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -112,9 +165,29 @@ func clean(s string) string {
 
 const callHelp = "for example: orbit-link call studio/list_boards '{\"limit\": 5}'. Use - to read the input from stdin"
 
+// appFlag takes "--app NAME" out of the arguments, wherever it stands.
+func appFlag(args []string) (app string, rest []string, err error) {
+	for i := 0; i < len(args); i++ {
+		if args[i] != "--app" {
+			rest = append(rest, args[i])
+			continue
+		}
+		if i+1 >= len(args) || args[i+1] == "" || app != "" {
+			return "", nil, errors.New("--app takes one name, for example --app herdr")
+		}
+		app = args[i+1]
+		i++
+	}
+	return app, rest, nil
+}
+
 // useHub runs "tools", "describe", "call" and "resume". The result goes to stdout as it is
 // when that is a file or a pipe.
 func useHub(p link.Places, command string, args []string) error {
+	app, args, err := appFlag(args)
+	if err != nil {
+		return err
+	}
 	tool, input := command, map[string]any{}
 	switch command {
 	case "tools":
@@ -146,7 +219,13 @@ func useHub(p link.Places, command string, args []string) error {
 		}
 		input["tool"], input["arguments"] = args[0], given
 	}
-	h, err := openHub(p)
+	var h hub
+	if app != "" {
+		// An app never falls back to the token of another connection.
+		h, err = openApp(p, app)
+	} else {
+		h, err = openHub(p)
+	}
 	if err != nil {
 		return err
 	}
@@ -166,6 +245,9 @@ func useHub(p link.Places, command string, args []string) error {
 	fmt.Println(text)
 	var waits struct{ Status, Approval, Link string }
 	if command == "call" && json.Unmarshal([]byte(text), &waits) == nil && waits.Status == "needs_approval" {
+		if app != "" {
+			waits.Approval += " --app " + app
+		}
 		fmt.Fprintf(os.Stderr, "\nNot run yet. Approve it at %s\nThen: orbit-link resume %s\n", clean(waits.Link), clean(waits.Approval))
 		os.Exit(3)
 	}

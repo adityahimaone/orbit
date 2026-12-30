@@ -1031,6 +1031,9 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .messages p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .panel .messages+form{margin-top:var(--sp-4)}
 .steps{margin:0 0 var(--sp-3);padding-left:20px;display:grid;gap:6px}
+.pairtools{list-style:none;margin:var(--sp-2) 0;padding:0;display:grid;gap:var(--sp-1)}
+.pairtools li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-1) var(--sp-3)}
+.pairrun code{display:block}
 .offers.list li:first-child{border-top:0}
 
 .cardtext{white-space:pre-wrap;overflow-wrap:anywhere}
