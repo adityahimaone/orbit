@@ -26,9 +26,11 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[cfg(target_os = "macos")]
 pub use orbit_care::mac::read::{Processes, Reader};
+#[cfg(windows)]
+pub use orbit_care::win::read::{Processes, Reader};
 
 /// Nothing to read elsewhere.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 mod none {
     use orbit_care::sample::{Process, Snapshot};
     #[derive(Default)]
@@ -52,7 +54,7 @@ mod none {
         }
     }
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub use none::{Processes, Reader};
 
 /// What the status bar draws.
@@ -271,7 +273,7 @@ pub fn watch(app: AppHandle, core: Arc<Core>) {
             (s.settings.clone(), s.looking)
         };
         let watched = looking || app.get_webview_window("main").is_some();
-        let needed = cfg!(target_os = "macos") && (settings.on("monitor") || settings.on("fans"));
+        let needed = cfg!(any(target_os = "macos", windows)) && (settings.on("monitor") || settings.on("fans"));
         if needed {
             let now = lock(&machine.reader).get_or_insert_with(Reader::default).read();
             {
@@ -283,7 +285,8 @@ pub fn watch(app: AppHandle, core: Arc<Core>) {
             {
                 let l = lock(&machine.live);
                 let mut s = core.state();
-                s.readout = readout(&s.settings, &l.now, &l.history);
+                // The tray of Windows has no room for text: the values are one line in its tooltip.
+                s.readout = if cfg!(windows) { readout(&Settings { bar_style: Style::Text, ..s.settings.clone() }, &l.now, &l.history) } else { readout(&s.settings, &l.now, &l.history) };
                 let mode = s.settings.fan.mode;
                 s.fan = l.now.fans.first().map(|f| FanNow { rpm: f.rpm, temp: l.now.cpu_temp, mode });
             }

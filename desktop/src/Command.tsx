@@ -15,7 +15,7 @@ const WEB: [string, keyof ReturnType<typeof w>['pages'], IconName][] = [['/', 'h
 export function Command({ view }: { view: View }) {
   const t = w(), care = c(), mac = useMac(false), s = view.settings
   const [about] = useAbout()
-  const isMac = about?.os === 'macos' && !!mac
+  const isMac = about?.os === 'macos' && !!mac, hasCare = !!mac && (about?.os === 'macos' || about?.os === 'windows')
   const [typed, setTyped] = useState('')
   const [at, setAt] = useState(0)
   const { error, run } = useDoing()
@@ -32,12 +32,13 @@ export function Command({ view }: { view: View }) {
   const page = (id: string, icon: IconName, label: string): Command => ({ id: `page.${id}`, icon, label: t.openPage(label), run: () => call('window', { page: id }) })
   const all: Command[] = [
     ...(on('capture') ? [{ id: 'card', icon: 'board' as const, label: t.newCard, run: () => call('capture') }] : []),
-    ...(isMac && on('care') ? [{ id: 'scan', icon: 'search' as const, label: t.scanJunk, also: care.clean, run: () => call('window', { page: 'clean' }) }] : []),
+    ...(hasCare && on('care') ? [{ id: 'scan', icon: 'search' as const, label: t.scanJunk, also: care.clean, run: () => call('window', { page: 'clean' }) }] : []),
     ...(mac?.now.fans.length && on('fans') ? (['auto', 'quiet', 'balanced', 'cool', 'burst'] as const).map((mode) => ({
       id: `fan.${mode}`, icon: 'sync' as const, label: `${care.fans}: ${care.modes[mode]}`,
       run: () => (mode === 'auto' || mac.helper.running ? call('save', { settings: { ...s, fan: { ...s.fan, mode } } }) : call('window', { page: 'fans' })),
     })) : []),
-    ...(isMac ? [page('mac', 'pulse', care.mac), page('files', 'board', care.files), page('apps', 'plug', care.apps), page('tools', 'code', care.tools), page('fans', 'sync', care.fans)] : []),
+    ...(hasCare ? [page('mac', 'pulse', care.mac), page('files', 'board', care.files), page('apps', 'plug', care.apps), page('tools', 'code', care.tools)] : []),
+    ...(isMac ? [page('fans', 'sync', care.fans)] : []),
     page('dev', 'code', t.developer), page('rules', 'bell', t.rules), page('device', 'dev', t.computer), page('general', 'set', t.general),
     ...WEB.map(([to, key, icon]) => ({ id: `web${to}`, icon, label: t.openWeb(t.pages[key]), also: 'web orbit', run: () => call('go', { to }) })),
   ]

@@ -10,9 +10,10 @@ use crate::{
 use orbit_care::{
     clean::{self, Done, Ground, Outcome, Scan},
     guard,
-    helper::Request,
     tools,
 };
+#[cfg(not(windows))]
+use orbit_care::helper::Request;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -68,7 +69,7 @@ impl Care {
 
 /// Every command here checks that its module is on.
 fn may(core: &Core, module: &str) -> Res<PathBuf> {
-    if !cfg!(target_os = "macos") {
+    if !cfg!(any(target_os = "macos", windows)) {
         return Err("not_here".into());
     }
     if !core.state().settings.on(module) {
@@ -180,7 +181,9 @@ pub fn care_large(core: Kept, care: State<Care>) -> Res<Vec<tools::File>> {
 pub fn care_doubles(core: Kept, care: State<Care>) -> Res<Vec<Vec<tools::File>>> {
     let home = may(&core, "care")?;
     let _job = care.job()?;
-    let roots: Vec<PathBuf> = core.state().settings.doubles_in.iter().filter(|f| DOUBLES.contains(&f.as_str())).map(|f| home.join(f)).collect();
+    // The folder of films has another name on Windows.
+    let named = |f: &String| if cfg!(windows) && f == "Movies" { home.join("Videos") } else { home.join(f) };
+    let roots: Vec<PathBuf> = core.state().settings.doubles_in.iter().filter(|f| DOUBLES.contains(&f.as_str())).map(named).collect();
     let all = tools::doubles(&home, &roots, 1_000_000, &care.cancel);
     lock(&care.doubles).clone_from(&all);
     Ok(all)
@@ -227,7 +230,7 @@ pub fn care_trash(app: AppHandle, core: Kept, care: State<Care>, paths: Vec<Path
     Ok(out)
 }
 
-/// Shows something in Finder.
+/// Shows something in Finder or Explorer.
 #[tauri::command(async)]
 pub fn care_reveal(core: Kept, care: State<Care>, path: PathBuf) -> Res {
     may(&core, "care")?;
@@ -235,9 +238,39 @@ pub fn care_reveal(core: Kept, care: State<Care>, path: PathBuf) -> Res {
     if !in_scan && care.size_of(&path).is_err() && !lock(&care.doubles).iter().flatten().any(|f| f.path == path) {
         return Err("not_offered".into());
     }
-    Command::new("/usr/bin/open").arg("-R").arg(&path).status().map(drop).map_err(|_| "not_opened".into())
+    reveal(&path)
 }
 
+#[cfg(not(windows))]
+fn reveal(path: &Path) -> Res {
+    Command::new("/usr/bin/open").arg("-R").arg(path).status().map(drop).map_err(|_| "not_opened".into())
+}
+#[cfg(windows)]
+fn reveal(path: &Path) -> Res {
+    use std::os::windows::process::CommandExt;
+    // Explorer reads its own command line, so the path is quoted here. A name can not hold a quote.
+    Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", path.display())).spawn().map(drop).map_err(|_| "not_opened".into())
+}
+
+#[cfg(windows)]
+fn installed(_: &Path, _: &AtomicBool) -> Vec<tools::App> {
+    orbit_care::win::apps::list()
+}
+
+#[cfg(not(windows))]
+fn installed(home: &Path, cancel: &AtomicBool) -> Vec<tools::App> {
+    let mut all: Vec<tools::App> = [PathBuf::from("/Applications"), home.join("Applications")]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "app"))
+        .filter_map(|p| about_app(&p, cancel))
+        .collect();
+    all.sort_by_key(|a| std::cmp::Reverse(a.size));
+    all
+}
+
+#[cfg(not(windows))]
 fn about_app(path: &Path, cancel: &AtomicBool) -> Option<tools::App> {
     let out = Command::new("/usr/bin/plutil").args(["-convert", "json", "-o", "-"]).arg(path.join("Contents/Info.plist")).output().ok()?;
     let (bundle, version) = tools::read_plist(&out.stdout)?;
@@ -254,14 +287,7 @@ fn about_app(path: &Path, cancel: &AtomicBool) -> Option<tools::App> {
 pub fn care_apps(core: Kept, care: State<Care>) -> Res<Vec<tools::App>> {
     let home = may(&core, "care")?;
     let _job = care.job()?;
-    let mut all: Vec<tools::App> = [PathBuf::from("/Applications"), home.join("Applications")]
-        .iter()
-        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "app"))
-        .filter_map(|p| about_app(&p, &care.cancel))
-        .collect();
-    all.sort_by_key(|a| std::cmp::Reverse(a.size));
+    let all = installed(&home, &care.cancel);
     lock(&care.apps).clone_from(&all);
     Ok(all)
 }
@@ -281,15 +307,24 @@ pub fn care_leftovers(core: Kept, care: State<Care>, path: PathBuf) -> Res<Vec<t
 pub fn care_uninstall(app: AppHandle, core: Kept, care: State<Care>, machine: State<Machine>, path: PathBuf, also: Vec<PathBuf>) -> Res<Outcome> {
     may(&core, "care")?;
     let it = lock(&care.apps).iter().find(|a| a.path == path).cloned().ok_or("not_offered")?;
-    if lock(&machine.processes).names().contains(&it.name) {
-        return Err("open".into());
+    // On Windows the program's own uninstaller does it, and asks what it needs to.
+    #[cfg(windows)]
+    {
+        let _ = (app, machine, also);
+        orbit_care::win::apps::uninstall(&it).map(|()| Outcome::default())
     }
-    let mut paths = vec![path];
-    paths.extend(also);
-    care_trash(app, core, care, paths, false)
+    #[cfg(not(windows))]
+    if lock(&machine.processes).names().contains(&it.name) {
+        Err("open".into())
+    } else {
+        let mut paths = vec![path];
+        paths.extend(also);
+        care_trash(app, core, care, paths, false)
+    }
 }
 
 /// What launchd has switched off for this user.
+#[cfg(not(windows))]
 fn disabled(uid: u32) -> Vec<String> {
     let out = Command::new("/bin/launchctl").arg("print-disabled").arg(format!("gui/{uid}")).output();
     out.map(|o| tools::disabled(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
@@ -300,15 +335,10 @@ fn uid(home: &Path) -> Res<u32> {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata(home).map(|m| m.uid()).map_err(|_| "not_found".into())
 }
-#[cfg(not(unix))]
-fn uid(_: &Path) -> Res<u32> {
-    Err("not_here".into())
-}
-
 #[tauri::command(async)]
 pub fn care_startup(core: Kept, care: State<Care>) -> Res<Vec<tools::Startup>> {
     let home = may(&core, "care")?;
-    let all = tools::startup(&home, &disabled(uid(&home)?));
+    let all = startup(&home)?;
     lock(&care.startup).clone_from(&all);
     Ok(all)
 }
@@ -319,10 +349,30 @@ pub fn care_startup_set(core: Kept, care: State<Care>, label: String, on: bool) 
     let home = may(&core, "care")?;
     let item = lock(&care.startup).iter().find(|s| s.label == label && s.own).cloned().ok_or("not_offered")?;
     // Switching Orbit's own connection off here would be a surprise.
-    if label.starts_with("space.adityahimaone.") {
+    if item.kept {
         return Err("kept".into());
     }
-    let domain = format!("gui/{}", uid(&home)?);
+    switch(&home, &item, on)
+}
+
+#[cfg(windows)]
+fn startup(_: &Path) -> Res<Vec<tools::Startup>> {
+    Ok(orbit_care::win::apps::startup())
+}
+#[cfg(windows)]
+fn switch(_: &Path, item: &tools::Startup, on: bool) -> Res {
+    orbit_care::win::apps::set_startup(item, on)
+}
+
+#[cfg(not(windows))]
+fn startup(home: &Path) -> Res<Vec<tools::Startup>> {
+    Ok(tools::startup(home, &disabled(uid(home)?)))
+}
+
+#[cfg(not(windows))]
+fn switch(home: &Path, item: &tools::Startup, on: bool) -> Res {
+    let label = &item.label;
+    let domain = format!("gui/{}", uid(home)?);
     let run = |args: &[&str]| Command::new("/bin/launchctl").args(args).status().is_ok_and(|s| s.success());
     let target = format!("{domain}/{label}");
     if on {
@@ -340,26 +390,19 @@ pub fn care_startup_set(core: Kept, care: State<Care>, label: String, on: bool) 
     Ok(())
 }
 
+#[cfg(not(windows))]
 fn found(names: &[&str]) -> Option<&'static str> {
     const PLACES: [&str; 6] =
         ["/opt/homebrew/bin/brew", "/usr/local/bin/brew", "/usr/local/bin/docker", "/opt/homebrew/bin/docker", "/Applications/Docker.app/Contents/Resources/bin/docker", "/usr/local/bin/orb"];
     PLACES.iter().copied().find(|p| names.iter().any(|n| p.ends_with(&format!("/{n}"))) && Path::new(p).exists())
 }
 
+#[cfg(not(windows))]
 const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
-/// The buttons of the toolkit. Each is one fixed command.
-#[tauri::command(async)]
-pub fn care_tool(core: Kept, care: State<Care>, op: String) -> Res<String> {
-    may(&core, "care")?;
-    let _job = care.job()?;
-    let run = |program: &str, args: &[&str]| {
-        let out = Command::new(program).args(args).env("HOMEBREW_NO_AUTO_UPDATE", "1").output().map_err(|_| "not_started")?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        let last: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).rev().take(3).collect();
-        if out.status.success() { Ok(last.into_iter().rev().collect::<Vec<_>>().join("\n")) } else { Err("refused".to_string()) }
-    };
-    match op.as_str() {
+#[cfg(not(windows))]
+fn tool(op: &str) -> Res<String> {
+    match op {
         "purge" => helper::ask(&Request::Purge).map(|_| String::new()),
         "dns" => helper::ask(&Request::FlushDns).map(|_| String::new()),
         "spotlight" => helper::ask(&Request::Reindex).map(|_| String::new()),
@@ -368,6 +411,38 @@ pub fn care_tool(core: Kept, care: State<Care>, op: String) -> Res<String> {
         "openwith" => run(LSREGISTER, &["-kill", "-r", "-domain", "local", "-domain", "user"]),
         _ => Err("bad_request".into()),
     }
+}
+
+#[cfg(windows)]
+fn tool(op: &str) -> Res<String> {
+    match op {
+        "dns" => run(r"C:\Windows\System32\ipconfig.exe", &["/flushdns"]),
+        "recycle" => {
+            orbit_care::win::shell::empty_bin();
+            Ok(String::new())
+        }
+        "docker" => {
+            let docker = Path::new(r"C:\Program Files\Docker\Docker\resources\bin\docker.exe");
+            if docker.is_file() { run(&docker.to_string_lossy(), &["builder", "prune", "-f"]) } else { Err("not_found".into()) }
+        }
+        _ => Err("bad_request".into()),
+    }
+}
+
+/// The last lines of what a fixed command says.
+fn run(program: &str, args: &[&str]) -> Res<String> {
+    let out = os::command(program).args(args).env("HOMEBREW_NO_AUTO_UPDATE", "1").output().map_err(|_| "not_started")?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let last: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).rev().take(3).collect();
+    if out.status.success() { Ok(last.into_iter().rev().collect::<Vec<_>>().join("\n")) } else { Err("refused".to_string()) }
+}
+
+/// The buttons of the toolkit. Each is one fixed command.
+#[tauri::command(async)]
+pub fn care_tool(core: Kept, care: State<Care>, op: String) -> Res<String> {
+    may(&core, "care")?;
+    let _job = care.job()?;
+    tool(&op)
 }
 
 /// Apple's own test, which takes about fifteen seconds and uses data.
@@ -419,6 +494,16 @@ pub fn care_quit(core: Kept, machine: State<Machine>, name: String) -> Res {
     if !apps.contains(&name) || name == "Orbit" || name == "Finder" || name.contains(['"', '\\']) {
         return Err("not_offered".into());
     }
+    quit(&name)
+}
+
+#[cfg(windows)]
+fn quit(name: &str) -> Res {
+    if orbit_care::win::read::close(name) { Ok(()) } else { Err("refused".into()) }
+}
+
+#[cfg(not(windows))]
+fn quit(name: &str) -> Res {
     let out = Command::new("/usr/bin/osascript").arg("-e").arg(format!("tell application \"{name}\" to quit")).status();
     if out.is_ok_and(|s| s.success()) { Ok(()) } else { Err("refused".into()) }
 }

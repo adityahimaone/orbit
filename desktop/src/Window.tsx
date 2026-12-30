@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { Badge } from '../../web/src/Logo'
 import { call, on, tell, useAbout, useDoing } from './api'
 import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, Sub, ToolsPage } from './care'
-import { c } from './careWords'
+import { c, onWindows } from './careWords'
 import { diff, neverSetUp, newerLink, wantsSetUp } from './logic'
 import { useNow } from './Popover'
 import type { About, Near, PopTab, SetUp, Settings, View, Waiting } from './types'
@@ -15,8 +15,10 @@ import { NotifyPage } from './Notify'
 import { RulesPage } from './Rules'
 
 const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'bar', 'notify', 'modules', 'touchbar', 'general'] as const
-/** Pages about the computer itself. They are for a Mac. */
-const MAC: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans', 'bar']
+/** Pages that only a Mac has: Windows has no way to the fan, and no room for text in its tray. */
+const MAC: readonly string[] = ['fans', 'bar']
+/** Pages about the computer itself, named by the words of those pages. */
+const CARE: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans']
 type Page = (typeof PAGES)[number]
 const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'flag', bar: 'size', notify: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
@@ -32,7 +34,7 @@ export function Main({ view }: { view: View }) {
   // Once the computer is set up, the page is only listed while it is open.
   const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (!MAC.includes(p) || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
   const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, bar: onMac(BarPage), notify: NotifyPage, modules: Modules, touchbar: Touch, general: General }[page]
-  const label = (p: Page) => (p === 'bar' ? t.bar : p === 'notify' ? t.notes : MAC.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
+  const label = (p: Page) => (p === 'bar' ? t.bar : p === 'notify' ? t.notes : CARE.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
   return (
     <div className="main">
       <nav aria-label={t.settings}>
@@ -276,7 +278,7 @@ function Modules(p: Shared) {
       <Head title={t.modules} text={t.modulesText} />
       <div className="pad"><Trouble text={error} />
         {p.about?.modules.map((m) => {
-          const [name, text] = t.module[m.id] ?? [m.id, '']
+          const [name, said] = t.module[m.id] ?? [m.id, ''], text = onWindows() ? said.replace('Trash', 'Recycle Bin') : said
           return <div className="module" key={m.id}><Icon name={MODULE_ICON[m.id] ?? 'plug'} size={19} /><div className="words"><div className="t">{name}</div><div className="n">{text}</div></div><Chip tone={['access', 'private', 'deletes', 'root'].includes(m.scope) ? 'wrn' : ''}>{t.scope[m.scope]}</Chip><Switch label={name} on={!s.off.includes(m.id)} onChange={(on) => toggle(m.id, on)} /></div>
         })}
       </div>
@@ -359,8 +361,8 @@ function General(p: Shared) {
         <Setting label={t.keep} note={t.keepNote}><Switch label={t.keep} on={s.keep} onChange={(keep) => save({ keep })} /></Setting>
         {program(t.editorPick, a?.editors, s.editor, 'editor')}
         {program(t.terminalPick, a?.terminals, s.terminal, 'terminal')}
-        <Tabs tabs={s.tabs} mac={mac} save={(tabs) => save({ tabs })} />
-        {mac && Object.entries(c().tiles).map(([id, name]) => <Setting key={id} label={name} note={c().widgets}><Switch label={name} on={!s.hidden_tiles.includes(id)} onChange={(on) => save({ hidden_tiles: on ? s.hidden_tiles.filter((x) => x !== id) : [...s.hidden_tiles, id] })} /></Setting>)}
+        <Tabs tabs={s.tabs} mac={mac || a?.os === 'windows'} save={(tabs) => save({ tabs })} />
+        {Object.entries(c().tiles).filter(([id]) => mac || id !== 'fan').map(([id, name]) => <Setting key={id} label={name} note={c().widgets}><Switch label={name} on={!s.hidden_tiles.includes(id)} onChange={(on) => save({ hidden_tiles: on ? s.hidden_tiles.filter((x) => x !== id) : [...s.hidden_tiles, id] })} /></Setting>)}
         <Setting label={t.autostart} note={t.autostartNote}><Switch label={t.autostart} on={!!a?.autostart} onChange={async (on) => { await auto.run('auto', () => call('autostart', { on })); p.reread() }} /></Setting>
         <Sub>{t.privacy}</Sub>
         <Setting label={t.askBack[os]} note={t.askBackNote}><Switch label={t.askBack[os]} on={asks} onChange={(on) => save({ hide_after: on ? 300 : 0 })} /></Setting>

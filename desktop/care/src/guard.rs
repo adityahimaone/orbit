@@ -3,7 +3,7 @@
 use std::path::{Component, Path, PathBuf};
 
 /// Folders under the home folder. Nothing in them, and not they themselves.
-const KEPT: [&str; 14] = [
+const KEPT: [&str; 26] = [
     ".ssh",
     ".gnupg",
     ".aws",
@@ -18,9 +18,22 @@ const KEPT: [&str; 14] = [
     "Library/Application Support/orbit-link",
     "Library/Application Support/space.adityahimaone.orbit-desktop",
     "Library/Messages",
+    // Windows.
+    "AppData/Roaming/orbit",
+    "AppData/Roaming/orbit-link",
+    "AppData/Roaming/space.adityahimaone.orbit-desktop",
+    "AppData/Local/orbit-link",
+    "AppData/Local/space.adityahimaone.orbit-desktop",
+    "AppData/Roaming/gnupg",
+    "AppData/Roaming/Microsoft/Credentials",
+    "AppData/Roaming/Microsoft/Protect",
+    "AppData/Roaming/Microsoft/Crypto",
+    "AppData/Roaming/Microsoft/Vault",
+    "AppData/Local/Microsoft/Credentials",
+    "AppData/Local/Microsoft/Outlook",
 ];
 /// Never themselves, though things inside them may go.
-const ROOTS: [&str; 14] = [
+const ROOTS: [&str; 20] = [
     "",
     "Library",
     "Library/Caches",
@@ -35,6 +48,12 @@ const ROOTS: [&str; 14] = [
     "Movies",
     "Music",
     "Applications",
+    "AppData",
+    "AppData/Local",
+    "AppData/LocalLow",
+    "AppData/Roaming",
+    "AppData/Local/Temp",
+    "Videos",
 ];
 /// Any part of a path that says it is precious.
 const NAMES: [&str; 5] = ["glazeclip", "keychain", ".photoslibrary", ".musiclibrary", ".tvlibrary"];
@@ -47,14 +66,16 @@ pub fn free(home: &Path, path: &Path) -> bool {
     // A link itself may go; what it points to is not followed. Its folder has to be real.
     let (Some(parent), Some(file)) = (path.parent(), path.file_name()) else { return false };
     let Ok(parent) = parent.canonicalize() else { return false };
-    let real = parent.join(file);
+    let real = plain(parent).join(file);
     let lower = real.to_string_lossy().to_lowercase();
     if NAMES.iter().any(|n| lower.contains(n)) || file.to_string_lossy().starts_with(".env") {
         return false;
     }
     if let Ok(rest) = real.strip_prefix(home) {
         let is = |p: &str| same(rest, p);
-        !ROOTS.iter().any(|r| is(r)) && !KEPT.iter().any(|k| within(rest, k) || holds(rest, k))
+        // Cloud folders, however Windows named them ("OneDrive - Work").
+        let cloud = parts(rest).first().is_some_and(|p| p.starts_with("onedrive") || matches!(p.as_str(), "dropbox" | "google drive" | "iclouddrive"));
+        !cloud && !ROOTS.iter().any(|r| is(r)) && !KEPT.iter().any(|k| within(rest, k) || holds(rest, k))
     } else {
         // Outside the home folder only apps in /Applications may go.
         real.parent() == Some(Path::new("/Applications")) && real.extension().is_some_and(|e| e == "app")
@@ -77,7 +98,18 @@ fn holds(a: &Path, b: &str) -> bool {
 }
 
 pub fn home() -> Option<PathBuf> {
-    std::env::home_dir()?.canonicalize().ok()
+    std::env::home_dir()?.canonicalize().ok().map(plain)
+}
+
+/// Windows gives a canonical path as `\\?\C:\...`, which the Recycle Bin and Explorer do not take.
+pub fn plain(p: PathBuf) -> PathBuf {
+    if cfg!(windows)
+        && let Some(rest) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
+        && rest.get(1..3) == Some(":\\")
+    {
+        return rest.into();
+    }
+    p
 }
 
 #[cfg(test)]
@@ -118,6 +150,20 @@ mod tests {
             std::os::unix::fs::symlink(dir.join(".ssh"), dir.join("Library/Caches/sneaky")).unwrap();
             assert!(ok("Library/Caches/sneaky"), "the link itself may go");
             assert!(!ok("Library/Caches/sneaky/id"));
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn what_windows_keeps_stays() {
+        let dir = crate::clean::tests::temp("guard-win");
+        for d in ["AppData/Local/Temp/x", "AppData/Roaming/Microsoft/Protect", "OneDrive - Work/Documents"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        let ok = |p: &str| free(&dir, &dir.join(p));
+        assert!(ok("AppData/Local/Temp/x"));
+        for p in ["AppData", "AppData/Local/Temp", "AppData/Roaming/Microsoft", "AppData/Roaming/Microsoft/Protect", "OneDrive - Work", "OneDrive - Work/Documents"] {
+            assert!(!ok(p), "{p}");
         }
         std::fs::remove_dir_all(dir).unwrap();
     }

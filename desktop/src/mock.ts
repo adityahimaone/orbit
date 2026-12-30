@@ -56,6 +56,7 @@ if (state === 'form') {
 }
 if (state === 'empty') view.counts = { today: 0, asks: 0, problems: 0 }
 
+const win = q.get('os') === 'windows'
 const about: About = {
   version: '0.2.0', os: q.get('os') === 'windows' ? 'windows' : 'macos', editors: [{ id: 'cursor', name: 'Cursor' }, { id: 'vscode', name: 'VS Code' }], terminals: [{ id: 'terminal', name: 'Terminal' }], touch: { model: true, strip: true }, autostart: true, engine: { version: '6', built: now }, installed: state !== 'setup', selection: false,
   modules: [['today', 'writes'], ['focus', 'writes'], ['hub', 'writes'], ['capture', 'writes'], ['open', 'runs'], ['awake', 'runs'], ['notify', 'reads'], ['exit', 'runs'], ['link', 'access'], ['updates', 'runs'], ['touchbar', 'private'], ['monitor', 'reads'], ['care', 'deletes'], ['fans', 'root'], ['dev', 'runs'], ['rules', 'runs']].map(([id, scope]) => ({ id, scope, on: true }) as About['modules'][number]),
@@ -128,7 +129,7 @@ export async function call(command: string, args: Record<string, unknown> = {}):
     case 'dev_about': return { ports: [{ port: 3000, pid: 4121, name: 'node', local: true }, { port: 5432, pid: 812, name: 'postgres', local: false }], containers: [{ name: 'redis', image: 'redis:7', status: 'Up 3 hours' }] }
     case 'dev_stop': return
     case 'dev_usage': { const d = new Date().toISOString().slice(0, 10); return { today: d, days: Array.from({ length: 14 }, (_, i) => ({ day: new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10), tokens: 4e5 + ((i * 7) % 5) * 3e5, cost: 1 + (i % 4) })), tools: [{ tool: 'claude', tokens: 9e6, cost: 21.4 }, { tool: 'codex', tokens: 2e6, cost: 4.1 }], monthly: { USD: 40 } } }
-    case 'mac_about': return mac
+    case 'mac_about': return win ? { ...mac, now: { ...mac.now, fans: [], cpu_temp: null, gpu_temp: null, gpu: null, battery: mac.now.battery && { ...mac.now.battery, health: null, cycles: null, watts: null }, cpu: mac.now.cpu && { ...mac.now.cpu, efficiency: 0 } } } : mac
     case 'care_scan': {
       // Slow enough to see what the page shows meanwhile.
       const wait = Number(q.get('slow') ?? 0)
@@ -143,9 +144,9 @@ export async function call(command: string, args: Record<string, unknown> = {}):
     case 'care_large': return [file('Movies/screen-recording.mov', 3.2 * G), file('Downloads/ubuntu.iso', 2.6 * G)]
     case 'care_doubles': return [[file('Downloads/report.pdf', 0.02 * G), file('Documents/report.pdf', 0.02 * G)]]
     case 'care_map': return { at: home, home, nodes: [['Library', 88 * G], ['Development', 41 * G], ['Movies', 12 * G], ['Downloads', 6 * G]].map(([name, size]) => ({ name, path: `${home}/${name}`, size, folder: true, free: false })) }
-    case 'care_apps': return [{ name: 'Docker', path: '/Applications/Docker.app', bundle: 'com.docker.docker', version: '4.40', size: 2.2 * G }, { name: 'Zoom', path: '/Applications/zoom.us.app', bundle: 'us.zoom.xos', version: '6.1', size: 0.3 * G }]
+    case 'care_apps': return win ? [{ name: 'Docker Desktop', path: 'HKLM\\Docker Desktop', bundle: 'Docker Desktop', version: '4.40', size: 2.2 * G }, { name: 'Zoom Workplace', path: 'HKCU\\ZoomUMX', bundle: 'ZoomUMX', version: '6.1', size: 0.3 * G }] : [{ name: 'Docker', path: '/Applications/Docker.app', bundle: 'com.docker.docker', version: '4.40', size: 2.2 * G }, { name: 'Zoom', path: '/Applications/zoom.us.app', bundle: 'us.zoom.xos', version: '6.1', size: 0.3 * G }]
     case 'care_leftovers': return [file('Library/Caches/com.docker.docker', 0.4 * G)]
-    case 'care_startup': return [{ label: 'com.example.updater', path: `${home}/Library/LaunchAgents/com.example.updater.plist`, own: true, on: true }, { label: 'com.vendor.daemon', path: '/Library/LaunchDaemons/com.vendor.daemon.plist', own: false, on: true }]
+    case 'care_startup': return win ? [{ label: 'Example Updater', path: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', own: true, on: true, kept: false }, { label: 'OrbitLink', path: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', own: true, on: true, kept: true }, { label: 'SecurityHealth', path: 'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', own: false, on: true, kept: false }] : [{ label: 'com.example.updater', path: `${home}/Library/LaunchAgents/com.example.updater.plist`, own: true, on: true, kept: false }, { label: 'com.vendor.daemon', path: '/Library/LaunchDaemons/com.vendor.daemon.plist', own: false, on: true, kept: false }]
     case 'about': return about
     case 'last_log': return log
     case 'near': return [{ id: '1', name: 'windows-pc', os: 'windows' }, { id: '2', name: 'office-mac', os: 'macos' }]

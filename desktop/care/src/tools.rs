@@ -13,13 +13,13 @@ use std::{
 };
 
 /// Not walked into when looking for the owner's own files.
-const SKIP: [&str; 6] = ["library", "node_modules", "target", ".trash", "applications", "vendor"];
+const SKIP: [&str; 8] = ["library", "node_modules", "target", ".trash", "applications", "vendor", "appdata", "$recycle.bin"];
 /// Enough for any home folder, and an end for a loop.
 const MOST: usize = 2_000_000;
 
 fn skip(name: &str) -> bool {
     let n = name.to_lowercase();
-    n.starts_with('.') || SKIP.contains(&n.as_str()) || n.ends_with(".app") || n.ends_with("library")
+    n.starts_with('.') || SKIP.contains(&n.as_str()) || n.ends_with(".app") || n.ends_with("library") || n.starts_with("onedrive")
 }
 
 /// Every file of the owner under `root`, without links.
@@ -61,7 +61,7 @@ pub fn kind(p: &Path) -> Kind {
         "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" => Kind::Video,
         "jpg" | "jpeg" | "png" | "heic" | "gif" | "raw" | "cr2" | "dng" | "psd" | "tif" | "tiff" => Kind::Image,
         "mp3" | "m4a" | "wav" | "flac" | "aiff" => Kind::Audio,
-        "zip" | "dmg" | "pkg" | "iso" | "gz" | "tar" | "7z" | "rar" | "xip" => Kind::Archive,
+        "zip" | "dmg" | "pkg" | "msi" | "iso" | "gz" | "tar" | "7z" | "rar" | "xip" => Kind::Archive,
         "pdf" | "doc" | "docx" | "ppt" | "pptx" | "xls" | "xlsx" | "key" | "pages" => Kind::Document,
         _ => Kind::Other,
     }
@@ -177,7 +177,7 @@ pub struct Node {
 
 /// One level of the map: what is in a folder and how much each takes.
 pub fn map(home: &Path, dir: &Path, cancel: &AtomicBool) -> Result<Vec<Node>, String> {
-    let dir = dir.canonicalize().map_err(clean::code)?;
+    let dir = guard::plain(dir.canonicalize().map_err(clean::code)?);
     if !dir.starts_with(home) {
         return Err("kept".into());
     }
@@ -259,6 +259,8 @@ pub struct Startup {
     /// Only the owner's own agents can be switched here. The others need an administrator.
     pub own: bool,
     pub on: bool,
+    /// Orbit's own, which is not switched off here.
+    pub kept: bool,
 }
 
 /// The agents and daemons that start by themselves. `off` are the labels that launchd has
@@ -271,7 +273,7 @@ pub fn startup(home: &Path, off: &[String]) -> Vec<Startup> {
             fs::read_dir(dir).into_iter().flatten().flatten().filter_map(move |e| {
                 let path = e.path();
                 let label = path.file_name()?.to_str()?.strip_suffix(".plist")?.to_string();
-                Some(Startup { on: !off.contains(&label), label, path, own: *own })
+                Some(Startup { on: !off.contains(&label), kept: label.starts_with("space.adityahimaone."), label, path, own: *own })
             })
         })
         .collect();

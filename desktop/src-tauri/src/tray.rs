@@ -131,6 +131,8 @@ pub fn update(app: &AppHandle, core: &Core) {
     }
     title(&tray, &say, readout.as_ref(), dot);
     let tip = match (&say, &readout) {
+        // There the values are nowhere else, so they stay under what Orbit says.
+        (s, Some(Readout::Line(x))) if cfg!(windows) && !s.is_empty() => format!("Orbit: {s}\n{x}"),
         (s, _) if !s.is_empty() => format!("Orbit: {s}"),
         (_, Some(Readout::Line(x))) => format!("Orbit: {x}"),
         _ => "Orbit".into(),
