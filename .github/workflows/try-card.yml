@@ -20,12 +20,12 @@ jobs:
       - run: pnpm install --frozen-lockfile && pnpm tauri build --debug --no-bundle
       - run: |
           mkdir -p shots "$HOME/Library/Application Support/space.adityahimaone.orbit-desktop"
-          echo '{"bar":["ram","cpu"],"bar_style":"stacked","theme":"dark"}' > "$HOME/Library/Application Support/space.adityahimaone.orbit-desktop/settings.json"
+          echo '{"bar":["ram","cpu"],"bar_style":"stacked","theme":"dark","hide_after":0}' > "$HOME/Library/Application Support/space.adityahimaone.orbit-desktop/settings.json"
           ls src-tauri/target/debug | head -30
           ORBIT_TRY_CARD=1 src-tauri/target/debug/orbit-desktop > shots/out.txt 2>&1 &
           sleep 9
-          (screencapture -v -V 14 -x shots/card.mov || echo "no video") &
-          for i in $(seq -w 1 60); do screencapture -x -t jpg shots/s$i.jpg; sleep 0.05; done
+          (screencapture -v -V 40 -x shots/card.mov || echo "no video") &
+          for i in $(seq -w 1 110); do screencapture -x -t jpg shots/s$i.jpg; sleep 0.05; done
           sleep 1
           for i in a b c d e f g h; do screencapture -x -t jpg shots/z$i.jpg; sleep 2; done
           log show --last 2m --predicate 'process == "orbit-desktop"' --style compact 2>/dev/null | grep -i -E "error|exception|fault" | tail -20 || true

@@ -150,7 +150,7 @@ fn main() {
                     wait(12);
                     println!("card {:?} width {:?} uses {:?}", tray::rect(&h), tray::width(&h), crate::notes::uses(core::clock()));
                     crate::cards::test(&h, &c);
-                    wait(8);
+                    wait(28);
                     windows::main(&h, "bar");
                     wait(5);
                     windows::main(&h, "notify");
