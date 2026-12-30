@@ -47,7 +47,7 @@ export const configReads: Read[] = [
 
 export const configWrites: Write[] = [
   // The file names folders, hosts and commands, so an open screen is not enough to read it.
-  { method: 'POST', path: new RegExp(`^machines/${ID}/config/open$`), own: true, confirm: true, run: async (reg, [id]) => {
+  { method: 'POST', path: new RegExp(`^machines/${ID}/config/open$`), own: true, lock: 'link.config', confirm: true, run: async (reg, [id]) => {
     const m = await machine(reg, id)
     await record(reg.db, reg.now(), 'owner', 'link.config_opened', id)
     return json({ ...(await ask(reg, id, { action: 'open' })), public_key: m.public_key })

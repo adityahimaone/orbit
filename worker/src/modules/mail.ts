@@ -319,7 +319,7 @@ async function resort(reg: Registry) {
 
 const writes: Write[] = [
   // Reading a mailbox is a new permission, so it asks for the passkey.
-  { method: 'POST', path: /^accounts$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^accounts$/, own: true, lock: 'mail.accounts', fresh: true, run: async (reg, _, req) => {
     const b = await body(req)
     if (b.kind !== 'personal' && b.kind !== 'work') throw new HttpError(400, 'invalid_input')
     const c = await reg.db.prepare('SELECT id, url FROM connections WHERE id = ?').bind(str(b.connection, 40)).first<{ id: string; url: string }>()
@@ -327,7 +327,7 @@ const writes: Write[] = [
     await reg.db.prepare('INSERT INTO mail_accounts (connection, kind, added_at) VALUES (?,?,?) ON CONFLICT(connection) DO NOTHING').bind(c.id, b.kind, reg.now()).run()
     return ok()
   } },
-  { method: 'PUT', path: new RegExp(`^accounts/${ID}$`), own: true, fresh: async (reg, [id]) => !(await mailbox(reg, id)).jev, run: async (reg, [id], req) => {
+  { method: 'PUT', path: new RegExp(`^accounts/${ID}$`), own: true, lock: 'mail.jev', fresh: async (reg, [id]) => !(await mailbox(reg, id)).jev, run: async (reg, [id], req) => {
     const a = await mailbox(reg, id)
     const { jev } = await body(req)
     if (typeof jev !== 'boolean') throw new HttpError(400, 'invalid_input')

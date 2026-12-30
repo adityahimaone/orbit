@@ -41,7 +41,7 @@ export const powerReads: Read[] = [
 ]
 
 export const powerWrites: Write[] = [
-  { method: 'POST', path: /^power\/([^/]+)\/([^/]+)\/(on|shutdown|cut)$/, fresh: true, run: async (reg, [machine, target, action], req) => {
+  { method: 'POST', path: /^power\/([^/]+)\/([^/]+)\/(on|shutdown|cut)$/, lock: 'devices.power', fresh: true, run: async (reg, [machine, target, action], req) => {
     // Cutting the outlet can corrupt a running computer, so its name has to be typed.
     if (action === 'cut') {
       const { confirm } = await body(req)

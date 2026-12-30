@@ -9,6 +9,7 @@ import { type Actor, type Event, insertEvent, keepEvents, keepRuns } from './eve
 import { itemPath } from '../../web/src/paths.ts'
 import { type Category, categoryOf, KEEP_NOTICES, noticeStmt } from './notices.ts'
 import { pushes, pushSettings } from './push.ts'
+import type { LockId } from './locks.ts'
 import { sessionSettings } from './session.ts'
 import type { Piece } from './topology.ts'
 import { choice, type Setting, Settings, type Value } from './settings.ts'
@@ -40,7 +41,12 @@ export type Item = { key: string; module: string; severity: 'danger' | 'warn'; c
 export type State = { source: string; state: 'live' | 'stale' | 'never'; ok_at: number; tried_at: number; error?: string; payload?: unknown }
 
 /** `own`: the write fetched what it needs itself, so the module's sources are not pulled after it. `fresh`: needs a recent passkey login. `confirm`: needs a PIN or passkey in this very request. */
-export type Write = { method: string; path: RegExp; own?: boolean; fresh?: boolean | ((reg: Registry, match: string[]) => Promise<boolean>); run: (reg: Registry, match: string[], req: Request) => Promise<Response>; confirm?: boolean }
+export type Write = { method: string; path: RegExp; own?: boolean; run: (reg: Registry, match: string[], req: Request) => Promise<Response> } & (
+  // A write that asks for the passkey names its lock, so the owner can switch it off.
+  | { fresh?: never; confirm?: never; lock?: never }
+  | { fresh: boolean | ((reg: Registry, match: string[]) => Promise<boolean>); confirm?: never; lock: LockId }
+  | { confirm: true; fresh?: never; lock: LockId }
+)
 
 /** GET paths next to `list`. */
 export type Read = { path: RegExp; run: (reg: Registry, match: string[], query: URLSearchParams) => Promise<unknown> }

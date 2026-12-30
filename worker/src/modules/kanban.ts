@@ -290,7 +290,7 @@ const writes: Write[] = [
     return ok()
   } },
   // This takes every card along, so an open screen is not enough. Archiving is the way back.
-  { method: 'DELETE', path: new RegExp(`^boards/${BOARD}$`), own: true, fresh: true, run: async (reg, [key]) => {
+  { method: 'DELETE', path: new RegExp(`^boards/${BOARD}$`), own: true, lock: 'kanban.board_delete', fresh: true, run: async (reg, [key]) => {
     const b = await board(reg, key)
     await record(reg.db, reg.now(), OWNER, 'kanban.board.delete', b.name)
     await forgetRuns(reg, 'r.card_id IN (SELECT id FROM cards WHERE board_id = ?)', key)

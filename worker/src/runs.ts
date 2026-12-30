@@ -513,10 +513,10 @@ export const runReads: Read[] = [
 
 export const runWrites: Write[] = [
   // Letting a command run needs the passkey. Refusing it does not.
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/allow$`), own: true, fresh: true, run: async (reg, [key], req) => { await allow(reg, key, await body(req, 1024)); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/allow$`), own: true, lock: 'kanban.allow', fresh: true, run: async (reg, [key], req) => { await allow(reg, key, await body(req, 1024)); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/deny$`), own: true, run: async (reg, [key], req) => { await allow(reg, key, { ...(await body(req, 1024)), decision: 'deny' }); return json({ ok: true }) } },
   // Loosening a limit lets more run on a computer, so this asks for the passkey.
-  { method: 'PUT', path: /^harness\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, fresh: true, run: async (reg, [machine, harness], req) => {
+  { method: 'PUT', path: /^harness\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})$/, own: true, lock: 'kanban.limits', fresh: true, run: async (reg, [machine, harness], req) => {
     if (!(await reg.db.prepare('SELECT 1 FROM machines WHERE id = ?').bind(machine).first())) throw new HttpError(404, 'not_found')
     const b = await body(req, 8 * 1024)
     await record(reg.db, reg.now(), OWNER, 'kanban.harness.limits', `${machine}/${harness}${b.enabled === false ? ' off' : ''}`)
@@ -527,21 +527,22 @@ export const runWrites: Write[] = [
   // Asks origin for what is new. It changes no file of the folder.
   { method: 'POST', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/fetch$/, own: true, run: async (reg, [machine, workspace]) => json(await onWorkspace(reg, machine, workspace, { type: 'branches', fetch: true })) },
   // Every harness reads these words, so writing them needs the passkey.
-  { method: 'PUT', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/agents$/, own: true, fresh: true, run: async (reg, [machine, workspace], req) => json(await saveAgents(reg, OWNER, machine, workspace, await body(req, 64 * 1024))) },
+  { method: 'PUT', path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/agents$/, own: true, lock: 'kanban.instructions', fresh: true, run: async (reg, [machine, workspace], req) => json(await saveAgents(reg, OWNER, machine, workspace, await body(req, 64 * 1024))) },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/open$`), own: true, run: async (reg, [key]) => { await open(reg, key); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/peek$`), own: true, run: async (reg, [key]) => json(await peek(reg, key)) },
   // Code runs on a computer of the owner, so this needs a new passkey login. Stopping does not.
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, fresh: true, run: async (reg, [key], req) => {
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/run$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key], req) => {
     const id = await startRun(reg, OWNER, key, await body(req, 64 * 1024))
     return json({ id, waiting: !!(await reg.db.prepare("SELECT 1 FROM runs WHERE id = ? AND waiting = 1 AND state = 'queued'").bind(id).first()) })
   } },
   // Each of these runs or keeps code on a computer, so they need the passkey too.
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/answer$`), own: true, fresh: true, run: async (reg, [key], req) => json({ id: await answerRun(reg, OWNER, key, await body(req, 16 * 1024)) }) },
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, fresh: true, run: async (reg, [key], req) => json({ ok: true, ...(await review(reg, key, 'approve', req.body ? await body(req, 256 * 1024) : {})) }) },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/answer$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key], req) => json({ id: await answerRun(reg, OWNER, key, await body(req, 16 * 1024)) }) },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, lock: 'kanban.approve', fresh: true, run: async (reg, [key], req) => json({ ok: true, ...(await review(reg, key, 'approve', req.body ? await body(req, 256 * 1024) : {})) }) },
   // Sends code off the computer, so it needs the passkey.
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/push$`), own: true, fresh: true, run: async (reg, [key]) => { await push(reg, key); return json({ ok: true }) } },
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/(merge|apply|pr)$`), own: true, fresh: true, run: async (reg, [key, action]) => { await ship(reg, key, action as 'merge' | 'apply' | 'pr'); return json({ ok: true }) } },
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/discard$`), own: true, fresh: true, run: async (reg, [key]) => { await review(reg, key, 'discard'); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/push$`), own: true, lock: 'kanban.push', fresh: true, run: async (reg, [key]) => { await push(reg, key); return json({ ok: true }) } },
+  // Writes into the owner's folder, or sends code off the computer.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/(merge|apply|pr)$`), own: true, lock: 'kanban.ship', fresh: true, run: async (reg, [key, action]) => { await ship(reg, key, action as 'merge' | 'apply' | 'pr'); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/discard$`), own: true, lock: 'kanban.discard', fresh: true, run: async (reg, [key]) => { await review(reg, key, 'discard'); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/reject$`), own: true, run: async (reg, [key], req) => { await reject(reg, key, await body(req, 16 * 1024)); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/files$`), own: true, run: async (reg, [key], req) => { await addFile(reg, key, await body(req, 1500 * 1024)); return json({ ok: true }) } },
   { method: 'DELETE', path: new RegExp(`^cards/${CARD}/files/(\\d{1,12})$`), own: true, run: async (reg, [key, file]) => {

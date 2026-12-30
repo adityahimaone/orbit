@@ -1,3 +1,4 @@
+import type { Proof } from '../api'
 import { useState } from 'react'
 import { send } from '../actions'
 import { age, dateTime, fileSize, number, share, type Mark } from '../format'
@@ -7,6 +8,7 @@ import type { Db, DbBackup, DbMigration, DbView } from '../types'
 import { Button } from '../ui/button'
 import { Card, Confirm, Empty, Load, Status } from '../ui/kit'
 import StepUp from './StepUp'
+import { useLocked } from '../locks'
 
 const mark = (b: DbBackup): [Mark, string] => {
   if (b.status === 'running') return ['unknown', t('db.backup.running')]
@@ -26,13 +28,17 @@ export function BackupNow({ db, small = true }: { db: Db; small?: boolean }) {
   )
 }
 
-/** Removing a copy takes a passkey or the PIN, every time. */
+/** Removing a copy takes a passkey or the PIN every time, unless that lock is off. */
 export function DeleteBackup({ backup }: { backup: DbBackup }) {
   const [asking, setAsking] = useState(false)
+  const locked = useLocked('databases.backup_delete')
+  const remove = async (proof?: Proof) => { setAsking(false); await send(`/api/m/databases/backups/${backup.id}`, 'DELETE', { proof }, t('db.backup.removed')) }
   return (
     <>
       <Button type="button" className="btn small danger" onClick={() => setAsking(true)}>{t('db.backup.delete')}</Button>
-      {asking && <StepUp title={t('db.backup.deleteTitle', { name: backup.target })} text={t('db.backup.deleteText')} onClose={() => setAsking(false)} onProof={async (proof) => { setAsking(false); await send(`/api/m/databases/backups/${backup.id}`, 'DELETE', { proof }, t('db.backup.removed')) }} />}
+      {asking && (locked
+        ? <StepUp title={t('db.backup.deleteTitle', { name: backup.target })} text={t('db.backup.deleteText')} onClose={() => setAsking(false)} onProof={remove} />
+        : <Confirm title={t('db.backup.deleteTitle', { name: backup.target })} text={t('db.backup.deleteText')} action={t('db.backup.delete')} onClose={() => setAsking(false)} onYes={() => { void remove() }} />)}
     </>
   )
 }

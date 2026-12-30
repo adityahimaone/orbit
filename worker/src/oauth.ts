@@ -243,7 +243,7 @@ async function account(reg: Registry, id: string) {
 
 export const oauthWrites = (sync: (reg: Registry, id: string) => Promise<void>): Write[] => [
   // Giving Orbit access to an account asks for the passkey, like adding an agent does.
-  { method: 'POST', path: new RegExp(`^connections/${ID}/sign-in$`), own: true, fresh: true, run: async (reg, [id], req) => {
+  { method: 'POST', path: new RegExp(`^connections/${ID}/sign-in$`), own: true, lock: 'tools.sign_in', fresh: true, run: async (reg, [id], req) => {
     const b = await body(req, 8192)
     const c = await account(reg, id)
     const s = await serverOf(reg, c)
@@ -303,7 +303,7 @@ export const oauthWrites = (sync: (reg: Registry, id: string) => Promise<void>):
     ])
     return json({ ok: true, revoked: await revoke(reg, c) })
   } },
-  { method: 'DELETE', path: /^clients$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'DELETE', path: /^clients$/, own: true, lock: 'tools.clients', fresh: true, run: async (reg, _, req) => {
     const r = await reg.db.prepare('DELETE FROM oauth_clients WHERE issuer = ?').bind(text((await body(req)).issuer)).run()
     if (r.meta.changes !== 1) throw new HttpError(404, 'not_found')
     return json({ ok: true })

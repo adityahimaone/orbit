@@ -1,6 +1,7 @@
 // The terminal panel at the bottom of every page: tabs, minimized, part of the screen or all of it.
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { t } from '../i18n'
+import { useLocked } from '../locks'
 import { useLive } from '../live'
 import { dropTerm, showTerm, sizeTerms, useTerms, type Host } from '../terms'
 import { Button } from '../ui/button'
@@ -37,6 +38,7 @@ export default function Dock() {
     }
     return () => off.forEach((o) => { o.inert = false })
   }, [size])
+  const locked = useLocked('devices.terminal')
   // Escape in the shell belongs to the program running there, so only the panel's own controls take it.
   const escape = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || asking || (e.target as HTMLElement).closest('.shellbox')) return
@@ -68,7 +70,7 @@ export default function Dock() {
       </div>
       {menu && (
         <div className="hostmenu">
-          {hosts.map((h) => <Button key={`${h.machine}/${h.id}`} type="button" className="btn small" onClick={() => { toPlus(); setMenu(false); setAsking(h) }}>{t('net.term.open', { name: h.id })}</Button>)}
+          {hosts.map((h) => <Button key={`${h.machine}/${h.id}`} type="button" className="btn small" onClick={() => { toPlus(); setMenu(false); if (locked) setAsking(h); else void connect(h) }}>{t('net.term.open', { name: h.id })}</Button>)}
           {!hosts.length && <p className="m" role="status">{t(found ? 'net.term.none' : 'net.term.opening')}</p>}
         </div>
       )}

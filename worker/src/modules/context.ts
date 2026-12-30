@@ -264,7 +264,7 @@ const ID = '([A-Za-z0-9_-]{8,40})'
 
 const writes: Write[] = [
   // The owner's own line, and their answer to "is this still true?". Written at once, or not at all.
-  { method: 'POST', path: /^memories$/, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^memories$/, lock: 'context.memory', fresh: true, run: async (reg, _, req) => {
     const b = await body(req)
     const kind = b.kind as Kind
     if (!kinds.includes(kind)) throw new HttpError(400, 'context_kind')
@@ -273,7 +273,7 @@ const writes: Write[] = [
     await rewrite(reg, { kind, text, project, replaces: '', id, date: day(reg.now()), agent: 'owner' }, id)
     return json({ ok: true })
   } },
-  { method: 'POST', path: /^memories\/([A-Za-z0-9-]{2,60})\/(archive|keep)$/, fresh: true, run: async (reg, [id, op], req) => {
+  { method: 'POST', path: /^memories\/([A-Za-z0-9-]{2,60})\/(archive|keep)$/, lock: 'context.memory', fresh: true, run: async (reg, [id, op], req) => {
     const kind = (await body(req)).kind as Kind
     if (!kinds.includes(kind)) throw new HttpError(400, 'context_kind')
     await rewrite(reg, { kind, text: '', project: '', replaces: id, id, date: day(reg.now()), agent: 'owner', op: op as 'archive' | 'keep' }, `${op} ${id}`)
@@ -284,7 +284,7 @@ const writes: Write[] = [
     return json({ ok: true })
   } },
   // Choosing what Orbit copies, and which agents then read, asks for the passkey.
-  { method: 'PUT', path: /^source$/, fresh: true, run: async (reg, _, req) => {
+  { method: 'PUT', path: /^source$/, lock: 'context.source', fresh: true, run: async (reg, _, req) => {
     const b = await body(req)
     const connection = typeof b.connection === 'string' ? b.connection : ''
     if (!connection) {
@@ -301,7 +301,7 @@ const writes: Write[] = [
     ])
     return json({ ok: true })
   } },
-  { method: 'POST', path: new RegExp(`^proposals/${ID}/approve$`), fresh: true, run: async (reg, [id], req) => {
+  { method: 'POST', path: new RegExp(`^proposals/${ID}/approve$`), lock: 'context.proposals', fresh: true, run: async (reg, [id], req) => {
     const b = await body(req, 8192)
     const p = await one(reg, id)
     if (p.state !== 'open') throw new HttpError(409, 'context_answered')
@@ -318,7 +318,7 @@ const writes: Write[] = [
     }
     return json({ ok: true, written: !error, ...(error ? { waiting: error } : {}) })
   } },
-  { method: 'POST', path: new RegExp(`^proposals/${ID}/write$`), fresh: true, run: async (reg, [id]) => {
+  { method: 'POST', path: new RegExp(`^proposals/${ID}/write$`), lock: 'context.proposals', fresh: true, run: async (reg, [id]) => {
     const p = await one(reg, id)
     if (p.state !== 'approved') throw new HttpError(409, 'context_answered')
     await write(reg, p)
