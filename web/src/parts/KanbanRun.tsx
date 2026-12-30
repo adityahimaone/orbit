@@ -16,6 +16,7 @@ import { Check } from '../ui/checkbox'
 import { TextArea } from '../ui/form'
 import { Icon } from '../ui/icons'
 import { Load } from '../ui/kit'
+import { ExtLink } from '../ui/link'
 import { HarnessTag } from './HarnessTag'
 import { Clock } from './KanbanClock'
 import { Diff, NO_MARKS, type Marks, type Reviewing } from './KanbanDiff'
@@ -25,6 +26,7 @@ import { QuestionForm } from './KanbanQuestion'
 import { KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
 
 const base = '/api/m/kanban'
+const base_ = base
 type Run = KanbanDetail['runs'][number]
 const active = (r: Run) => r.state === 'queued' || r.state === 'running'
 
@@ -151,7 +153,42 @@ function Checks({ events }: { events: KanbanRunEvent[] }) {
 
 const stepIcon = { completed: 'check', in_progress: 'sync', pending: 'right' } as const
 
-function Output({ card, run, review }: { card: string; run: Run; review?: Reviewing }) {
+export type RunView = 'overview' | 'history' | 'changes' | 'checks' | 'artifacts' | 'workspace'
+
+/** Where the run worked and what it left behind. */
+function Workspace({ run: r, branch, base }: { run: Run; branch?: string; base?: string }) {
+  const q = useLive<KanbanTargets>(`${base_}/targets`)
+  const m = q.data?.machines.find((x) => x.id === r.machine)
+  const w = m?.workspaces.find((x) => x.id === r.workspace)
+  const rows: [string, string | undefined][] = [
+    [t('kanban.place.machine'), m?.name ?? r.machine],
+    [t('kanban.place.folder'), r.workspace],
+    [t('kanban.place.branch'), r.branch || branch],
+    [t('kanban.place.base'), base?.slice(0, 12)],
+    [t('kanban.place.permission'), tx(`link.permissions.${w?.permission}`, w?.permission ?? '')],
+    [t('kanban.place.code'), w ? t(w.local ? 'kanban.place.local' : 'kanban.place.shown') : undefined],
+  ]
+  return (
+    <>
+      <dl className="place">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="mono">{v}</dd></div>)}</dl>
+      <p className="m">{t('kanban.place.kept')}</p>
+    </>
+  )
+}
+
+/** What a run made that can be opened: the pull request, the branch and the files of the card. */
+function Artifacts({ card, run: r }: { card: KanbanDetail; run: Run }) {
+  const none = !r.compare && !r.branch && !card.files.length
+  return none ? <p className="m">{t('kanban.artifacts.none')}</p> : (
+    <ul className="offers list">
+      {r.compare && <li><div><p>{t('kanban.artifacts.pr')}</p><p className="m">{r.compare}</p></div><ExtLink className="btn small" href={r.compare}>{t('kanban.ship.pr')}</ExtLink></li>}
+      {r.branch && <li><div><p>{t('kanban.artifacts.branch')}</p><p className="m mono">{r.branch}</p></div></li>}
+      {card.files.map((f) => <li key={f.id}><div><p>{f.name}</p><p className="m">{t('kanban.artifacts.attached')}</p></div></li>)}
+    </ul>
+  )
+}
+
+function Output({ card, run, review, view }: { card: KanbanDetail; run: Run; review?: Reviewing; view: RunView }) {
   const { events, online, read } = useOutput(run)
   const box = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -162,34 +199,48 @@ function Output({ card, run, review }: { card: string; run: Run; review?: Review
   const steps = events.filter((e) => e.kind === 'plan').at(-1)?.steps
   const log = lines(events)
   const started = events.find((e) => e.kind === 'started' && e.text)
+  const failed = events.filter((e) => e.kind === 'check' && !e.ok).length
   return (
     <>
-      {active(run) && !online && <p className="m">{t('kanban.run.away')}</p>}
-      {run.state === 'running' && <Asks card={card} events={events} />}
-      {started && <p className="m mono kbranch">{started.base ? t('kanban.run.branchFrom', { branch: started.text ?? '', base: started.base.slice(0, 8) }) : started.text}</p>}
-      <Stats run={run} tools={events.filter((e) => e.kind === 'tool').length} />
-      <Phases run={run} events={events} />
-      {!!steps?.length && (
-        <ol className="runplan" aria-label={t('kanban.run.plan')}>
-          {steps.map((s, i) => (
-            <li key={i} className={s.state}>
-              <Icon name={stepIcon[s.state as keyof typeof stepIcon] ?? 'right'} size={14} />
-              <span className="sr">{tx(`kanban.run.step.${s.state}`, s.state)}</span>
-              <span>{s.text}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <div className="runlog timeline" ref={box} tabIndex={0} role="log" aria-label={t('kanban.run.output')} onScroll={(e) => { const b = e.currentTarget; follow.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40 }}>
-        {log.map((l) => l.kind === 'said' ? <p key={l.seq} className="said">{l.text.trim()}</p>
-          : l.kind === 'tools' ? <Calls key={l.seq} group={l} />
-          : <p key={l.seq} className="tool">{tx(`kanban.run.code.${l.code}`, l.code)}</p>)}
-        {!log.length && <p className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</p>}
+      <div hidden={view !== 'overview'}>
+        {!!steps?.length && (
+          <>
+            <h3>{t('kanban.run.plan')}</h3>
+            <ol className="runplan">
+              {steps.map((s, i) => (
+                <li key={i} className={s.state}>
+                  <Icon name={stepIcon[s.state as keyof typeof stepIcon] ?? 'right'} size={14} />
+                  <span className="sr">{tx(`kanban.run.step.${s.state}`, s.state)}</span>
+                  <span>{s.text}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </div>
-      <Checks events={events} />
-      {!active(run) && <FromComputer card={card} run={run} here={here} onRead={setHere} />}
-      {diff && <Diff text={diff} review={review} noNotes={!!here} failed={events.filter((e) => e.kind === 'check' && !e.ok).length} />}
-      {!diff && read && !active(run) && run.branch && <p className="m">{t('kanban.run.unchanged')}</p>}
+      <div className="kview" hidden={view !== 'history'}>
+        {active(run) && !online && <p className="m">{t('kanban.run.away')}</p>}
+        {run.state === 'running' && <Asks card={card.id} events={events} />}
+        <Stats run={run} tools={events.filter((e) => e.kind === 'tool').length} />
+        <Phases run={run} events={events} />
+        <div className="runlog timeline" ref={box} tabIndex={0} role="log" aria-label={t('kanban.run.output')} onScroll={(e) => { const b = e.currentTarget; follow.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40 }}>
+          {log.map((l) => l.kind === 'said' ? <p key={l.seq} className="said">{l.text.trim()}</p>
+            : l.kind === 'tools' ? <Calls key={l.seq} group={l} />
+            : <p key={l.seq} className="tool">{tx(`kanban.run.code.${l.code}`, l.code)}</p>)}
+          {!log.length && <p className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</p>}
+        </div>
+      </div>
+      <div className="kview" hidden={view !== 'checks'}>
+        <Checks events={events} />
+        {!events.some((e) => e.kind === 'check') && <p className="m">{t('kanban.run.noChecks')}</p>}
+      </div>
+      <div className="kview" hidden={view !== 'changes'}>
+        {!active(run) && <FromComputer card={card.id} run={run} here={here} onRead={setHere} />}
+        {diff && <Diff text={diff} review={review} noNotes={!!here} failed={failed} />}
+        {!diff && <p className="m">{t(read && !active(run) && run.branch ? 'kanban.run.unchanged' : 'kanban.run.noChanges')}</p>}
+      </div>
+      {view === 'artifacts' && <Artifacts card={card} run={run} />}
+      {view === 'workspace' && <Workspace run={run} branch={started?.text} base={started?.base} />}
     </>
   )
 }
@@ -278,7 +329,7 @@ const State = ({ run: r }: { run: Run }) => <span className={`krunstate ${r.stat
 const place = (r: Run) => [r.machine, r.workspace, r.model && modelName(r.harness, r.model), r.effort && tx(`kanban.effort.${r.effort}`, r.effort)].filter(Boolean).join(' › ')
 
 /** The runs of a card: what is asked of the owner first, then the newest run, then the earlier ones. */
-export function KanbanRun({ card, readOnly, edit }: { card: KanbanDetail; readOnly: boolean; edit: () => void }) {
+export function KanbanRun({ card, readOnly, edit, view }: { card: KanbanDetail; readOnly: boolean; edit: () => void; view: RunView }) {
   const last = card.runs[0]
   const [older, setOlder] = useState(false)
   /** An earlier run whose output is read. */
@@ -294,30 +345,40 @@ export function KanbanRun({ card, readOnly, edit }: { card: KanbanDetail; readOn
   const asked = !readOnly && !going && card.status === 'waiting_input' ? last?.question : null
   const when = (r: Run) => age(r.created_at, Math.max(now, r.created_at * 1000))
   const start = startable && <Start key={opinion} card={card} opinion={opinion > 0} />
+  const history = view === 'history', changes = view === 'changes'
   return (
     <>
-      {!managed && <div className="kplace"><p className="m">{t('kanban.run.managed')}</p>{!readOnly && <Button type="button" className="btn small" onClick={edit}>{t('kanban.run.hand')}</Button>}</div>}
-      {asked && <section className="kcall"><h3>{t('kanban.ask.questionTitle')}</h3><QuestionForm key={last.id} card={card.id} question={asked} interview={card.interview} /></section>}
-      {card.status !== 'review' && start}
+      <div className="kview" hidden={!history}>
+        {!managed && <div className="kplace"><p className="m">{t('kanban.run.managed')}</p>{!readOnly && <Button type="button" className="btn small" onClick={edit}>{t('kanban.run.hand')}</Button>}</div>}
+        {asked && <section className="kcall"><h3>{t('kanban.ask.questionTitle')}</h3><QuestionForm key={last.id} card={card.id} question={asked} interview={card.interview} /></section>}
+        {card.status !== 'review' && start}
+      </div>
+      {!last && view !== 'history' && view !== 'overview' && <p className="m">{t('kanban.run.noRun')}</p>}
       {last && (
         <section className="krun">
-          <header>
-            <State run={last} />
-            <span className="m">{when(last)}</span>
-            {active(last) && !readOnly && <Button type="button" className="btn small" onClick={() => send(`${base}/cards/${card.id}/stop`, 'POST', undefined, t('kanban.run.stopping'))}>{t('kanban.run.stop')}</Button>}
-          </header>
-          <p className="kwith"><HarnessTag id={last.harness} /><span className="m mono">{place(last)}</span></p>
-          {why(last) && <p className="kstate bad">{why(last)}</p>}
-          {last.summary && <p className="cardtext">{last.summary}</p>}
-          {!!last.denied.length && <p className="m cardtext">{t('kanban.run.denied')}{'\n'}{last.denied.join('\n')}</p>}
-          <Output key={last.id} card={card.id} run={last} review={reviewing ? review : undefined} />
+          {view !== 'overview' && (
+            <>
+              <header>
+                <State run={last} />
+                <span className="m">{when(last)}</span>
+                {active(last) && !readOnly && <Button type="button" className="btn small" onClick={() => send(`${base}/cards/${card.id}/stop`, 'POST', undefined, t('kanban.run.stopping'))}>{t('kanban.run.stop')}</Button>}
+              </header>
+              <p className="kwith"><HarnessTag id={last.harness} /><span className="m mono">{place(last)}</span></p>
+              {why(last) && <p className="kstate bad">{why(last)}</p>}
+              {history && last.summary && <p className="cardtext">{last.summary}</p>}
+              {history && !!last.denied.length && <p className="m cardtext">{t('kanban.run.denied')}{'\n'}{last.denied.join('\n')}</p>}
+            </>
+          )}
+          <Output key={last.id} card={card} run={last} review={reviewing ? review : undefined} view={view} />
         </section>
       )}
-      {reviewing && <Review card={card} review={review} onOpinion={() => setOpinion((n) => n + 1)} />}
-      {!readOnly && !going && <OnComputer card={card} />}
-      {!readOnly && !going && <Shipped card={card} />}
-      {card.status === 'review' && start}
-      {card.runs.length > 1 && (
+      <div className="kview" hidden={!changes}>
+        {reviewing && <Review card={card} review={review} onOpinion={() => setOpinion((n) => n + 1)} />}
+        {!readOnly && !going && <Shipped card={card} />}
+        {card.status === 'review' && start}
+      </div>
+      <div className="kview" hidden={view !== 'workspace'}>{!readOnly && !going && <OnComputer card={card} />}</div>
+      {history && card.runs.length > 1 && (
         <section>
           <Button type="button" className="btn small" aria-expanded={older} onClick={() => setOlder(!older)}><Icon name={older ? 'down' : 'right'} size={14} />{t('kanban.run.earlier', { count: card.runs.length - 1 })}</Button>
           {older && (
@@ -328,7 +389,7 @@ export function KanbanRun({ card, readOnly, edit }: { card: KanbanDetail; readOn
                     <p><State run={r} />{why(r) && ` · ${why(r)}`}</p>
                     <p className="m">{`${harnessName(r.harness)} · ${place(r)} · ${when(r)}`}</p>
                     {r.summary && <p className="cardtext">{r.summary}</p>}
-                    {open === r.id && <Output card={card.id} run={r} />}
+                    {open === r.id && <><Output card={card} run={r} view="history" /><Output card={card} run={r} view="changes" /></>}
                   </div>
                   <Button type="button" className="btn small" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? '' : r.id)}>{t(open === r.id ? 'kanban.run.hide' : 'kanban.run.show')}</Button>
                 </li>
