@@ -27,8 +27,7 @@ fn run(app: &AppHandle, press: Press) {
         Press::OpenHere(card) => commands::open_card(&core, &card, "editor"),
         Press::Go(to) => {
             // Joining a meeting is the end of its reminder.
-            let now = core.state().now().at;
-            close_meetings(&core, now);
+            close_meetings(&core, &to);
             commands::browse(app, &to)
         }
         Press::Orbit(op, args) => core.act(op, args).map(drop),
@@ -36,6 +35,12 @@ fn run(app: &AppHandle, press: Press) {
             core.state().closed.push(id);
             Ok(())
         }
+        Press::SnoozeMeeting { id, from } => {
+            core.snooze_meeting(id, from);
+            core.keep();
+            Ok(())
+        }
+        Press::Nothing => Ok(()),
         Press::Start(key) => core.focus(&key),
         Press::Focus(what) => core.focus_do(what),
         Press::Update => updates::install(app),
@@ -76,8 +81,11 @@ fn run(app: &AppHandle, press: Press) {
     show(app);
 }
 
-fn close_meetings(core: &Core, now: i64) {
+fn close_meetings(core: &Core, to: &str) {
     let mut s = core.state();
-    let soon: Vec<_> = s.snapshot.iter().filter_map(|x| x.today.as_ref()).flat_map(|t| &t.events).filter(|e| (0..=today::OPENS * 60).contains(&(e.from - now))).map(|e| e.id()).collect();
+    let now = crate::core::clock();
+    // A room can be used twice a day, so only the one that is near.
+    let near = |e: &&crate::model::Meeting| e.join == to && (e.from - now) <= today::EARLIEST * 60 && e.to > now;
+    let soon: Vec<_> = s.snapshot.iter().filter_map(|x| x.today.as_ref()).flat_map(|t| &t.events).filter(near).map(|e| e.id()).collect();
     s.closed.extend(soon);
 }

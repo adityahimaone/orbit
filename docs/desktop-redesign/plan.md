@@ -1,6 +1,8 @@
 # Orbit Desktop: compact dropdown, menu bar and notifications
 
-Status: **proposal, nothing is implemented**. Mockups use made-up data. Sources are in [`src/`](src/).
+Status: **built in desktop 0.7.0**, all four phases, after the owner's yes on 2026-12-30. How it works now is in
+[DESKTOP.md](../DESKTOP.md) and [CARE.md](../CARE.md). Left out: suggestion 8 (a longer `REREAD` in the Worker), because the rows it
+would save are not measured and Orbit would call older data live. The mockups use made-up data. Sources are in [`src/`](src/).
 
 ## 1. Audit
 

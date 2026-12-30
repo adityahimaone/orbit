@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Badge } from '../../web/src/Logo'
 import { call, on, tell, useAbout, useDoing } from './api'
-import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, ToolsPage } from './care'
+import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, Sub, ToolsPage } from './care'
 import { c } from './careWords'
 import { diff, neverSetUp, newerLink, wantsSetUp } from './logic'
 import { useNow } from './Popover'
@@ -9,17 +9,19 @@ import type { About, Near, PopTab, SetUp, Settings, View, Waiting } from './type
 import { Button, Chip, Choice, Dot, Icon, IconButton, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w, whyDown } from './words'
 
+import { BarPage } from './Bar'
 import { DevPage } from './Dev'
+import { NotifyPage } from './Notify'
 import { RulesPage } from './Rules'
 
-const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'modules', 'touchbar', 'general'] as const
+const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'bar', 'notify', 'modules', 'touchbar', 'general'] as const
 /** Pages about the computer itself. They are for a Mac. */
-const MAC: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans']
+const MAC: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans', 'bar']
 type Page = (typeof PAGES)[number]
-const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'flag', bar: 'size', notify: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
 
-type Shared = { view: View; about: About | null; reread: () => void }
+export type Shared = { view: View; about: About | null; reread: () => void }
 
 export function Main({ view }: { view: View }) {
   const t = w()
@@ -29,8 +31,8 @@ export function Main({ view }: { view: View }) {
   const shared = { view, about, reread }
   // Once the computer is set up, the page is only listed while it is open.
   const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (!MAC.includes(p) || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
-  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, modules: Modules, touchbar: Touch, general: General }[page]
-  const label = (p: Page) => (MAC.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
+  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, bar: onMac(BarPage), notify: NotifyPage, modules: Modules, touchbar: Touch, general: General }[page]
+  const label = (p: Page) => (p === 'bar' ? t.bar : p === 'notify' ? t.notes : MAC.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
   return (
     <div className="main">
       <nav aria-label={t.settings}>
@@ -258,13 +260,13 @@ function Changes({ view, about }: Shared) {
 }
 
 /** Saves a part of the settings and keeps the code when that fails. */
-function useSettings({ view, reread }: Shared) {
+export function useSettings({ view, reread }: Shared) {
   const doing = useDoing()
   const save = async (part: Partial<Settings>) => { await doing.run('save', () => call('save', { settings: { ...view.settings, ...part } })); reread() }
   return { s: view.settings, save, error: doing.error && problem(doing.error) }
 }
 
-const MODULE_ICON: Record<string, IconName> = { monitor: 'pulse', care: 'shield', fans: 'sync', dev: 'code', rules: 'bell', today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
+const MODULE_ICON: Record<string, IconName> = { monitor: 'pulse', care: 'shield', fans: 'sync', dev: 'code', rules: 'flag', today: 'today', focus: 'clock', notify: 'bell', exit: 'cloud', updates: 'sync', hub: 'home', capture: 'plus', open: 'code', awake: 'sun', link: 'plug', touchbar: 'side' }
 
 function Modules(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p)
@@ -282,7 +284,7 @@ function Modules(p: Shared) {
   )
 }
 
-const Setting = ({ label, note, children }: { label: string; note?: string; children: ReactNode }) => <div className="module"><div className="words"><div className="t">{label}</div>{note && <div className="n">{note}</div>}</div>{children}</div>
+export const Setting = ({ label, note, children }: { label: string; note?: ReactNode; children?: ReactNode }) => <div className="module"><div className="words"><div className="t">{label}</div>{note && <div className="n">{note}</div>}</div>{children}</div>
 
 function Touch(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p)
@@ -310,7 +312,7 @@ function Touch(p: Shared) {
 
 const HOTKEYS = ['Ctrl+Alt+O', 'Ctrl+Alt+Space', 'CmdOrCtrl+Shift+Space', '']
 const COMMAND_KEYS = ['Ctrl+Alt+K', 'Ctrl+Alt+P', 'CmdOrCtrl+Shift+K', '']
-const HIDE = [60, 300, 900, 1800, 0]
+const HIDE = [60, 300, 900, 1800]
 
 /** Which tabs the popover has, in which order. The first one opens. */
 function Tabs({ tabs, mac, save }: { tabs: PopTab[]; mac: boolean; save: (tabs: PopTab[]) => void }) {
@@ -340,7 +342,7 @@ function General(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p), a = p.about, mac = a?.os === 'macos'
   const auto = useDoing()
   const key = (k: string) => (k === '' ? t.none : k.split('+').map((x) => (mac ? { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', CmdOrCtrl: '⌘' }[x] : x === 'CmdOrCtrl' ? 'Ctrl' : undefined) ?? x).join(mac ? ' ' : ' + '))
-  const hide = (n: number) => (n ? span(n / 60) : t.neverHide)
+  const os = a?.os ?? 'linux', asks = s.hide_after > 0
   const program = (label: string, list: { id: string; name: string }[] | undefined, own: string, part: 'editor' | 'terminal') => {
     const now = list?.find((x) => x.id === own) ?? list?.[0]
     return list && list.length > 0 && now && <Setting label={label}><Menu label={label} value={now.name} items={list.map((x) => ({ label: x.name, on: x.id === now.id, run: () => save({ [part]: x.id }) }))} /></Setting>
@@ -355,12 +357,17 @@ function General(p: Shared) {
         <Setting label={t.hotkey} note={t.hotkeyNote}><Menu label={t.hotkey} value={key(s.hotkey)} items={HOTKEYS.map((k) => ({ label: key(k), on: k === s.hotkey, run: () => save({ hotkey: k }) }))} /></Setting>
         <Setting label={t.selection} note={s.selection && a && !a.selection ? t.selectionAsk : t.selectionNote[a?.os ?? 'linux']}><Switch label={t.selection} on={s.selection} onChange={async (on) => { await save({ selection: on }); if (on) { await call('allow_selection').catch(() => {}); p.reread() } }} /></Setting>
         <Setting label={t.keep} note={t.keepNote}><Switch label={t.keep} on={s.keep} onChange={(keep) => save({ keep })} /></Setting>
-        <Setting label={t.hide} note={t.hideNote}><Menu label={t.hide} value={hide(s.hide_after)} items={HIDE.map((n) => ({ label: hide(n), on: n === s.hide_after, run: () => save({ hide_after: n }) }))} /></Setting>
         {program(t.editorPick, a?.editors, s.editor, 'editor')}
         {program(t.terminalPick, a?.terminals, s.terminal, 'terminal')}
         <Tabs tabs={s.tabs} mac={mac} save={(tabs) => save({ tabs })} />
         {mac && Object.entries(c().tiles).map(([id, name]) => <Setting key={id} label={name} note={c().widgets}><Switch label={name} on={!s.hidden_tiles.includes(id)} onChange={(on) => save({ hidden_tiles: on ? s.hidden_tiles.filter((x) => x !== id) : [...s.hidden_tiles, id] })} /></Setting>)}
         <Setting label={t.autostart} note={t.autostartNote}><Switch label={t.autostart} on={!!a?.autostart} onChange={async (on) => { await auto.run('auto', () => call('autostart', { on })); p.reread() }} /></Setting>
+        <Sub>{t.privacy}</Sub>
+        <Setting label={t.askBack[os]} note={t.askBackNote}><Switch label={t.askBack[os]} on={asks} onChange={(on) => save({ hide_after: on ? 300 : 0 })} /></Setting>
+        {asks && <Setting label={t.breakAfter}><Menu label={t.breakAfter} value={span(s.hide_after / 60)} items={HIDE.map((n) => ({ label: span(n / 60), on: n === s.hide_after, run: () => save({ hide_after: n }) }))} /></Setting>}
+        <Setting label={t.alwaysChange}><Chip>{t.alwaysAsks}</Chip></Setting>
+        <Setting label={t.alwaysSend}><Chip>{t.alwaysAsks}</Chip></Setting>
+        <Setting label={t.webLocks} note={t.webLocksNote}>{p.view.link?.origin && <Button small icon="external" onClick={() => tell('go', { to: '/settings/locks' })}>{t.openLocks}</Button>}</Setting>
       </div>
     </>
   )

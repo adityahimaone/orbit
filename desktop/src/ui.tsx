@@ -17,6 +17,43 @@ export const IconButton = ({ label, icon, ...rest }: { label: string; icon: Icon
   <button type="button" className="b ghost ib" aria-label={label} {...rest}><Icon name={icon} size={17} /></button>
 )
 
+/** A round button with only an icon. Its name is shown after the pointer rested on it. */
+export const RoundButton = ({ label, icon, primary, ...rest }: { label: string; icon: IconName; primary?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button type="button" className={`b round ${primary ? 'primary' : 'plain'}`} aria-label={label} {...rest}><Icon name={icon} size={15} /></button>
+)
+
+/** A number on a line. It is handed over when it is let go, not on the way. */
+export function Slider({ label, value, min, max, step, words, onPick }: { label: string; value: number; min: number; max: number; step: number; words: (n: number) => string; onPick: (n: number) => void }) {
+  const [held, hold] = useState<number | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const fit = (n: number) => Math.min(max, Math.max(min, Math.round(n / step) * step))
+  const now = held ?? fit(value), part = (now - min) / Math.max(1, max - min)
+  const read = (x: number) => { const r = root.current!.getBoundingClientRect(); return fit(min + ((x - r.left - 8) / (r.width - 16)) * (max - min)) }
+  const wait = useRef(0)
+  // The keys come one after the other, so only where they stop is handed over.
+  const keys = (e: KeyboardEvent) => {
+    const to = { ArrowRight: now + step, ArrowUp: now + step, ArrowLeft: now - step, ArrowDown: now - step, PageUp: now + step * 5, PageDown: now - step * 5, Home: min, End: max }[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    const next = fit(to)
+    hold(next)
+    clearTimeout(wait.current)
+    wait.current = window.setTimeout(() => { onPick(next); hold(null) }, 400)
+  }
+  useEffect(() => () => clearTimeout(wait.current), [])
+  return (
+    <div className="slider">
+      <div ref={root} role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={now} aria-valuetext={words(now)} onKeyDown={keys}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); hold(read(e.clientX)) }}
+        onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) hold(read(e.clientX)) }}
+        onPointerUp={(e) => { onPick(read(e.clientX)); hold(null) }} onPointerCancel={() => hold(null)}>
+        <span className="rail"><i style={{ transform: `scaleX(${part})` }} /></span><span className="thumb" style={{ left: `calc(8px + (100% - 16px) * ${part})` }} />
+      </div>
+      <span className="num">{words(now)}</span>
+    </div>
+  )
+}
+
 /** Asks once more in place, and forgets after a few seconds. */
 export function Sure({ label, sure, onYes, ...rest }: { label: string; sure: string; onYes: () => void } & Omit<ButtonProps, 'onClick'>) {
   const [armed, arm] = useState(false)

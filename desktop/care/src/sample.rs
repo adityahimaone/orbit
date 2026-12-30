@@ -262,6 +262,36 @@ pub fn columns(items: &[Item], s: &Snapshot) -> (String, String) {
     (top.join(" "), bottom.join(" "))
 }
 
+/// Two values above each other, each with its first letter. The width is that of the longest text
+/// that these two can have, so that the status bar does not move. None: fewer than two are known.
+pub fn stack(items: &[Item], s: &Snapshot) -> Option<(String, String)> {
+    let mut all = items.iter().filter_map(|&i| {
+        let text = label(i, s)?;
+        let (letter, widest) = match i {
+            Item::Cpu => ('C', 4),
+            Item::Ram => ('R', 4),
+            Item::Temp => ('T', 4),
+            Item::Fan => ('F', 4),
+            Item::Disk => ('D', 4),
+            Item::Net => ('N', 5),
+            Item::Power => ('P', 5),
+        };
+        let value = match i {
+            // Two directions do not fit: the busier one.
+            Item::Net => s.net.as_ref().map(|n| if n.up > n.down { format!("↑{}", bytes(n.up)) } else { format!("↓{}", bytes(n.down)) })?,
+            Item::Cpu | Item::Ram => text.split_once(' ')?.1.into(),
+            Item::Fan => text.trim_end_matches("rpm").into(),
+            Item::Disk => text.trim_end_matches(" free").into(),
+            _ => text,
+        };
+        Some((letter, value, widest))
+    });
+    let (a, b) = (all.next()?, all.next()?);
+    let wide = a.2.max(b.2);
+    let line = |(letter, value, _): (char, String, usize)| format!("{letter} {value:>wide$}");
+    Some((line(a), line(b)))
+}
+
 /// The last values as small blocks.
 pub fn spark(values: impl Iterator<Item = f32>) -> String {
     const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
@@ -324,6 +354,15 @@ mod tests {
         let s = Snapshot { cpu: Some(Cpu { total: 34.0, ..Default::default() }), net: Some(Net { up: 11_000, down: 5_000, ..Default::default() }), ..Default::default() };
         assert_eq!(columns(&[Item::Cpu, Item::Net, Item::Fan], &s), (" CPU  ↑11K".to_string(), " 34% ↓5.0K".to_string()));
         assert_eq!(spark([0.0, 50.0, 100.0, 300.0].into_iter()), "▁▅██");
+    }
+
+    #[test]
+    fn stacked_values_keep_their_width() {
+        let at = |cpu, used, up| Snapshot { cpu: Some(Cpu { total: cpu, ..Default::default() }), mem: Some(Mem { total: 100, used, ..Default::default() }), net: Some(Net { up, down: 5_000, ..Default::default() }), ..Default::default() };
+        assert_eq!(stack(&[Item::Ram, Item::Cpu, Item::Net], &at(67.0, 80, 0)), Some(("R  80%".into(), "C  67%".into())));
+        assert_eq!(stack(&[Item::Ram, Item::Cpu], &at(4.0, 100, 0)), Some(("R 100%".into(), "C   4%".into())));
+        assert_eq!(stack(&[Item::Cpu, Item::Net], &at(4.0, 1, 999_000)), Some(("C    4%".into(), "N ↑999K".into())));
+        assert_eq!((stack(&[Item::Cpu], &at(4.0, 1, 0)), stack(&[Item::Cpu, Item::Fan], &at(4.0, 1, 0))), (None, None));
     }
 
     #[test]

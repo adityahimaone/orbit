@@ -107,6 +107,7 @@ with a way to read the rest; it never scrolls or cuts off sideways.
 
 120 to 200 ms with `--out`, transform and opacity only, exits faster than entrances. No animation on actions made
 from the keyboard many times a day. `prefers-reduced-motion` removes movement.
+One exception, asked for by the owner: the notification cards of the desktop app grow out of the menu bar in 620 ms and draw an outline (docs/DESKTOP.md).
 
 ## Toasts
 

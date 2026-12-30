@@ -69,9 +69,11 @@ pub fn unseal(sealed: &[u8]) -> Option<Vec<u8>> {
 pub mod notify {
     use crate::modules::Note;
     pub fn ready(_app: &tauri::AppHandle, _on: bool) {}
-    pub fn post(_app: &tauri::AppHandle, _note: Note) {}
+    pub fn post(_app: &tauri::AppHandle, _note: Note, _sound: bool) {}
     pub fn clear(_ids: &[String]) {}
 }
+
+pub fn chime(_app: &tauri::AppHandle) {}
 
 pub fn settings_page(_url: &str) -> Result<(), String> {
     Err("not_here".into())

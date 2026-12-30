@@ -5,8 +5,8 @@ import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, S
 import { c, trouble } from './careWords'
 import { call, on, put, tell, useDoing, useKept } from './api'
 import { Working } from './Working'
-import type { BarItem, FanMode, Settings, View } from './types'
-import { Button, Check, Chip, Choice, Icon, IconButton, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
+import type { FanMode, Settings, View } from './types'
+import { Button, Check, Chip, Choice, Icon, IconButton, Menu, Notice, RoundButton, Skeleton, Slider, Sure, Switch, Trouble } from './ui'
 import { since, span } from './words'
 
 type ScanStep = { rule: string; done: number; of: number; bytes: number; items: number }
@@ -62,41 +62,58 @@ function tone(used: number) {
   return used >= 90 ? 'dng' : used >= 75 ? 'wrn' : ''
 }
 
-/** The third tab of the popover. */
+/** The first tab of the popover: all of it at a glance, in as little height as it needs. */
 export function MacTab({ view }: { view: View }) {
   const t = c(), mac = useMac(false)
+  const [freeing, setFreeing] = useState(false)
   if (view.settings.off.includes('monitor')) return <Notice icon="dev" title={t.off_monitor} />
   if (!mac) return <Skeleton />
   const { now } = mac, fan = now.fans[0]
   const mem = now.mem ? share(now.mem.used, now.mem.total) : 0
   const disk = now.disk ? share(now.disk.total - now.disk.free, now.disk.total) : 0
   const shows = (id: string) => !view.settings.hidden_tiles.includes(id)
+  const fans = fan && shows('fan') && !view.settings.off.includes('fans')
   const trend = (label: string, values: number[], tone: string) => values.length > 1 && <Spark small label={`${label}, ${t.lastMinutes}`} series={[{ values, tone }]} />
+  const alone = shows('readings') !== shows('memory') ? ' wide' : ''
   return (
     <div className="mac-tiles">
-      {shows('readings') && <div className="tile tall">
-        <div><Reading label={t.cpu} value={percent(now.cpu?.total)} />{trend(t.cpu, thin(mac.recent, 'cpu'), 'act')}</div>
-        <Reading label={t.temp} value={degrees(now.cpu_temp)} />
-        <Reading label={t.fan} value={fan ? t.rpm(fan.rpm) : t.noFan} note={fan ? t.modes[view.settings.fan.mode] : undefined} />
+      {shows('readings') && <div className={`tile${alone}`}>
+        <div className="tile-top"><h2>{t.cpu}</h2>{!fans && now.cpu_temp !== null && <span className="n">{degrees(now.cpu_temp)}</span>}</div>
+        <div className="big-num">{percent(now.cpu?.total)}</div>
+        {trend(t.cpu, thin(mac.recent, 'cpu'), 'act')}
       </div>}
-      {shows('memory') && <div className="tile">
-        <Reading label={t.ram} value={now.mem ? size(now.mem.used) : t.unknown} note={now.mem ? t.pressure[now.mem.pressure] : undefined} />
+      {shows('memory') && <div className={`tile${alone}`}>
+        <div className="tile-top"><h2>{t.ram}</h2>{now.mem && <span className={`n ${now.mem.pressure === 'critical' ? 'dng' : now.mem.pressure === 'warning' ? 'wrn' : ''}`}>{t.pressure[now.mem.pressure]}</span>}</div>
+        <div className="big-num">{now.mem ? size(now.mem.used) : t.unknown}</div>
         <Meter value={mem} tone={now.mem?.pressure === 'critical' ? 'dng' : now.mem?.pressure === 'warning' ? 'wrn' : ''} />
-        {trend(t.ram, thin(mac.recent, 'mem'), 'ok')}
+        <Button small aria-expanded={freeing} onClick={() => setFreeing(!freeing)}>{t.freeRam}<Icon name={freeing ? 'up' : 'down'} size={13} /></Button>
       </div>}
-      {shows('network') && <div className="tile">
-        <Reading label={t.network} value={now.net ? `↑ ${t.perSecond(size(now.net.up))}` : t.unknown} />
-        <div className="big-num">{now.net ? `↓ ${t.perSecond(size(now.net.down))}` : ''}</div>
+      {shows('memory') && freeing && <FreeRam />}
+      {shows('disk') && <div className="tile wide disk-row">
+        <div className="words"><div className="tile-top"><h2>{t.disk}</h2><span className="big-num">{now.disk ? t.free(size(now.disk.free)) : t.unknown}</span></div><Meter value={disk} tone={tone(disk)} /></div>
+        <RoundButton primary label={t.diskTip} icon="search" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })} />
+        <RoundButton label={t.detailsTip} icon="info" onClick={() => tell('window', { page: 'mac' })} />
       </div>}
-      {shows('disk') && <div className="tile wide">
-        <Reading label={t.disk} value={now.disk ? t.free(size(now.disk.free)) : t.unknown} note={now.disk ? t.of(size(now.disk.total - now.disk.free), size(now.disk.total)) : undefined} />
-        <Meter value={disk} tone={tone(disk)} />
-        <div className="acts">
-          <Button small tone="primary" icon="search" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })}>{t.scan}</Button>
-          <Button small onClick={() => tell('window', { page: 'mac' })}>{t.openDetails}</Button>
-        </div>
-      </div>}
-      {fan && shows('fan') && !view.settings.off.includes('fans') && <FanQuick view={view} fan={fan} temp={now.cpu_temp} helper={mac.helper} />}
+      {fans && <FanQuick view={view} fan={fan} temp={now.cpu_temp} helper={mac.helper} />}
+      {shows('network') && <div className="wide net-row"><h2>{t.network}</h2><span className="num">{now.net ? `↑ ${t.perSecond(size(now.net.up))}` : t.unknown}</span>{now.net && <span className="num">{`↓ ${t.perSecond(size(now.net.down))}`}</span>}</div>}
+    </div>
+  )
+}
+
+/** Memory comes back when an app quits, so that is what it offers. Who uses what is only read while this is open. */
+function FreeRam() {
+  const t = c(), mac = useMac(true), quit = useDoing('mac.quit')
+  const [said, say] = useState('')
+  const apps = mac?.memory?.filter((p) => p.app && p.app !== 'Orbit' && p.app !== 'Finder').slice(0, 3)
+  return (
+    <div className="tile wide free-ram">
+      <h2>{t.freeRamText}</h2>
+      {!apps ? <div className="n" role="status">{t.looking}</div> : apps.length ? apps.map((p) => (
+        <div className="row" key={p.pid}><span className="cut fill">{p.name}</span><span className="num">{size(p.memory)}</span>
+          <Sure small label={t.quit} aria-label={`${t.quit} ${p.name}`} sure={t.quitSure} onYes={() => quit.run('quit', () => call('care_quit', { name: p.app })).then((ok) => ok && say(t.asked(p.name)))} /></div>
+      )) : <div className="n">{t.freeRamNone}</div>}
+      <div className="n" role="status">{said || t.freeRamNote}</div>
+      <Trouble text={quit.error && trouble(quit.error)} />
     </div>
   )
 }
@@ -124,25 +141,30 @@ function FanSteps({ mode, rpm, fan, pick }: { mode: FanMode; rpm: number; fan: M
   )
 }
 
-/** The fan, set from the popover. The settings of the window have the rest. */
+const QUICK: FanMode[] = ['auto', 'quiet', 'balanced', 'cool', 'burst', 'manual']
+
+/** The fan in one row. The page of the window has the rest. */
 function FanQuick({ view, fan, temp, helper }: { view: View; fan: Mac['now']['fans'][number]; temp: number | null; helper: Mac['helper'] }) {
   const t = c(), s = view.settings.fan
   const doing = useDoing('fan.quick')
-  const set = (part: Partial<Settings['fan']>) => doing.run('save', () => call('save', { settings: { ...view.settings, fan: { ...s, ...part } } }))
+  const set = (part: Partial<Settings['fan']>) => void doing.run('save', () => call('save', { settings: { ...view.settings, fan: { ...s, ...part } } }))
   const fans = () => tell('window', { page: 'fans' })
   const speed = Math.max(0, Math.min(1, (fan.rpm - fan.min) / Math.max(1, fan.max - fan.min)))
   return (
     <div className="tile wide fan-quick">
-      <div className="fan-now">
-        <svg className={`rotor ${fan.rpm > 0 ? 'on' : ''}`} style={{ animationDuration: `${2.4 - speed * 2}s` }} viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+      <div className="tile-top">
+        <svg className={`rotor ${fan.rpm > 0 ? 'on' : ''}`} style={{ animationDuration: `${2.4 - speed * 2}s` }} viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
           {[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 12 12)`} d="M12 11C11 7 12 3 15.5 3.5 18 4 16.5 9 13 11.5z" />)}
           <circle cx="12" cy="12" r="2" />
         </svg>
-        <div className="words"><div className="big-num">{t.rpm(fan.rpm)}</div><div className="n">{t.modes[s.mode]}{temp === null ? '' : ` · ${Math.round(temp)} °C`}</div></div>
-        <button type="button" className="link" onClick={fans}>{t.more}</button>
+        <h2>{t.fan}{s.mode === 'custom' && ` · ${t.modes.custom}`}</h2>
+        <span className="big-num">{t.rpm(fan.rpm)}{temp !== null && ` · ${Math.round(temp)} °C`}</span>
+        <RoundButton label={t.fanSettings} icon="set" onClick={fans} />
       </div>
-      <FanSteps mode={s.mode} rpm={s.rpm} fan={fan} pick={(part) => (part.mode !== 'auto' && !helper.running ? fans() : void set(part))} />
-      {!helper.running && <div className="acts"><span className="fill n">{t.needHelper}</span><Button small onClick={fans}>{t.setUpFan}</Button></div>}
+      {helper.running
+        ? <Choice label={t.mode} value={s.mode} options={QUICK.map((id) => ({ id, label: t.short[id] ?? t.modes[id] }))} onPick={(mode) => set({ mode })} />
+        : <div className="need"><span className="fill n">{t.needHelper}</span><Button small onClick={fans}>{t.setUpFan}</Button></div>}
+      {helper.running && s.mode === 'manual' && <Slider label={t.manualSpeed} value={s.rpm} min={fan.min} max={fan.max} step={100} words={t.rpm} onPick={(rpm) => set({ mode: 'manual', rpm })} />}
       <Trouble text={doing.error && trouble(doing.error)} />
     </div>
   )
@@ -153,20 +175,17 @@ const Reading = ({ label, value, note }: { label: string; value: string; note?: 
 type Page = { view: View; save: (part: Partial<Settings>) => void; error: string }
 
 export const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p className="n">{text}</p>}</div>{children && <div className="acts">{children}</div>}</header>
-const Line = ({ label, note, children }: { label: string; note?: ReactNode; children?: ReactNode }) => <div className="module"><div className="words"><div className="t">{label}</div>{note && <div className="n">{note}</div>}</div>{children}</div>
-const Sub = ({ children }: { children: ReactNode }) => <h2 className="sub">{children}</h2>
+export const Line = ({ label, note, children }: { label: string; note?: ReactNode; children?: ReactNode }) => <div className="module"><div className="words"><div className="t">{label}</div>{note && <div className="n">{note}</div>}</div>{children}</div>
+export const Sub = ({ children }: { children: ReactNode }) => <h2 className="sub">{children}</h2>
 
-const ITEMS: BarItem[] = ['cpu', 'ram', 'net', 'temp', 'fan', 'disk', 'power']
-
-export function MacPage({ view, save, error }: Page) {
-  const t = c(), mac = useMac(true), s = view.settings
+export function MacPage({ error }: Page) {
+  const t = c(), mac = useMac(true)
   const speed = useDoing('mac.speed'), traffic = useDoing('mac.traffic'), quit = useDoing('mac.quit')
   const [fast, setFast] = useKept<Speed | null>('mac.fast', null)
   const [used, setUsed] = useKept<[string, number, number][] | null>('mac.used', null)
   const [said, say] = useState('')
   if (!mac) return <Skeleton />
   const { now } = mac, b = now.battery
-  const move = (i: BarItem) => { const at = s.bar.indexOf(i), next = [...s.bar]; next.splice(at, 1); next.splice(at - 1, 0, i); save({ bar: next }) }
   const day = mac.day.length > 1 ? mac.day : mac.recent
   return (
     <>
@@ -196,19 +215,6 @@ export function MacPage({ view, save, error }: Page) {
         <Sub>{t.network}</Sub>
         <Line label={t.speed} note={fast ? t.speedResult(fast.down.toFixed(0), fast.up.toFixed(0)) : speed.error ? trouble(speed.error) : t.speedNote}><Button small busy={!!speed.busy} onClick={() => speed.run('speed', async () => setFast(await call<Speed>('care_speed')))}>{t.speedRun}</Button></Line>
         <Line label={t.traffic} note={used ? (used.length ? used.map(([n, i, o]) => `${n} ↓${size(i)} ↑${size(o)}`).join(' · ') : t.trafficNone) : t.trafficNote}><Button small busy={!!traffic.busy} onClick={() => traffic.run('traffic', async () => setUsed(await call<[string, number, number][]>('care_traffic')))}>{t.trafficRun}</Button></Line>
-        <Sub>{t.bar}</Sub>
-        <div className="n">{t.barText} {t.orbitFirst}</div>
-        <Line label={t.items}>
-          <div className="chips wrap" role="group" aria-label={t.items}>
-            {ITEMS.map((i) => <button key={i} type="button" aria-pressed={s.bar.includes(i)} onClick={() => save({ bar: s.bar.includes(i) ? s.bar.filter((x) => x !== i) : [...s.bar, i] })}>{t.item[i]}</button>)}
-          </div>
-        </Line>
-        {s.bar_auto && s.bar.length > 1 && <div className="n">{t.oneShows}</div>}
-        {s.bar.length > 1 && <Line label=""><div className="chips">{s.bar.map((i, at) => <span key={i} className="order">{at > 0 && <IconButton label={t.moveUp(t.item[i])} icon="left" onClick={() => move(i)} />}<Chip>{t.item[i]}</Chip></span>)}</div></Line>}
-        <Line label={t.style}><Choice label={t.style} value={s.bar_style} options={(['text', 'compact', 'graph'] as const).map((id) => ({ id, label: t.styles[id] }))} onPick={(bar_style) => save({ bar_style })} /></Line>
-        <Line label={t.auto} note={t.autoNote}><Switch label={t.auto} on={s.bar_auto} onChange={(bar_auto) => save({ bar_auto })} /></Line>
-        <Line label={t.keepIcon}><Switch label={t.keepIcon} on={s.bar_icon} onChange={(bar_icon) => save({ bar_icon })} /></Line>
-        <Line label={t.every}><Choice label={t.every} value={s.bar_every} options={[1, 2, 5].map((id) => ({ id, label: t.seconds(id) }))} onPick={(bar_every) => save({ bar_every })} /></Line>
       </div>
     </>
   )

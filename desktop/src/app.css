@@ -352,3 +352,95 @@ main>.pad,main>.decide,main>.head{flex:none}
 .treemap button .cut{max-width:100%}
 .treemap button .num{color:var(--ink2)}
 @media(hover:hover) and (pointer:fine){.treemap button.folder:hover{filter:brightness(1.2)}}
+
+/* The popover's tab about the Mac: as low as it can be */
+.top{min-height:44px;padding:4px 8px 4px 12px}
+.popover>footer{min-height:32px;padding:0 4px 0 12px}
+.popover>footer .small{height:24px}
+.mac-tiles{padding:8px}
+.tile{padding:8px 12px}
+.tile-top{display:flex;align-items:center;gap:8px;min-height:20px}
+.tile-top h2{flex:1;min-width:0;white-space:nowrap}
+.tile-top .n{white-space:nowrap}
+.tile .meter{margin-top:4px}
+.tile>.small{width:100%;margin-top:8px}
+.tile .plain{background:var(--card)}
+.tile>.spark.small{height:32px;margin-top:4px}
+.tile-top .big-num{font-size:14px;white-space:nowrap}
+.round{position:relative;width:28px;height:28px;padding:0;border-radius:50%}
+.round::after{content:attr(aria-label);position:absolute;z-index:5;right:0;bottom:calc(100% + 4px);padding:4px 8px;border-radius:var(--r-sm);background:var(--ink);color:var(--card);font-size:12px;line-height:16px;font-weight:500;opacity:0;visibility:hidden;transform:translateY(2px);transition:opacity .12s var(--out),transform .12s var(--out),visibility .12s;pointer-events:none}
+.round:is(:hover,:focus-visible):not(:active)::after{opacity:1;visibility:visible;transform:none;transition-delay:.4s}
+.round:focus-visible::after{transition-delay:0s}
+.disk-row{display:flex;align-items:center;gap:8px}
+.disk-row .words{margin-right:4px}
+.net-row{display:flex;align-items:center;gap:12px;min-height:24px;padding:0 12px}
+.net-row h2{flex:1}
+.free-ram{animation:in .15s var(--out)}
+.free-ram .row{padding:4px 0;border-top:0}
+.free-ram .row>span:first-child{align-self:center;padding:0}
+.fan-quick>.trouble:empty{margin-top:-8px}
+.fan-quick .seg{gap:0;padding:2px;background:var(--card)}
+.fan-quick .seg button{flex:1 1 auto;justify-content:center;padding:0 4px;font-size:12px}
+.fan-quick .seg [aria-checked=true]{background:var(--act);color:#fff;box-shadow:none}
+.fan-quick .round{background:none;border-color:transparent}
+.need{display:flex;align-items:center;gap:8px}
+.needed{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 4px 0 12px;border-bottom:1px solid var(--line);font-size:13px}
+.needed .dot{color:var(--wrn)}
+.needed strong{white-space:nowrap}
+.slider{display:flex;align-items:center;gap:12px}
+.slider .num{min-width:64px}
+.slider [role=slider]{position:relative;flex:1;height:28px;cursor:pointer;touch-action:none;border-radius:var(--r-sm)}
+.rail{position:absolute;inset:12px 0;border-radius:2px;background:var(--line2);overflow:hidden}
+.rail i{display:block;height:100%;background:var(--act);transform-origin:left}
+.thumb{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px var(--line2),0 1px 3px rgba(0,0,0,.4)}
+
+/* What the menu bar shows. The two small lines are drawn as macOS draws them, 9 pt */
+.menu-bar{display:flex;align-items:center;justify-content:flex-end;gap:16px;height:32px;margin-bottom:8px;padding:0 16px;border-radius:var(--r-sm);background:var(--s2)}
+.others{display:flex;align-items:center;gap:16px;color:var(--ink2)}
+.in-bar{display:inline-flex;align-items:center;gap:4px;height:24px;color:var(--ink);font-family:-apple-system,system-ui,sans-serif}
+.in-bar b{color:var(--wrn);font-weight:400}
+.one{font:400 13px/16px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:pre}
+.two{font:500 9px/10px ui-monospace,'SF Mono',Menlo,monospace;white-space:pre;text-align:left}
+.planet i{display:block;width:18px;height:18px;background:currentColor;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
+.chips button:has(.look){height:auto;padding:4px 4px 8px;border-radius:var(--r-md)}
+.chips button:has(.look)[aria-checked=true]{background:none;border-color:var(--act2);box-shadow:inset 0 0 0 1px var(--act2);color:var(--ink)}
+.look{display:flex;flex-direction:column;align-items:center;gap:0;min-width:112px}
+.look-bar{display:grid;place-items:center;width:100%;height:40px;margin-bottom:8px;padding:0 12px;border-radius:var(--r-sm);background:var(--s2)}
+.chips:has(.look){margin-bottom:16px}
+.pad>.alert.calm,.pad>.alert:has(.small){margin-bottom:12px}
+.alert.calm{background:var(--s2)}
+.alert>.fill{color:var(--ink)}
+.alert{align-items:center}
+
+/* Cards that come out of the menu bar */
+.cards{position:relative;width:100%;height:100vh;overflow:hidden}
+.card-note,.more-cards{position:absolute;top:0;left:16px;width:344px}
+.card-note{transition:transform .32s var(--out)}
+.card-note.waits{visibility:hidden}
+.card-note.goes{z-index:-1}
+.card-note>svg{position:absolute;inset:0;overflow:visible}
+.card-note>svg path{fill:var(--card);stroke:var(--line2);stroke-width:1}
+.glow{position:absolute;left:0;right:0;border-radius:var(--r-lg);box-shadow:0 12px 24px -8px rgba(0,0,0,.45);opacity:0;transition:opacity .2s var(--out)}
+.there>.glow{opacity:1}
+.inner{position:relative;padding-top:8px}
+.face{position:relative;display:flex;gap:12px;padding:12px;overflow:hidden;border-radius:var(--r-lg)}
+.sign{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:var(--r-sm);background:color-mix(in srgb,currentColor 16%,var(--card))}
+.first-line{display:flex;align-items:flex-start;gap:8px}
+.first-line .t{flex:1;font-size:14px}
+.first-line .n{line-height:20px;white-space:nowrap}
+.first-line .ib{width:24px;height:24px;margin:-2px -4px 0 -4px}
+.card-note .clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal}
+.card-note .acts{margin-top:8px;flex-wrap:nowrap}
+.card-note .acts .b{flex:0 1 auto;min-width:0}
+.until{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--act2);transform-origin:left;animation:until linear both}
+@keyframes until{to{transform:scaleX(0)}}
+.comes .face>*{animation:rise .3s var(--out) .16s both}
+.comes .face>.words>*{animation:rise .3s var(--out) both}
+.comes .face>.words>:nth-child(1){animation-delay:.2s}
+.comes .face>.words>:nth-child(2){animation-delay:.25s}
+.comes .face>.words>:nth-child(3){animation-delay:.3s}
+@keyframes rise{from{opacity:0;transform:translateY(-8px)}}
+.goes .face>*{opacity:0;transition:opacity .09s linear}
+.more-cards{display:flex;justify-content:center}
+.more-cards .plain{border-radius:var(--r-full)}
+@media(prefers-reduced-motion:reduce){.card-note{transition:opacity .15s linear!important}.card-note.goes{opacity:0}}

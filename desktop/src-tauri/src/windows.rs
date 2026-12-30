@@ -7,6 +7,9 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Rect, We
 const POPOVER: f64 = 384.0;
 const TALLEST: f64 = 720.0;
 const GAP: f64 = 8.0;
+/// A card is 344 wide and has room for its shadow around it.
+const CARDS: f64 = 376.0;
+const CARDS_TALLEST: f64 = 640.0;
 /// A hidden popover opens at once again within this time.
 const KEEP: i64 = 60;
 
@@ -15,6 +18,20 @@ pub struct Places {
     /// The icon that the popover hangs on.
     icon: Mutex<Option<Rect>>,
     hidden_at: Mutex<Option<(i64, std::time::Instant)>>,
+    pub from: Mutex<From>,
+}
+
+/// Where the icon is, seen from the window of the cards: its middle and its width.
+#[derive(serde::Serialize, Clone, Copy, PartialEq, Debug)]
+pub struct From {
+    x: f64,
+    width: f64,
+}
+
+impl Default for From {
+    fn default() -> Self {
+        From { x: CARDS / 2.0, width: 24.0 }
+    }
 }
 
 type Builder<'a> = WebviewWindowBuilder<'a, tauri::Wry, AppHandle>;
@@ -31,10 +48,14 @@ fn build<'a>(app: &'a AppHandle, label: &str, page: &str, size: (f64, f64)) -> t
 }
 
 fn floating(b: Builder) -> tauri::Result<WebviewWindow> {
-    let w = b.decorations(false).transparent(true).shadow(cfg!(target_os = "macos")).always_on_top(true).skip_taskbar(true).visible_on_all_workspaces(true).build()?;
+    let w = b.decorations(false).transparent(true).always_on_top(true).skip_taskbar(true).visible_on_all_workspaces(true).build()?;
     #[cfg(target_os = "macos")]
     over_full_screen(&w);
     Ok(w)
+}
+
+fn shadowed(b: Builder) -> tauri::Result<WebviewWindow> {
+    floating(b.shadow(cfg!(target_os = "macos")))
 }
 
 /// Lets it open above an app that fills the screen.
@@ -75,7 +96,7 @@ pub fn toggle(app: &AppHandle, icon: Rect) {
 pub fn popover(app: &AppHandle, tab: Option<&str>) {
     let w = match app.get_webview_window("popover") {
         Some(w) => w,
-        None => match build(app, "popover", &format!("popover&tab={}", tab.unwrap_or("today")), (POPOVER, 480.0)).and_then(floating) {
+        None => match build(app, "popover", &format!("popover&tab={}", tab.unwrap_or("today")), (POPOVER, 480.0)).and_then(shadowed) {
             Ok(w) => w,
             Err(_) => return,
         },
@@ -86,6 +107,7 @@ pub fn popover(app: &AppHandle, tab: Option<&str>) {
     *app.state::<Places>().hidden_at.lock().unwrap() = None;
     let core = app.state::<Arc<Core>>();
     core.state().looking = true;
+    cards(app, false, true);
     place(app, &w);
     front(&w);
     core.kick();
@@ -113,8 +135,108 @@ fn spot(icon: (f64, f64, f64, f64), own: (f64, f64), screen: (f64, f64, f64, f64
     (x, y.max(screen.1))
 }
 
+/// Shows the window of the cards, or only makes it: its page says how tall it is before it is
+/// seen. While the popover is open it waits, because both hang on the same icon.
+pub fn cards(app: &AppHandle, any: bool, looking: bool) {
+    let there = app.get_webview_window("cards");
+    if let Some(w) = &there {
+        let seen = w.is_visible().unwrap_or(false);
+        if looking && seen {
+            let _ = w.hide();
+        } else if any && !looking && !seen && w.inner_size().is_ok_and(|s| s.height > 2) {
+            hang(app, w);
+            reveal(w);
+        }
+    } else if any && !looking {
+        // Never in front of what the owner types in.
+        let made = build(app, "cards", "cards", (CARDS, 1.0)).and_then(|b| floating(b.shadow(false).focusable(false).focused(false).accept_first_mouse(true)));
+        if let Ok(w) = made {
+            #[cfg(target_os = "macos")]
+            keep_behind(&w);
+            hang(app, &w);
+        }
+    }
+}
+
+/// Its last card has left. One may have come while that one moved.
+pub fn cards_done(w: &WebviewWindow) {
+    if w.app_handle().state::<Arc<Core>>().state().cards.is_empty() {
+        crate::tray::light(w.app_handle(), false);
+        let _ = w.destroy();
+    }
+}
+
+/// A click on a card does not bring Orbit to the front, so what is typed goes on where it was.
+/// NSPanel has this in public. Our window is none, so the same switch is used directly, if it exists.
+#[cfg(target_os = "macos")]
+fn keep_behind(w: &WebviewWindow) {
+    use objc2::{msg_send, runtime::NSObjectProtocol, sel};
+    use objc2_app_kit::NSWindow;
+    if let Ok(p) = w.ns_window() {
+        let w: &NSWindow = unsafe { &*p.cast() };
+        if w.respondsToSelector(sel!(_setPreventsActivation:)) {
+            let _: () = unsafe { msg_send![w, _setPreventsActivation: true] };
+        }
+    }
+}
+
+fn reveal(w: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    if let Ok(p) = w.ns_window() {
+        let w: &objc2_app_kit::NSWindow = unsafe { &*p.cast() };
+        // In front of the others, without becoming the one that gets the keys.
+        return w.orderFrontRegardless();
+    }
+    let _ = w.show();
+}
+
+/// Right below the status bar, so that a card can come out of the icon.
+fn hang(app: &AppHandle, w: &WebviewWindow) {
+    let Some(icon) = crate::tray::rect(app) else { return };
+    let scale = w.scale_factor().unwrap_or(1.0);
+    let (at, size) = (icon.position.to_physical::<f64>(scale), icon.size.to_physical::<f64>(scale));
+    let Some(screen) = app.monitor_from_point(at.x, at.y).ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };
+    let (left, top, width) = (f64::from(screen.position().x), f64::from(screen.position().y), f64::from(screen.size().width));
+    let (x, middle) = below(at.x + size.width / 2.0, CARDS * scale, (left, width), GAP * scale);
+    let _ = w.set_position(PhysicalPosition::new(x, (at.y + size.height).max(top)));
+    let from = From { x: middle / scale, width: size.width / scale };
+    if std::mem::replace(&mut *app.state::<Places>().from.lock().unwrap(), from) != from {
+        let _ = app.emit_to("cards", "from", from);
+    }
+}
+
+/// Where a window of that width begins, and where in it the middle of the icon is. Its own margin
+/// may leave the screen, a card may not.
+fn below(icon: f64, own: f64, screen: (f64, f64), gap: f64) -> (f64, f64) {
+    let x = (icon - own / 2.0).min(screen.0 + screen.1 - own + gap).max(screen.0 - gap);
+    (x, icon - x)
+}
+
+/// Grows or shrinks downwards in one step, so that nothing jumps.
+fn tall(w: &WebviewWindow, width: f64, height: f64) {
+    #[cfg(target_os = "macos")]
+    if let Ok(p) = w.ns_window() {
+        let w: &objc2_app_kit::NSWindow = unsafe { &*p.cast() };
+        let mut f = w.frame();
+        f.origin.y += f.size.height - height;
+        (f.size.width, f.size.height) = (width, height);
+        return w.setFrame_display(f, true);
+    }
+    let _ = w.set_size(LogicalSize::new(width, height));
+}
+
 /// The page says how tall it is.
 pub fn fit(w: &WebviewWindow, height: f64) {
+    if w.label() == "cards" {
+        tall(w, CARDS, height.clamp(1.0, CARDS_TALLEST));
+        let app = w.app_handle();
+        let looking = app.state::<Arc<Core>>().state().looking;
+        if !looking && !w.is_visible().unwrap_or(false) {
+            hang(app, w);
+            reveal(w);
+        }
+        return;
+    }
     let width = match w.label() {
         "popover" => POPOVER,
         "capture" => CAPTURE.0,
@@ -136,7 +258,7 @@ pub fn command(app: &AppHandle) {
         let _ = w.destroy();
         return;
     }
-    if let Ok(w) = build(app, "command", "command", COMMAND).and_then(floating) {
+    if let Ok(w) = build(app, "command", "command", COMMAND).and_then(shadowed) {
         let _ = w.center();
         front(&w);
     }
@@ -149,7 +271,7 @@ pub fn capture(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("capture") {
         return front(&w);
     }
-    if let Ok(w) = build(app, "capture", "capture", CAPTURE).and_then(floating) {
+    if let Ok(w) = build(app, "capture", "capture", CAPTURE).and_then(shadowed) {
         let _ = w.center();
         front(&w);
     }
@@ -234,7 +356,14 @@ pub fn tidy(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::spot;
+    use super::{below, spot};
+
+    #[test]
+    fn a_card_stays_on_the_screen_and_knows_where_the_icon_is() {
+        assert_eq!(below(700.0, 376.0, (0.0, 1440.0), 8.0), (512.0, 188.0));
+        assert_eq!(below(1400.0, 376.0, (0.0, 1440.0), 8.0), (1072.0, 328.0));
+        assert_eq!(below(-1430.0, 376.0, (-1440.0, 1440.0), 8.0), (-1448.0, 18.0));
+    }
 
     #[test]
     fn hangs_on_the_icon_and_stays_on_the_screen() {

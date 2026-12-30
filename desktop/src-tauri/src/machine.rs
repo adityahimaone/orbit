@@ -4,8 +4,8 @@ use crate::{
     core::{Core, clock},
     helper,
     modules::{FanNow, Note, Press, fans},
-    os, say,
-    settings::{FanMode, Settings, Style},
+    say,
+    settings::{FanMode, Kind, Settings, Style},
     tray,
     words::Lang,
 };
@@ -14,6 +14,7 @@ use orbit_care::{
     helper::Request,
     sample::{self, History, Item, LOW_DISK, Pressure, Process, Snapshot},
 };
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
@@ -55,7 +56,8 @@ mod none {
 pub use none::{Processes, Reader};
 
 /// What the status bar draws.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
 pub enum Readout {
     Line(String),
     Two(String, String),
@@ -75,6 +77,11 @@ pub fn readout(s: &Settings, now: &Snapshot, history: &History) -> Option<Readou
             }
             return Some(Readout::Two(top, bottom));
         }
+        Style::Stacked => match sample::stack(&items, now) {
+            Some((top, bottom)) => return Some(Readout::Two(top, bottom)),
+            // One value has nothing to stand on.
+            None => items.iter().find_map(|&i| sample::label(i, now)).unwrap_or_default(),
+        },
         style => {
             let text = items.iter().filter_map(|&i| sample::label(i, now)).collect::<Vec<_>>().join("  ");
             let recent = history.recent.iter().rev().take(12).rev().map(|p| p.cpu);
@@ -82,6 +89,13 @@ pub fn readout(s: &Settings, now: &Snapshot, history: &History) -> Option<Readou
         }
     };
     (!out.is_empty()).then_some(Readout::Line(out))
+}
+
+/// Every look with the values of now, for the page that chooses one. It is what the status bar
+/// itself would get, so both show the same.
+pub fn looks(s: &Settings, live: &Live) -> Value {
+    let as_style = |bar_style| readout(&Settings { bar_style, ..s.clone() }, &live.now, &live.history);
+    json!({ "text": as_style(Style::Text), "compact": as_style(Style::Compact), "graph": as_style(Style::Graph), "stacked": as_style(Style::Stacked) })
 }
 
 #[derive(Default)]
@@ -216,7 +230,7 @@ impl Fans {
 
 /// What runs out, each at most once a day.
 fn warnings(lang: Lang, s: &Snapshot, gave: Option<Gave>) -> Vec<Note> {
-    let note = |id: &str, title: String, body: String, page: &'static str| Note { id: id.into(), plain: title.clone(), title, body, keys: vec![], open: Press::Window(page) };
+    let note = |id: &str, title: String, body: String, page: &'static str| Note { body, ..Note::new(Kind::Computer, id, title, Press::Window(page)) };
     let mut all = vec![];
     if let Some(d) = s.disk.as_ref().filter(|d| d.total > 0 && d.free < LOW_DISK) {
         all.push(note("disk", say!(lang, "The disk is almost full", "Disk hampir penuh"), say!(lang, "{free} left", "Sisa {free}", free = sample::bytes(d.free)), "clean"));
@@ -279,9 +293,8 @@ pub fn watch(app: AppHandle, core: Arc<Core>) {
             }
             if settings.on("notify") {
                 for n in warnings(settings.lang, &now, gave) {
-                    if told.insert((n.id.clone(), clock() / 86_400)) && !watched {
-                        os::notify::ready(&app, true);
-                        os::notify::post(&app, n);
+                    if told.insert((n.id.clone(), clock() / 86_400)) {
+                        core.state().warned.push((clock(), n));
                     }
                 }
             }
@@ -344,6 +357,10 @@ mod tests {
         assert_eq!(readout(&s, &now, &h), None);
         s.bar = vec![Item::Cpu, Item::Fan];
         assert_eq!(readout(&s, &now, &h), Some(Readout::Line("CPU 34%".into())));
+        s.bar_style = Style::Stacked;
+        assert_eq!(readout(&s, &now, &h), Some(Readout::Line("CPU 34%".into())));
+        s.bar = vec![Item::Disk, Item::Cpu];
+        assert_eq!(readout(&s, &now, &h), Some(Readout::Two("D   1B".into(), "C  34%".into())));
         s.bar_auto = true;
         assert_eq!(readout(&s, &now, &h), Some(Readout::Line("1B free".into())));
         s.off = vec!["monitor".into()];

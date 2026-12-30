@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Orbit in the status bar. See docs/DESKTOP.md.
+mod cards;
 mod care;
 mod commands;
 mod core;
 mod dev;
+mod dnd;
 mod engine;
 mod exit;
 mod focus;

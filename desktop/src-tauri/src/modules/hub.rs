@@ -3,10 +3,14 @@ use super::*;
 use crate::{
     model::{Approval, card_href, harness_name},
     say,
+    settings::Kind,
 };
 use serde_json::json;
 
 pub const MODULE: Module = Module { id: "hub", scope: Scope::Writes, ops: &["snooze", "answer", "stop", "deny"], say, bar, notes, ..super::MODULE };
+
+/// The module of Orbit that lists what renews.
+const RENEWAL: &str = "renewal";
 
 fn say(n: &Now) -> Option<Say> {
     if *n.reach != Reach::Live {
@@ -60,12 +64,27 @@ fn notes(n: &Now, out: &mut Vec<Note>) {
     for a in open(n).take(3) {
         let plain = say!(n.lang, "An agent waits for your approval", "Agent menunggu persetujuanmu");
         let title = say!(n.lang, "{who} waits for your approval", "{who} menunggu persetujuanmu", who = short(&a.agent, 40));
-        out.push(Note { id: format!("approval:{}", a.id), plain, title, body: short(&a.tool, 120), keys: decide(n, a, Look::Plain), open: Press::Go(a.href.clone()) });
+        out.push(Note {
+            title,
+            body: short(&a.tool, 120),
+            keys: decide(n, a, Look::Plain),
+            until: Some(a.until),
+            ..Note::new(Kind::Approval, format!("approval:{}", a.id), plain, Press::Go(a.href.clone()))
+        });
     }
-    for x in s.hub.needs.iter().filter(|x| x.severity == "danger").take(3) {
+    let open = |x: &crate::model::Need| Key::new(say!(n.lang, "Open", "Buka"), Look::Main, Press::Go(x.href.clone()));
+    // An approval is among the problems too, but was told above.
+    for x in s.hub.needs.iter().filter(|x| x.severity == "danger" && x.module != RENEWAL && !x.key.starts_with("tools:approval:")).take(3) {
         let plain = say!(n.lang, "Something is broken", "Ada yang rusak");
-        let keys = vec![Key::new(say!(n.lang, "Open", "Buka"), Look::Main, Press::Go(x.href.clone()))];
-        out.push(Note { id: format!("need:{}", x.key), title: plain.clone(), plain, body: short(&x.title, 200), keys, open: Press::HubTab });
+        let mut keys = vec![open(x)];
+        if s.access != "read" {
+            keys.push(Key::new(say!(n.lang, "Later", "Nanti"), Look::Plain, Press::Orbit("snooze", json!({ "key": x.key }))));
+        }
+        out.push(Note { body: short(&x.title, 200), keys, ..Note::new(Kind::Alert, format!("need:{}", x.key), plain, Press::HubTab) });
+    }
+    for x in s.hub.needs.iter().filter(|x| x.module == RENEWAL).take(3) {
+        let plain = say!(n.lang, "Something renews soon", "Ada yang segera diperpanjang");
+        out.push(Note { body: short(&x.title, 200), keys: vec![open(x)], ..Note::new(Kind::Renewal, format!("renewal:{}", x.key), plain, Press::Go(x.href.clone())) });
     }
     for r in s.agents.iter().flat_map(|a| &a.ended) {
         let who = harness_name(&r.harness);
@@ -74,13 +93,13 @@ fn notes(n: &Now, out: &mut Vec<Note>) {
         if n.here.contains(&r.card) {
             keys.push(Key::new(say!(n.lang, "Open here", "Buka di sini"), Look::Plain, Press::OpenHere(r.card.clone())));
         }
-        out.push(Note { id: format!("ended:{}", r.run), title: plain.clone(), plain, body: short(&r.title, 200), keys, open: Press::Go(card_href(&r.board, &r.card)) });
+        out.push(Note { body: short(&r.title, 200), keys, ..Note::new(Kind::Run, format!("ended:{}", r.run), plain, Press::Go(card_href(&r.board, &r.card))) });
     }
     for a in s.agents.iter().flat_map(|a| &a.asks) {
         let plain = say!(n.lang, "{who} asks", "{who} bertanya", who = harness_name(&a.harness));
         // When not all answers fit, a part of them would mislead.
         let keys = if a.options.len() <= 3 && s.access != "read" { answers(a) } else { vec![] };
-        out.push(Note { id: format!("ask:{}", a.run), title: plain.clone(), plain, body: short(&a.question, 200), keys, open: Press::HubTab });
+        out.push(Note { body: short(&a.question, 200), keys, ..Note::new(Kind::Ask, format!("ask:{}", a.run), plain, Press::HubTab) });
     }
 }
 

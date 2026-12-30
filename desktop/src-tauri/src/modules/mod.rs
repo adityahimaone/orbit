@@ -22,10 +22,11 @@ mod updates;
 use crate::{
     focus::{Do, Focus},
     model::{Item, Snapshot},
-    settings::Settings,
+    settings::{Kind, Settings},
     words::{Lang, short},
 };
 use serde::Serialize;
+use std::collections::HashMap;
 
 /// What a module can do at most. Shown next to its switch.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -115,6 +116,24 @@ pub struct Now<'a> {
     pub update: Option<&'a str>,
     /// The fans of this Mac, when they can be set.
     pub fan: Option<FanNow>,
+    /// When Orbit was read last.
+    pub read_at: i64,
+    /// Seconds that the clock here is ahead of UTC.
+    pub zone: i64,
+    /// Minutes before a meeting that it is announced.
+    pub lead: i64,
+    /// The status bar counts down to a meeting.
+    pub counts: bool,
+    /// Until when a meeting is not mentioned.
+    pub snoozed: &'a HashMap<String, i64>,
+}
+
+impl Now<'_> {
+    /// The time of the day here, such as 09:30.
+    pub fn clock(&self, at: i64) -> String {
+        let m = (at + self.zone).rem_euclid(86_400) / 60;
+        format!("{:02}:{:02}", m / 60, m % 60)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -163,6 +182,10 @@ pub enum Press {
     Go(String),
     Orbit(&'static str, serde_json::Value),
     CloseMeeting(String),
+    SnoozeMeeting {
+        id: String,
+        from: i64,
+    },
     /// Starts the timer for an item of Today.
     Start(String),
     Focus(Do),
@@ -174,14 +197,17 @@ pub enum Press {
     Window(&'static str),
     Update,
     Unlock,
+    /// Only for show.
+    Nothing,
     Fan(crate::settings::FanMode),
 }
 
-/// A notification of the system.
+/// A notification, as a card of our own or of the system.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
     /// The same thing has the same id, so it is shown once.
     pub id: String,
+    pub kind: Kind,
     /// The title without a name, for after a break.
     pub plain: String,
     pub title: String,
@@ -190,6 +216,22 @@ pub struct Note {
     pub keys: Vec<Key>,
     /// A click on the notification itself.
     pub open: Press,
+    /// When the thing itself begins.
+    pub at: Option<i64>,
+    /// It stays until then. None: a few seconds.
+    pub until: Option<i64>,
+}
+
+impl Note {
+    pub fn new(kind: Kind, id: impl Into<String>, plain: String, open: Press) -> Note {
+        Note { id: id.into(), kind, title: plain.clone(), plain, body: String::new(), keys: vec![], open, at: None, until: None }
+    }
+    /// Without a name. What its buttons say about a meeting or this computer gives none away.
+    fn bare(self, hidden: bool) -> Note {
+        let safe = !hidden && matches!(self.kind, Kind::Meeting | Kind::Focus | Kind::Computer | Kind::App);
+        let open = if hidden { Press::Unlock } else { self.open };
+        Note { title: self.plain.clone(), body: String::new(), keys: if safe { self.keys } else { vec![] }, open, ..self }
+    }
 }
 
 impl Key {
@@ -231,13 +273,13 @@ pub fn bar(s: &Settings, now: &Now) -> Option<Bar> {
 pub fn notes(s: &Settings, now: &Now) -> Vec<Note> {
     let mut all = vec![];
     active(s).for_each(|m| (m.notes)(now, &mut all));
-    for n in &mut all {
-        n.keys.truncate(3);
-        if now.hidden {
-            *n = Note { title: n.plain.clone(), body: String::new(), keys: vec![], open: Press::Unlock, ..n.clone() };
-        }
-    }
-    all
+    all.into_iter().map(|n| dress(s, now.hidden, n)).filter(|n| !s.notify.off.contains(&n.kind)).collect()
+}
+
+/// Three buttons at most, and no names where the owner wants none.
+pub fn dress(s: &Settings, hidden: bool, mut n: Note) -> Note {
+    n.keys.truncate(3);
+    if hidden || !s.notify.names { n.bare(hidden) } else { n }
 }
 
 /// Mail comes without its words.
@@ -265,7 +307,30 @@ pub mod tests {
     }
 
     pub fn now<'a>(s: &'a Snapshot, reach: &'a Reach) -> Now<'a> {
-        Now { at: 1000, lang: Lang::En, reach, hidden: false, snapshot: Some(s), here: &[], closed: &[], on_hub: false, waiting: false, focus: None, update: None, fan: None }
+        Now {
+            at: 1000,
+            lang: Lang::En,
+            reach,
+            hidden: false,
+            snapshot: Some(s),
+            here: &[],
+            closed: &[],
+            on_hub: false,
+            waiting: false,
+            focus: None,
+            update: None,
+            fan: None,
+            read_at: 1000,
+            zone: 0,
+            lead: 10,
+            counts: true,
+            snoozed: none(),
+        }
+    }
+
+    fn none() -> &'static HashMap<String, i64> {
+        static NONE: std::sync::OnceLock<HashMap<String, i64>> = std::sync::OnceLock::new();
+        NONE.get_or_init(HashMap::new)
     }
 
     fn text(set: &Settings, n: &Now) -> String {

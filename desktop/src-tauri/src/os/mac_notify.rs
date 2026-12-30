@@ -116,7 +116,7 @@ fn category(n: &Note) -> Retained<UNNotificationCategory> {
     )
 }
 
-pub fn post(_app: &AppHandle, note: Note) {
+pub fn post(_app: &AppHandle, note: Note, sound: bool) {
     let Some(center) = center() else { return };
     let mut all = notes();
     let all = all.get_or_insert_default();
@@ -127,7 +127,9 @@ pub fn post(_app: &AppHandle, note: Note) {
     c.setTitle(&NSString::from_str(&note.title));
     c.setBody(&NSString::from_str(&note.body));
     c.setCategoryIdentifier(&NSString::from_str(&note.id));
-    c.setSound(Some(&UNNotificationSound::defaultSound()));
+    if sound {
+        c.setSound(Some(&UNNotificationSound::defaultSound()));
+    }
     let r = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&note.id), &c, None);
     center.addNotificationRequest_withCompletionHandler(&r, None);
 }

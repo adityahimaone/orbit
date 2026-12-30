@@ -1,6 +1,6 @@
 //! Asks GitHub once a day for a newer version of this app. See src/updates.rs.
 use super::*;
-use crate::say;
+use crate::{say, settings::Kind};
 
 pub const MODULE: Module = Module { id: "updates", scope: Scope::Runs, say, notes, ..super::MODULE };
 
@@ -12,13 +12,7 @@ fn notes(n: &Now, out: &mut Vec<Note>) {
     if let Some(v) = n.update {
         let title = say!(n.lang, "Orbit {v} is ready", "Orbit {v} siap", v = v);
         let body = say!(n.lang, "It downloads from GitHub and starts again.", "Diunduh dari GitHub, lalu dibuka lagi.");
-        out.push(Note {
-            id: format!("update:{v}"),
-            plain: title.clone(),
-            title,
-            body,
-            keys: vec![Key::new(say!(n.lang, "Install", "Pasang"), Look::Main, Press::Update)],
-            open: Press::Window("computer"),
-        });
+        let keys = vec![Key::new(say!(n.lang, "Install", "Pasang"), Look::Main, Press::Update)];
+        out.push(Note { body, keys, ..Note::new(Kind::App, format!("update:{v}"), title, Press::Window("computer")) });
     }
 }
