@@ -32,6 +32,7 @@ export default {
     data: {
       retention: {
         events: { label: 'Log kejadian', note: 'Sinkronisasi, perhatian, Telegram, dan perubahan DNS di halaman Log.', loosen: 'Entri yang lebih lama dari ini dihapus dalam semenit dan tidak bisa dikembalikan. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.' },
+        runs: { label: 'Output run agent', note: 'Log dan perubahan sebuah run yang disimpan Orbit. Waktu, biaya, dan hasil kerja di komputer tetap ada.', loosen: 'Output yang lebih lama dari ini dihapus dalam beberapa jam dan tidak bisa dikembalikan. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.' },
         calls: { label: 'Panggilan agent', note: 'Agent mana menjalankan tool apa, dan hasilnya. Input dan jawabannya tidak pernah disimpan.', loosen: 'Panggilan yang lebih lama dari ini dihapus dalam beberapa menit dan tidak bisa dikembalikan. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.' },
       },
     },
@@ -160,6 +161,7 @@ export default {
         allow: { label: 'Izinkan perintah', note: 'Menyetujui permintaan harness yang sedang jalan.' },
         approve: { label: 'Setujui perubahan', note: 'Menyimpan hasil perubahan sebuah run.' },
         push: { label: 'Push branch', note: 'Mengirim kode keluar dari komputermu.' },
+        ship: { label: 'Merge, apply, atau buka pull request', note: 'Menulis branch yang disetujui ke foldermu, atau mengirimnya keluar dari komputermu.' },
         discard: { label: 'Buang perubahan', note: 'Hasil kerja sebuah run dibuang.' },
         limits: { label: 'Ubah batas harness', note: 'Batas yang longgar membuat lebih banyak hal bisa jalan.' },
         instructions: { label: 'Tulis AGENTS.md', note: 'Dibaca oleh semua harness.' },

@@ -45,6 +45,9 @@ type Workspace struct {
 	Setup []string `json:"setup,omitempty"`
 	// Push lets an approved branch of a card be pushed to "origin".
 	Push bool `json:"push,omitempty"`
+	// Merge lets an approved branch be merged into what the folder has checked out, or applied
+	// to its files.
+	Merge bool `json:"merge,omitempty"`
 	// Ask lets Claude Code ask the owner in Orbit instead of being refused.
 	Ask bool `json:"ask,omitempty"`
 	// Office "local" allows a folder of office code. What the harness says and the lines it
@@ -190,6 +193,8 @@ type Event struct {
 	At   int64  `json:"at"`
 	Text string `json:"text,omitempty"`
 	Tool string `json:"tool,omitempty"`
+	// For started: the commit the card's branches started from.
+	Base string `json:"base,omitempty"`
 	// For ask and answered.
 	Ask string `json:"ask,omitempty"`
 	// For plan: the steps the harness gave itself.
@@ -254,6 +259,7 @@ type Runner struct {
 	dir   string
 	strip []string // variables a harness must not see
 
+	merging sync.Mutex // one merge or apply at a time
 	mu      sync.Mutex
 	runs    map[string]*run
 	queue   []string
@@ -316,7 +322,7 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "ask": w.Ask, "local": w.local(), "git": true})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "merge": w.Merge, "ask": w.Ask, "local": w.local(), "git": true})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -472,14 +478,15 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 	dir, t, isRepo := w.Path, tree{}, false
 	if s.Card != "" {
 		var err error
-		if t, isRepo, err = r.trees.open(ctx, w, s.Card, s.Base); err != nil {
+		r.sweep(ctx)
+		if t, isRepo, err = r.trees.open(ctx, w, s.Card, s.Base, s.ID); err != nil {
 			return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
 		}
 		if isRepo {
 			dir = t.work()
 		}
 	}
-	say(Event{Kind: "started", Text: t.Branch})
+	say(Event{Kind: "started", Text: t.Branch, Base: t.Base})
 	if isRepo && t.Unready {
 		if end, ok := r.setup(ctx, w, s.Card, t, say, beat); !ok {
 			return end
@@ -534,26 +541,48 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 		if err != nil {
 			say(Event{Kind: "note", Code: "no_diff", Text: cut(err.Error(), 500)})
 		}
-		for _, piece := range pieces(diff, chunk) {
+		for _, piece := range linePieces(diff, chunk) {
 			say(Event{Kind: "diff", Text: piece})
+		}
+		// What this run left stays, whatever the next one does.
+		if _, err := r.trees.snapshot(context.WithoutCancel(ctx), t, "refs/orbit/run/"+s.Card+"/"+s.ID, "orbit: end of run"); err != nil {
+			slog.Warn("could not keep the result of a run", "error", err)
 		}
 	}
 	return end
 }
 
+// sweep takes away worktrees that were left alone for long. A card in use is left be.
+func (r *Runner) sweep(ctx context.Context) {
+	r.trees.sweep(ctx, time.Now(), func(key string) (func(), bool) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.busy[key] {
+			return nil, false
+		}
+		r.busy[key] = true
+		return func() {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.busy[key] = false
+		}, true
+	})
+}
+
 // Verdict is what the owner says about the work of a card.
 type Verdict struct {
-	Action  string // approve, discard, push or open
+	Action  string // approve, approve-hunks, discard, push, open or peek
 	Title   string
 	Message string   // of the commit; Orbit's own when empty
 	Paths   []string // files to keep; all when nil
+	Hunks   []Pick   // files of which only some hunks are kept, with approve-hunks
 	Push    bool     // after an approval
 }
 
 // Review keeps, drops or pushes the work of a card, when the owner has looked at it.
 func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) (map[string]any, error) {
 	w, ok := r.workspace(workspace)
-	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek") {
+	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "approve-hunks" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek" && v.Action != "merge" && v.Action != "apply" && v.Action != "pr") {
 		return nil, &Error{Code: "not_shared"}
 	}
 	r.mu.Lock()
@@ -573,14 +602,28 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 	switch v.Action {
 	case "discard":
 		if t, ok := r.trees.load(w.ID, card); ok {
+			// Thrown away, and still in the repository for whoever did it by mistake.
+			if err := r.trees.leave(ctx, t, card); err != nil {
+				slog.Warn("could not keep what was thrown away", "error", err)
+			}
 			if err := r.trees.remove(ctx, w.ID, card, t); err != nil {
 				return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
 			}
-			_, _ = r.trees.git.run(ctx, t.Repo, "branch", "-D", t.Branch)
+			r.trees.drop(ctx, t.Repo, card)
 		}
 		return map[string]any{}, nil
 	case "push":
 		return r.push(ctx, w, card)
+	case "pr":
+		return r.pr(ctx, w, card, strings.TrimSpace(cut(strings.ReplaceAll(v.Title, "\n", " "), 200)))
+	case "merge", "apply":
+		// Two of them in one folder would write over each other.
+		r.merging.Lock()
+		defer r.merging.Unlock()
+		if v.Action == "merge" {
+			return r.merge(ctx, w, card)
+		}
+		return r.apply(ctx, w, card)
 	case "open":
 		return r.open(ctx, w, card)
 	case "peek":
@@ -593,7 +636,13 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 	if message == "" {
 		message = "orbit: " + strings.TrimSpace(cut(strings.ReplaceAll(v.Title, "\n", " "), 200))
 	}
-	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths)
+	if (v.Action == "approve-hunks") != (len(v.Hunks) > 0) {
+		return nil, &Error{Code: "not_shared"}
+	}
+	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths, v.Hunks...)
+	if errors.Is(err, errMoved) {
+		return nil, &Error{Code: "changes_moved"}
+	}
 	if err != nil {
 		if w.local() {
 			return nil, &Error{Code: "server_failed"}
@@ -666,6 +715,24 @@ func pieces(s string, size int) []string {
 		}
 		out = append(out, s[:n])
 		s = s[n:]
+	}
+	return out
+}
+
+// linePieces cuts after a line where it can, so that what reads a diff piece by piece sees whole lines.
+func linePieces(s string, size int) []string {
+	var out []string
+	for len(s) > size {
+		n := strings.LastIndexByte(s[:size], '\n') + 1
+		if n == 0 {
+			out = append(out, pieces(s[:size+1], size)[0])
+			s = s[len(out[len(out)-1]):]
+			continue
+		}
+		out, s = append(out, s[:n]), s[n:]
+	}
+	if s != "" {
+		out = append(out, s)
 	}
 	return out
 }

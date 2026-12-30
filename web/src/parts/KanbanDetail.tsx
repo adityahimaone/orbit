@@ -20,13 +20,15 @@ import { KanbanRun } from './KanbanRun'
 type Cards = KanbanView['cards']
 const KanbanT3 = lazy(async () => (await Promise.all([import('./KanbanT3'), t3Words()]))[0])
 const at = '/api/m/kanban/cards'
+/** The panel takes the whole width of the page, for reading changes. */
+const WIDE = 'orbit.kanban.wide'
 const column = (s?: string) => tx(`kanban.status.${s}`, s ?? '')
 const who = (actor: string) => (actor === 'owner' ? t('kanban.you') : actor === 'orbit' ? t('kanban.orbit') : actor === 'import' ? t('kanban.imported') : actor.replace(/^(agent|studio):/, ''))
 
 const happened = ({ kind, data }: Detail['events'][number]) =>
   tx(`kanban.event.${kind}`, kind, { title: data.title, from: column(data.from), to: column(data.to), fields: data.fields?.map((f) => tx(`kanban.field.${f}`, f)).join(', ') })
 
-const tabs = ['run', 'task', 'activity'] as const
+const tabs = ['overview', 'history', 'changes', 'checks', 'artifacts', 'workspace', 'activity'] as const
 type Tab = (typeof tabs)[number]
 type BodyProps = { card: Detail; cards: Cards; open: (id: string) => void; readOnly: boolean }
 /** Runs one write at a time, so a second press of Enter does not add the same thing twice. */
@@ -97,9 +99,10 @@ function Activity({ card: c }: { card: Detail }) {
   )
 }
 
-function Body({ card: c, cards, open, readOnly, move, edit, remove }: BodyProps & { move: (to: CardStatus) => void; edit: () => void; remove: () => void }) {
-  // The run is what a card for a harness is about; a card by hand is about its task.
-  const [tab, setTab] = useState<Tab>(c.mode === 'managed' || c.runs.length ? 'run' : 'task')
+function Body({ card: c, cards, open, readOnly, move, edit, remove, wide, setWide }: BodyProps & { move: (to: CardStatus) => void; edit: () => void; remove: () => void; wide: boolean; setWide: (on: boolean) => void }) {
+  // Opened where the card is: what waits for review is read in its changes, a run is followed
+  // in its history, and a card that never ran is about its task.
+  const [tab, setTab] = useState<Tab>(c.status === 'review' && c.runs.length ? 'changes' : c.runs.length || c.status === 'waiting_input' ? 'history' : 'overview')
   const parent = cards.find((x) => x.id === c.parent_id)
   const late = c.status !== 'done' && !!c.due && c.due <= today()
   const again = async () => {
@@ -111,6 +114,7 @@ function Body({ card: c, cards, open, readOnly, move, edit, remove }: BodyProps 
   return (
     <div className="kdetail">
       <div className="kbar">
+        <Button type="button" className="btn kwide" aria-pressed={wide} onClick={() => setWide(!wide)}>{t('kanban.wide')}</Button>
         <Picker label={t('kanban.moveTo')} hideLabel value={c.status} options={statuses.filter((s) => canMove(c.mode, c.status, s)).map((s) => [s, column(s)] as const)} onChange={(to) => { if (to !== c.status) move(to) }} />
         {!readOnly && <Button type="button" className="btn" onClick={edit}>{t('common.edit')}</Button>}
         <Menu>
@@ -132,8 +136,8 @@ function Body({ card: c, cards, open, readOnly, move, edit, remove }: BodyProps 
       )}
       <Segmented label={t('kanban.parts')} value={tab} options={tabs.map((x) => [x, `${t(`kanban.tab.${x}`)}${x === 'activity' && c.comments.length ? ` · ${c.comments.length}` : ''}`] as const)} onChange={setTab} />
       {/* The output of a run goes on being read while another part is looked at. */}
-      <div className="kpart" hidden={tab !== 'run'}><KanbanRun card={c} readOnly={readOnly} edit={edit} /></div>
-      {tab === 'task' && <div className="kpart"><Task card={c} cards={cards} open={open} readOnly={readOnly} /></div>}
+      <div className="kpart" hidden={tab === 'activity'}><KanbanRun card={c} readOnly={readOnly} edit={edit} view={tab === 'activity' ? 'history' : tab} /></div>
+      {tab === 'overview' && <div className="kpart"><Task card={c} cards={cards} open={open} readOnly={readOnly} /></div>}
       {tab === 'activity' && <div className="kpart"><Activity card={c} /></div>}
     </div>
   )
@@ -144,13 +148,15 @@ export function KanbanDetail({ id, cards, labels, open, move, readOnly, onClose 
   const q = useLive<Detail>(`${at}/${id}`)
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const [wide, setWideNow] = useState(() => localStorage.getItem(WIDE) === '1')
+  const setWide = (on: boolean) => { localStorage.setItem(WIDE, on ? '1' : ''); setWideNow(on) }
   const title = q.data?.title ?? cards.find((c) => c.id === id)?.title ?? t('nav.kanban')
   return (
-    <SidePanel title={title} className="kpanel" onClose={onClose}>
+    <SidePanel title={title} className={wide ? 'kpanel wide' : 'kpanel'} onClose={onClose}>
       <Load q={q}>
         {(c) => (
           <>
-            <Body key={c.id} card={c} cards={cards} open={open} move={(to) => move(c.id, to)} readOnly={readOnly} edit={() => setEditing(true)} remove={() => setRemoving(true)} />
+            <Body key={c.id} wide={wide} setWide={setWide} card={c} cards={cards} open={open} move={(to) => move(c.id, to)} readOnly={readOnly} edit={() => setEditing(true)} remove={() => setRemoving(true)} />
             {editing && <CardForm board={c.board_id} card={c} labels={labels} onClose={() => setEditing(false)} />}
             {removing && (
               <Confirm

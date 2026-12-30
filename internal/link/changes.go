@@ -122,6 +122,7 @@ func compareRuns(a, b *Runs) []Difference {
 		d.field("checks", slices.Equal(x.Checks, y.Checks), !within(y.Checks, x.Checks))
 		d.field("setup", slices.Equal(x.Setup, y.Setup), !within(y.Setup, x.Setup))
 		d.field("push", x.Push == y.Push, y.Push)
+		d.field("merge", x.Merge == y.Merge, y.Merge)
 		d.field("ask", x.Ask == y.Ask, y.Ask)
 		d.field("office", x.Office == y.Office, y.local())
 		d.field("herdr", x.Herdr == y.Herdr, y.Herdr)

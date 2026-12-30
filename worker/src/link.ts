@@ -17,13 +17,13 @@ import { flush, retry } from './run-queue.ts'
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
-export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; ask?: boolean; local?: boolean; git?: boolean }[] }
+export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; merge?: boolean; ask?: boolean; local?: boolean; git?: boolean }[] }
 export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
 export type Step = { text: string; state: string }
 export type Usage = { in: number; out: number; turns: number; cost: number }
-export type RunEvent = { ask?: string; steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
+export type RunEvent = { base?: string; ask?: string; steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
 export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; from?: string; model: string; effort: string; minutes?: number; turns?: number; budget?: number; files: { name: string; data: string }[] }
-export type Review = { workspace: string; card: string; action: 'approve' | 'discard' | 'push' | 'open'; title: string; message?: string; paths?: string[]; push?: boolean }
+export type Review = { workspace: string; card: string; action: 'approve' | 'discard' | 'push' | 'open' | 'peek' | 'merge' | 'apply' | 'pr'; title: string; message?: string; paths?: string[]; push?: boolean }
 
 /** The computer sends "ping" every 25 seconds. Longer silence than this means it is gone. */
 const SILENT = 70_000
@@ -66,7 +66,7 @@ export function runOffer(v: unknown): RunOffer | null {
   const workspaces: RunOffer['workspaces'] = []
   for (const w of o.workspaces) {
     if (typeof w?.id !== 'string' || !NAME.test(w.id) || !PERMISSIONS.includes(w.permission) || !Array.isArray(w.harness) || !w.harness.length || w.harness.length > 6 || !w.harness.every((h) => typeof h === 'string' && NAME.test(h)) || workspaces.some((x) => x.id === w.id)) return null
-    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}), ...(w.ask === true ? { ask: true } : {}), ...(w.local === true ? { local: true } : {}), ...(w.git === true ? { git: true } : {}) })
+    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}), ...(w.merge === true ? { merge: true } : {}), ...(w.ask === true ? { ask: true } : {}), ...(w.local === true ? { local: true } : {}), ...(w.git === true ? { git: true } : {}) })
   }
   return { parallel: o.parallel, workspaces }
 }
@@ -95,6 +95,7 @@ function event(v: any): RunEvent | null {
   if (typeof v.text === 'string') e.text = v.text.slice(0, 32 * 1024)
   if (typeof v.tool === 'string') e.tool = v.tool.slice(0, 100)
   if (typeof v.code === 'string') e.code = v.code.slice(0, 40)
+  if (typeof v.base === 'string' && /^[0-9a-f]{40,64}$/.test(v.base)) e.base = v.base
   if (v.ok === true) e.ok = true
   if (typeof v.ask === 'string' && /^a_[a-f0-9]{12}$/.test(v.ask)) e.ask = v.ask
   if (Array.isArray(v.steps)) e.steps = v.steps.filter((s: any) => typeof s?.text === 'string').slice(0, 30).map((s: any) => ({ text: s.text.slice(0, 310), state: ['in_progress', 'completed'].includes(s.state) ? s.state : 'pending' }))
@@ -117,6 +118,7 @@ export class LinkHub {
   private waiting = new Map<string, (a: Answer) => void>()
   /** Pages waiting for more output of a run. */
   private readers = new Map<string, Set<() => void>>()
+  private lanes = new Map<string, Promise<void>>()
   private watchSent = 0
   private terms: Terminals
   /** Requests of the desktop app in the running minute. */
@@ -241,9 +243,29 @@ export class LinkHub {
     await this.state.storage.delete([`n:${run}`, `p:${run}`])
   }
 
+  /**
+   * The messages of one run are stored one after another. The database answers in any order, and a
+   * message that overtook an earlier one used to make the earlier one look already stored.
+   */
+  private events(ws: WebSocket, m: Record<string, any>): Promise<void> {
+    if (typeof m.id !== 'string' || !RUN.test(m.id) || !Array.isArray(m.events) || !m.events.length) return Promise.resolve()
+    const id = m.id
+    const next = (this.lanes.get(id) ?? Promise.resolve()).then(async () => {
+      // An earlier message failed and closed the connection: the computer sends both again.
+      if (ws.readyState !== 1) return
+      try { await this.store(ws, m) } catch (e) {
+        try { ws.close(1011, 'try again') } catch { /* already gone */ }
+        throw e
+      }
+    })
+    const settled = next.catch(() => {})
+    this.lanes.set(id, settled)
+    void settled.then(() => { if (this.lanes.get(id) === settled) this.lanes.delete(id) })
+    return next
+  }
+
   /** Stores what a computer says about a run of its own, once, and confirms it. */
-  private async events(ws: WebSocket, m: Record<string, any>) {
-    if (typeof m.id !== 'string' || !RUN.test(m.id) || !Array.isArray(m.events) || !m.events.length) return
+  private async store(ws: WebSocket, m: Record<string, any>) {
     const list = (m.events as unknown[]).map(event)
     if (list.some((e) => !e)) return
     const all = list as RunEvent[]

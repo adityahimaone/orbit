@@ -377,7 +377,7 @@ func steps(v any) []Step {
 
 // about is the one line that says what a tool was used on.
 func about(input map[string]any) string {
-	for _, k := range []string{"command", "CommandLine", "file_path", "filePath", "AbsolutePath", "TargetFile", "path", "pattern", "url", "query", "description"} {
+	for _, k := range []string{"command", "CommandLine", "file_path", "filePath", "AbsolutePath", "TargetFile", "path", "Path", "pattern", "url", "query", "description"} {
 		if v, ok := input[k].(string); ok && v != "" {
 			return cut(v, 300)
 		}

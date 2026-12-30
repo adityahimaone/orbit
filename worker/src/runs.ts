@@ -1,5 +1,6 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
+import { keepRuns } from './events.ts'
 import { record } from './audit.ts'
 import { herdrSessions } from './herdr.ts'
 import { caps, refusal, saveLimits, type Limits } from './harness-limits.ts'
@@ -139,6 +140,26 @@ export async function computers(reg: Registry) {
   }))
 }
 
+/** The oldest runs whose kept output has not been looked at for removal yet. */
+const stale = async (reg: Registry) => {
+  const from = (await reg.db.prepare("SELECT value FROM meta WHERE key = 'runs_pruned'").first<{ value: number }>())?.value ?? 0
+  return (await reg.db.prepare('SELECT id, machine, card_id, state, created_at FROM runs WHERE created_at > ? AND created_at < ? ORDER BY created_at LIMIT 50')
+    .bind(from, reg.now() - (await reg.setting(keepRuns))).all<{ id: string; machine: string; card_id: string; state: string; created_at: number }>()).results
+}
+export const staleRuns = async (reg: Registry) => !!(await stale(reg)).length
+
+/** Drops the log and the changes of old runs, a few at a time. Their numbers stay, and so does the
+ *  work on the computer. A card that still waits for the owner keeps what it has to show. */
+export async function pruneRuns(reg: Registry) {
+  const old = await stale(reg)
+  if (!old.length) return
+  const { results } = await reg.db.prepare(`SELECT id FROM cards WHERE status IN ('review', 'waiting_input', 'in_progress') AND id IN (${old.map(() => '?').join(',')})`).bind(...old.map((r) => r.card_id)).all<{ id: string }>()
+  const held = new Set(results.map((c) => c.id))
+  const gone = old.filter((r) => !held.has(r.card_id) && r.state !== 'queued' && r.state !== 'running')
+  for (const [machine, runs] of Map.groupBy(gone, (r) => r.machine)) await tell(reg, machine, 'forget', { ids: runs.map((r) => r.id) })
+  await reg.db.prepare("INSERT INTO meta (key, value) VALUES ('runs_pruned', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(old.at(-1)!.created_at).run()
+}
+
 /** Stops what works on these cards and drops the kept output. For a card or board that goes. */
 export async function forgetRuns(reg: Registry, where: string, ...args: unknown[]) {
   const { results } = await reg.db.prepare(`SELECT r.id, r.machine, r.state FROM runs r WHERE ${where}`).bind(...args).all<{ id: string; machine: string; state: string }>()
@@ -254,6 +275,34 @@ export async function faces(reg: Registry, boardId: string) {
   return new Map(results.map(({ card_id, question, progress, ...r }) => [card_id, { ...r, question: question ? (JSON.parse(question) as Question) : null, progress: progressed(progress) }]))
 }
 
+/**
+ * Everything that waits for the owner, across the boards: permissions, questions, then reviews.
+ * It starts at the boards, so each column is read from its index and no table is scanned.
+ */
+export async function needs(reg: Registry) {
+  const { results } = await reg.db.prepare(`SELECT c.id, c.title, c.status, c.board_id, b.name AS board, b.emoji, COALESCE(r.workspace, '') AS workspace, COALESCE(r.harness, '') AS harness, COALESCE(m.name, r.machine, '') AS machine_name, COALESCE(r.ended_at, 0) AS ended_at, COALESCE(r.question, '') AS question, COALESCE(r.progress, '') AS progress
+    FROM boards b JOIN cards c ON c.board_id = b.id AND c.status IN ('waiting_input', 'review', 'in_progress') LEFT JOIN runs r ON r.card_id = c.id AND ${NEWEST} LEFT JOIN machines m ON m.id = r.machine
+    WHERE b.archived_at = 0 AND (c.status <> 'in_progress' OR instr(r.progress, '"asks":') > 0) ORDER BY ended_at LIMIT 100`)
+    .all<{ status: string; question: string; progress: string }>()
+  const rank = (s: string) => (s === 'in_progress' ? 0 : s === 'waiting_input' ? 1 : 2)
+  return { needs: results.sort((a, b) => rank(a.status) - rank(b.status)).map(({ question, progress, ...r }) => ({ ...r, question: question ? (JSON.parse(question) as Question).question : '', progress: progressed(progress) })) }
+}
+
+/**
+ * The runs of the last four weeks, and whatever still goes on, newest first. Both halves are read
+ * from an index on the runs, so the cost follows what is shown and not what was ever run.
+ */
+export async function timeline(reg: Registry) {
+  const columns = `r.id, r.card_id, c.board_id, b.name AS board, c.title, c.status, r.harness, r.state, r.created_at, r.started_at, r.ended_at, r.approved_at, r.pushed_at, r.progress
+    FROM runs r JOIN cards c ON c.id = r.card_id JOIN boards b ON b.id = c.board_id`
+  const [going, lately] = await reg.db.batch<Record<string, unknown> & { id: string; progress: string }>([
+    reg.db.prepare(`SELECT ${columns} WHERE r.state IN ${ACTIVE} AND b.archived_at = 0`),
+    reg.db.prepare(`SELECT ${columns} WHERE r.created_at >= ? AND b.archived_at = 0 ORDER BY r.created_at DESC LIMIT 200`).bind(reg.now() - 28 * 86_400),
+  ])
+  const runs = new Map([...going.results, ...lately.results].map((r) => [r.id, r]))
+  return { runs: [...runs.values()].map(({ progress, ...r }) => { const p = progressed(progress); return { ...r, done: p.done ?? 0, total: p.total ?? 0 } }) }
+}
+
 /** Every question that waits for the owner, oldest first. */
 export async function questions(reg: Registry) {
   const { results } = await reg.db.prepare(`${LISTED.replace('c.board_id,', 'c.board_id, c.interview, r.summary, r.ended_at, (SELECT COUNT(*) FROM runs a WHERE a.card_id = r.card_id AND a.question <> \'\') AS round,')} WHERE b.archived_at = 0 AND c.status = 'waiting_input' AND r.question <> '' AND ${NEWEST} ORDER BY r.ended_at LIMIT 50`)
@@ -297,24 +346,39 @@ async function open(reg: Registry, key: string) {
   await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action: 'open', title: '' })
 }
 
-type Kept = { branch?: string; commit?: string; pushed?: boolean; compare?: string; push_error?: string }
+type Kept = { branch?: string; commit?: string; pushed?: boolean; compare?: string; push_error?: string; into?: string }
 const PUSH_ERRORS = ['push_off', 'push_failed', 'no_remote']
 const GIT_ERRORS = ['machine_offline', 'no_answer', 'not_shared', 'fetch_failed', 'no_git', 'office_local', 'agents_unreadable', 'agents_too_long', 'agents_changed']
+
+const NEW_ACTIONS = ['approve-hunks', 'merge', 'apply', 'pr']
 
 async function onComputer(reg: Registry, machine: string, what: Record<string, unknown>) {
   const res = await link(reg, machine)?.fetch('https://link/review', { method: 'POST', body: JSON.stringify(what) })
   const a = res ? await res.json<{ type: string; code?: string; result?: Kept }>() : { type: 'error', code: 'machine_offline', result: undefined }
-  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : PUSH_ERRORS.includes(a.code ?? '') ? a.code! : 'review_failed')
+  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : a.code === 'not_shared' && NEW_ACTIONS.includes(what.action as string) ? 'link_outdated' : a.code === 'changes_moved' || SHIP_ERRORS.includes(a.code ?? '') || PUSH_ERRORS.includes(a.code ?? '') ? a.code! : 'review_failed')
   return a.result ?? {}
 }
 
 /** Only an address of GitHub is kept: it becomes a link on a page. */
-const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/sy\/[\w-]+\?expand=1$/.test(k.compare) ? k.compare : '')
+const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/(sy\/[\w-]+|orbit\/[\w-]+\/[\w-]+)\?expand=1$|^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(k.compare) ? k.compare : '')
 
 async function pushed(reg: Registry, key: string, run: string, k: Kept) {
   const compare = compareOf(k)
   await reg.db.prepare('UPDATE runs SET pushed_at = ?, compare = ? WHERE id = ?').bind(reg.now(), compare, run).run()
-  await addComment(reg, 'orbit', key, `Pushed to origin.${compare ? ` Open a pull request: ${compare}` : ''}`)
+  await addComment(reg, 'orbit', key, `Pushed to origin.${compare ? ` ${compare.includes('/pull/') ? 'Pull request' : 'Open a pull request'}: ${compare}` : ''}`)
+}
+
+const HUNK = /^-\d{1,9}(,\d{1,9})? \+\d{1,9}(,\d{1,9})?$/
+
+/** Files of which only some hunks are kept, each named by its line ranges, so that no code is sent. */
+function pickedHunks(v: unknown) {
+  if (v === undefined) return undefined
+  const one = (p: unknown): p is { path: string; keep: string[] } => {
+    const x = p as { path?: unknown; keep?: unknown } | null
+    return !!x && typeof x.path === 'string' && x.path.length <= 400 && Array.isArray(x.keep) && x.keep.length > 0 && x.keep.length <= 500 && x.keep.every((k) => typeof k === 'string' && HUNK.test(k))
+  }
+  if (!Array.isArray(v) || !v.length || v.length > 200 || !v.every(one)) throw new HttpError(400, 'invalid_input')
+  return v.map(({ path, keep }) => ({ path, keep }))
 }
 
 /** Commits, or throws away, the changes of a card on the computer that holds them. */
@@ -327,11 +391,17 @@ async function review(reg: Registry, key: string, action: 'approve' | 'discard',
   const message = string(b.message ?? '', 2000)
   if (b.paths !== undefined && (!Array.isArray(b.paths) || b.paths.length > 1000 || !b.paths.every((p) => typeof p === 'string' && p.length <= 400))) throw new HttpError(400, 'invalid_input')
   const paths = b.paths as string[] | undefined
+  const hunks = action === 'approve' ? pickedHunks(b.hunks) : undefined
   const r = await lastRun(reg, key, "branch <> ''")
   let kept: Kept = {}
   if (r && !r.approved_at) {
+    // Nothing is kept unseen: a list that is cut can not be approved, and files without their
+    // lines only when the owner named what to keep.
+    const seen = JSON.parse(r.progress || '{}') as Progress
+    if (action === 'approve' && (seen.cut || (seen.omitted && !paths))) throw new HttpError(409, 'changes_cut')
     await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}${b.push === true ? ' push' : ''}: ${c.title}`)
-    kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title, message, paths, push: action === 'approve' && b.push === true })
+    // An action of its own: an orbit-link that does not know it refuses, and does not keep the whole file.
+    kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action: hunks ? 'approve-hunks' : action, title: c.title, message, paths, hunks, push: action === 'approve' && b.push === true })
     await reg.db.prepare('UPDATE runs SET approved_at = ? WHERE id = ?').bind(reg.now(), r.id).run()
   }
   if (rollback) {
@@ -341,6 +411,22 @@ async function review(reg: Registry, key: string, action: 'approve' | 'discard',
   if (kept.commit) await addComment(reg, 'orbit', key, `Kept on branch ${String(kept.branch).slice(0, 100)}, commit ${String(kept.commit).slice(0, 12)}.`)
   if (r && kept.pushed) await pushed(reg, key, r.id, kept)
   return { push_error: PUSH_ERRORS.includes(kept.push_error ?? '') ? kept.push_error : undefined }
+}
+
+const SHIP_ERRORS = ['merge_off', 'merge_nothing', 'merge_detached', 'merge_dirty', 'merge_conflict', 'merge_checks', 'merge_moved', 'apply_conflict']
+
+/** Merges, applies or opens a pull request for the branch of a card that was approved. */
+async function ship(reg: Registry, key: string, action: 'merge' | 'apply' | 'pr') {
+  const c = await card(reg, key)
+  if (await busy(reg, key)) throw new HttpError(409, 'card_running')
+  const r = await lastRun(reg, key, 'approved_at > 0')
+  if (!r || c.status !== 'done') throw new HttpError(409, 'move_not_allowed')
+  await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}: ${c.title}`)
+  const kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title })
+  if (action === 'pr') return pushed(reg, key, r.id, kept)
+  const at = action === 'merge' ? '$.merged' : '$.applied'
+  await reg.db.prepare("UPDATE runs SET progress = json_set(CASE progress WHEN '' THEN '{}' ELSE progress END, ?, ?) WHERE id = ?").bind(at, reg.now(), r.id).run()
+  await addComment(reg, 'orbit', key, action === 'merge' ? `Merged into ${String(kept.into ?? '').slice(0, 100)}.` : 'Applied to the folder, not committed.')
 }
 
 /** Pushes the branch of a card that was kept before. */
@@ -409,6 +495,8 @@ export const runReads: Read[] = [
   { path: /^runs$/, run: (reg) => overview(reg) },
   { path: /^herdr$/, run: async (reg) => ({ machines: await herdrSessions(reg) }) },
   { path: /^questions$/, run: (reg) => questions(reg) },
+  { path: /^needs$/, run: (reg) => needs(reg) },
+  { path: /^timeline$/, run: (reg) => timeline(reg) },
   { path: /^workspaces$/, run: (reg) => workspaces(reg) },
   { path: /^skills$/, run: async (reg) => ({ skills: (await reg.db.prepare('SELECT name, description FROM skills WHERE enabled = 1 ORDER BY name').all()).results }) },
   { path: /^workspaces\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/branches$/, run: (reg, [machine, workspace]) => onWorkspace(reg, machine, workspace, { type: 'branches' }) },
@@ -452,6 +540,8 @@ export const runWrites: Write[] = [
   { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, lock: 'kanban.approve', fresh: true, run: async (reg, [key], req) => json({ ok: true, ...(await review(reg, key, 'approve', req.body ? await body(req, 256 * 1024) : {})) }) },
   // Sends code off the computer, so it needs the passkey.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/push$`), own: true, lock: 'kanban.push', fresh: true, run: async (reg, [key]) => { await push(reg, key); return json({ ok: true }) } },
+  // Writes into the owner's folder, or sends code off the computer.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/(merge|apply|pr)$`), own: true, lock: 'kanban.ship', fresh: true, run: async (reg, [key, action]) => { await ship(reg, key, action as 'merge' | 'apply' | 'pr'); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/discard$`), own: true, lock: 'kanban.discard', fresh: true, run: async (reg, [key]) => { await review(reg, key, 'discard'); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/reject$`), own: true, run: async (reg, [key], req) => { await reject(reg, key, await body(req, 16 * 1024)); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/files$`), own: true, run: async (reg, [key], req) => { await addFile(reg, key, await body(req, 1500 * 1024)); return json({ ok: true }) } },

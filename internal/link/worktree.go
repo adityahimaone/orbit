@@ -7,11 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -33,6 +36,10 @@ type tree struct {
 	// Unready: the folder's setup commands have not run through here yet. No harness has
 	// worked here while it is set.
 	Unready bool `json:"unready,omitempty"`
+	// Setup: the folder has setup commands, to run again in a worktree that came back.
+	Setup bool `json:"setup,omitempty"`
+	// Expired is the commit that holds the files of a worktree that was taken away.
+	Expired string `json:"expired,omitempty"`
 }
 
 // work is where the harness runs.
@@ -96,22 +103,48 @@ func (s trees) file(workspace, card string) string {
 	return filepath.Join(s.dir, workspace, card+".json")
 }
 
-func (s trees) load(workspace, card string) (tree, bool) {
+// read gives what is remembered about the worktree of a card.
+func (s trees) read(workspace, card string) (tree, bool) {
 	var t tree
 	b, err := os.ReadFile(s.file(workspace, card))
-	if err != nil || json.Unmarshal(b, &t) != nil {
+	return t, err == nil && json.Unmarshal(b, &t) == nil
+}
+
+// load gives the worktree of a card, and makes it again when it had expired.
+func (s trees) load(workspace, card string) (tree, bool) {
+	t, ok := s.read(workspace, card)
+	if !ok {
 		return t, false
+	}
+	if t.Expired != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		var err error
+		if t, err = s.restore(ctx, workspace, card, t); err != nil {
+			slog.Warn("could not bring a worktree back", "card", card, "error", err)
+			return t, false
+		}
 	}
 	st, err := os.Stat(t.Dir)
 	return t, err == nil && st.IsDir()
 }
 
 // open gives the worktree of a card, and makes it the first time from the branch named, or
-// else from what is checked out. isRepo is false for a folder
-// without git or without a first commit: the harness then works in the folder itself.
-func (s trees) open(ctx context.Context, w Workspace, card, base string) (t tree, isRepo bool, err error) {
+// else from what is checked out. With the id of a run, the run gets a branch of its own.
+// isRepo is false for a folder without git or without a first commit: the harness then works
+// in the folder itself.
+func (s trees) open(ctx context.Context, w Workspace, card, base string, run ...string) (t tree, isRepo bool, err error) {
 	if t, ok := s.load(w.ID, card); ok {
-		return t, true, t.mend()
+		if err := t.mend(); err != nil {
+			return t, true, err
+		}
+		t.Setup = len(w.Setup) > 0
+		if len(run) > 0 {
+			if err := s.next(ctx, w.ID, card, run[0], &t); err != nil {
+				return t, true, err
+			}
+		}
+		return t, true, s.save(w.ID, card, t)
 	}
 	found, err := s.git.run(ctx, w.Path, "rev-parse", "--show-toplevel", "--show-prefix")
 	if err != nil {
@@ -136,9 +169,16 @@ func (s trees) open(ctx context.Context, w Workspace, card, base string) (t tree
 	}
 	_, _ = s.git.run(ctx, t.Repo, "worktree", "prune")
 	_ = os.RemoveAll(t.Dir)
-	// A branch of this card that is left from before is gone on with.
-	args := []string{"worktree", "add", "-b", t.Branch, t.Dir, t.Base}
-	if _, err := s.git.run(ctx, t.Repo, "rev-parse", "--verify", "refs/heads/"+t.Branch); err == nil {
+	// What was approved on this card before is gone on with.
+	from, before := t.Base, s.kept(ctx, t.Repo, card)
+	if before != "" {
+		from = before
+	}
+	args := []string{"worktree", "add", "-b", t.Branch, t.Dir, from}
+	if len(run) > 0 {
+		t.Branch = runBranch(card, run[0])
+		args = []string{"worktree", "add", "-B", t.Branch, t.Dir, from}
+	} else if before == t.Branch {
 		args = []string{"worktree", "add", t.Dir, t.Branch}
 	}
 	if _, err := s.git.run(ctx, t.Repo, args...); err != nil {
@@ -149,7 +189,7 @@ func (s trees) open(ctx context.Context, w Workspace, card, base string) (t tree
 		return t, true, err
 	}
 	t.GitDir = strings.TrimSpace(gitDir)
-	t.Unready = len(w.Setup) > 0
+	t.Unready, t.Setup = len(w.Setup) > 0, len(w.Setup) > 0
 	return t, true, s.save(w.ID, card, t)
 }
 
@@ -177,20 +217,108 @@ func (s trees) stage(ctx context.Context, t tree) error {
 	return err
 }
 
+// The lines that say what a diff does not show. The pages and the veil read them.
+const (
+	diffCut     = "… the diff goes on, read it on the computer\n" // not every file is listed
+	diffOmitted = "orbit-omitted: "                               // lines added and removed of a file without its lines
+)
+
+const (
+	maxPatch   = maxDiff / 2 // of one file
+	maxPatches = 300         // files whose lines are read
+)
+
+// How a diff is asked for, the same for reading it and for keeping parts of it.
+var diffArgs = []string{"diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", "--src-prefix=a/", "--dst-prefix=b/"}
+
+type change struct {
+	path     string
+	add, del int
+	patch    string
+}
+
+// diff is every changed file, each with its lines when they fit. The list comes from the counts,
+// so one large file can not push another out of it.
 func (s trees) diff(ctx context.Context, t tree) (string, error) {
 	if err := s.stage(ctx, t); err != nil {
 		return "", err
 	}
-	out, err := s.git.in(ctx, t, "diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", t.Base)
-	if len(out) > maxDiff {
-		out = strings.ToValidUTF8(out[:maxDiff], "") + "\n… the diff goes on, read it on the computer\n"
+	args := slices.Clip(diffArgs)
+	stat, err := s.git.in(ctx, t, append(args, "--numstat", "-z", t.Base)...)
+	if err != nil {
+		return "", err
 	}
-	return out, err
+	records := strings.Split(stat, "\x00")
+	// The last one is empty, or a record that was cut off.
+	cut := len(stat) > maxDiff || records[len(records)-1] != ""
+	var files []change
+	for _, r := range records[:len(records)-1] {
+		f := strings.SplitN(r, "\t", 3)
+		if len(f) != 3 || strings.ContainsAny(f[2], "\n\r") {
+			cut = true
+			continue
+		}
+		add, _ := strconv.Atoi(f[0]) // "-" for a binary file
+		del, _ := strconv.Atoi(f[1])
+		files = append(files, change{path: f[2], add: add, del: del})
+	}
+	// Room for the name of every file first, then lines, smallest change first.
+	room := maxDiff
+	for _, f := range files {
+		room -= len(omitted(f))
+	}
+	order := make([]int, len(files))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return (files[a].add + files[a].del) - (files[b].add + files[b].del) })
+	for _, i := range order[:min(len(order), maxPatches)] {
+		patch, err := s.git.in(ctx, t, append(args, t.Base, "--", ":(literal)"+files[i].path)...)
+		if err != nil {
+			return "", err
+		}
+		patch = strings.ToValidUTF8(patch, "")
+		if more := len(patch) - len(omitted(files[i])); len(patch) <= maxPatch && more <= room {
+			files[i].patch = patch
+			room -= max(more, 0)
+		}
+	}
+	var out strings.Builder
+	for _, f := range files {
+		if f.patch == "" {
+			out.WriteString(omitted(f))
+		} else {
+			out.WriteString(f.patch)
+		}
+		if out.Len() > maxDiff {
+			cut = true
+			break
+		}
+	}
+	text := out.String()
+	if len(text) > maxDiff {
+		text = text[:strings.LastIndexByte(text[:maxDiff], '\n')+1]
+	}
+	if cut {
+		text += diffCut
+	}
+	return text, nil
+}
+
+func omitted(f change) string {
+	return fmt.Sprintf("diff --git a/%s b/%s\n%s%d %d\n", f.path, f.path, diffOmitted, f.add, f.del)
+}
+
+// leave keeps everything a card changed under a ref of its own, before files are dropped from it.
+func (s trees) leave(ctx context.Context, t tree, card string) error {
+	_, err := s.snapshot(ctx, t, fmt.Sprintf("refs/orbit/left/%s/%d", card, time.Now().UnixNano()), "orbit: before review")
+	return err
 }
 
 // keep commits what the harness changed to the branch of the card and removes the worktree.
-// With paths, only those files are kept: the others are put back to what they were.
-func (s trees) keep(ctx context.Context, workspace, card, message string, paths []string) (branch, commit string, err error) {
+// With paths, only those files are kept, and with picks only some hunks of a file: the rest is
+// put back to what it was.
+func (s trees) keep(ctx context.Context, workspace, card, message string, paths []string, picks ...Pick) (branch, commit string, err error) {
 	t, ok := s.load(workspace, card)
 	if !ok {
 		return "", "", nil
@@ -198,13 +326,32 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 	if err := s.stage(ctx, t); err != nil {
 		return "", "", err
 	}
-	if paths != nil {
+	if paths != nil || len(picks) > 0 {
+		// What is not kept stays in the repository, under a ref of its own.
+		if err := s.leave(ctx, t, card); err != nil {
+			return "", "", err
+		}
 		changed, err := s.git.in(ctx, t, "diff", "--cached", "--name-only", "-z", "--no-renames", "--ignore-submodules=all", t.Base)
 		if err != nil {
 			return "", "", err
 		}
-		for _, p := range strings.Split(changed, "\x00") {
-			if p == "" || slices.Contains(paths, p) {
+		if len(changed) > maxDiff {
+			return "", "", errors.New("too many files changed to keep only some of them")
+		}
+		names := strings.Split(changed, "\x00")
+		// Every pick is checked before the first file is touched.
+		for _, pick := range picks {
+			if !slices.Contains(names, pick.Path) || (paths != nil && !slices.Contains(paths, pick.Path)) {
+				return "", "", errMoved
+			}
+		}
+		for _, pick := range picks {
+			if err := s.pick(ctx, t, pick); err != nil {
+				return "", "", err
+			}
+		}
+		for _, p := range names {
+			if p == "" || paths == nil || slices.Contains(paths, p) {
 				continue
 			}
 			// ":(literal)" keeps a file name from being read as a pattern.
@@ -220,6 +367,9 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 	}
 	head, err := s.git.in(ctx, t, "rev-parse", "HEAD")
 	if err != nil {
+		return "", "", err
+	}
+	if _, err := s.git.run(ctx, t.Repo, "symbolic-ref", keptRef(card), "refs/heads/"+t.Branch); err != nil {
 		return "", "", err
 	}
 	return t.Branch, strings.TrimSpace(head), s.remove(ctx, workspace, card, t)

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { modules } from '../src/app.ts'
 import { LinkHub, runOffer } from '../src/link.ts'
+import { Registry } from '../src/registry.ts'
+import { pruneRuns, staleRuns } from '../src/runs.ts'
 import { harness } from './harness.ts'
 
 const K = '/api/m/kanban'
@@ -117,6 +120,62 @@ describe('runs', () => {
     expect((await read(c)).runs[0]).toMatchObject({ compare: '' })
     expect((await h.call('POST', `${K}/cards/${c}/push`)).data.error).toBe('move_not_allowed')
     expect((await h.call('POST', `${K}/cards/${c}/approve`, { paths: 'all' })).status).toBeGreaterThanOrEqual(400)
+  })
+
+  it('keeps single hunks by their ranges, and says when the computer can not', async () => {
+    const c = await card()
+    await finish((await start(c)).data.id as string)
+    await h.db.prepare("UPDATE runs SET branch = 'sy/x'").run()
+    const hunks = [{ path: 'a.go', keep: ['-1,4 +1,5'] }]
+    // Only ranges: no line of code travels with the choice.
+    expect((await h.call('POST', `${K}/cards/${c}/approve`, { hunks: [{ path: 'a.go', keep: ['-1,4 +1,5 @@ func secret()'] }] })).data.error).toBe('invalid_input')
+    const old = h.call('POST', `${K}/cards/${c}/approve`, { hunks })
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(1))
+    expect(sent('review')[0]).toMatchObject({ action: 'approve-hunks', hunks })
+    await say({ type: 'error', id: sent('review')[0].id, code: 'not_shared' })
+    expect((await old).data.error).toBe('link_outdated')
+    expect((await read(c)).status).toBe('review')
+  })
+
+  it('merges and opens a pull request only for an approved card', async () => {
+    const c = await card()
+    await finish((await start(c)).data.id as string)
+    await h.db.prepare("UPDATE runs SET branch = 'orbit/c_x/r_y'").run()
+    expect((await h.call('POST', `${K}/cards/${c}/merge`)).data.error).toBe('move_not_allowed')
+    const approve = h.call('POST', `${K}/cards/${c}/approve`, {})
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(1))
+    await say({ type: 'result', id: sent('review')[0].id, result: { branch: 'orbit/c_x/r_y', commit: 'abc' } })
+    await approve
+    const failed = h.call('POST', `${K}/cards/${c}/merge`)
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(2))
+    await say({ type: 'error', id: sent('review')[1].id, code: 'merge_checks' })
+    expect((await failed).data.error).toBe('merge_checks')
+    expect((await read(c)).runs[0].progress.merged).toBeUndefined()
+    const merged = h.call('POST', `${K}/cards/${c}/merge`)
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(3))
+    expect(sent('review')[2]).toMatchObject({ action: 'merge', card: c })
+    await say({ type: 'result', id: sent('review')[2].id, result: { merged: true, into: 'main' } })
+    expect((await merged).status).toBe(200)
+    expect((await read(c)).runs[0].progress.merged).toBeGreaterThan(0)
+    const pr = h.call('POST', `${K}/cards/${c}/pr`)
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(4))
+    await say({ type: 'result', id: sent('review')[3].id, result: { branch: 'orbit/c_x/r_y', pushed: true, compare: 'https://github.com/a/b/pull/7' } })
+    await pr
+    expect((await read(c)).runs[0].compare).toBe('https://github.com/a/b/pull/7')
+  })
+
+  it('drops old output of finished cards, and keeps that of cards that wait', async () => {
+    const done = await card(), waits = await card()
+    for (const c of [done, waits]) await finish((await start(c)).data.id as string)
+    await h.db.prepare("UPDATE cards SET status = 'done' WHERE id = ?").bind(done).run()
+    await h.db.prepare('UPDATE runs SET created_at = created_at - 100 * 86400').run()
+    const registry = new Registry(h.env, { now: () => h.clock.now, fetch: globalThis.fetch } as never, modules)
+    expect(await staleRuns(registry)).toBe(true)
+    await pruneRuns(registry)
+    expect(await staleRuns(registry)).toBe(false)
+    const log = async (c: string) => (await h.call('GET', `${K}/runs/${(await read(c)).runs[0].id}/log`)).data.events.length
+    expect(await log(done)).toBe(0)
+    expect(await log(waits)).toBeGreaterThan(0)
   })
 
   it('adds the skills of a card to its first run, keeps workspace defaults and lists files', async () => {
@@ -397,7 +456,59 @@ describe('runs', () => {
     await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'plan', steps: [{ text: 'a', state: 'completed' }, { text: 'b', state: 'pending' }] }, { seq: 3, kind: 'tool', tool: 'Edit', text: 'a.ts' }, { seq: 4, kind: 'ask', ask: 'a_0123456789ab', tool: 'Bash' }])
     expect(await face()).toMatchObject({ id, state: 'running', machine_name: 'Mac', progress: { done: 1, total: 2, now: 'Edit a.ts', asks: [{ id: 'a_0123456789ab', tool: 'Bash' }] } })
     await events(id, [{ seq: 5, kind: 'answered', ask: 'a_0123456789ab' }, { seq: 6, kind: 'check', ok: true }, { seq: 7, kind: 'diff', text: 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n-one\n+two and' }, { seq: 8, kind: 'diff', text: '+half\n+three\n' }, { seq: 9, kind: 'done', ok: true }])
-    expect((await face()).progress).toEqual({ done: 1, total: 2, tools: 1, passed: 1, files: 1, add: 2, del: 1 })
+    expect((await face()).progress).toEqual({ at: expect.any(Number), done: 1, total: 2, tools: 1, passed: 1, files: 1, paths: ['a.ts'], add: 2, del: 1 })
+  })
+
+  it('keeps every message of a run when the database answers them out of order', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started' }])
+    // The first look at the run takes longer than the next one, as D1 is free to do.
+    const db = h.env.DB
+    let slow = true
+    const late = (sql: string) => {
+      const st = db.prepare(sql)
+      if (!slow || !sql.startsWith('SELECT machine, state FROM runs')) return st
+      slow = false
+      return { bind: (...v: unknown[]) => ({ first: async () => { await new Promise((r) => setTimeout(r, 50)); return st.bind(...v).first() } }) } as unknown as D1PreparedStatement
+    }
+    hub = new LinkHub(state as unknown as DurableObjectState, { ...h.env, DB: { prepare: late, batch: db.batch.bind(db) } as unknown as D1Database })
+    await Promise.all([
+      events(id, [{ seq: 2, kind: 'diff', text: 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n-one\n' }]),
+      events(id, [{ seq: 3, kind: 'diff', text: '+two\n' }]),
+    ])
+    expect(slow).toBe(false)
+    const log = (await h.call('GET', `${K}/runs/${id}/log`)).data
+    expect(log.events.map((e: any) => e.seq)).toEqual([1, 2, 3])
+  })
+
+  it('does not let changes be approved unseen', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started', text: `sy/${c}` }, { seq: 2, kind: 'diff', text: 'diff --git a/big b/big\norbit-omitted: 900 2\n' }, { seq: 3, kind: 'done', ok: true }])
+    const face = (await h.call('GET', `${K}/boards/${board}`)).data.cards[0].run
+    expect(face.progress).toMatchObject({ files: 1, add: 900, del: 2, omitted: 1 })
+    // Without saying which files stay, the one nobody read would be kept.
+    expect((await h.call('POST', `${K}/cards/${c}/approve`, {})).data.error).toBe('changes_cut')
+  })
+
+  it('collects what waits for the owner across boards, permissions first', async () => {
+    const reviewed = await card({ title: 'Reviewed' })
+    await finish((await start(reviewed)).data.id as string)
+    const asking = await card({ title: 'Asking' })
+    const id = (await start(asking)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'ask', ask: 'a_0123456789ab', tool: 'Bash' }])
+    await card({ title: 'Idle' })
+    const { needs } = (await h.call('GET', `${K}/needs`)).data
+    expect(needs.map((n: any) => [n.title, n.status])).toEqual([['Asking', 'in_progress'], ['Reviewed', 'review']])
+  })
+
+  it('puts the runs of the last weeks on the timeline', async () => {
+    const c = await card({ title: 'Timed' })
+    const id = (await start(c)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started' }, { seq: 2, kind: 'plan', steps: [{ text: 'a', state: 'completed' }, { text: 'b', state: 'pending' }] }])
+    const { runs } = (await h.call('GET', `${K}/timeline`)).data
+    expect(runs).toMatchObject([{ id, card_id: c, title: 'Timed', state: 'running', done: 1, total: 2 }])
   })
 
   it('takes the session of the other harnesses from their answer', async () => {

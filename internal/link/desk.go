@@ -498,7 +498,7 @@ func (s trees) list() []Tree {
 	files, _ := filepath.Glob(filepath.Join(s.dir, "*", "c_*.json"))
 	for _, f := range files {
 		card, workspace := strings.TrimSuffix(filepath.Base(f), ".json"), filepath.Base(filepath.Dir(f))
-		if t, ok := s.load(workspace, card); ok && cardRe.MatchString(card) {
+		if t, ok := s.read(workspace, card); ok && t.Expired == "" && cardRe.MatchString(card) {
 			out = append(out, Tree{Card: card, Workspace: workspace, Branch: t.Branch, Dir: t.work()})
 		}
 	}

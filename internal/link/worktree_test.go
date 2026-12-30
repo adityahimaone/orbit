@@ -86,17 +86,22 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"W
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res["branch"] != "sy/"+card || out(t, dir, "log", "-1", "--format=%s", "sy/"+card) != "orbit: Add two" {
+	first := runBranch(card, "r_aaaaaaaaaaa")
+	if res["branch"] != first || out(t, dir, "log", "-1", "--format=%s", first) != "orbit: Add two" {
 		t.Fatalf("approved %+v", res)
 	}
-	if files := out(t, dir, "ls-tree", "-r", "--name-only", "sy/"+card); strings.Contains(files, "orbit-attachments") || !strings.Contains(files, "app/copied.txt") {
+	if out(t, dir, "show", "refs/orbit/run/"+card+"/r_aaaaaaaaaaa:app/main.txt") != "one\ntwo" {
+		t.Fatal("the result of the run is not kept")
+	}
+	if files := out(t, dir, "ls-tree", "-r", "--name-only", first); strings.Contains(files, "orbit-attachments") || !strings.Contains(files, "app/copied.txt") {
 		t.Fatalf("committed %q", files)
 	}
 	if strings.Count(out(t, dir, "worktree", "list"), "\n") != 0 {
 		t.Fatal("the worktree is still there")
 	}
 
-	// The next run of the card goes on from its branch, and can be thrown away.
+	// The next run of the card goes on from the approved branch, on a branch of its own, and can
+	// be thrown away without taking the approved one with it.
 	s.ID, s.Files = "r_bbbbbbbbbbb", nil
 	r.Start(s)
 	if d := diffOf(until(t, r, s.ID)); !strings.Contains(d, "+two") {
@@ -105,8 +110,8 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"W
 	if _, err := r.Review(context.Background(), "app", card, Verdict{Action: "discard"}); err != nil {
 		t.Fatal(err)
 	}
-	if out(t, dir, "branch", "--list", "sy/*") != "" {
-		t.Fatal("the branch is still there")
+	if got := out(t, dir, "branch", "--list", "--format=%(refname:short)", "orbit/*/*", "sy/*"); got != first {
+		t.Fatalf("branches left: %q", got)
 	}
 }
 
@@ -170,7 +175,8 @@ func TestKeepSomeAndPush(t *testing.T) {
 	if res["push_error"] != "push_off" || out(t, bare, "branch", "--list") != "" {
 		t.Fatalf("pushed without being allowed: %+v", res)
 	}
-	if files := out(t, dir, "ls-tree", "-r", "--name-only", "sy/"+card); files != "app/main.txt" || out(t, dir, "log", "-1", "--format=%s", "sy/"+card) != "Two lines" {
+	branch := runBranch(card, "r_aaaaaaaaaaa")
+	if files := out(t, dir, "ls-tree", "-r", "--name-only", branch); files != "app/main.txt" || out(t, dir, "log", "-1", "--format=%s", branch) != "Two lines" {
 		t.Fatalf("committed %q", files)
 	}
 	if _, err := r.Review(context.Background(), "app", card, Verdict{Action: "push"}); err == nil {
@@ -180,7 +186,7 @@ func TestKeepSomeAndPush(t *testing.T) {
 	if res, err = r.Review(context.Background(), "app", card, Verdict{Action: "push"}); err != nil || res["pushed"] != true {
 		t.Fatal(res, err)
 	}
-	if got := out(t, bare, "branch", "--list", "--format=%(refname:short)"); got != "sy/"+card {
+	if got := out(t, bare, "branch", "--list", "--format=%(refname:short)"); got != branch {
 		t.Fatalf("remote has %q", got)
 	}
 }
@@ -214,7 +220,7 @@ func TestOfficePush(t *testing.T) {
 			}
 			got := out(t, bare, "branch", "--list", "--format=%(refname:short)")
 			if c.want == "" {
-				if res["pushed"] != true || res["compare"] != "" || got != "sy/"+card {
+				if res["pushed"] != true || res["compare"] != "" || got != runBranch(card, "r_aaaaaaaaaaa") {
 					t.Fatal(res, got)
 				}
 			} else if res["push_error"] != c.want || got != "" {
@@ -439,5 +445,48 @@ func TestSetupRunsOnceInANewWorktree(t *testing.T) {
 	}
 	if again, _, _ := s.open(context.Background(), w, card, ""); again.Unready {
 		t.Fatal("it would run again")
+	}
+}
+
+// A worktree that was left alone is taken away, and comes back as it was.
+func TestWorktreeExpiresAndReturns(t *testing.T) {
+	dir := repo(t)
+	s := trees{dir: t.TempDir(), git: git{}}
+	ctx := context.Background()
+	w := Workspace{ID: "w", Path: dir, Setup: []string{"true"}}
+	tr, _, err := s.open(ctx, w, card, "", "r_aaaaaaaaaaa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(tr.Dir, "app", "new.txt"), []byte("new\n"), 0o600)
+	_ = os.Remove(filepath.Join(tr.Dir, "app", "main.txt"))
+	before, err := s.diff(ctx, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	free := func(string) (func(), bool) { return func() {}, true }
+	s.sweep(ctx, time.Now(), free)
+	if _, err := os.Stat(tr.Dir); err != nil {
+		t.Fatal("a fresh worktree was taken away")
+	}
+	s.sweep(ctx, time.Now().Add(treeKept+time.Hour), free)
+	if _, err := os.Stat(tr.Dir); err == nil {
+		t.Fatal("the old worktree is still there")
+	}
+	back, ok := s.load("w", card)
+	if !ok {
+		t.Fatal("it did not come back")
+	}
+	after, err := s.diff(ctx, back)
+	if err != nil || after != before || !back.Unready {
+		t.Fatalf("%v unready=%v\n%s\nwant\n%s", err, back.Unready, after, before)
+	}
+	// The next run works in the same folder, on a branch of its own.
+	again, _, err := s.open(ctx, w, card, "", "r_bbbbbbbbbbb")
+	if err != nil || again.Dir != tr.Dir || again.Branch != runBranch(card, "r_bbbbbbbbbbb") {
+		t.Fatal(again, err)
+	}
+	if got := out(t, tr.Dir, "symbolic-ref", "--short", "HEAD"); got != again.Branch {
+		t.Fatal(got)
 	}
 }

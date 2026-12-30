@@ -20,7 +20,7 @@ const KEYS = [
   'modules.apps.slow', 'modules.apps.memory', 'modules.apps.cpu', 'modules.apps.errors', 'modules.apps.slo', 'modules.apps.weekly', 'modules.devices.disk', 'modules.cloudflare.cert', 'modules.github.ignore', 'modules.renewal.monthly', 'modules.renewal.yearly',
   'modules.jev.calls', 'modules.jev.tokens', 'modules.jev.sure',
   'modules.today.start', 'modules.today.end', 'modules.today.minutes', 'modules.today.remind', 'modules.today.jev', 'modules.today.morning', 'modules.security.jev',
-  'agents.approvals.wait', 'agents.careful.length', 'data.retention.events', 'data.retention.calls',
+  'agents.approvals.wait', 'agents.careful.length', 'data.retention.events', 'data.retention.calls', 'data.retention.runs',
 ]
 const RETIRED: string[] = []
 
