@@ -95,7 +95,7 @@ const ok = () => json({ ok: true })
 /** `sync` reads the tools of a connection; `max` is how many connections there may be. */
 export const machineWrites = (sync: (reg: Registry, id: string) => Promise<void>, max: number): Write[] => [
   // Adding or switching on a computer opens a path to it, so both need a new passkey login.
-  { method: 'POST', path: /^machines$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^machines$/, own: true, lock: 'link.add', fresh: true, run: async (reg, _, req) => {
     const b = await body(req)
     const name = typeof b.name === 'string' ? b.name.trim() : ''
     const key = typeof b.key === 'string' ? b.key.trim() : ''
@@ -109,7 +109,7 @@ export const machineWrites = (sync: (reg: Registry, id: string) => Promise<void>
     await reg.db.prepare('INSERT INTO machines (id, name, public_key, created_at) VALUES (?,?,?,?)').bind(id, name, key, reg.now()).run()
     return json({ ok: true, id })
   } },
-  { method: 'POST', path: new RegExp(`^machines/${ID}/on$`), own: true, fresh: true, run: async (reg, [id]) => {
+  { method: 'POST', path: new RegExp(`^machines/${ID}/on$`), own: true, lock: 'link.on', fresh: true, run: async (reg, [id]) => {
     await one(reg, id)
     await reg.db.prepare('UPDATE machines SET enabled = 1 WHERE id = ?').bind(id).run()
     return ok()
@@ -121,7 +121,7 @@ export const machineWrites = (sync: (reg: Registry, id: string) => Promise<void>
     return ok()
   } },
   // The desktop app shows what is in Orbit without signing in, so allowing it needs the passkey. Taking it back does not.
-  { method: 'PUT', path: new RegExp(`^machines/${ID}/desk$`), own: true, fresh: true, run: async (reg, [id], req) => {
+  { method: 'PUT', path: new RegExp(`^machines/${ID}/desk$`), own: true, lock: 'link.desk', fresh: true, run: async (reg, [id], req) => {
     const { access } = await body(req)
     if (access !== 'read' && access !== 'write' && access !== 'words') throw new HttpError(400, 'invalid_input')
     await one(reg, id)

@@ -116,6 +116,6 @@ async function decide(reg: Registry, id: string, approve: boolean) {
 }
 
 export const approvalWrites: Write[] = [
-  { method: 'POST', path: /^approvals\/([\w-]{12})\/approve$/, own: true, fresh: async (reg, [id]) => !!(await risky(reg, id))?.dangerous, run: (reg, [id]) => decide(reg, id, true) },
+  { method: 'POST', path: /^approvals\/([\w-]{12})\/approve$/, own: true, lock: 'tools.approve', fresh: async (reg, [id]) => !!(await risky(reg, id))?.dangerous, run: (reg, [id]) => decide(reg, id, true) },
   { method: 'POST', path: /^approvals\/([\w-]{12})\/deny$/, own: true, run: (reg, [id]) => decide(reg, id, false) },
 ]

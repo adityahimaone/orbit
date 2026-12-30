@@ -11,6 +11,7 @@ import { demoMode, devMode, type Env, type Deps, realDeps } from './env.ts'
 import { keepEvents } from './events.ts'
 import { serveAgent } from './hub.ts'
 import { exportLog, facets, search } from './log.ts'
+import { FIXED, LOCKS, type LockId, locked, lockState, saveLockdown, saveOff } from './locks.ts'
 import { connectMachine } from './machines.ts'
 import { apps } from './modules/apps.ts'
 import { cloudflare } from './modules/cloudflare.ts'
@@ -93,6 +94,11 @@ async function fresh(c: Ctx) {
   if (!(await c.sessions.fresh(c.token))) throw new HttpError(403, 'reauth')
 }
 
+/** As `fresh`, for an action the owner can switch off. */
+async function gate(c: Ctx, lock: LockId) {
+  if (await locked(c.reg.db, lock)) await fresh(c)
+}
+
 /** Five wrong PINs, wherever they were typed, remove the PIN and end the session they came from. */
 async function checkPin(c: Ctx, pin: string, denied: string): Promise<Response | null> {
   const result = await verifyPin(c.reg.db, c.env.ORBIT_PIN_PEPPER!, pin)
@@ -130,7 +136,7 @@ async function proven(c: Ctx): Promise<Response | null> {
 
 /** Safer values are saved at once. A looser one needs a recent passkey login, so an open screen is not enough. */
 async function change(c: Ctx, changes: Change[]) {
-  if (changes.some(loosens)) await fresh(c)
+  if (changes.some(loosens)) await gate(c, 'core.settings')
   for (const x of changes) if (moved(x)) await c.audit('setting.change', describe(x))
   await c.sessions.settle()
   await c.reg.settings.save(changes)
@@ -235,7 +241,7 @@ const routes: Route[] = [
   // Stopping never waits for a passkey. Letting agents go on does.
   read('emergency', async (c) => ({ paused_at: await c.reg.paused() })),
   route('POST', 'emergency', async (c) => { await lockEverything(c.reg); return json({ ok: true }, 200, { 'Set-Cookie': cookie(c.secure, '', 0) }) }),
-  route('DELETE', 'emergency', async (c) => { await fresh(c); await letAgentsGoOn(c.reg); return ok() }),
+  route('DELETE', 'emergency', async (c) => { await gate(c, 'core.emergency'); await letAgentsGoOn(c.reg); return ok() }),
   route('POST', 'auth/lock', async (c) => { await c.audit('lock'); await c.sessions.lock(c.token); return ok() }),
 
   // Visible tabs poll this instead of holding a stream open: whether data changed, and when to lock.
@@ -284,6 +290,37 @@ const routes: Route[] = [
     // The kill switch also ends what is already open.
     if (id === 'devices' && !enabled) await closeTerminals(c.reg)
     await c.reg.setEnabled(id, enabled)
+    await c.reg.changed()
+    return ok()
+  }),
+
+  // Turning a lock on is free. Turning one off, or ending lockdown, needs the passkey.
+  read('locks', async (c) => ({ ...(await lockState(c.reg.db)), locks: LOCKS, fixed: FIXED })),
+  route('PUT', 'locks', async (c) => {
+    const { ids, on } = await body(c.req)
+    if (typeof on !== 'boolean' || !Array.isArray(ids) || !ids.length || !ids.every((id) => (LOCKS as readonly unknown[]).includes(id))) throw new HttpError(400, 'bad_request')
+    if (!on) await fresh(c)
+    const s = await lockState(c.reg.db)
+    if (!on && s.lockdown_at) throw new HttpError(409, 'lockdown')
+    const off = LOCKS.filter((id) => (ids.includes(id) ? !on : s.off.includes(id)))
+    const moved = LOCKS.filter((id) => off.includes(id) !== s.off.includes(id))
+    if (moved.length) {
+      await c.audit('lock.switch', `${on ? '+' : '-'} ${moved.join(' ')}`.slice(0, 300))
+      await saveOff(c.reg.db, off)
+      await c.reg.changed()
+    }
+    return ok()
+  }),
+  route('PUT', 'lockdown', async (c) => {
+    const { on } = await body(c.req)
+    if (typeof on !== 'boolean') throw new HttpError(400, 'bad_request')
+    if (!on) await fresh(c)
+    const s = await lockState(c.reg.db)
+    if (on === !!s.lockdown_at) return ok()
+    await c.audit(on ? 'lockdown.on' : 'lockdown.off')
+    await saveLockdown(c.reg.db, on ? c.reg.now() : 0)
+    // A shell that was opened without a passkey must not stay open.
+    if (on && s.off.includes('devices.terminal')) await closeTerminals(c.reg)
     await c.reg.changed()
     return ok()
   }),
@@ -365,9 +402,9 @@ const routes: Route[] = [
   }, { limited: true }),
   read('push', (c) => readPush(c.reg)),
   // A device that gets notifications sees titles without signing in, so adding one asks for the passkey.
-  route('POST', 'push/start', async (c) => { await fresh(c); return json(await startPush(c.reg)) }, { limited: true }),
+  route('POST', 'push/start', async (c) => { await gate(c, 'core.push'); return json(await startPush(c.reg)) }, { limited: true }),
   route('POST', 'push', async (c) => {
-    await fresh(c)
+    await gate(c, 'core.push')
     const input = await body(c.req)
     await c.audit('push.add')
     return json(await add(c.reg, input, c.req.headers.get('User-Agent') ?? ''))
@@ -428,8 +465,8 @@ async function moduleRoute(c: Ctx, id: string, rest: string): Promise<Response> 
   for (const w of module.writes!) {
     const match = w.method === c.req.method && w.path.exec(rest)
     if (!match) continue
-    if (typeof w.fresh === 'function' ? await w.fresh(c.reg, match.slice(1)) : w.fresh) await fresh(c)
-    const ended = w.confirm ? await proven(c) : null
+    if (typeof w.fresh === 'function' ? await w.fresh(c.reg, match.slice(1)) : w.fresh) await gate(c, w.lock!)
+    const ended = w.confirm && (await locked(c.reg.db, w.lock)) ? await proven(c) : null
     if (ended) return ended
     const res = await w.run(c.reg, match.slice(1), c.req)
     c.reg.forget()

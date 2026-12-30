@@ -306,7 +306,7 @@ const writes: Write[] = [
     return ok()
   } },
   // Says whether only the owner writes what this server returns. That makes agents less careful, so it asks for the passkey.
-  { method: 'PUT', path: new RegExp(`^connections/${ID}/outside$`), own: true, fresh: true, run: async (reg, [id], req) => {
+  { method: 'PUT', path: new RegExp(`^connections/${ID}/outside$`), own: true, lock: 'tools.outside', fresh: true, run: async (reg, [id], req) => {
     const { outside } = await body(req)
     if (typeof outside !== 'boolean') throw new HttpError(400, 'invalid_input')
     await record(reg.db, reg.now(), 'owner', 'tools.outside', `${id}: ${outside ? 'text of others' : 'own text only'}`)

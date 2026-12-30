@@ -210,7 +210,7 @@ async function scanNow(reg: Registry) {
 
 const writes: Write[] = [
   // Hiding a finding lowers what Orbit tells you, so an open screen is not enough.
-  { method: 'POST', path: new RegExp(`^findings/${FP}/mute$`), own: true, fresh: true, run: async (reg, [fp], req) => {
+  { method: 'POST', path: new RegExp(`^findings/${FP}/mute$`), own: true, lock: 'security.mute', fresh: true, run: async (reg, [fp], req) => {
     const b = await body(req)
     const reason = text(b.reason, 200)
     const days = Number(b.days)
@@ -265,14 +265,14 @@ const writes: Write[] = [
     return ok()
   } },
   // The token is shown once. Orbit keeps only its hash.
-  { method: 'POST', path: /^tripwires$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^tripwires$/, own: true, lock: 'security.tripwires', fresh: true, run: async (reg, _, req) => {
     const label = text((await body(req)).label, 80)
     const secret = token()
     const r = await reg.db.prepare('INSERT INTO sec_tripwires (token_hash, label, created_at) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM sec_tripwires) < 10').bind(sha256(secret), label, reg.now()).run()
     if (r.meta.changes !== 1) throw new HttpError(409, 'too_many')
     return json({ ok: true, token: secret })
   } },
-  { method: 'DELETE', path: /^tripwires\/([0-9a-f]{12})$/, own: true, fresh: true, run: async (reg, [id]) => {
+  { method: 'DELETE', path: /^tripwires\/([0-9a-f]{12})$/, own: true, lock: 'security.tripwires', fresh: true, run: async (reg, [id]) => {
     await reg.db.batch([
       reg.db.prepare("UPDATE sec_findings SET state = 'gone', resolved_at = ?1 WHERE check_id = 'tripwire' AND location = (SELECT label FROM sec_tripwires WHERE substr(token_hash, 1, 12) = ?2)").bind(reg.now(), id),
       reg.db.prepare('DELETE FROM sec_tripwires WHERE substr(token_hash, 1, 12) = ?').bind(id),

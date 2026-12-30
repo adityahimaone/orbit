@@ -157,7 +157,7 @@ function watch(v: unknown) {
 
 const writes: Write[] = [
   // A watch keeps opening a page with that profile's logins, so it asks for a recent passkey.
-  { method: 'PUT', path: new RegExp(`^connections/${ID}/watches$`), fresh: true, run: async (reg, [id], req) => {
+  { method: 'PUT', path: new RegExp(`^connections/${ID}/watches$`), lock: 'browser.watches', fresh: true, run: async (reg, [id], req) => {
     const w = watch((await body(req)).watch)
     await record(reg.db, reg.now(), 'owner', 'browser.watch_save', `${id}/${w.id}: ${w.profile}, ${new URL(w.url).hostname}, every ${w.every_minutes} min`)
     await call(reg, id, 'watchSave', { watch: w })
@@ -178,26 +178,26 @@ const writes: Write[] = [
     return json({ ok: true })
   } },
   // A flow clicks and types with the profile's logins, without anyone deciding each step.
-  { method: 'POST', path: new RegExp(`^connections/${ID}/flows/${ID}/run$`), fresh: true, run: async (reg, [id, f]) => {
+  { method: 'POST', path: new RegExp(`^connections/${ID}/flows/${ID}/run$`), lock: 'browser.flow_run', fresh: true, run: async (reg, [id, f]) => {
     if (await reg.paused()) throw new HttpError(409, 'agents_paused')
     await record(reg.db, reg.now(), 'owner', 'browser.flow_run', `${id}/${f}`)
     const out = await call(reg, id, 'run', { flow: f })
     if (out.error) throw new HttpError(409, 'browser_flow_stopped')
     return json({ ok: true })
   } },
-  { method: 'DELETE', path: new RegExp(`^connections/${ID}/flows/${ID}$`), fresh: true, run: async (reg, [id, f]) => {
+  { method: 'DELETE', path: new RegExp(`^connections/${ID}/flows/${ID}$`), lock: 'browser.flow_delete', fresh: true, run: async (reg, [id, f]) => {
     await record(reg.db, reg.now(), 'owner', 'browser.flow_delete', `${id}/${f}`)
     await call(reg, id, 'flowRemove', { flow: f })
     return json({ ok: true })
   } },
   // What an agent may reach and sign in to is decided here, so it asks for a recent passkey.
-  { method: 'PUT', path: new RegExp(`^connections/${ID}/profiles$`), fresh: true, run: async (reg, [id], req) => {
+  { method: 'PUT', path: new RegExp(`^connections/${ID}/profiles$`), lock: 'browser.profiles', fresh: true, run: async (reg, [id], req) => {
     const p = profile((await body(req, 32 * 1024)).profile)
     await record(reg.db, reg.now(), 'owner', 'browser.profile', `${id}/${p.id}: ${p.level}, ${p.route}, ${p.domains.join(' ') || 'any site'}`)
     await call(reg, id, 'save', { profile: p })
     return json({ ok: true })
   } },
-  { method: 'DELETE', path: new RegExp(`^connections/${ID}/profiles/${ID}$`), fresh: true, run: async (reg, [id, p]) => {
+  { method: 'DELETE', path: new RegExp(`^connections/${ID}/profiles/${ID}$`), lock: 'browser.profiles', fresh: true, run: async (reg, [id, p]) => {
     await record(reg.db, reg.now(), 'owner', 'browser.profile_delete', `${id}/${p}`)
     await call(reg, id, 'remove', { profile: p })
     return json({ ok: true })
@@ -208,7 +208,7 @@ const writes: Write[] = [
     return json({ ok: true, id: str((await call(reg, id, 'open', { profile: p })).session, 40) })
   } },
   // The live view can do anything the profile can, so its address needs a recent passkey.
-  { method: 'POST', path: new RegExp(`^connections/${ID}/sessions/${ID}/live$`), fresh: true, own: true, run: async (reg, [id, s]) => {
+  { method: 'POST', path: new RegExp(`^connections/${ID}/sessions/${ID}/live$`), lock: 'browser.live', fresh: true, own: true, run: async (reg, [id, s]) => {
     await record(reg.db, reg.now(), 'owner', 'browser.watch', `${id}/${s}`)
     const url = str((await call(reg, id, 'live', { session: s })).url, 600)
     if (!/^https?:\/\//.test(url)) throw new HttpError(502, 'browser_unclear')

@@ -8,7 +8,7 @@ import type { SettingsGroup } from '../nav'
 /** `also`: smaller pages whose settings are shown on this one. */
 export type Page = { id: string; label: Key; lead: Key; panel?: ComponentType<PageProps>; also?: string[] }
 
-type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'sessions' | 'emergency' | 'telegram' | 'push' | 'send' | 'quiet' | 'bell' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
+type PageId = 'language' | 'appearance' | 'lock' | 'pin' | 'passkeys' | 'locks' | 'sessions' | 'emergency' | 'telegram' | 'push' | 'send' | 'quiet' | 'bell' | 'switches' | 'approvals' | 'careful' | 'tokens' | 'sources' | 'integrations' | 'retention'
 const page = (id: PageId, load?: () => Promise<ComponentType<PageProps>>): Page =>
   ({ id, label: `settings.pages.${id}.label`, lead: `settings.pages.${id}.lead`, panel: load && lazy(async () => ({ default: await load() })) })
 
@@ -25,6 +25,7 @@ export const groups: Record<SettingsGroup, Page[]> = {
     page('lock', () => import('./security').then((m) => m.Lock)),
     page('pin', () => import('./security').then((m) => m.Pin)),
     page('passkeys', () => import('./security').then((m) => m.Passkeys)),
+    page('locks', () => import('./locks').then((m) => m.Locks)),
     page('sessions', () => import('./security').then((m) => m.Sessions)),
     page('emergency', () => import('./emergency').then((m) => m.Emergency)),
   ],

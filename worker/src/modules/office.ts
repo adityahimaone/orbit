@@ -93,7 +93,7 @@ const writes: Write[] = [
     return ok(reg)
   } },
   // Letting words of the office out needs a new passkey login. Taking that back does not.
-  { method: 'PUT', path: /^companies\/(\d+)\/plugins\/([a-z]+)\/content$/, fresh: true, run: async (reg, [id, kind]) => {
+  { method: 'PUT', path: /^companies\/(\d+)\/plugins\/([a-z]+)\/content$/, lock: 'office.content', fresh: true, run: async (reg, [id, kind]) => {
     await change(reg, id, kind, 'office.content_on')
     await reg.db.prepare('UPDATE office_plugins SET content_at = ? WHERE company = ? AND kind = ? AND content_at = 0').bind(reg.now(), id, kind).run()
     return ok(reg)
@@ -109,7 +109,7 @@ const writes: Write[] = [
     return ok(reg)
   } },
   // The code becomes a token on the computer that runs the command, so making one needs a new passkey login.
-  { method: 'POST', path: /^companies\/(\d+)\/code$/, fresh: true, run: async (reg, [id]) => {
+  { method: 'POST', path: /^companies\/(\d+)\/code$/, lock: 'office.code', fresh: true, run: async (reg, [id]) => {
     await found(reg, id)
     const code = Array.from({ length: 12 }, () => LETTERS[randomInt(LETTERS.length)]).join('')
     const expires_at = reg.now() + CODE_LASTS

@@ -14,6 +14,8 @@ import FindFolders from './FindFolders'
 import { LinkForms } from './LinkForms'
 import LinkSetup from './LinkSetup'
 
+import { useLocked } from '../locks'
+
 const StepUp = lazy(() => import('./StepUp'))
 
 type Computer = KanbanComputers['machines'][number]
@@ -51,7 +53,8 @@ export default function LinkEditor({ computer }: { computer: Computer }) {
   const dirty = !!file && draft !== file.text
   const shown = forms ? view : 'json'
 
-  const open = async (proof: Proof) => {
+  const locked = useLocked('link.config')
+  const open = async (proof?: Proof) => {
     setAsking(false)
     let next: LinkOpened | null = null
     if (!(await act(async () => { next = await api<LinkOpened>(`${base}/open`, 'POST', { proof }) }, t('link.opened'))) || !next) return
@@ -61,13 +64,15 @@ export default function LinkEditor({ computer }: { computer: Computer }) {
     setProblem('')
   }
 
+  const ask = () => { if (locked) setAsking(true); else void open() }
+
   /** What to do about an answer that means "start over": the text stays, the file is read again. */
   const failed = (e: unknown) => {
     setReview(null)
     const code = e instanceof ApiError ? e.code : ''
     if (code === 'config_expired' || code === 'config_changed') {
       setProblem(t(code === 'config_changed' ? 'link.changedThere' : 'link.again'))
-      setAsking(true)
+      ask()
     } else if (e instanceof Error && e.name === 'NotAllowedError') toast.info(t('gate.cancelled'))
     else setProblem((e as Error).message)
   }
@@ -114,7 +119,7 @@ export default function LinkEditor({ computer }: { computer: Computer }) {
       {!file && (
         <Card title={t('link.open')} note={t('link.openNote')} actions={<Status s={computer.online ? 'ok' : 'unknown'} label={t(computer.online ? 'kanban.machines.online' : 'kanban.machines.offline')} />}>
           <div className="pad">
-            {computer.online ? <Button type="button" className="primary" onClick={() => setAsking(true)}>{t('link.open')}</Button> : <p>{t('link.off.offline')}</p>}
+            {computer.online ? <Button type="button" className="primary" onClick={ask}>{t('link.open')}</Button> : <p>{t('link.off.offline')}</p>}
           </div>
         </Card>
       )}

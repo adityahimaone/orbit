@@ -69,7 +69,7 @@ async function chosen(reg: Registry, s: { url: string; token: string }, id: unkn
 }
 
 export const studioWrites: Write[] = [
-  { method: 'POST', path: /^studio\/preview$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^studio\/preview$/, own: true, lock: 'tools.studio', fresh: true, run: async (reg, _, req) => {
     const s = await source(req)
     const all = await boardsOf(reg, s)
     const boards = []
@@ -81,7 +81,7 @@ export const studioWrites: Write[] = [
     }
     return json({ boards, office: all.length - boards.length })
   } },
-  { method: 'POST', path: /^studio\/import$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^studio\/import$/, own: true, lock: 'tools.studio', fresh: true, run: async (reg, _, req) => {
     const s = await source(req)
     const { board, tasks: found } = await chosen(reg, s, s.b.board)
     const tasks = found.sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0)).slice(0, 2000)
@@ -115,7 +115,7 @@ export const studioWrites: Write[] = [
     return json({ board: key, added, total: tasks.length, needs: needs.length })
   } },
   // `from` counts tasks. The answer says where to go on, until it says null.
-  { method: 'POST', path: /^studio\/comments$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^studio\/comments$/, own: true, lock: 'tools.studio', fresh: true, run: async (reg, _, req) => {
     const s = await source(req)
     const from = Number.isInteger(s.b.from) && (s.b.from as number) >= 0 ? (s.b.from as number) : 0
     const { tasks: found } = await chosen(reg, s, s.b.board)

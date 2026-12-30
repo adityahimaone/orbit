@@ -682,7 +682,7 @@ const writes: Write[] = [
   } },
   { method: 'POST', path: /^jev$/, own: true, run: (reg) => ask(reg) },
   // Reading a calendar is a new permission, so it asks for the passkey. Adds to the unified calendar.
-  { method: 'POST', path: /^calendar$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^calendar$/, own: true, lock: 'today.calendar', fresh: true, run: async (reg, _, req) => {
     const { connection, color } = await body(req)
     const c = typeof connection === 'string' ? await reg.db.prepare('SELECT id, url FROM connections WHERE id = ?').bind(connection).first<{ id: string; url: string }>() : null
     if (!c || appOf(c.url)?.id !== 'google-calendar') throw bad()

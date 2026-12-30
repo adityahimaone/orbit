@@ -119,7 +119,7 @@ export async function closeTerminals(reg: Registry) {
 }
 
 export const terminalWrites: Write[] = [
-  { method: 'POST', path: /^terminal\/([^/]+)\/([^/]+)$/, confirm: true, run: async (reg, [machine, target]) => {
+  { method: 'POST', path: /^terminal\/([^/]+)\/([^/]+)$/, lock: 'devices.terminal', confirm: true, run: async (reg, [machine, target]) => {
     if (!(await terminalTargets(reg)).some((t) => t.machine === machine && t.id === target)) throw new HttpError(404, 'not_found')
     const link = stub(reg, machine)
     if (!link) throw new HttpError(409, 'machine_offline')
