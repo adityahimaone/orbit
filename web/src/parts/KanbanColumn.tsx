@@ -12,6 +12,7 @@ import { TextField } from '../ui/form'
 import { Icon } from '../ui/icons'
 import { Tip } from '../ui/tooltip'
 import { HarnessDot } from './HarnessTag'
+import type { BoardSession } from './Herdr'
 import { Clock } from './KanbanClock'
 
 export type Card = KanbanView['cards'][number]
@@ -110,6 +111,23 @@ function Face({ card: c, all, clash, open, answer }: { card: Card; all: Map<stri
   )
 }
 
+/** A session started by hand in Herdr. It is no card: it can not be moved or changed. */
+function Session({ session: s, open }: { session: BoardSession; open: () => void }) {
+  const files = s.files.length + s.more
+  return (
+    <li className={`kcard kherdr${s.state === 'blocked' ? ' you' : ''}`}>
+      <p className="ktop mono"><span className="where">{`${s.folder} · ${s.name}`}</span><span className="kchip">{t('kanban.herdr.tag')}</span></p>
+      <Button type="button" className="ktitle" onClick={open}>{s.branch || s.folder}</Button>
+      <p className="kwith"><HarnessDot id="claude" /><span>{harnessName('claude')}</span><span className="m">{s.id}</span></p>
+      <p className={`kstate${s.state === 'blocked' ? ' warn' : ''}`}>
+        {s.state === 'blocked' ? <Icon name="alert" size={14} /> : <i className="working" aria-hidden="true" />}
+        <span>{tx(`kanban.herdr.state.${s.state}`, s.state)}{s.kind && ` · ${tx(`kanban.herdr.kind.${s.kind}`, s.kind)}`}</span>
+      </p>
+      <p className="m">{s.no_diff ? t('kanban.herdr.noDiff') : t('kanban.herdr.files', { count: files })}</p>
+    </li>
+  )
+}
+
 function QuickAdd({ board, status, onClose }: { board: string; status: CardStatus; onClose: () => void }) {
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -135,14 +153,17 @@ type Props = {
   /** The card being dragged, and whether it may be dropped here. */
   dragged: string | null; accepts: boolean
   onDrag: (id: string | null) => void; onDrop: (before: string | null) => void; open: (id: string) => void; answer: (id: string) => void
+  sessions: BoardSession[]; openSession: () => void
 }
 
-export function KanbanColumn({ board, group, cards, all, readOnly, dragged, accepts, onDrag, onDrop, open, answer }: Props) {
+export function KanbanColumn({ board, group, cards, all, readOnly, dragged, accepts, onDrag, onDrop, open, answer, sessions, openSession }: Props) {
   const status = group.id
   const [adding, setAdding] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const [choice, setChoice] = useState<'folded' | 'opened' | null>(() => (listed(FOLDED).includes(status) ? 'folded' : listed(OPENED).includes(status) ? 'opened' : null))
-  const folded = !adding && (choice ? choice === 'folded' : !cards.length && !MAIN.includes(status))
+  const count = cards.length + sessions.length
+  // A session that waits for the owner is not hidden by a column folded by itself.
+  const folded = !adding && (choice ? choice === 'folded' : !count && !MAIN.includes(status))
   const fold = () => {
     const next = folded ? 'opened' : 'folded'
     for (const [key, on] of [[FOLDED, next === 'folded'], [OPENED, next === 'opened']] as const) localStorage.setItem(key, [...listed(key).filter((s) => s !== status), ...(on ? [status] : [])].join(' '))
@@ -173,19 +194,20 @@ export function KanbanColumn({ board, group, cards, all, readOnly, dragged, acce
       onDrop={(e) => { if (!accepts) return; e.preventDefault(); setSpot(undefined); onDrop(spot ?? null) }}
     >
       {folded ? (
-        <Button type="button" className="krail" aria-expanded={false} aria-label={`${t('kanban.unfold', { column: name })} (${cards.length})`} onClick={fold}>
-          <span className="count num">{cards.length}</span><h2>{name}</h2>
+        <Button type="button" className="krail" aria-expanded={false} aria-label={`${t('kanban.unfold', { column: name })} (${count})`} onClick={fold}>
+          <span className="count num">{count}</span><h2>{name}</h2>
         </Button>
       ) : (
         <header>
-          <h2>{name}</h2><span className="count num">{cards.length}</span>
+          <h2>{name}</h2><span className="count num">{count}</span>
           <Tip text={t('kanban.fold', { column: name })}><Button type="button" className="icon fold" aria-expanded aria-label={t('kanban.fold', { column: name })} onClick={fold}><Icon name="left" size={14} /></Button></Tip>
           {!readOnly && startable.includes(group.drop) && <Button type="button" className="icon" aria-expanded={adding} aria-label={t('kanban.addTo', { column: name })} onClick={() => setAdding(!adding)}><Icon name={adding ? 'x' : 'plus'} size={16} /></Button>}
         </header>
       )}
       {adding && <QuickAdd board={board} status={group.drop} onClose={() => setAdding(false)} />}
-      {!folded && !cards.length && !adding && <p className="m empty-column">{t(`kanban.emptyColumn.${group.drop}`)}</p>}
+      {!folded && !count && !adding && <p className="m empty-column">{t(`kanban.emptyColumn.${group.drop}`)}</p>}
       <ul hidden={folded}>
+        {sessions.map((s) => <Session key={`${s.machine}/${s.id}`} session={s} open={openSession} />)}
         {cards.slice(0, shown).map((c, i) => (
           <li
             key={c.id} draggable={!readOnly} className={`kcard${needsYou(c) ? ' you' : c.status === 'in_progress' && c.run?.state === 'running' ? ' live' : ''}${dragged === c.id ? ' held' : ''}${target === c.id ? ' before' : ''}`}

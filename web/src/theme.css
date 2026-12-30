@@ -1088,6 +1088,10 @@ a.btn.small{min-height:32px;padding:0 10px;font-size:13px}
 .kcard{position:relative;display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:var(--s0);border-radius:10px;box-shadow:var(--edge);cursor:pointer;overflow-wrap:anywhere;transition:box-shadow .15s var(--out)}
 .kcard p{margin:0}
 .kcard.held{opacity:.4}
+/* A Herdr session is no card: the dashed edge says it can not be moved. */
+.kcard.kherdr{cursor:default;border:1px dashed var(--line);box-shadow:none}
+.kcard.kherdr.you{box-shadow:inset 3px 0 0 var(--wrn)}
+.kherdr .working{align-self:center}
 .kcard.you{box-shadow:var(--edge),inset 3px 0 0 var(--wrn)}
 .kcard.live{box-shadow:var(--edge),inset 3px 0 0 var(--act2)}
 .kcard.before::before{content:'';position:absolute;inset:-6px 0 auto;height:3px;border-radius:3px;background:var(--act2)}
