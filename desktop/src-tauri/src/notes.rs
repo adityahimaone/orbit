@@ -196,7 +196,8 @@ pub fn sample(lang: Lang, at: i64) -> Note {
         Key::new(say!(lang, "Dismiss", "Tutup"), Look::Plain, Press::Nothing),
     ];
     let body = say!(lang, "This is a test", "Ini percobaan");
-    Note { body, keys, at: Some(at + 600), until: Some(at + 20), ..Note::new(Kind::Meeting, format!("test:{at}"), title, Press::Nothing) }
+    let plain = say!(lang, "A meeting starts soon", "Rapat segera mulai");
+    Note { title, body, keys, at: Some(at + 600), until: Some(at + 20), ..Note::new(Kind::Meeting, format!("test:{at}"), plain, Press::Nothing) }
 }
 
 #[cfg(test)]

@@ -127,8 +127,11 @@ pub fn gone(app: &AppHandle, core: &Core, id: u64) {
 
 /// Shows one made-up card, whatever the settings say.
 pub fn test(app: &AppHandle, core: &Core) {
-    let lang = core.state().settings.lang;
-    add(core, crate::notes::sample(lang, clock()));
+    let note = {
+        let s = core.state();
+        modules::dress(&s.settings, s.hidden, crate::notes::sample(s.settings.lang, clock()))
+    };
+    add(core, note);
     sync(app);
 }
 
