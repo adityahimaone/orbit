@@ -3,7 +3,7 @@
 import { record } from '../audit.ts'
 import type { Item, Module, Read, Registry, Write } from '../registry.ts'
 import { body, HttpError, json, token } from '../util.ts'
-import { busy, faces, forgetRuns, keepRuns, pruneRuns, staleRuns, type Run, runReads, runWrites, shownRun } from '../runs.ts'
+import { busy, faces, forgetRuns, pruneRuns, staleRuns, type Run, runReads, runWrites, shownRun } from '../runs.ts'
 import { studioWrites } from '../studio.ts'
 import { canMove, type CardMode, type CardStatus, MAX_LABELS, modes, startable, statuses } from '../../../web/src/kanban.ts'
 import { parse, today } from './renewal.ts'
@@ -319,7 +319,6 @@ export const kanban: Module = {
   id: 'kanban',
   category: 'agents',
   // Dates come closer without anybody touching a card, so they are looked at once an hour.
-  settings: [keepRuns],
   sources: () => [{
     name: 'kanban', interval: 3600, cost: 0, staleAfter: 3 * 3600, optional: true,
     due: async (reg) => !!(await reg.db.prepare(`SELECT 1 ${DUE} AND c.due <> '' LIMIT 1`).first()) || staleRuns(reg),

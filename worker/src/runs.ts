@@ -1,6 +1,6 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
-import { choice } from './settings.ts'
+import { keepRuns } from './events.ts'
 import { record } from './audit.ts'
 import { caps, refusal, saveLimits, type Limits } from './harness-limits.ts'
 import { readSkill } from './skills.ts'
@@ -138,8 +138,6 @@ export async function computers(reg: Registry) {
     }
   }))
 }
-
-export const keepRuns = choice('data.retention.runs', { options: [7 * 86400, 30 * 86400, 90 * 86400, 365 * 86400], default: 90 * 86400, unit: 'duration', safer: 'last' })
 
 /** The oldest runs whose kept output has not been looked at for removal yet. */
 const stale = async (reg: Registry) => {

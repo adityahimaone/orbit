@@ -5,7 +5,7 @@ import { keepCalls } from './agents.ts'
 import { wait } from './approvals.ts'
 import { carefulFor } from './careful.ts'
 import { type Deps, type Env, seconds } from './env.ts'
-import { type Actor, type Event, insertEvent, keepEvents } from './events.ts'
+import { type Actor, type Event, insertEvent, keepEvents, keepRuns } from './events.ts'
 import { itemPath } from '../../web/src/paths.ts'
 import { type Category, categoryOf, KEEP_NOTICES, noticeStmt } from './notices.ts'
 import { pushes, pushSettings } from './push.ts'
@@ -94,7 +94,7 @@ export class Registry {
   constructor(readonly env: Env, readonly deps: Deps, readonly modules: Module[]) {
     this.sending = new Map(modules.filter((m) => m.settled).map((m) => [m.id, choice(`notifications.send.${m.id}`, { options: [true, false], default: !!m.alerts, module: m.id })]))
     this.upstreams = new Upstreams(env.DB, () => seconds(deps))
-    this.settings = new Settings(env.DB, [...sessionSettings, ...alertSettings, ...pushSettings, ...this.sending.values(), wait, carefulFor, keepEvents, keepCalls, ...modules.flatMap((m) => m.settings ?? [])])
+    this.settings = new Settings(env.DB, [...sessionSettings, ...alertSettings, ...pushSettings, ...this.sending.values(), wait, carefulFor, keepEvents, keepCalls, keepRuns, ...modules.flatMap((m) => m.settings ?? [])])
   }
 
   /** The value of a setting: `await reg.setting(idle)`. */
