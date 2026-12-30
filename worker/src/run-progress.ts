@@ -9,6 +9,10 @@ export type Progress = {
   tools?: number
   add?: number; del?: number; files?: number
   passed?: number; failed?: number
+  /** Files whose lines the computer left out of the changes. */
+  omitted?: number
+  /** Not every changed file is listed. */
+  cut?: boolean
   /** The last piece of the changes ended inside a line. */
   mid?: boolean
   /** Permissions it waits for. */
@@ -36,6 +40,13 @@ export function progressOf(before: Progress, events: RunEvent[]): Progress {
       const text = e.text ?? ''
       for (const line of text.split('\n').slice(p.mid ? 1 : 0)) {
         if (line.startsWith('diff --git ')) p.files = (p.files ?? 0) + 1
+        else if (line.startsWith('… the diff goes on')) p.cut = true
+        else if (line.startsWith('orbit-omitted: ')) {
+          const [add, del] = line.slice(15).split(' ').map((n) => Number(n) || 0)
+          p.omitted = (p.omitted ?? 0) + 1
+          p.add = (p.add ?? 0) + add
+          p.del = (p.del ?? 0) + (del ?? 0)
+        }
         else if (line.startsWith('+') && !line.startsWith('+++ ')) p.add = (p.add ?? 0) + 1
         else if (line.startsWith('-') && !line.startsWith('--- ')) p.del = (p.del ?? 0) + 1
       }

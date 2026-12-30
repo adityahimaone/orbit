@@ -525,7 +525,7 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 		if err != nil {
 			say(Event{Kind: "note", Code: "no_diff", Text: cut(err.Error(), 500)})
 		}
-		for _, piece := range pieces(diff, chunk) {
+		for _, piece := range linePieces(diff, chunk) {
 			say(Event{Kind: "diff", Text: piece})
 		}
 	}
@@ -564,6 +564,10 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 	switch v.Action {
 	case "discard":
 		if t, ok := r.trees.load(w.ID, card); ok {
+			// Thrown away, and still in the repository for whoever did it by mistake.
+			if err := r.trees.leave(ctx, t, card); err != nil {
+				slog.Warn("could not keep what was thrown away", "error", err)
+			}
 			if err := r.trees.remove(ctx, w.ID, card, t); err != nil {
 				return nil, &Error{Code: "server_failed", Message: cut(err.Error(), 400)}
 			}
@@ -657,6 +661,24 @@ func pieces(s string, size int) []string {
 		}
 		out = append(out, s[:n])
 		s = s[n:]
+	}
+	return out
+}
+
+// linePieces cuts after a line where it can, so that what reads a diff piece by piece sees whole lines.
+func linePieces(s string, size int) []string {
+	var out []string
+	for len(s) > size {
+		n := strings.LastIndexByte(s[:size], '\n') + 1
+		if n == 0 {
+			out = append(out, pieces(s[:size+1], size)[0])
+			s = s[len(out[len(out)-1]):]
+			continue
+		}
+		out, s = append(out, s[:n]), s[n:]
+	}
+	if s != "" {
+		out = append(out, s)
 	}
 	return out
 }

@@ -400,6 +400,39 @@ describe('runs', () => {
     expect((await face()).progress).toEqual({ done: 1, total: 2, tools: 1, passed: 1, files: 1, add: 2, del: 1 })
   })
 
+  it('keeps every message of a run when the database answers them out of order', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started' }])
+    // The first look at the run takes longer than the next one, as D1 is free to do.
+    const db = h.env.DB
+    let slow = true
+    const late = (sql: string) => {
+      const st = db.prepare(sql)
+      if (!slow || !sql.startsWith('SELECT machine, state FROM runs')) return st
+      slow = false
+      return { bind: (...v: unknown[]) => ({ first: async () => { await new Promise((r) => setTimeout(r, 50)); return st.bind(...v).first() } }) } as unknown as D1PreparedStatement
+    }
+    hub = new LinkHub(state as unknown as DurableObjectState, { ...h.env, DB: { prepare: late, batch: db.batch.bind(db) } as unknown as D1Database })
+    await Promise.all([
+      events(id, [{ seq: 2, kind: 'diff', text: 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n-one\n' }]),
+      events(id, [{ seq: 3, kind: 'diff', text: '+two\n' }]),
+    ])
+    expect(slow).toBe(false)
+    const log = (await h.call('GET', `${K}/runs/${id}/log`)).data
+    expect(log.events.map((e: any) => e.seq)).toEqual([1, 2, 3])
+  })
+
+  it('does not let changes be approved unseen', async () => {
+    const c = await card()
+    const id = (await start(c)).data.id as string
+    await events(id, [{ seq: 1, kind: 'started', text: `sy/${c}` }, { seq: 2, kind: 'diff', text: 'diff --git a/big b/big\norbit-omitted: 900 2\n' }, { seq: 3, kind: 'done', ok: true }])
+    const face = (await h.call('GET', `${K}/boards/${board}`)).data.cards[0].run
+    expect(face.progress).toMatchObject({ files: 1, add: 900, del: 2, omitted: 1 })
+    // Without saying which files stay, the one nobody read would be kept.
+    expect((await h.call('POST', `${K}/cards/${c}/approve`, {})).data.error).toBe('changes_cut')
+  })
+
   it('takes the session of the other harnesses from their answer', async () => {
     await join([], { parallel: 2, workspaces: [{ id: 'orbit', harness: ['cmd', 'dsh'], permission: 'full' }] })
     const c = await card()

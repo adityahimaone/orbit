@@ -17,8 +17,8 @@ const base = '/api/m/kanban'
 const SHOWN = 1500
 
 /** What the reviewer marked on the changes, shared by the diff and the buttons below it. */
-export type Marks = { files: string[]; unticked: string[]; notes: Note[]; cut: boolean }
-export const NO_MARKS: Marks = { files: [], unticked: [], notes: [], cut: false }
+export type Marks = { files: string[]; unticked: string[]; notes: Note[]; cut: boolean; omitted: boolean }
+export const NO_MARKS: Marks = { files: [], unticked: [], notes: [], cut: false, omitted: false }
 export type Reviewing = { marks: Marks; set: (next: (m: Marks) => Marks) => void }
 
 const mark = (l: string) => (/^(index |new file|deleted file|\+\+\+|---)/.test(l) ? 'head' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : l.startsWith('@@') ? 'tool' : '')
@@ -39,7 +39,8 @@ export function Diff({ text, review, noNotes }: { text: string; review?: Reviewi
   const cut = cutShort(text)
   const [open, setOpen] = useState<string | null>(null)
   const [at, setAt] = useState<number | null>(null)
-  useEffect(() => { review?.set((m) => ({ ...m, cut, files: files.map((x) => x.path), notes: noNotes ? [] : m.notes })) }, [text, !review])
+  // A file without its lines was not read, so it starts left out.
+  useEffect(() => { review?.set((m) => ({ ...m, cut, omitted: files.some((x) => x.omitted), files: files.map((x) => x.path), unticked: [...new Set([...m.unticked, ...files.filter((x) => x.omitted && !m.files.includes(x.path)).map((x) => x.path)])], notes: noNotes ? [] : m.notes })) }, [text, !review])
   // One file is open from the start.
   const shown = open ?? files[0]?.path
   return (
@@ -55,7 +56,8 @@ export function Diff({ text, review, noNotes }: { text: string; review?: Reviewi
                 <Button type="button" className="textlink" aria-expanded={shown === f.path} onClick={() => { setOpen(shown === f.path ? '' : f.path); setAt(null) }}><Icon name={shown === f.path ? 'down' : 'right'} size={14} /><span>{f.path}</span></Button>
                 <span className="num added">+{f.added}</span><span className="num removed">−{f.removed}</span>
               </div>
-              {shown === f.path && (
+              {f.omitted && <p className="m diffomitted">{t(review && !kept ? 'kanban.ship.omittedOut' : 'kanban.ship.omitted')}</p>}
+              {shown === f.path && !f.omitted && (
                 <div className="runlog diff" tabIndex={0} role="region" aria-label={f.path}>
                   {f.lines.slice(0, SHOWN).map((l, i) => {
                     const noted = review?.marks.notes.filter((n) => n.path === f.path && n.line === l) ?? []
@@ -97,7 +99,8 @@ export function Review({ card, review, onOpinion }: { card: KanbanDetail; review
   const run = card.runs.find((r) => r.branch && !r.approved_at)
   const branch = run?.branch
   const canPush = usePush(run)
-  const { files, unticked, notes, cut } = review.marks
+  const { files, unticked, notes, cut, omitted } = review.marks
+  const none = !!files.length && unticked.length >= files.length
   const does = async (what: string, body: unknown, done: string) => {
     setBusy(true)
     if (await send(`${base}/cards/${card.id}/${what}`, 'POST', body, done)) setWords('')
@@ -105,7 +108,7 @@ export function Review({ card, review, onOpinion }: { card: KanbanDetail; review
   }
   const approve = async () => {
     // Which files stay is only said when some are left out, and only when all were shown.
-    const paths = unticked.length && !cut ? files.filter((p) => !unticked.includes(p)) : undefined
+    const paths = unticked.length || omitted ? files.filter((p) => !unticked.includes(p)) : undefined
     await does('approve', branch ? { message, paths, push: alsoPush && canPush } : {}, t('kanban.run.approved'))
   }
   /** Where it ran before, unless the card says where to. */
@@ -134,11 +137,12 @@ export function Review({ card, review, onOpinion }: { card: KanbanDetail; review
       <TextArea label={t('kanban.run.wrong')} placeholder={t('kanban.run.wrongHint')} value={words} onChange={setWords} rows={2} />
       {branch && <TextArea label={t('kanban.ship.message')} placeholder={t('kanban.ship.message')} value={message} onChange={setMessage} rows={2} />}
       {branch && canPush && <div className="row"><Check label={t('kanban.ship.alsoPush', { branch })} checked={alsoPush} onChange={setAlsoPush} /><span>{t('kanban.ship.alsoPush', { branch })}</span></div>}
+      {cut && <p className="m" role="status">{t('kanban.ship.cutNoApprove')}</p>}
       <div className="row end">
         <Button type="button" className="btn" disabled={busy} onClick={onOpinion}>{t('kanban.ship.opinion')}</Button>
         {branch && <Button type="button" className="btn danger" disabled={busy} onClick={() => setAsking('discard')}>{t('kanban.run.discard')}</Button>}
         <Button type="submit" className="btn" disabled={busy || !back}>{t('kanban.run.reject')}</Button>
-        <Button type="button" className="primary" disabled={busy || (!!branch && !message.trim())} onClick={() => (unticked.length && !cut ? setAsking('partial') : void approve())}>{t('kanban.run.approve')}</Button>
+        <Button type="button" className="primary" disabled={busy || cut || none || (!!branch && !message.trim())} onClick={() => (unticked.length ? setAsking('partial') : void approve())}>{t('kanban.run.approve')}</Button>
       </div>
       {asking === 'discard' && <Confirm title={t('kanban.run.discardTitle')} text={t('kanban.run.discardText')} action={t('kanban.run.discard')} onClose={() => setAsking(null)} onYes={() => { setAsking(null); void does('discard', undefined, t('kanban.run.discarded')) }} />}
       {asking === 'partial' && <Confirm title={t('kanban.ship.partialTitle')} text={t('kanban.ship.partialText', { count: unticked.length })} action={t('kanban.run.approve')} onClose={() => setAsking(null)} onYes={() => { setAsking(null); void approve() }} />}

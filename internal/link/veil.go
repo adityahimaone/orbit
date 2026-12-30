@@ -114,6 +114,8 @@ func (v *veil) bare(piece string) string {
 		case strings.HasPrefix(line, "diff --git "):
 			v.diff = false
 			out.WriteString(line)
+		case line == diffCut || strings.HasPrefix(line, diffOmitted):
+			out.WriteString(line)
 		case strings.HasPrefix(line, "@@"):
 			v.diff = true
 			out.WriteString("@@ @@\n")

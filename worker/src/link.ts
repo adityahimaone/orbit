@@ -116,6 +116,7 @@ export class LinkHub {
   private waiting = new Map<string, (a: Answer) => void>()
   /** Pages waiting for more output of a run. */
   private readers = new Map<string, Set<() => void>>()
+  private lanes = new Map<string, Promise<void>>()
   private watchSent = 0
   private terms: Terminals
   /** Requests of the desktop app in the running minute. */
@@ -239,9 +240,29 @@ export class LinkHub {
     await this.state.storage.delete([`n:${run}`, `p:${run}`])
   }
 
+  /**
+   * The messages of one run are stored one after another. The database answers in any order, and a
+   * message that overtook an earlier one used to make the earlier one look already stored.
+   */
+  private events(ws: WebSocket, m: Record<string, any>): Promise<void> {
+    if (typeof m.id !== 'string' || !RUN.test(m.id) || !Array.isArray(m.events) || !m.events.length) return Promise.resolve()
+    const id = m.id
+    const next = (this.lanes.get(id) ?? Promise.resolve()).then(async () => {
+      // An earlier message failed and closed the connection: the computer sends both again.
+      if (ws.readyState !== 1) return
+      try { await this.store(ws, m) } catch (e) {
+        try { ws.close(1011, 'try again') } catch { /* already gone */ }
+        throw e
+      }
+    })
+    const settled = next.catch(() => {})
+    this.lanes.set(id, settled)
+    void settled.then(() => { if (this.lanes.get(id) === settled) this.lanes.delete(id) })
+    return next
+  }
+
   /** Stores what a computer says about a run of its own, once, and confirms it. */
-  private async events(ws: WebSocket, m: Record<string, any>) {
-    if (typeof m.id !== 'string' || !RUN.test(m.id) || !Array.isArray(m.events) || !m.events.length) return
+  private async store(ws: WebSocket, m: Record<string, any>) {
     const list = (m.events as unknown[]).map(event)
     if (list.some((e) => !e)) return
     const all = list as RunEvent[]

@@ -1815,3 +1815,5 @@ button.treerow{justify-content:flex-start}
 
 /* Browser */
 .accounts { display: grid; gap: var(--sp-3); justify-items: start; }
+
+.diffomitted{margin:0;padding:6px 0 8px 28px}

@@ -68,6 +68,10 @@ function Face({ card: c, all, open, answer }: { card: Card; all: Map<string, Car
   const waits = c.needs.filter((id) => all.get(id)?.status !== 'done').length
   const late = c.status !== 'done' && !!c.due && c.due <= today()
   const run = c.mode === 'managed' && !!c.harness
+  // What ran is the run's own. What the card says is only about the run that comes next.
+  const ran = run && c.run ? c.run : null
+  const harness = ran?.harness ?? c.harness
+  const model = ran ? ran.model : c.model
   const where = run ? [c.workspace, c.machine === 'auto' ? t('kanban.run.any') : c.run?.machine === c.machine ? c.run.machine_name : ''].filter(Boolean).join(' · ') : ''
   return (
     <>
@@ -75,7 +79,8 @@ function Face({ card: c, all, open, answer }: { card: Card; all: Map<string, Car
         <p className="ktop mono"><span className="where">{where}</span>{!!c.priority && <span className={`prio p${c.priority}`}><Icon name="flag" size={12} />{t(`kanban.level.p${c.priority as 1 | 2 | 3}`)}</span>}</p>
       )}
       <Button type="button" className="ktitle" data-card={c.id} onClick={open}>{c.title}</Button>
-      {run && <p className="kwith"><HarnessDot id={c.harness} /><span>{harnessName(c.harness)}</span>{(c.model || c.effort) && <span className="m">{[c.model && modelName(c.harness, c.model), c.effort && tx(`kanban.effort.${c.effort}`, c.effort)].filter(Boolean).join(' · ')}</span>}</p>}
+      {run && <p className="kwith"><HarnessDot id={harness} /><span>{harnessName(harness)}</span>{(model || (!ran && c.effort)) && <span className="m">{[model && modelName(harness, model), !ran && c.effort && tx(`kanban.effort.${c.effort}`, c.effort)].filter(Boolean).join(' · ')}</span>}</p>}
+      {ran && harness !== c.harness && <p className="m">{t('kanban.nextRun', { harness: harnessName(c.harness) })}</p>}
       <RunFace card={c} answer={answer} />
       {(!!c.labels.length || !!c.due || !!waits || !!children.length || !!c.comments) && (
         <p className="kfoot m">

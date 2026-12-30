@@ -7,11 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -177,15 +179,110 @@ func (s trees) stage(ctx context.Context, t tree) error {
 	return err
 }
 
+// The lines that say what a diff does not show. The pages and the veil read them.
+const (
+	diffCut     = "… the diff goes on, read it on the computer\n" // not every file is listed
+	diffOmitted = "orbit-omitted: "                               // lines added and removed of a file without its lines
+)
+
+const (
+	maxPatch   = maxDiff / 2 // of one file
+	maxPatches = 300         // files whose lines are read
+)
+
+type change struct {
+	path     string
+	add, del int
+	patch    string
+}
+
+// diff is every changed file, each with its lines when they fit. The list comes from the counts,
+// so one large file can not push another out of it.
 func (s trees) diff(ctx context.Context, t tree) (string, error) {
 	if err := s.stage(ctx, t); err != nil {
 		return "", err
 	}
-	out, err := s.git.in(ctx, t, "diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", t.Base)
-	if len(out) > maxDiff {
-		out = strings.ToValidUTF8(out[:maxDiff], "") + "\n… the diff goes on, read it on the computer\n"
+	args := []string{"diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", "--src-prefix=a/", "--dst-prefix=b/"}
+	stat, err := s.git.in(ctx, t, append(args, "--numstat", "-z", t.Base)...)
+	if err != nil {
+		return "", err
 	}
-	return out, err
+	records := strings.Split(stat, "\x00")
+	// The last one is empty, or a record that was cut off.
+	cut := len(stat) > maxDiff || records[len(records)-1] != ""
+	var files []change
+	for _, r := range records[:len(records)-1] {
+		f := strings.SplitN(r, "\t", 3)
+		if len(f) != 3 || strings.ContainsAny(f[2], "\n\r") {
+			cut = true
+			continue
+		}
+		add, _ := strconv.Atoi(f[0]) // "-" for a binary file
+		del, _ := strconv.Atoi(f[1])
+		files = append(files, change{path: f[2], add: add, del: del})
+	}
+	// Room for the name of every file first, then lines, smallest change first.
+	room := maxDiff
+	for _, f := range files {
+		room -= len(omitted(f))
+	}
+	order := make([]int, len(files))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return (files[a].add + files[a].del) - (files[b].add + files[b].del) })
+	for _, i := range order[:min(len(order), maxPatches)] {
+		patch, err := s.git.in(ctx, t, append(args, t.Base, "--", ":(literal)"+files[i].path)...)
+		if err != nil {
+			return "", err
+		}
+		patch = strings.ToValidUTF8(patch, "")
+		if more := len(patch) - len(omitted(files[i])); len(patch) <= maxPatch && more <= room {
+			files[i].patch = patch
+			room -= max(more, 0)
+		}
+	}
+	var out strings.Builder
+	for _, f := range files {
+		if f.patch == "" {
+			out.WriteString(omitted(f))
+		} else {
+			out.WriteString(f.patch)
+		}
+		if out.Len() > maxDiff {
+			cut = true
+			break
+		}
+	}
+	text := out.String()
+	if len(text) > maxDiff {
+		text = text[:strings.LastIndexByte(text[:maxDiff], '\n')+1]
+	}
+	if cut {
+		text += diffCut
+	}
+	return text, nil
+}
+
+func omitted(f change) string {
+	return fmt.Sprintf("diff --git a/%s b/%s\n%s%d %d\n", f.path, f.path, diffOmitted, f.add, f.del)
+}
+
+// leave keeps everything a card changed under a ref of its own, before files are dropped from it.
+func (s trees) leave(ctx context.Context, t tree, card string) error {
+	if err := s.stage(ctx, t); err != nil {
+		return err
+	}
+	tree, err := s.git.in(ctx, t, "write-tree")
+	if err != nil {
+		return err
+	}
+	commit, err := s.git.in(ctx, t, "commit-tree", strings.TrimSpace(tree), "-p", "HEAD", "-m", "orbit: before review")
+	if err != nil {
+		return err
+	}
+	_, err = s.git.in(ctx, t, "update-ref", fmt.Sprintf("refs/orbit/left/%s/%d", card, time.Now().UnixNano()), strings.TrimSpace(commit))
+	return err
 }
 
 // keep commits what the harness changed to the branch of the card and removes the worktree.
@@ -199,9 +296,16 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 		return "", "", err
 	}
 	if paths != nil {
+		// What is not kept stays in the repository, under a ref of its own.
+		if err := s.leave(ctx, t, card); err != nil {
+			return "", "", err
+		}
 		changed, err := s.git.in(ctx, t, "diff", "--cached", "--name-only", "-z", "--no-renames", "--ignore-submodules=all", t.Base)
 		if err != nil {
 			return "", "", err
+		}
+		if len(changed) > maxDiff {
+			return "", "", errors.New("too many files changed to keep only some of them")
 		}
 		for _, p := range strings.Split(changed, "\x00") {
 			if p == "" || slices.Contains(paths, p) {

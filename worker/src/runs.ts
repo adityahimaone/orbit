@@ -329,6 +329,10 @@ async function review(reg: Registry, key: string, action: 'approve' | 'discard',
   const r = await lastRun(reg, key, "branch <> ''")
   let kept: Kept = {}
   if (r && !r.approved_at) {
+    // Nothing is kept unseen: a list that is cut can not be approved, and files without their
+    // lines only when the owner named what to keep.
+    const seen = JSON.parse(r.progress || '{}') as Progress
+    if (action === 'approve' && (seen.cut || (seen.omitted && !paths))) throw new HttpError(409, 'changes_cut')
     await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}${b.push === true ? ' push' : ''}: ${c.title}`)
     kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title, message, paths, push: action === 'approve' && b.push === true })
     await reg.db.prepare('UPDATE runs SET approved_at = ? WHERE id = ?').bind(reg.now(), r.id).run()
