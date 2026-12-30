@@ -22,6 +22,9 @@ export function diffFiles(text: string): FileDiff[] {
 }
 
 /** A diff that was cut short does not show every file, so none can be left out of it. */
+/** An office folder sends Orbit the file names and counts, with every hunk header emptied and no lines. */
+export const bared = (text: string) => /^@@ @@$/m.test(text)
+
 export const cutShort = (text: string) => text.includes('\n… the diff goes on')
 
 export type Row = { l: string; old?: number; new?: number }
