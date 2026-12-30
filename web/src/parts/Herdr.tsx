@@ -2,17 +2,17 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { age } from '../format'
 import { t, tx } from '../i18n'
-import type { HerdrMachine } from '../types'
+import type { HerdrMachine, HerdrSession } from '../types'
 import { Button } from '../ui/button'
 import { Card, Empty } from '../ui/kit'
 
 const EVERY = 15_000
 
 /**
- * Claude Code sessions the owner runs by hand in Herdr. Read only. A report changes nothing
- * in the database, so this asks by itself instead of rereading the whole page.
+ * A report changes nothing in the database, so this asks by itself instead of rereading
+ * the whole page.
  */
-export function HerdrSessions() {
+function useHerdr() {
   const [data, setData] = useState<HerdrMachine[]>([])
   const [failed, setFailed] = useState(false)
   const [now, setNow] = useState(Date.now)
@@ -31,13 +31,28 @@ export function HerdrSessions() {
     document.addEventListener('visibilitychange', read)
     return () => { on = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', read) }
   }, [retries])
+  return { data, failed, now, retry: () => setRetries((n) => n + 1) }
+}
+
+/** A session with the computer it runs on. */
+export type BoardSession = HerdrSession & { machine: string; name: string }
+
+/** The sessions that are live right now, for the board. An old report is left out. */
+export function useBoardSessions(): BoardSession[] {
+  const { data, failed } = useHerdr()
+  return failed ? [] : data.filter((m) => m.online).flatMap((m) => m.sessions.map((s) => ({ ...s, machine: m.machine, name: m.name })))
+}
+
+/** Claude Code sessions the owner runs by hand in Herdr. Read only. */
+export function HerdrSessions() {
+  const { data, failed, now, retry } = useHerdr()
   // Nothing to say until a computer shares a folder with Herdr.
   if (!data.length) return null
   return (
     <Card title={t('kanban.herdr.title')}>
       {failed && (
         <p className="pad m" role="alert">
-          {t('kanban.herdr.failed')} <Button type="button" className="btn small" onClick={() => setRetries((n) => n + 1)}>{t('app.retry')}</Button>
+          {t('kanban.herdr.failed')} <Button type="button" className="btn small" onClick={retry}>{t('app.retry')}</Button>
         </p>
       )}
       {data.map((m) => {

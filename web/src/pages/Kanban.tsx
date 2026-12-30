@@ -10,6 +10,7 @@ import { said, startCard } from '../delegateRun'
 import { harnessName } from '../harness'
 import { canMove, type CardStatus, dropped, groupOf, groups, place } from '../kanban'
 import { reload, useLive, useQuick } from '../live'
+import { type BoardSession, useBoardSessions } from '../parts/Herdr'
 import { type Card, KanbanColumn, needsYou } from '../parts/KanbanColumn'
 import { MergeQueue } from '../parts/KanbanQueue'
 import { KanbanDetail } from '../parts/KanbanDetail'
@@ -78,7 +79,10 @@ function useGlide(next: KanbanView) {
 
 const projectOf = (c: Card) => c.workspace || c.run?.workspace || ''
 
-function Board({ view: latest, card, open, add, adding }: { view: KanbanView; card: string | null; open: (id: string | null, board?: string) => void; add: () => void; adding: boolean }) {
+/** Only what the owner can see in a column: a session that works, and one that waits for them. */
+const columnOf = (s: BoardSession) => (s.state === 'working' ? 'running' : s.state === 'blocked' ? 'input' : null)
+
+function Board({ view: latest, card, open, add, adding, openSession }: { view: KanbanView; card: string | null; open: (id: string | null, board?: string) => void; add: () => void; adding: boolean; openSession: () => void }) {
   const [text, setText] = useState('')
   const [label, setLabel] = useState('')
   const [priority, setPriority] = useState('')
@@ -86,6 +90,7 @@ function Board({ view: latest, card, open, add, adding }: { view: KanbanView; ca
   const [project, setProject] = useState('')
   const [lanes, setLanes] = useState(() => localStorage.getItem(LANES) === '1')
   const view = useGlide(latest)
+  const herdr = useBoardSessions()
   const [mine, setMine] = useState(false)
   /** The card whose question was asked for. */
   const [asked, setAsked] = useState<string | null>(null)
@@ -149,8 +154,10 @@ function Board({ view: latest, card, open, add, adding }: { view: KanbanView; ca
   const match = (c: Card) => (!byHarness || (c.run?.harness ?? c.harness) === byHarness) && (!byProject || projectOf(c) === byProject) && (!q || [c.title, c.workspace, c.harness, ...c.labels].some((v) => v.toLowerCase().includes(q))) && (!wanted || c.labels.includes(wanted)) && (!priority || c.priority === Number(priority)) && (!mine || needsYou(c))
   const visible = cards.filter(match)
   const yours = cards.filter(needsYou).length
+  // A session has no label and no priority, so filtering on one leaves it out.
+  const sessions = herdr.filter((s) => columnOf(s) && !wanted && !priority && (!byHarness || byHarness === 'claude') && (!byProject || s.folder === byProject) && (!q || [s.folder, s.branch, s.name, 'herdr', 'claude'].some((v) => v.toLowerCase().includes(q))) && (!mine || s.state === 'blocked'))
   const filtered = !!q || !!wanted || !!priority || !!byHarness || !!byProject || mine
-  const rows = lanes && projects.length > 1 ? [...projects, ''].filter((p) => visible.some((c) => projectOf(c) === p)) : [null]
+  const rows = lanes && projects.length > 1 ? [...new Set([...projects, ...sessions.map((s) => s.folder), ''])].filter((p) => visible.some((c) => projectOf(c) === p) || sessions.some((s) => s.folder === p)) : [null]
   const held = dragged ? all.get(dragged) : undefined
   return (
     <>
@@ -167,7 +174,7 @@ function Board({ view: latest, card, open, add, adding }: { view: KanbanView; ca
         <Computers />
       </div>
       {!readOnly && <MergeQueue cards={cards} open={open} />}
-      {filtered && !visible.length && !!cards.length && <Empty>{t('common.noMatch')}</Empty>}
+      {filtered && !visible.length && !sessions.length && !!cards.length && <Empty>{t('common.noMatch')}</Empty>}
       <div className={`edges${rows[0] === null ? '' : ' klanes'}`} ref={edges}><Scroll label={t('kanban.columns')} axis="horizontal" className="kboard">
         <div className="krows">
           {rows.map((lane) => (
@@ -180,6 +187,7 @@ function Board({ view: latest, card, open, add, adding }: { view: KanbanView; ca
                   return (
                     <KanbanColumn
                       key={g.id} board={view.board.id} group={g} all={all} readOnly={readOnly} dragged={dragged} open={open} answer={setAsked} onDrag={setDragged}
+                      sessions={sessions.filter((s) => columnOf(s) === g.id && (lane === null || s.folder === lane))} openSession={openSession}
                       // Finished cards pile up, so the latest one is on top.
                       cards={g.id === 'done' ? column.sort((a, b) => b.updated_at - a.updated_at) : column}
                       accepts={!!held && canMove(held.mode, held.status, to) && !(to === 'done' && held.status === to)}
@@ -203,12 +211,12 @@ function Board({ view: latest, card, open, add, adding }: { view: KanbanView; ca
   )
 }
 
-type ChosenProps = { id: string; card: string | null; open: (id: string | null, board?: string) => void; add: () => void; adding: boolean; closeForm: () => void }
-function Chosen({ id, card, open, add, adding, closeForm }: ChosenProps) {
+type ChosenProps = { id: string; card: string | null; open: (id: string | null, board?: string) => void; add: () => void; adding: boolean; closeForm: () => void; openSession: () => void }
+function Chosen({ id, card, open, add, adding, closeForm, openSession }: ChosenProps) {
   const labels = (v: KanbanView) => [...new Set(v.cards.flatMap((c) => c.labels))].sort()
   return <Load q={useLive<KanbanView>(`/api/m/kanban/boards/${id}`)}>{(view) => (
     <>
-      <Board view={view} card={card} open={open} add={add} adding={adding} />
+      <Board view={view} card={card} open={open} add={add} adding={adding} openSession={openSession} />
       {adding && <CardForm board={id} name={view.board.name} labels={labels(view)} onClose={closeForm} />}
     </>
   )}</Load>
@@ -239,7 +247,7 @@ export default function Kanban({ url, go }: PageProps) {
         {board && !board.archived_at && <Button type="button" className="primary" onClick={() => setForm('card')}><Icon name="plus" size={16} />{t('kanban.newCard')}<kbd aria-hidden="true">C</kbd></Button>}
       </div>
       <Load q={q}>{() => (board
-        ? <Chosen key={board.id} id={board.id} card={params.get('c')} open={(c, b) => show(b ?? board.id, c)} add={() => setForm('card')} adding={form === 'card'} closeForm={() => setForm(null)} />
+        ? <Chosen key={board.id} id={board.id} card={params.get('c')} open={(c, b) => show(b ?? board.id, c)} add={() => setForm('card')} adding={form === 'card'} closeForm={() => setForm(null)} openSession={() => go('/kanban/runs')} />
         : <Panel><div className="pad"><p className="m">{t('kanban.firstBoard')}</p><Button type="button" className="primary" onClick={() => setForm('new')}>{t('kanban.newBoard')}</Button></div></Panel>)}</Load>
       {(form === 'new' || (form === 'edit' && board)) && (
         <BoardForm board={form === 'edit' ? board : undefined} onClose={() => setForm(null)} done={(id) => { if (id) show(id); else { localStorage.removeItem(LAST); go('/kanban') } }} />
