@@ -80,8 +80,8 @@ Check what each harness reports against what `link.json` allows, and show a mism
 | Finished run: events (gzip NDJSON), patches, check logs, artifacts | R2 | Large, read rarely |
 | Office-local code, patches, agent words, comment text | The computer only | Never leaves it |
 
-R2 is not bound in `worker/wrangler.jsonc` yet (question 2). Without it, keep the same layout in Durable Object
-storage behind one `blobs` interface.
+R2 is enabled on the account but not bound in `worker/wrangler.jsonc`: this adds one bucket and a binding
+(question 2), behind one `blobs` interface.
 
 ## 4. Schema and migrations
 
@@ -252,8 +252,8 @@ and obey the pause switch and module switch.
 Blocking, each with the default used if you only say "ok":
 
 1. **Phase 0 first, as its own PR, before the redesign?** Default: yes.
-2. **Turn on R2 for diffs and logs?** Check the dashboard for what enabling it asks for. Default: yes; otherwise
-   Durable Object storage behind the same interface.
+2. **Add an R2 bucket for diffs and logs?** Default: yes; otherwise Durable Object storage behind the same
+   interface.
 3. **Office-local runs: rich review only in a browser on the computer that ran them?** Default: yes, code never
    reaches the hub.
 
