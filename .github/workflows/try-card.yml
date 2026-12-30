@@ -21,7 +21,7 @@ jobs:
       - run: |
           mkdir -p shots "$HOME/Library/Application Support/space.adityahimaone.orbit-desktop"
           echo '{"bar":["ram","cpu"],"bar_style":"stacked","theme":"dark","hide_after":0}' > "$HOME/Library/Application Support/space.adityahimaone.orbit-desktop/settings.json"
-          ls src-tauri/target/debug | head -30
+          defaults read com.apple.universalaccess reduceMotion || true; defaults write com.apple.universalaccess reduceMotion -bool false || true
           ORBIT_TRY_CARD=1 src-tauri/target/debug/orbit-desktop > shots/out.txt 2>&1 &
           sleep 9
           (screencapture -v -V 40 -x shots/card.mov || echo "no video") &
