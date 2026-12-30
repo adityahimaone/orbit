@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -126,23 +127,52 @@ func (r *Runner) herdrFolders() (out []Workspace) {
 // herdrWatch is what one subscription knows.
 type herdrWatch struct{ terms map[string]hcTerminal }
 
-// seenAt gives the commit a session was at when it was first seen, and remembers it. It
-// outlives a connection to Orbit, so that a reconnect does not hide what was committed.
-func (r *Runner) seenAt(ctx context.Context, key, top string) string {
+// herdrBase is a checkout as it was when a session was first seen in it.
+type herdrBase struct {
+	commit string
+	before map[string]string // what already differed then -> how the file looked
+}
+
+// sinceSeen lists what changed in a checkout since the session was first seen there. Work that
+// was already uncommitted is left out until its file changes again. What was seen outlives a
+// connection to Orbit, so that a reconnect does not hide what was committed.
+func (r *Runner) sinceSeen(ctx context.Context, key, top string) ([]HerdrFile, error) {
 	r.herdrMu.Lock()
 	defer r.herdrMu.Unlock()
-	if base := r.herdrBases[key]; base != "" {
-		return base
+	base, seen := r.herdrBases[key]
+	if !seen {
+		head, err := r.trees.git.run(ctx, top, "rev-parse", "--verify", "HEAD")
+		if err != nil {
+			return nil, err
+		}
+		base = herdrBase{commit: strings.TrimSpace(head), before: map[string]string{}}
 	}
-	head, err := r.trees.git.run(ctx, top, "rev-parse", "--verify", "HEAD")
+	files, err := r.changedSince(ctx, top, base.commit)
 	if err != nil {
-		return ""
+		return nil, err
 	}
-	if r.herdrBases == nil {
-		r.herdrBases = map[string]string{}
+	if !seen {
+		for _, f := range files {
+			base.before[f.Path] = looks(top, f.Path)
+		}
+		if r.herdrBases == nil {
+			r.herdrBases = map[string]herdrBase{}
+		}
+		r.herdrBases[key] = base
 	}
-	r.herdrBases[key] = strings.TrimSpace(head)
-	return r.herdrBases[key]
+	return slices.DeleteFunc(files, func(f HerdrFile) bool {
+		was, ok := base.before[f.Path]
+		return ok && was == looks(top, f.Path)
+	}), nil
+}
+
+// looks says enough about a file to notice that it was written again, without reading it.
+func looks(top, path string) string {
+	info, err := os.Lstat(filepath.Join(top, path))
+	if err != nil {
+		return "gone"
+	}
+	return fmt.Sprint(info.Size(), info.ModTime().UnixNano(), info.Mode())
 }
 
 // Herdr tells Orbit about the sessions of the shared folders until ctx is done.
@@ -349,7 +379,7 @@ func (r *Runner) herdrReport(ctx context.Context, w *herdrWatch) HerdrReport {
 		if branch, err := r.trees.git.run(ctx, top, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
 			s.Branch = cut(strings.TrimSpace(branch), 200)
 		}
-		files, err := r.changedSince(ctx, top, r.seenAt(ctx, id+"\x00"+top, top))
+		files, err := r.sinceSeen(ctx, id+"\x00"+top, top)
 		if err != nil {
 			s.NoDiff = true
 		} else if len(files) > herdrFiles {
@@ -365,9 +395,6 @@ func (r *Runner) herdrReport(ctx context.Context, w *herdrWatch) HerdrReport {
 // changedSince lists what differs from base, without staging or writing anything: the owner
 // is working in this folder.
 func (r *Runner) changedSince(ctx context.Context, top, base string) ([]HerdrFile, error) {
-	if base == "" {
-		return nil, errors.New("there is no first commit")
-	}
 	numstat, err := r.trees.git.run(ctx, top, "--no-optional-locks", "diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", base, "--")
 	if err != nil {
 		return nil, err

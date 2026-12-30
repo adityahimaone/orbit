@@ -572,10 +572,12 @@ never as `cmd`, which is the system's shell.
 [Herdr](https://herdr.dev) runs terminals in its own program, `herdr-core` (`hc`). For a folder marked
 `"herdr": true` under `runs.workspaces`, orbit-link tells Orbit about the Claude Code sessions you run there
 yourself, also in its git worktrees: the folder, branch, state (working, needs you, finished a turn) and the names and
-line counts of files changed since the session was first seen. They show under **Runs**.
+line counts of files changed since the session was first seen. Work that was already uncommitted then is left
+out until the file changes again; its line counts are against the commit of that moment, so they include the older
+edits. Restarting orbit-link starts the count again. They show under **Runs**.
 
 It only listens. It starts no terminal, types nothing and sends no screen text, title or command. A folder with
-`"office": "local"` can not be marked. File names include changes you made by hand. The list lives in the computer's
+`"office": "local"` can not be marked. File names include changes you make by hand while the session is open. The list lives in the computer's
 Durable Object, not in D1. Needs Claude Code 2.1.295 or later (interactive, not `claude -p`) and a macOS or Linux
 computer. If `hc` uses its own socket path, set `HC_SOCKET` for orbit-link.
 
