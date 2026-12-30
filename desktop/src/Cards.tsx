@@ -17,7 +17,7 @@ const MORE = 40
 const ICON: Record<Card['kind'], [IconName, string]> = {
   meeting: ['today', 'act'], approval: ['shield', 'wrn'], ask: ['chat', 'act'], run: ['okay', 'ok'], alert: ['fail', 'dng'], renewal: ['ren', 'wrn'], focus: ['clock', 'act'], computer: ['dev', 'wrn'], app: ['info', 'act'],
 }
-const still = () => false
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 type Held = Card & { leaves: boolean }
 

@@ -142,25 +142,6 @@ fn main() {
             }
             let (h, c) = (handle.clone(), core.clone());
             std::thread::spawn(move || machine::watch(h, c));
-            #[cfg(debug_assertions)]
-            if std::env::var_os("ORBIT_TRY_CARD").is_some() {
-                let (h, c) = (handle.clone(), core.clone());
-                std::thread::spawn(move || {
-                    let wait = |s| std::thread::sleep(Duration::from_secs(s));
-                    wait(12);
-                    println!("card {:?} width {:?} uses {:?}", tray::rect(&h), tray::width(&h), crate::notes::uses(core::clock()));
-                    crate::cards::test(&h, &c);
-                    wait(28);
-                    windows::main(&h, "bar");
-                    wait(5);
-                    windows::main(&h, "notify");
-                    wait(5);
-                    if let Some(r) = tray::rect(&h) {
-                        let g = h.clone();
-                        let _ = h.run_on_main_thread(move || windows::toggle(&g, r));
-                    }
-                });
-            }
             std::thread::spawn(move || watch(handle, core));
             Ok(())
         })

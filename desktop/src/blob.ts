@@ -4,8 +4,8 @@
 /** `x`: the middle of the icon. `icon`: its width. `gap`: between the bar, or the card above, and the card. */
 export type Place = { width: number; height: number; gap: number; x: number; icon: number }
 
-export const ENTER = 9000
-export const LEAVE = 5000
+export const ENTER = 620
+export const LEAVE = 300
 const R = 16
 
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
