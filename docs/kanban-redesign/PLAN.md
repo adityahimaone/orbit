@@ -245,6 +245,7 @@ and retention of run output. Differences from the plan:
 - One worktree per card with a branch per run, not a worktree per run: harnesses find their session by folder.
 - The merge queue runs in the open page, one card at a time.
 - Line notes are kept until you send the work back; they are not stored as comments on lines.
+- Generated files are folded but stay ticked, so a lockfile is not dropped by accident.
 
 Not built: screenshots as run artifacts, the R2 blob store, per-run tables and event pagination beyond the
 existing one, scoped live updates per card, and env/port isolation.
