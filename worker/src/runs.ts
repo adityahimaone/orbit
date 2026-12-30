@@ -1,6 +1,7 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
 import { record } from './audit.ts'
+import { herdrSessions } from './herdr.ts'
 import { caps, refusal, saveLimits, type Limits } from './harness-limits.ts'
 import { readSkill } from './skills.ts'
 import type { Harness, RunEvent, RunOffer, Usage } from './link.ts'
@@ -406,6 +407,7 @@ export async function runLog(reg: Registry, id: string, after: number, wait: boo
 export const runReads: Read[] = [
   { path: /^targets$/, run: async (reg) => ({ machines: await targets(reg) }) },
   { path: /^runs$/, run: (reg) => overview(reg) },
+  { path: /^herdr$/, run: async (reg) => ({ machines: await herdrSessions(reg) }) },
   { path: /^questions$/, run: (reg) => questions(reg) },
   { path: /^workspaces$/, run: (reg) => workspaces(reg) },
   { path: /^skills$/, run: async (reg) => ({ skills: (await reg.db.prepare('SELECT name, description FROM skills WHERE enabled = 1 ORDER BY name').all()).results }) },

@@ -215,3 +215,5 @@ export type BrowserConnection = {
   activity: { at: number; session: string; profile: string; tool: string; host: string; ok: boolean }[]
 }
 export type Browser = { hub: boolean; sources: SourceState[]; connections: BrowserConnection[] }
+export type HerdrSession = { id: string; folder: string; branch: string; state: string; kind: string; turn: number; since: number; files: { path: string; add: number; del: number; new?: boolean }[]; more: number; no_diff: boolean }
+export type HerdrMachine = { machine: string; name: string; online: boolean; at: number; herdr: 'ok' | 'absent'; sessions: HerdrSession[] }

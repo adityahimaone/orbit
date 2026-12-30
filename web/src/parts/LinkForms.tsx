@@ -105,6 +105,7 @@ function FolderFields({ w, set }: { w: LinkWorkspace; set: (c: Partial<LinkWorks
       <div className="wide"><TextField label={t('link.path')} value={w.path ?? ''} onChange={(path) => set({ path })} {...plain} /></div>
       <div className="wide row"><Check label={t('link.push')} checked={!!w.push} onChange={(push) => set({ push: push || undefined })} /><span>{t('link.push')}</span></div>
       <div className="wide row"><Check label={t('link.ask')} checked={!!w.ask} onChange={(ask) => set({ ask: ask || undefined })} /><span>{t('link.ask')}</span></div>
+      <div className="wide row"><Check label={t('link.herdr')} checked={!!w.herdr} onChange={(herdr) => set({ herdr: herdr || undefined })} /><span>{t('link.herdr')}</span></div>
       <div className="wide"><Lines label={t('link.checks')} value={w.checks} onChange={(checks) => set({ checks })} /></div>
       <div className="wide row" role="group" aria-label={t('link.harness')}>
         {HARNESSES.map((h) => (
