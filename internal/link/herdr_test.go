@@ -105,16 +105,29 @@ func TestHerdr(t *testing.T) {
 	}
 	rep := next()
 	if rep.Herdr != "ok" || len(rep.Sessions) != 1 || rep.Sessions[0].ID != "t1" || rep.Sessions[0].Folder != "app" ||
-		len(rep.Sessions[0].Files) != 1 || !rep.Sessions[0].Files[0].New || rep.Sessions[0].Since != 5 {
+		len(rep.Sessions[0].Files) != 0 || rep.Sessions[0].Since != 5 {
 		t.Fatalf("%+v", rep)
 	}
 	staged, err := exec.Command("git", "-C", shared, "diff", "--cached", "--name-only").Output()
 	if err != nil || len(staged) != 0 {
 		t.Fatal("the folder was staged:", string(staged), err)
 	}
+	// What was uncommitted before the session was seen is not its work, until written again.
+	if err := os.WriteFile(filepath.Join(shared, "made.txt"), []byte("y\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	more <- raw(map[string]any{"jsonrpc": "2.0", "method": "event", "params": map[string]any{"type": "status", "terminal": "t1",
 		"data": map[string]any{"status": map[string]any{"app": "claude-code", "state": "blocked", "kind": "permission"}, "status_ms": 9000}}})
-	if rep = next(); rep.Sessions[0].State != "blocked" || rep.Sessions[0].Kind != "permission" {
+	if rep = next(); rep.Sessions[0].State != "blocked" || rep.Sessions[0].Kind != "permission" ||
+		len(rep.Sessions[0].Files) != 1 || rep.Sessions[0].Files[0].Path != "made.txt" {
+		t.Fatalf("%+v", rep)
+	}
+	if err := os.WriteFile(filepath.Join(shared, "new.txt"), []byte("x\nagain\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	more <- raw(map[string]any{"jsonrpc": "2.0", "method": "event", "params": map[string]any{"type": "status", "terminal": "t1",
+		"data": map[string]any{"status": map[string]any{"app": "claude-code", "state": "done"}, "status_ms": 9500}}})
+	if rep = next(); len(rep.Sessions[0].Files) != 2 {
 		t.Fatalf("%+v", rep)
 	}
 	more <- raw(map[string]any{"jsonrpc": "2.0", "method": "event", "params": map[string]any{"type": "finished", "terminal": "t1", "data": map[string]any{}}})

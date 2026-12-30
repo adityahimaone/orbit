@@ -268,7 +268,7 @@ type Runner struct {
 	asker   []string         // how this program is started as the tool that asks
 
 	herdrMu    sync.Mutex
-	herdrBases map[string]string // a session in Herdr and its checkout -> the commit it was first seen at
+	herdrBases map[string]herdrBase // a session in Herdr and its checkout -> how it was first seen
 
 	cat       sync.Mutex
 	catalog   []Harness
