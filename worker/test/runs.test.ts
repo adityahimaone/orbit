@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { modules } from '../src/app.ts'
 import { LinkHub, runOffer } from '../src/link.ts'
+import { Registry } from '../src/registry.ts'
+import { pruneRuns, staleRuns } from '../src/runs.ts'
 import { harness } from './harness.ts'
 
 const K = '/api/m/kanban'
@@ -159,6 +162,20 @@ describe('runs', () => {
     await say({ type: 'result', id: sent('review')[3].id, result: { branch: 'orbit/c_x/r_y', pushed: true, compare: 'https://github.com/a/b/pull/7' } })
     await pr
     expect((await read(c)).runs[0].compare).toBe('https://github.com/a/b/pull/7')
+  })
+
+  it('drops old output of finished cards, and keeps that of cards that wait', async () => {
+    const done = await card(), waits = await card()
+    for (const c of [done, waits]) await finish((await start(c)).data.id as string)
+    await h.db.prepare("UPDATE cards SET status = 'done' WHERE id = ?").bind(done).run()
+    await h.db.prepare('UPDATE runs SET created_at = created_at - 100 * 86400').run()
+    const registry = new Registry(h.env, { now: () => h.clock.now, fetch: globalThis.fetch } as never, modules)
+    expect(await staleRuns(registry)).toBe(true)
+    await pruneRuns(registry)
+    expect(await staleRuns(registry)).toBe(false)
+    const log = async (c: string) => (await h.call('GET', `${K}/runs/${(await read(c)).runs[0].id}/log`)).data.events.length
+    expect(await log(done)).toBe(0)
+    expect(await log(waits)).toBeGreaterThan(0)
   })
 
   it('adds the skills of a card to its first run, keeps workspace defaults and lists files', async () => {

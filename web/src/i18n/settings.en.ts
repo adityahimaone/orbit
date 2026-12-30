@@ -30,6 +30,7 @@ export default {
     data: {
       retention: {
         events: { label: 'Event log', note: 'Syncs, attention, Telegram and DNS changes on the Log page.', loosen: 'Entries older than this are deleted within a minute and cannot be brought back. Orbit asks for your passkey first, unless you signed in with it a moment ago.' },
+        runs: { label: 'Output of agent runs', note: 'The log and the changes of a run as Orbit keeps them. Times, costs and the work on the computer stay.', loosen: 'Output older than this is deleted within hours and cannot be brought back. Orbit asks for your passkey first, unless you signed in with it a moment ago.' },
         calls: { label: 'Calls of agents', note: 'Which agent ran which tool, and the result. Never the input or the answer.', loosen: 'Calls older than this are deleted within minutes and cannot be brought back. Orbit asks for your passkey first, unless you signed in with it a moment ago.' },
       },
     },

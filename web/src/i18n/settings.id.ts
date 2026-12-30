@@ -31,6 +31,7 @@ export default {
     data: {
       retention: {
         events: { label: 'Log kejadian', note: 'Sinkronisasi, perhatian, Telegram, dan perubahan DNS di halaman Log.', loosen: 'Entri yang lebih lama dari ini dihapus dalam semenit dan tidak bisa dikembalikan. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.' },
+        runs: { label: 'Output run agent', note: 'Log dan perubahan sebuah run yang disimpan Orbit. Waktu, biaya, dan hasil kerja di komputer tetap ada.', loosen: 'Output yang lebih lama dari ini dihapus dalam beberapa jam dan tidak bisa dikembalikan. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.' },
         calls: { label: 'Panggilan agent', note: 'Agent mana menjalankan tool apa, dan hasilnya. Input dan jawabannya tidak pernah disimpan.', loosen: 'Panggilan yang lebih lama dari ini dihapus dalam beberapa menit dan tidak bisa dikembalikan. Orbit meminta passkey dulu, kecuali kamu baru saja login dengan passkey.' },
       },
     },

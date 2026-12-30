@@ -1,5 +1,6 @@
 // Asking a computer to let a coding harness work on a card. Orbit names a folder and a harness
 // that the computer offers, and sends the words of the task. It never sends a command.
+import { choice } from './settings.ts'
 import { record } from './audit.ts'
 import { caps, refusal, saveLimits, type Limits } from './harness-limits.ts'
 import { readSkill } from './skills.ts'
@@ -136,6 +137,28 @@ export async function computers(reg: Registry) {
       }),
     }
   }))
+}
+
+export const keepRuns = choice('data.retention.runs', { options: [7 * 86400, 30 * 86400, 90 * 86400, 365 * 86400], default: 90 * 86400, unit: 'duration', safer: 'last' })
+
+/** The oldest runs whose kept output has not been looked at for removal yet. */
+const stale = async (reg: Registry) => {
+  const from = (await reg.db.prepare("SELECT value FROM meta WHERE key = 'runs_pruned'").first<{ value: number }>())?.value ?? 0
+  return (await reg.db.prepare('SELECT id, machine, card_id, state, created_at FROM runs WHERE created_at > ? AND created_at < ? ORDER BY created_at LIMIT 50')
+    .bind(from, reg.now() - (await reg.setting(keepRuns))).all<{ id: string; machine: string; card_id: string; state: string; created_at: number }>()).results
+}
+export const staleRuns = async (reg: Registry) => !!(await stale(reg)).length
+
+/** Drops the log and the changes of old runs, a few at a time. Their numbers stay, and so does the
+ *  work on the computer. A card that still waits for the owner keeps what it has to show. */
+export async function pruneRuns(reg: Registry) {
+  const old = await stale(reg)
+  if (!old.length) return
+  const { results } = await reg.db.prepare(`SELECT id FROM cards WHERE status IN ('review', 'waiting_input', 'in_progress') AND id IN (${old.map(() => '?').join(',')})`).bind(...old.map((r) => r.card_id)).all<{ id: string }>()
+  const held = new Set(results.map((c) => c.id))
+  const gone = old.filter((r) => !held.has(r.card_id) && r.state !== 'queued' && r.state !== 'running')
+  for (const [machine, runs] of Map.groupBy(gone, (r) => r.machine)) await tell(reg, machine, 'forget', { ids: runs.map((r) => r.id) })
+  await reg.db.prepare("INSERT INTO meta (key, value) VALUES ('runs_pruned', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(old.at(-1)!.created_at).run()
 }
 
 /** Stops what works on these cards and drops the kept output. For a card or board that goes. */

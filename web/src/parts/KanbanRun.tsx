@@ -153,7 +153,7 @@ function Checks({ events }: { events: KanbanRunEvent[] }) {
 
 const stepIcon = { completed: 'check', in_progress: 'sync', pending: 'right' } as const
 
-export type RunView = 'overview' | 'history' | 'changes' | 'checks' | 'artifacts' | 'workspace'
+export type RunView = 'overview' | 'history' | 'changes' | 'checks' | 'artifacts' | 'workspace' | 'all'
 
 /** Where the run worked and what it left behind. */
 function Workspace({ run: r, branch, base }: { run: Run; branch?: string; base?: string }) {
@@ -218,7 +218,7 @@ function Output({ card, run, review, view }: { card: KanbanDetail; run: Run; rev
           </>
         )}
       </div>
-      <div className="kview" hidden={view !== 'history'}>
+      <div className="kview" hidden={view !== 'history' && view !== 'all'}>
         {active(run) && !online && <p className="m">{t('kanban.run.away')}</p>}
         {run.state === 'running' && <Asks card={card.id} events={events} />}
         <Stats run={run} tools={events.filter((e) => e.kind === 'tool').length} />
@@ -234,7 +234,7 @@ function Output({ card, run, review, view }: { card: KanbanDetail; run: Run; rev
         <Checks events={events} />
         {!events.some((e) => e.kind === 'check') && <p className="m">{t('kanban.run.noChecks')}</p>}
       </div>
-      <div className="kview" hidden={view !== 'changes'}>
+      <div className="kview" hidden={view !== 'changes' && view !== 'all'}>
         {!active(run) && <FromComputer card={card.id} run={run} here={here} onRead={setHere} />}
         {diff && <Diff text={diff} review={review} noNotes={!!here} failed={failed} />}
         {!diff && <p className="m">{t(read && !active(run) && run.branch ? 'kanban.run.unchanged' : 'kanban.run.noChanges')}</p>}
@@ -389,7 +389,7 @@ export function KanbanRun({ card, readOnly, edit, view }: { card: KanbanDetail; 
                     <p><State run={r} />{why(r) && ` · ${why(r)}`}</p>
                     <p className="m">{`${harnessName(r.harness)} · ${place(r)} · ${when(r)}`}</p>
                     {r.summary && <p className="cardtext">{r.summary}</p>}
-                    {open === r.id && <><Output card={card} run={r} view="history" /><Output card={card} run={r} view="changes" /></>}
+                    {open === r.id && <Output card={card} run={r} view="all" />}
                   </div>
                   <Button type="button" className="btn small" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? '' : r.id)}>{t(open === r.id ? 'kanban.run.hide' : 'kanban.run.show')}</Button>
                 </li>

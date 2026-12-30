@@ -477,7 +477,8 @@ A workspace can also say, each off by default:
 | --- | --- |
 | `"setup": ["yarn install --frozen-lockfile"]` | Up to 5 commands run once in the new worktree of a card, before the harness, without a shell. One that fails ends the run. |
 | `"checks": ["go test ./..."]` | Up to 5 commands run after the harness, without a shell. Their result shows on the card. |
-| `"push": true` | An approved `sy/<card id>` branch may be pushed to `origin`, never the default branch, never with force. |
+| `"push": true` | An approved card branch may be pushed to `origin`, never the default branch, never with force. |
+| `"merge": true` | An approved card branch may be merged into what the folder has checked out, or applied to its files. |
 | `"office": "local"` | A folder of office code. See below. |
 | `"ask": true` | Claude Code (with `default` or `accept-edits`) asks in Orbit before what it would be refused. A yes needs your passkey; no answer in 10 minutes is a no. |
 
@@ -514,12 +515,17 @@ or never arrived) is tried twice more with the same words, then the card goes to
 
 What happens to your code:
 
-- In a git folder each card gets its own worktree on branch `sy/<card id>`, next to the key of `orbit-link`. Your checkout
-  is not touched. A new worktree has only what git tracks: `node_modules`, `.env` and the like are not there.
+- In a git folder each card gets its own worktree next to the key of `orbit-link`, and each run a branch
+  `orbit/<card id>/<run id>` in it. Your checkout is not touched. A new worktree has only what git tracks: `node_modules`, `.env` and the like are not there.
 - The card shows the output and the diff. **Keep and finish** commits on that branch with your git identity and removes the
-  worktree. You can leave files out (their changes are dropped), edit the commit message and, with `push`, push the branch.
-  Nothing is merged. Lines you note go back with **Send back**, which keeps the worktree for the next run, **Throw away** deletes the branch.
-- Deleting a card leaves its worktree and branch on the computer.
+  worktree. You can leave out files or single hunks, edit the commit message and, with `push`, push the branch or open a
+  pull request (with your `gh`, when it is signed in). Nothing is merged unless you press **Merge** or **Apply** on a
+  folder with `"merge": true`: a merge is tried and checked apart first (the checks have about 3 minutes), and neither
+  writes over uncommitted work. Lines you note go back with **Send back**, which keeps the worktree for the next run, **Throw away** deletes the branch.
+- What each run left is also kept under `refs/orbit/run/`, and what you left out under `refs/orbit/left/`.
+- A worktree not used for 7 days is removed when the next run starts, and made again, changes included, when the card
+  is used. Ignored files such as `node_modules` do not come back; `setup` runs again.
+- Deleting a card leaves its worktree and branches on the computer.
 - A folder without git is changed directly, and runs there wait for each other.
 - When a harness needs a decision it ends with a question, and the card waits in **Waiting for input** for your answer.
 - Files added to a card (5 files, 1 MB together) are put in `.orbit-attachments/` for the time of a run and never committed.
@@ -546,13 +552,13 @@ Cursor, Windsurf, Sublime Text).
 **Show the changes from this computer** reads the diff and the log into the card page, when the browser is on the computer
 that ran the card. `orbit-link` then serves them on a port of `127.0.0.1` to Orbit's address only, with a ticket that lasts
 five minutes; Orbit carries the port and the ticket and none of the code. Chrome asks once to let the page reach this
-device. Safari does not allow it. Files can be left out there when you keep; notes on lines can not, because a note would
+device. Safari does not allow it. Files and hunks can be left out there when you keep; notes on lines can not, because a note would
 send the line to Orbit. What you write on the card, and branch and
 file names, still go to Orbit. Only use it where your company allows coding agents on the code. `ask` does not go with it. With `"push": true`,
-Push and Keep-and-push send the card's `sy/` branch to the folder's own `origin`; no link to it goes to Orbit.
+Push and Keep-and-push send the card's branch to the folder's own `origin`; no link to it goes to Orbit.
 
 **Branches.** A card can start from any branch of its folder. **Fetch from origin** asks the remote for new ones. The card
-still works on its own `sy/<card id>` branch, made from the one you picked.
+still works on branches of its own, made from the one you picked.
 
 **AGENTS.md.** Under **Workspaces** you can edit the folder's `AGENTS.md` (not for an office folder), also through the
 `kanban_agents_read` and `kanban_agents_write` tools, which always ask. It is saved into the folder, not committed, and each

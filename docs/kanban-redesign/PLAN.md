@@ -235,6 +235,20 @@ Every phase: tests for permission and audit logic, `en` and `id` strings, the ch
 screenshots at 1440 and 390. New writes (merge, apply, PR, queue) are recorded in the audit log, need the passkey,
 and obey the pause switch and module switch.
 
+### What was built, and what was not
+
+Built together in one PR, without the new tables (runs keep their facts in `runs.progress`) and without R2:
+the Phase 0 fix, the board, Needs you, the timeline, the review view (hunks, split view, risk summary, reasons),
+a branch per run with kept results and expiring worktrees, merge/apply/pull request, the queue, the card tabs,
+and retention of run output. Differences from the plan:
+
+- One worktree per card with a branch per run, not a worktree per run: harnesses find their session by folder.
+- The merge queue runs in the open page, one card at a time.
+- Line notes are kept until you send the work back; they are not stored as comments on lines.
+
+Not built: screenshots as run artifacts, the R2 blob store, per-run tables and event pagination beyond the
+existing one, scoped live updates per card, and env/port isolation.
+
 ## 9. Risks
 
 | Risk | Answer |
