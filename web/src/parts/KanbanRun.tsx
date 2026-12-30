@@ -7,6 +7,8 @@ import { harnessName } from '../harness'
 import { t, tx } from '../i18n'
 import { reload, useLive } from '../live'
 import { readHere, type Here } from '../localReview'
+import { lines, phases, type Line } from '../runlog'
+import { short } from '../timeline'
 import { modelName } from '../models'
 import type { KanbanDetail, KanbanRunEvent, KanbanRunLog, KanbanTargets } from '../types'
 import { Button } from '../ui/button'
@@ -62,16 +64,29 @@ function useOutput(run: Run) {
   return { events, online, read }
 }
 
-/** Text that came in pieces is one block; each tool call is a step of its own. */
-function timeline(events: KanbanRunEvent[]) {
-  const out: (KanbanRunEvent & { text: string })[] = []
-  for (const e of events) {
-    if (e.kind !== 'text' && e.kind !== 'tool' && e.kind !== 'note') continue
-    const last = out[out.length - 1]
-    if (e.kind === 'text' && last?.kind === 'text') last.text += e.text ?? ''
-    else out.push({ ...e, text: e.text ?? '' })
-  }
-  return out.filter((e) => e.kind !== 'text' || e.text.trim())
+/** One call stands as it is. More in a row are counted, and opened on demand. */
+function Calls({ group }: { group: Extract<Line, { kind: 'tools' }> }) {
+  const [open, setOpen] = useState(false)
+  const one = (c: { seq: number; tool: string; text: string }) => <p key={c.seq} className="did"><b>{c.tool}</b> {c.text}</p>
+  if (group.calls.length === 1) return one(group.calls[0])
+  return (
+    <div className="calls">
+      <Button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'down' : 'right'} size={14} />{group.counts.map(([tool, n]) => `${tool} ×${n}`).join(' · ')}</Button>
+      {open && <div className="callrows">{group.calls.map(one)}</div>}
+    </div>
+  )
+}
+
+/** Where the time of the run went. */
+function Phases({ run, events }: { run: Run; events: KanbanRunEvent[] }) {
+  const parts = phases(events, run.created_at, run.started_at, active(run) ? 0 : run.ended_at, Math.floor(Date.now() / 1000))
+  if (parts.length < 2) return null
+  return (
+    <div className="phases">
+      <span className="phasebar" aria-hidden="true">{parts.map((p) => <i key={p.id} className={p.id} style={{ flexGrow: p.seconds }} />)}</span>
+      <ul>{parts.map((p) => <li key={p.id} className={p.id}>{t(`kanban.phase.${p.id}`)} <span className="num">{short(p.seconds)}</span></li>)}</ul>
+    </div>
+  )
 }
 
 function Stats({ run, tools }: { run: Run; tools: number }) {
@@ -144,12 +159,13 @@ function Output({ card, run, review }: { card: string; run: Run; review?: Review
   const [here, setHere] = useState<Here | null>(null)
   const diff = here?.diff || events.filter((e) => e.kind === 'diff').map((e) => e.text).join('')
   const steps = events.filter((e) => e.kind === 'plan').at(-1)?.steps
-  const lines = timeline(events)
+  const log = lines(events)
   return (
     <>
       {active(run) && !online && <p className="m">{t('kanban.run.away')}</p>}
       {run.state === 'running' && <Asks card={card} events={events} />}
       <Stats run={run} tools={events.filter((e) => e.kind === 'tool').length} />
+      <Phases run={run} events={events} />
       {!!steps?.length && (
         <ol className="runplan" aria-label={t('kanban.run.plan')}>
           {steps.map((s, i) => (
@@ -162,10 +178,10 @@ function Output({ card, run, review }: { card: string; run: Run; review?: Review
         </ol>
       )}
       <div className="runlog timeline" ref={box} tabIndex={0} role="log" aria-label={t('kanban.run.output')} onScroll={(e) => { const b = e.currentTarget; follow.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40 }}>
-        {lines.map((e) => e.kind === 'text' ? <p key={e.seq} className="said">{e.text.trim()}</p>
-          : e.kind === 'tool' ? <p key={e.seq} className="did"><b>{e.tool}</b> {e.text}</p>
-          : <p key={e.seq} className="tool">{tx(`kanban.run.code.${e.code}`, e.code ?? '')}</p>)}
-        {!lines.length && <p className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</p>}
+        {log.map((l) => l.kind === 'said' ? <p key={l.seq} className="said">{l.text.trim()}</p>
+          : l.kind === 'tools' ? <Calls key={l.seq} group={l} />
+          : <p key={l.seq} className="tool">{tx(`kanban.run.code.${l.code}`, l.code)}</p>)}
+        {!log.length && <p className="tool">{t(active(run) || !read ? 'kanban.run.waiting' : 'kanban.run.silent')}</p>}
       </div>
       <Checks events={events} />
       {!active(run) && <FromComputer card={card} run={run} here={here} onRead={setHere} />}
