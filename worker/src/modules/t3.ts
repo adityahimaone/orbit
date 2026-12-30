@@ -213,7 +213,7 @@ function message(v: unknown) {
 }
 
 const writes: Write[] = [
-  { method: 'PUT', path: new RegExp(`^connections/${ID}/projects$`), fresh: true, run: async (reg, [id], req) => {
+  { method: 'PUT', path: new RegExp(`^connections/${ID}/projects$`), lock: 't3.projects', fresh: true, run: async (reg, [id], req) => {
     const want = (await body(req)).projects
     if (!Array.isArray(want) || !want.every((x) => typeof x === 'string') || new Set(want).size !== want.length) throw new HttpError(400, 'invalid_input')
     // Taking everything out must work while the computer sleeps.
@@ -228,7 +228,7 @@ const writes: Write[] = [
     ])
     return json({ ok: true })
   } },
-  { method: 'POST', path: new RegExp(`^connections/${ID}/threads$`), fresh: true, run: async (reg, [id], req) => {
+  { method: 'POST', path: new RegExp(`^connections/${ID}/threads$`), lock: 't3.send', fresh: true, run: async (reg, [id], req) => {
     const b = await body(req, 128 * 1024)
     const text = message(b.message), clientRequestId = requestId(b.request)
     if (await reg.paused()) throw new HttpError(409, 'agents_paused')
@@ -249,7 +249,7 @@ const writes: Write[] = [
     }, token)
     return json({ ok: true, id: str(v.threadId) })
   } },
-  { method: 'POST', path: new RegExp(`^connections/${ID}/threads/${THREAD}/messages$`), fresh: true, run: async (reg, [id, raw], req) => {
+  { method: 'POST', path: new RegExp(`^connections/${ID}/threads/${THREAD}/messages$`), lock: 't3.send', fresh: true, run: async (reg, [id, raw], req) => {
     const b = await body(req, 128 * 1024)
     const text = message(b.message), clientRequestId = requestId(b.request)
     if (await reg.paused()) throw new HttpError(409, 'agents_paused')

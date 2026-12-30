@@ -35,6 +35,10 @@ PIN pepper are set.
 - Passkey session (12 h). Locks after 15 min without input; a PIN reopens it. On a new device the PIN lets you add a passkey for that device, which signs it in. Five wrong PINs remove the PIN and end the session they were typed in. Deleting a passkey or using Emergency removes the PIN too.
   Both times, a lock after leaving the tab, and how long a passkey login counts as recent are settings (Settings > Security).
   Safer values save at once; looser ones, the PIN and passkeys need a recent passkey login.
+- Settings > Security > Passkey locks switches the passkey off per action (`worker/src/locks.ts`). Turning a lock on
+  is free, turning one off needs a recent passkey login, and every change is in the audit log. Lockdown (also in the
+  account menu) turns every lock on again and keeps your choices for afterwards. Always on: adding or removing a
+  passkey, the PIN, the locks themselves, and saving `link.json`.
 - Lock after leaving the tab: while this lock is on, visible tabs report every 15 s. "At once" is sent by the browser; if that message is lost, the
   Worker locks 45 s after the last report.
 - Settings > Security > Emergency signs out every browser, pauses all agents, turns down waiting approvals, stops runs and closes

@@ -386,7 +386,7 @@ const writes: Write[] = [
     return ok()
   } },
   // A new server that Orbit will call with a secret: a recent passkey.
-  { method: 'POST', path: /^custom$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^custom$/, own: true, lock: 'databases.add', fresh: true, run: async (reg, _, req) => {
     const b = await body(req)
     const provider = b.provider === 'd1' || b.provider === 'turso' ? b.provider : 'other'
     const name = typeof b.name === 'string' ? b.name.trim() : ''
@@ -431,7 +431,7 @@ const writes: Write[] = [
     return json({ id: run })
   } },
   // Deleting takes a PIN or passkey in this very request, and only touches databases Orbit made.
-  { method: 'DELETE', path: /^backups\/(\d{1,10})$/, own: true, confirm: true, run: async (reg, [id]) => {
+  { method: 'DELETE', path: /^backups\/(\d{1,10})$/, own: true, lock: 'databases.backup_delete', confirm: true, run: async (reg, [id]) => {
     const run = await reg.db.prepare("SELECT * FROM backup_runs WHERE id = ? AND status IN ('ok','failed')").bind(Number(id)).first<backup.Run>()
     if (!run) throw new HttpError(404, 'not_found')
     if (!demoMode(reg.env)) {

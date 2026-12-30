@@ -25,7 +25,7 @@ async function pattern(req: Request) {
 
 export const ruleWrites: Write[] = [
   // It also decides for tools that do not exist yet, so it asks for the passkey again.
-  { method: 'POST', path: /^rules$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^rules$/, own: true, lock: 'tools.rules', fresh: true, run: async (reg, _, req) => {
     const { full, policy } = await pattern(req)
     if (!['allow', 'ask', 'block'].includes(policy as string)) throw new HttpError(400, 'invalid_input')
     const { results } = await ruleQuery(reg).all<Rule>()
@@ -34,7 +34,7 @@ export const ruleWrites: Write[] = [
     await reg.db.prepare('INSERT INTO tool_rules VALUES (?,?,?) ON CONFLICT(pattern) DO UPDATE SET policy = excluded.policy').bind(full, policy, reg.now()).run()
     return json({ ok: true })
   } },
-  { method: 'POST', path: /^rules\/remove$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^rules\/remove$/, own: true, lock: 'tools.rules', fresh: true, run: async (reg, _, req) => {
     const { full } = await pattern(req)
     await record(reg.db, reg.now(), 'owner', 'tools.pattern_removed', full)
     const r = await reg.db.prepare('DELETE FROM tool_rules WHERE pattern = ?').bind(full).run()

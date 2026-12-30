@@ -45,7 +45,7 @@ const one = (r: D1Result) => { if (r.meta.changes !== 1) throw new HttpError(404
 
 export const agentWrites: Write[] = [
   // Making a credential asks for the passkey again, like adding a passkey does.
-  { method: 'POST', path: /^agents$/, own: true, fresh: true, run: async (reg, _, req) => {
+  { method: 'POST', path: /^agents$/, own: true, lock: 'tools.agents', fresh: true, run: async (reg, _, req) => {
     const i = await input(reg, req)
     const id = i.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
     if (!id) throw new HttpError(400, 'invalid_input')
@@ -64,7 +64,7 @@ export const agentWrites: Write[] = [
     one(await reg.db.prepare('UPDATE agents SET name = ?, client = ?, connections = ?, only_tools = ?, direct = ?, cautious = ?, enabled = ?, expires_at = ? WHERE id = ?').bind(i.name, i.client, JSON.stringify(i.connections), JSON.stringify(i.only), i.direct ? 1 : 0, i.cautious ? 1 : 0, i.enabled ? 1 : 0, i.expires_at, id).run())
     return json({ ok: true })
   } },
-  { method: 'POST', path: new RegExp(`^agents/${ID}/token$`), own: true, fresh: true, run: async (reg, [id]) => {
+  { method: 'POST', path: new RegExp(`^agents/${ID}/token$`), own: true, lock: 'tools.tokens', fresh: true, run: async (reg, [id]) => {
     const secret = token()
     await note(reg, 'tools.agent_token', id)
     // Whoever held the old token must not leave requests behind.
@@ -73,7 +73,7 @@ export const agentWrites: Write[] = [
     return json({ ok: true, id, token: secret })
   } },
   // From now on only this person can use the address, by signing in at Cloudflare Access. The token stops working.
-  { method: 'POST', path: new RegExp(`^agents/${ID}/browser$`), own: true, fresh: true, run: async (reg, [id], req) => {
+  { method: 'POST', path: new RegExp(`^agents/${ID}/browser$`), own: true, lock: 'tools.agent_browser', fresh: true, run: async (reg, [id], req) => {
     // Already verified for this request, see app.ts.
     let sub: unknown
     try { sub = JSON.parse(Buffer.from((req.headers.get('Cf-Access-Jwt-Assertion') ?? '').split('.')[1], 'base64url').toString()).sub } catch { /* no Access in front, as in development */ }
