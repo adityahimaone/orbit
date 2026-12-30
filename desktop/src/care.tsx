@@ -1,8 +1,8 @@
 // The pages about the computer itself: the tab in the popover and the pages of the window.
 import { type ReactNode, useEffect, useState } from 'react'
-import { byRule, bend, line, notch, notches, picked, share, short, size, step, thin, treemap } from './careLogic'
+import { above, base, byRule, bend, line, notch, notches, picked, share, short, size, step, thin, treemap } from './careLogic'
 import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, StartupItem } from './careTypes'
-import { c, trouble } from './careWords'
+import { c, onWindows, trouble } from './careWords'
 import { call, on, put, tell, useDoing, useKept } from './api'
 import { Working } from './Working'
 import type { FanMode, Settings, View } from './types'
@@ -179,7 +179,7 @@ export const Line = ({ label, note, children }: { label: string; note?: ReactNod
 export const Sub = ({ children }: { children: ReactNode }) => <h2 className="sub">{children}</h2>
 
 export function MacPage({ error }: Page) {
-  const t = c(), mac = useMac(true)
+  const t = c(), mac = useMac(true), win = onWindows()
   const speed = useDoing('mac.speed'), traffic = useDoing('mac.traffic'), quit = useDoing('mac.quit')
   const [fast, setFast] = useKept<Speed | null>('mac.fast', null)
   const [used, setUsed] = useKept<[string, number, number][] | null>('mac.used', null)
@@ -192,10 +192,10 @@ export function MacPage({ error }: Page) {
       <Head title={t.mac} />
       <div className="pad"><Trouble text={error || (quit.error && trouble(quit.error))} /><div role="status" className="n">{said}</div>
         <div className="stats">
-          <Reading label={t.cpu} value={percent(now.cpu?.total)} note={now.cpu ? t.load(now.cpu.load.toFixed(1)) : undefined} />
-          <Reading label={t.ram} value={now.mem ? size(now.mem.used) : t.unknown} note={now.mem ? `${t.pressure[now.mem.pressure]}. ${t.compressed(size(now.mem.compressed))}, ${t.swap(size(now.mem.swap_used))}` : undefined} />
-          <Reading label={t.temp} value={degrees(now.cpu_temp)} note={now.gpu_temp === null ? undefined : `${t.gpu} ${degrees(now.gpu_temp)}`} />
-          <Reading label={t.gpu} value={percent(now.gpu ?? undefined)} />
+          <Reading label={t.cpu} value={percent(now.cpu?.total)} note={now.cpu && !win ? t.load(now.cpu.load.toFixed(1)) : undefined} />
+          <Reading label={t.ram} value={now.mem ? size(now.mem.used) : t.unknown} note={now.mem ? (win ? t.pressure[now.mem.pressure] : `${t.pressure[now.mem.pressure]}. ${t.compressed(size(now.mem.compressed))}, ${t.swap(size(now.mem.swap_used))}`) : undefined} />
+          {!win && <Reading label={t.temp} value={degrees(now.cpu_temp)} note={now.gpu_temp === null ? undefined : `${t.gpu} ${degrees(now.gpu_temp)}`} />}
+          {!win && <Reading label={t.gpu} value={percent(now.gpu ?? undefined)} />}
           <Reading label={t.disk} value={now.disk ? t.free(size(now.disk.free)) : t.unknown} note={now.disk ? `↑ ${t.perSecond(size(now.disk.write))}  ↓ ${t.perSecond(size(now.disk.read))}` : undefined} />
           <Reading label={t.network} value={now.net ? `↓ ${t.perSecond(size(now.net.down))}` : t.unknown} note={now.net ? t.today(size(now.net.sent), size(now.net.received)) : undefined} />
           {b && <Reading label={t.battery} value={`${b.percent}%`} note={[b.charging ? t.charging : b.plugged ? t.plugged : t.onBattery, b.minutes_left && !b.plugged ? t.left(span(b.minutes_left)) : '', b.health !== null ? t.health(b.health) : '', b.cycles !== null ? t.cycles(b.cycles) : '', b.watts !== null ? t.watts(Math.abs(b.watts).toFixed(1)) : ''].filter(Boolean).join(' · ')} />}
@@ -212,9 +212,9 @@ export function MacPage({ error }: Page) {
             ))}
           </div>
         ))}
-        <Sub>{t.network}</Sub>
+        {!win && <><Sub>{t.network}</Sub>
         <Line label={t.speed} note={fast ? t.speedResult(fast.down.toFixed(0), fast.up.toFixed(0)) : speed.error ? trouble(speed.error) : t.speedNote}><Button small busy={!!speed.busy} onClick={() => speed.run('speed', async () => setFast(await call<Speed>('care_speed')))}>{t.speedRun}</Button></Line>
-        <Line label={t.traffic} note={used ? (used.length ? used.map(([n, i, o]) => `${n} ↓${size(i)} ↑${size(o)}`).join(' · ') : t.trafficNone) : t.trafficNote}><Button small busy={!!traffic.busy} onClick={() => traffic.run('traffic', async () => setUsed(await call<[string, number, number][]>('care_traffic')))}>{t.trafficRun}</Button></Line>
+        <Line label={t.traffic} note={used ? (used.length ? used.map(([n, i, o]) => `${n} ↓${size(i)} ↑${size(o)}`).join(' · ') : t.trafficNone) : t.trafficNote}><Button small busy={!!traffic.busy} onClick={() => traffic.run('traffic', async () => setUsed(await call<[string, number, number][]>('care_traffic')))}>{t.trafficRun}</Button></Line></>}
       </div>
     </>
   )
@@ -317,7 +317,7 @@ export function CleanPage({ view }: Page) {
 }
 
 function FileRow({ file, on: ticked, set }: { file: LargeFile; on: boolean; set: (on: boolean) => void }) {
-  const t = c(), name = file.path.split('/').pop() ?? file.path
+  const t = c(), name = base(file.path)
   return (
     <div className="module">
       <Check label={name} on={ticked} onChange={set} />
@@ -375,7 +375,7 @@ export function FilesPage({ view, save }: Page) {
         )) : <Notice icon="okay" title={t.noDoubles} />)}
         {!looking.busy && tab === 'map' && map && (
           <>
-            <Line label={map.at === map.home ? t.home : short(map.at)}>{map.at !== map.home && <Button small icon="left" onClick={() => find(map.at.slice(0, map.at.lastIndexOf('/')))}>{t.up}</Button>}</Line>
+            <Line label={map.at === map.home ? t.home : short(map.at)}>{map.at !== map.home && <Button small icon="left" onClick={() => find(above(map.at))}>{t.up}</Button>}</Line>
             <TreeMap nodes={map.nodes} open={(path) => find(path)} />
             {map.nodes.slice(0, 100).map((n) => (
               <div className="module" key={n.path}>
@@ -396,7 +396,7 @@ export function FilesPage({ view, save }: Page) {
 const w_open = () => (document.documentElement.lang === 'id' ? 'Buka' : 'Open')
 
 export function AppsPage({ view }: Page) {
-  const t = c()
+  const t = c(), win = onWindows()
   const [apps, setApps] = useKept<AppInfo[] | null>('apps.list', null)
   const [one, setOne] = useKept<{ app: AppInfo; left: LargeFile[] } | null>('apps.one', null)
   const [ids, setIds] = useKept<Set<string>>('apps.ids', new Set())
@@ -417,6 +417,8 @@ export function AppsPage({ view }: Page) {
     setOne(null)
     setApps((l) => l && l.filter((a) => a.path !== app.path || r.failed.some((f) => f[0] === a.path)))
   })
+  // On Windows the program's own uninstaller opens, and it asks the rest.
+  const start = (app: AppInfo) => moving.run(app.path, async () => { say(''); await call('care_uninstall', { path: app.path, also: [] }); say(t.uninstaller(app.name)) })
   const error = looking.error || moving.error
   return (
     <>
@@ -426,7 +428,9 @@ export function AppsPage({ view }: Page) {
         <div role="status" className="n">{said}</div>
         {looking.busy === 'list' && <Skeleton />}
         {!one && apps && apps.length === 0 && <Notice icon="okay" title={t.noApps} />}
-        {!one && apps?.map((a) => <Line key={a.path} label={a.name} note={`${a.version} · ${size(a.size)}`}><Button small busy={looking.busy === a.path} onClick={() => look(a)}>{t.uninstall}</Button></Line>)}
+        {!one && apps?.map((a) => <Line key={a.path} label={a.name} note={[a.version, a.size ? size(a.size) : ''].filter(Boolean).join(' · ')}>
+          {win ? <Sure small label={t.uninstall} sure={t.openUninstaller} busy={moving.busy === a.path} onYes={() => start(a)} /> : <Button small busy={looking.busy === a.path} onClick={() => look(a)}>{t.uninstall}</Button>}
+        </Line>)}
         {one && (
           <>
             <Line label={one.app.name} note={short(one.app.path)}><span className="num">{size(one.app.size)}</span></Line>
@@ -442,6 +446,7 @@ export function AppsPage({ view }: Page) {
 }
 
 const TOOLS = ['purge', 'dns', 'spotlight', 'openwith', 'brew', 'docker'] as const
+const WIN_TOOLS = ['dns', 'recycle', 'docker'] as const
 
 export function ToolsPage({ view }: Page) {
   const t = c()
@@ -458,18 +463,21 @@ export function ToolsPage({ view }: Page) {
       <div className="pad">
         <Trouble text={(doing.error && trouble(doing.error)) || (starting.error && trouble(starting.error))} />
         <Sub>{t.toolkit}</Sub>
-        {TOOLS.map((op) => (
-          <Line key={op} label={t.tool[op][0]} note={said[op] || t.tool[op][1]}>
-            <Button small busy={doing.busy === op} onClick={() => doing.run(op, async () => { const r = await call<string>('care_tool', { op }); say((s) => ({ ...s, [op]: r || t.done })) })}>{t.run}</Button>
-          </Line>
-        ))}
+        {(onWindows() ? WIN_TOOLS : TOOLS).map((op) => {
+          const run = () => doing.run(op, async () => { const r = await call<string>('care_tool', { op }); say((s) => ({ ...s, [op]: r || t.done })) })
+          return (
+            <Line key={op} label={t.tool[op][0]} note={said[op] || t.tool[op][1]}>
+              {op === 'recycle' ? <Sure small label={t.run} sure={t.emptySure} busy={doing.busy === op} onYes={run} /> : <Button small busy={doing.busy === op} onClick={run}>{t.run}</Button>}
+            </Line>
+          )
+        })}
         <div className="n">{t.shredNote}</div>
         <Sub>{t.startup}</Sub>
         <div className="n">{t.startupText} {t.loginItems}</div>
         {items === null && <Skeleton />}
         {items?.map((i) => (
-          <Line key={i.path} label={i.label} note={i.own ? short(i.path) : `${t.others} · ${i.path}`}>
-            {i.own && !i.label.startsWith('space.adityahimaone.') && <Switch label={i.label} on={i.on} onChange={(on) => starting.run(i.label, () => call('care_startup_set', { label: i.label, on })).then(read)} />}
+          <Line key={`${i.path} ${i.label}`} label={i.label} note={i.own ? short(i.path) : `${t.others} · ${i.path}`}>
+            {i.own && !i.kept && <Switch label={i.label} on={i.on} onChange={(on) => starting.run(i.label, () => call('care_startup_set', { label: i.label, on })).then(read)} />}
           </Line>
         ))}
       </div>

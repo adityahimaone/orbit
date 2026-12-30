@@ -24,5 +24,5 @@ export type LargeFile = { path: string; size: number; changed: number; read: num
 export type MapNode = { name: string; path: string; size: number; folder: boolean; free: boolean }
 export type DiskMap = { at: string; home: string; nodes: MapNode[] }
 export type AppInfo = { name: string; path: string; bundle: string; version: string; size: number }
-export type StartupItem = { label: string; path: string; own: boolean; on: boolean }
+export type StartupItem = { label: string; path: string; own: boolean; on: boolean; kept: boolean }
 export type Speed = { down: number; up: number; responsiveness: number | null }

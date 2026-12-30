@@ -22,7 +22,7 @@ const en = {
   cleaned: 'Cleaned before', restore: 'Put back', restored: 'Put back.', noneCleaned: 'Nothing was cleaned yet.',
   large: 'Large', doubles: 'Doubles', map: 'Map', largeText: 'Files of 100 MB and more in your home folder.', doublesText: 'Files with the same content. One of each always stays.', mapText: 'What takes the space, folder by folder.', find: 'Find', looking: 'Looking', noLarge: 'No file of 100 MB or more.', noDoubles: 'No doubles were found.', moveTrash: (n: number) => (n === 1 ? 'Move 1 file to Trash' : `Move ${n} files to Trash`), sure: 'Move to Trash?', in: 'Look in', folder: { Downloads: 'Downloads', Documents: 'Documents', Desktop: 'Desktop', Pictures: 'Pictures', Movies: 'Movies' } as Record<string, string>,
   opened: (d: string) => `opened ${d}`, copies: (n: number) => `${n} copies`, up: 'Up', home: 'Home', trash: 'Trash it',
-  appsText: 'Remove an app together with what it left in your Library. All of it goes to the Trash.', listApps: 'List apps', noApps: 'No removable app was found.', uninstall: 'Uninstall', uninstallSure: 'Move to Trash?', alsoLeft: 'What it left behind', noLeft: 'It left nothing that carries its name.', removed: (n: string) => `${n} is in the Trash.`,
+  appsText: 'Remove an app together with what it left in your Library. All of it goes to the Trash.', listApps: 'List apps', noApps: 'No removable app was found.', uninstall: 'Uninstall', uninstallSure: 'Move to Trash?', alsoLeft: 'What it left behind', noLeft: 'It left nothing that carries its name.', removed: (n: string) => `${n} is in the Trash.`, openUninstaller: 'Open its uninstaller?', uninstaller: (n: string) => `The uninstaller of ${n} was started. List again when it is done.`, emptySure: 'Empty it?',
   startup: 'Starts by itself', startupText: 'Agents and daemons that macOS starts. Only your own can be switched here.', others: 'For all users', loginItems: 'Login items are in System Settings, General, Login Items.',
   toolkit: 'Maintenance', tool: { purge: ['Free up memory', 'Drops the file cache. macOS manages memory well by itself, so quitting a heavy app helps more.'], dns: ['Flush DNS cache', 'When a name still points to the old address.'], spotlight: ['Reindex Spotlight', 'When search misses files. Indexing takes a while.'], openwith: ['Rebuild “Open with”', 'When the menu shows apps twice.'], brew: ['Clean up Homebrew', 'Removes old versions and downloads.'], docker: ['Prune Docker build cache', 'Removes build layers that nothing uses.'] } as Record<string, [string, string]>, run: 'Run', done: 'Done.', shredNote: 'There is no shredder: overwriting does not erase an SSD securely. FileVault does.',
   fanText: 'macOS decides unless you choose otherwise. It takes the fan back when Orbit quits, hangs or the processor gets too hot.', mode: 'Mode', modes: { auto: 'Auto', manual: 'Manual', burst: 'Full burst', quiet: 'Quiet', balanced: 'Balanced', cool: 'Cool', custom: 'My curve' } as Record<string, string>,
@@ -55,7 +55,7 @@ const id: typeof en = {
   cleaned: 'Sudah dibersihkan', restore: 'Kembalikan', restored: 'Dikembalikan.', noneCleaned: 'Belum ada yang dibersihkan.',
   large: 'Besar', doubles: 'Ganda', map: 'Peta', largeText: 'File 100 MB ke atas di folder home.', doublesText: 'File dengan isi yang sama. Satu dari tiap kelompok selalu disisakan.', mapText: 'Apa yang memakan ruang, folder demi folder.', find: 'Cari', looking: 'Mencari', noLarge: 'Tidak ada file 100 MB ke atas.', noDoubles: 'Tidak ada file ganda.', moveTrash: (n) => `Pindahkan ${n} file ke Trash`, sure: 'Pindahkan ke Trash?', in: 'Cari di', folder: { Downloads: 'Downloads', Documents: 'Documents', Desktop: 'Desktop', Pictures: 'Pictures', Movies: 'Movies' },
   opened: (d) => `dibuka ${d}`, copies: (n) => `${n} salinan`, up: 'Naik', home: 'Home', trash: 'Buang',
-  appsText: 'Hapus aplikasi beserta sisa-sisanya di Library. Semuanya masuk ke Trash.', listApps: 'Daftar aplikasi', noApps: 'Tidak ada aplikasi yang bisa dihapus.', uninstall: 'Hapus instalan', uninstallSure: 'Pindahkan ke Trash?', alsoLeft: 'Sisa yang ditinggalkan', noLeft: 'Tidak ada sisa dengan namanya.', removed: (n) => `${n} sudah di Trash.`,
+  appsText: 'Hapus aplikasi beserta sisa-sisanya di Library. Semuanya masuk ke Trash.', listApps: 'Daftar aplikasi', noApps: 'Tidak ada aplikasi yang bisa dihapus.', uninstall: 'Hapus instalan', uninstallSure: 'Pindahkan ke Trash?', alsoLeft: 'Sisa yang ditinggalkan', noLeft: 'Tidak ada sisa dengan namanya.', removed: (n) => `${n} sudah di Trash.`, openUninstaller: 'Buka uninstallernya?', uninstaller: (n) => `Uninstaller ${n} sudah dibuka. Buat daftar lagi setelah selesai.`, emptySure: 'Kosongkan?',
   startup: 'Mulai sendiri', startupText: 'Agent dan daemon yang dijalankan macOS. Hanya milikmu yang bisa diatur di sini.', others: 'Untuk semua pengguna', loginItems: 'Login item ada di System Settings, General, Login Items.',
   toolkit: 'Perawatan', tool: { purge: ['Bebaskan memori', 'Membuang cache file. macOS sudah mengatur memori dengan baik, jadi menutup aplikasi berat lebih membantu.'], dns: ['Kosongkan cache DNS', 'Saat sebuah nama masih menunjuk ke alamat lama.'], spotlight: ['Indeks ulang Spotlight', 'Saat pencarian melewatkan file. Butuh waktu.'], openwith: ['Bangun ulang “Open with”', 'Saat menunya menampilkan aplikasi dua kali.'], brew: ['Bersihkan Homebrew', 'Menghapus versi lama dan unduhan.'], docker: ['Pangkas cache build Docker', 'Menghapus layer build yang tidak dipakai.'] }, run: 'Jalankan', done: 'Selesai.', shredNote: 'Tidak ada shredder: menimpa data tidak menghapus SSD dengan aman. FileVault bisa.',
   fanText: 'macOS yang mengatur kecuali kamu memilih lain. Ia mengambil alih lagi saat Orbit ditutup, macet, atau prosesor terlalu panas.', mode: 'Mode', modes: { auto: 'Auto', manual: 'Manual', burst: 'Full burst', quiet: 'Senyap', balanced: 'Seimbang', cool: 'Sejuk', custom: 'Kurvaku' },
@@ -67,6 +67,41 @@ const id: typeof en = {
   error: { busy: 'Masih ada yang berjalan. Tunggu atau hentikan.', scan_first: 'Pindai lagi dulu.', not_offered: 'Daftar itu sudah lama. Buat lagi.', kept: 'Orbit tidak pernah menyentuh itu.', open: 'Aplikasinya terbuka. Tutup dulu.', changed: 'Berubah sejak dipindai, jadi dibiarkan.', gone: 'Sudah tidak ada.', no_access: 'macOS tidak mengizinkan. Beri Full Disk Access.', other_disk: 'Ada di disk lain dari Trash.', not_moved: 'Tidak bisa dipindah.', taken: 'Tempat lamanya sudah terisi.', refused: 'macOS tidak melakukannya.', no_helper: 'Pasang dulu pembantunya di halaman Kipas.', no_helper_here: 'Build ini tidak membawa pembantu.', not_installed_helper: 'Pembantu tidak bisa dipasang.' },
 }
 
+/** A Windows PC has other names for the same things. Only what differs is said here. */
+const winEn: typeof en = {
+  ...en, mac: 'PC', reading: 'Reading this PC', detailsTip: 'Details of this PC', scanNow: 'Scan this PC', show: 'Show in Explorer',
+  cleanText: 'Nothing moves before you have seen it. Your own files go to the Recycle Bin.', toTrash: 'To Recycle Bin',
+  trashed: (s) => `${s} moved to the Recycle Bin. It takes space until the bin is emptied.`, trash: 'Recycle it', sure: 'Move to Recycle Bin?',
+  moveTrash: (n) => (n === 1 ? 'Move 1 file to the Recycle Bin' : `Move ${n} files to the Recycle Bin`),
+  freeRamNote: 'An app with unsaved work asks first. Windows manages cached memory by itself.',
+  folder: { ...en.folder, Movies: 'Videos' },
+  appsText: 'Remove a program with its own uninstaller, as Settings would.',
+  startupText: 'What Windows starts when you sign in. Only your own can be switched here.', loginItems: 'Scheduled tasks and services are not listed.',
+  shredNote: 'There is no shredder: overwriting does not erase an SSD securely. BitLocker does.',
+  rules: { ...en.rules, temp: 'Temporary files older than two days', crash_dumps: 'Old crash dumps', error_reports: 'Old Windows error reports', installers: 'Old installers in Downloads', nuget: 'NuGet packages' },
+  tool: { ...en.tool, dns: ['Flush DNS cache', 'When a name still points to the old address.'], recycle: ['Empty the Recycle Bin', 'What is in it is gone for good.'] },
+  error: { ...en.error, no_access: 'Windows does not allow that.', not_moved: 'It could not be moved. A program may have it open.', refused: 'Windows did not do it.', not_started: 'It could not be started.' },
+}
+
+const winId: typeof en = {
+  ...id, mac: 'PC', reading: 'Membaca PC ini', detailsTip: 'Rincian PC ini', scanNow: 'Pindai PC ini', show: 'Tampilkan di Explorer',
+  cleanText: 'Tidak ada yang dipindah sebelum kamu melihatnya. File milikmu masuk ke Recycle Bin.', toTrash: 'Ke Recycle Bin',
+  trashed: (s) => `${s} dipindah ke Recycle Bin. Ruangnya terpakai sampai Recycle Bin dikosongkan.`, trash: 'Buang', sure: 'Pindahkan ke Recycle Bin?',
+  moveTrash: (n) => `Pindahkan ${n} file ke Recycle Bin`,
+  freeRamNote: 'Aplikasi dengan pekerjaan yang belum disimpan bertanya dulu. Windows mengatur cache memori sendiri.',
+  folder: { ...id.folder, Movies: 'Videos' },
+  appsText: 'Hapus program dengan uninstaller miliknya, seperti lewat Settings.',
+  startupText: 'Yang dijalankan Windows saat kamu masuk. Hanya milikmu yang bisa diatur di sini.', loginItems: 'Scheduled task dan service tidak ditampilkan.',
+  shredNote: 'Tidak ada shredder: menimpa data tidak menghapus SSD dengan aman. BitLocker bisa.',
+  rules: { ...id.rules, temp: 'File sementara lebih dari dua hari', crash_dumps: 'Crash dump lama', error_reports: 'Laporan error Windows lama', installers: 'Installer lama di Downloads', nuget: 'Paket NuGet' },
+  tool: { ...id.tool, dns: ['Kosongkan cache DNS', 'Saat sebuah nama masih menunjuk ke alamat lama.'], recycle: ['Kosongkan Recycle Bin', 'Isinya hilang permanen.'] },
+  error: { ...id.error, no_access: 'Windows tidak mengizinkan.', not_moved: 'Tidak bisa dipindah. Mungkin sedang dibuka program.', refused: 'Windows tidak melakukannya.', not_started: 'Tidak bisa dijalankan.' },
+}
+
+/** The preview in a browser says which computer it plays with ?os=windows. */
+export const onWindows = () => typeof navigator !== 'undefined' && (navigator.userAgent.includes('Windows') || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('os') === 'windows'))
+
 const all = { en, id }
-export const c = () => all[(document.documentElement.lang as 'en' | 'id') || 'en'] ?? en
+export const words = { mac: all, windows: { en: winEn, id: winId } }
+export const c = () => { const of = onWindows() ? words.windows : words.mac; return of[(document.documentElement.lang as 'en' | 'id') || 'en'] ?? of.en }
 export const trouble = (code: string) => c().error[code] ?? w().error[code] ?? w().failed

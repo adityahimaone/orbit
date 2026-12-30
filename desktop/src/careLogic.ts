@@ -45,7 +45,10 @@ export function bend(curve: [number, number][], at: number, by: number): [number
 }
 
 /** "~/Library/Caches" for a path under home. */
-export const short = (path: string) => path.replace(/^\/Users\/[^/]+/, '~')
+export const short = (path: string) => path.replace(/^(\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~')
+/** The last name of a path, and the folder above it. Windows uses the other slash. */
+export const base = (path: string) => path.split(/[\\/]/).pop() || path
+export const above = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')))
 
 /** The notches of manual speed: from the slowest the fan can turn to the fastest, in even steps. */
 export const notches = (min: number, max: number, count = 8) => Array.from({ length: count }, (_, i) => Math.round((min + ((max - min) * i) / (count - 1)) / 50) * 50)

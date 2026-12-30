@@ -19,8 +19,8 @@ const TOAST = 8000
 export function Popover({ view }: { view: View }) {
   const t = w()
   const [asked, setTab] = useState(() => asTab(new URLSearchParams(location.search).get('tab')))
-  // The owner's tabs, without the Mac's where there is nothing to show in it.
-  const tabs = view.settings.tabs.filter((x) => x !== 'mac' || (onMacOs() && !view.settings.off.includes('monitor')))
+  // The owner's tabs, without the computer's where its monitor is off.
+  const tabs = view.settings.tabs.filter((x) => x !== 'mac' || !view.settings.off.includes('monitor'))
   const tab: PopTab = asked && tabs.includes(asked) ? asked : (tabs[0] ?? 'today')
   const [sub, setSub] = useState<Sub>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown>; at: number } | null>(null)

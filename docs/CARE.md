@@ -1,7 +1,7 @@
 # Orbit Care
 
-Monitor, cleaner and fan control for a Mac, inside [Orbit Desktop](DESKTOP.md). The work is in `desktop/care/` (crate
-`orbit-care`); Orbit Desktop 0.3 shows it. Windows gets none of these pages.
+Monitor, cleaner and fan control, inside [Orbit Desktop](DESKTOP.md). The work is in `desktop/care/` (crate
+`orbit-care`). The fan and the menu bar values are for a Mac; Windows has the rest since 0.8 (see [Windows](#windows)).
 
 ![The Mac tab of the popover](screenshots/care-popover.png)
 
@@ -22,6 +22,21 @@ A meeting takes their place 10 minutes before it starts.
 
 **Free RAM** in the popover lists the three apps that use the most memory, each with Quit. An app with unsaved work asks by itself. It
 does not empty caches: macOS gives those back when an app needs them, so that number would only look better.
+
+## Windows
+
+| Part | On Windows |
+|---|---|
+| Monitor | Processor per core, memory (high from 85%, critical from 95%), disk, network, battery, the heaviest apps with **Quit** (it closes their windows, so unsaved work asks). The values are in the tooltip of the tray icon. |
+| Cleaner | Temporary files older than two days, crash dumps and error reports older than a week, installers in Downloads (unticked), Chrome, Edge, Brave and Firefox caches, npm, pnpm, NuGet, Go, Cargo, Gradle, pip and Playwright caches, resting `node_modules` and `target`, finished worktrees. |
+| Files | Large, doubles and the map. Files go to the Recycle Bin and are put back from there. OneDrive folders are not walked into, so nothing is downloaded by looking. |
+| Apps | The installed programs; **Uninstall** starts the program's own uninstaller. |
+| Tools | Flush DNS, empty the Recycle Bin, prune the Docker build cache, what starts at sign in (your own entries switch as in Task Manager). |
+| Developer | Listening ports (stopping one ends the process), Docker containers. |
+
+Not on Windows: temperature, graphics load and fan (Windows gives them only to a driver of the board's maker), battery
+health, the speed test, traffic per app, `purge`, the Spotlight and Homebrew tools, the Touch Bar, and text beside the clock.
+No part of it runs as administrator. It has not been tried on a PC by hand; CI reads the real Windows of its runner.
 
 ## Rules of the cleaner
 
@@ -69,4 +84,4 @@ The app is not signed by Apple. Full Disk Access and Accessibility may have to b
 ## Not built
 
 A weekly card in Today, holding back agent runs on a hot or full Mac (it only warns), a fan rule per app, leftovers of apps that
-were deleted earlier, similar photos, a scheduled scan, a Windows cleaner and a disk report for the VPS.
+were deleted earlier, similar photos, a scheduled scan and a disk report for the VPS.

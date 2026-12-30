@@ -49,6 +49,8 @@ pub enum Find {
     Built(&'static str, &'static str),
     /// Git worktrees of Orbit that hold nothing that is only there.
     Worktrees,
+    /// Folders of these names in each profile of a browser.
+    Profiles(&'static str, &'static [&'static str]),
 }
 
 pub struct Rule {
@@ -71,6 +73,7 @@ const WEB: Rule = Rule { group: Group::Browser, ..RULE };
 /// A project that changed within this many days is in use.
 const RESTS: u32 = 30;
 
+#[cfg(not(windows))]
 pub const RULES: &[Rule] = &[
     Rule { id: "caches", find: &[Find::Inside("Library/Caches")], ..RULE },
     Rule { id: "logs", find: &[Find::Inside("Library/Logs")], days: 7, ..RULE },
@@ -100,6 +103,33 @@ pub const RULES: &[Rule] = &[
     Rule { id: "worktrees", find: &[Find::Worktrees], action: Action::Delete, ..DEV },
 ];
 
+/// The same groups on Windows, where each program keeps its caches under AppData.
+#[cfg(windows)]
+pub const RULES: &[Rule] = &[
+    Rule { id: "temp", find: &[Find::Inside("AppData/Local/Temp")], days: 2, ..RULE },
+    Rule { id: "crash_dumps", find: &[Find::Inside("AppData/Local/CrashDumps")], days: 7, ..RULE },
+    Rule { id: "error_reports", find: &[Find::Inside("AppData/Local/Microsoft/Windows/WER/ReportArchive"), Find::Inside("AppData/Local/Microsoft/Windows/WER/ReportQueue")], days: 7, ..RULE },
+    Rule { id: "installers", find: &[Find::Files("Downloads", &["exe", "msi", "msix", "iso"])], days: 14, action: Action::Trash, risk: Risk::Check, ticked: false, ..RULE },
+    Rule { id: "chrome", find: &[Find::Profiles("AppData/Local/Google/Chrome/User Data", CHROMIUM)], closed: &["chrome"], ..WEB },
+    Rule { id: "edge", find: &[Find::Profiles("AppData/Local/Microsoft/Edge/User Data", CHROMIUM)], closed: &["msedge"], ..WEB },
+    Rule { id: "brave", find: &[Find::Profiles("AppData/Local/BraveSoftware/Brave-Browser/User Data", CHROMIUM)], closed: &["brave"], ..WEB },
+    Rule { id: "firefox", find: &[Find::Profiles("AppData/Local/Mozilla/Firefox/Profiles", &["cache2"])], closed: &["firefox"], ..WEB },
+    Rule { id: "npm", find: &[Find::Whole("AppData/Local/npm-cache"), Find::Whole("AppData/Local/Yarn/Cache"), Find::Whole(".bun/install/cache")], ticked: true, ..DEV },
+    Rule { id: "pnpm", find: &[Find::Whole("AppData/Local/pnpm/store")], ..DEV },
+    Rule { id: "nuget", find: &[Find::Whole(".nuget/packages")], ..DEV },
+    Rule { id: "go_build", find: &[Find::Whole("AppData/Local/go-build")], ticked: true, ..DEV },
+    Rule { id: "go_modules", find: &[Find::Whole("go/pkg/mod")], ..DEV },
+    Rule { id: "cargo_cache", find: &[Find::Whole(".cargo/registry/cache"), Find::Whole(".cargo/registry/src")], ..DEV },
+    Rule { id: "gradle", find: &[Find::Whole(".gradle/caches")], ..DEV },
+    Rule { id: "pip", find: &[Find::Whole("AppData/Local/pip/cache"), Find::Whole("AppData/Local/uv/cache")], ticked: true, ..DEV },
+    Rule { id: "playwright", find: &[Find::Whole("AppData/Local/ms-playwright")], ..DEV },
+    Rule { id: "node_modules", find: &[Find::Built("node_modules", "package.json")], days: RESTS, ..DEV },
+    Rule { id: "rust_target", find: &[Find::Built("target", "Cargo.toml")], days: RESTS, ..DEV },
+    Rule { id: "worktrees", find: &[Find::Worktrees], action: Action::Delete, ..DEV },
+];
+#[cfg(windows)]
+const CHROMIUM: &[&str] = &["Cache", "Code Cache", "GPUCache"];
+
 /// Folders of the caches that other rules list by themselves, or that must stay.
 const OWN_CACHES: [&str; 14] = [
     "google",
@@ -117,7 +147,7 @@ const OWN_CACHES: [&str; 14] = [
     "space.adityahimaone.orbit-desktop",
     "com.apple.homekit",
 ];
-const PROJECT_DIRS: [&str; 6] = ["Development", "Developer", "Projects", "Code", "dev", "src"];
+const PROJECT_DIRS: [&str; 7] = ["Development", "Developer", "Projects", "Code", "dev", "src", "source"];
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Found {
@@ -310,10 +340,19 @@ pub fn scan_with(g: &Ground, note: &mut dyn FnMut(Step)) -> Scan {
                     paths.extend(all.iter().filter(|p| p.join(mark).is_file() && p.join(folder).is_dir() && days_old(p) >= r.days && !unsaved(p)).map(|p| p.join(folder)));
                 }
                 Find::Worktrees => paths.extend(g.worktrees.iter().filter(|p| spare(p)).cloned()),
+                Find::Profiles(d, caches) => {
+                    for profile in fs::read_dir(g.home.join(d)).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
+                        paths.extend(caches.iter().map(|c| profile.path().join(c)).filter(|p| p.is_dir()));
+                    }
+                }
             }
         }
         for path in paths {
             let age_counts = !matches!(r.find.first(), Some(Find::Built(..)));
+            // Orbit's own files in the temporary folder stay.
+            if r.id == "temp" && path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("orbit")) {
+                continue;
+            }
             if !guard::free(g.home, &path) || (age_counts && days_old(&path) < r.days) || !taken.insert(path.clone()) {
                 continue;
             }
@@ -323,6 +362,8 @@ pub fn scan_with(g: &Ground, note: &mut dyn FnMut(Step)) -> Scan {
             }
             let name = match r.find.first() {
                 Some(Find::Built(..)) => path.parent().and_then(|p| p.strip_prefix(g.home).ok()).map(|p| p.display().to_string()),
+                // "Profile 1 · Cache": every profile has folders of the same names.
+                Some(Find::Profiles(..)) => path.parent().and_then(Path::file_name).zip(path.file_name()).map(|(a, b)| format!("{} · {}", a.to_string_lossy(), b.to_string_lossy())),
                 _ => path.file_name().map(|n| n.to_string_lossy().into_owned()),
             }
             .unwrap_or_default();
@@ -414,6 +455,13 @@ pub fn take(g: &Ground, path: &Path, action: Action, size: u64) -> Result<Done, 
         return Err("kept".into());
     }
     let now_at = match action {
+        // The Recycle Bin keeps its own names, so it is put back from there and not from here.
+        #[cfg(windows)]
+        Action::Trash => {
+            crate::win::shell::recycle(path).map_err(code)?;
+            None
+        }
+        #[cfg(not(windows))]
         Action::Trash => Some(trash(g.home, path).map_err(code)?),
         Action::Delete => {
             remove(path).map_err(code)?;
@@ -455,7 +503,7 @@ pub fn run(g: &Ground, scan: &Scan, picked: &[u32], log: &mut dyn FnMut(&Done)) 
             Ok(d) => {
                 log(&d);
                 out.done += 1;
-                if d.now.is_some() { out.trashed += d.size } else { out.freed += d.size }
+                if f.action == Action::Trash && f.rule != "worktrees" { out.trashed += d.size } else { out.freed += d.size }
             }
             Err(e) => out.failed.push((f.path.clone(), e)),
         }
@@ -523,7 +571,7 @@ pub mod tests {
         let d = std::env::temp_dir().join(format!("orbit-care-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
-        d.canonicalize().unwrap()
+        crate::guard::plain(d.canonicalize().unwrap())
     }
 
     pub fn file(home: &Path, path: &str, size: usize) -> PathBuf {
