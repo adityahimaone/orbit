@@ -82,6 +82,7 @@ type call struct {
 	Title   string   `json:"title"`
 	Message string   `json:"message"`
 	Paths   []string `json:"paths"`
+	Hunks   []Pick   `json:"hunks"`
 	Push    bool     `json:"push"`
 	// For the answer to a question of a run.
 	Ask      string `json:"ask"`
@@ -296,7 +297,7 @@ func (c *Client) once(ctx context.Context) error {
 			go func() {
 				work, cancel := context.WithTimeout(ctx, 3*time.Minute)
 				defer cancel()
-				res, err := c.Runs.Review(work, m.Workspace, m.Card, Verdict{Action: m.Action, Title: m.Title, Message: m.Message, Paths: m.Paths, Push: m.Push})
+				res, err := c.Runs.Review(work, m.Workspace, m.Card, Verdict{Action: m.Action, Title: m.Title, Message: m.Message, Paths: m.Paths, Hunks: m.Hunks, Push: m.Push})
 				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
 				if err != nil {
 					e := errFailed

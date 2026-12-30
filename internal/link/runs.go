@@ -534,17 +534,18 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 
 // Verdict is what the owner says about the work of a card.
 type Verdict struct {
-	Action  string // approve, discard, push or open
+	Action  string // approve, approve-hunks, discard, push, open or peek
 	Title   string
 	Message string   // of the commit; Orbit's own when empty
 	Paths   []string // files to keep; all when nil
+	Hunks   []Pick   // files of which only some hunks are kept, with approve-hunks
 	Push    bool     // after an approval
 }
 
 // Review keeps, drops or pushes the work of a card, when the owner has looked at it.
 func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) (map[string]any, error) {
 	w, ok := r.workspace(workspace)
-	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek") {
+	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "approve-hunks" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek") {
 		return nil, &Error{Code: "not_shared"}
 	}
 	r.mu.Lock()
@@ -588,7 +589,13 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 	if message == "" {
 		message = "orbit: " + strings.TrimSpace(cut(strings.ReplaceAll(v.Title, "\n", " "), 200))
 	}
-	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths)
+	if (v.Action == "approve-hunks") != (len(v.Hunks) > 0) {
+		return nil, &Error{Code: "not_shared"}
+	}
+	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths, v.Hunks...)
+	if errors.Is(err, errMoved) {
+		return nil, &Error{Code: "changes_moved"}
+	}
 	if err != nil {
 		if w.local() {
 			return nil, &Error{Code: "server_failed"}

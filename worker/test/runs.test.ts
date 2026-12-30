@@ -119,6 +119,21 @@ describe('runs', () => {
     expect((await h.call('POST', `${K}/cards/${c}/approve`, { paths: 'all' })).status).toBeGreaterThanOrEqual(400)
   })
 
+  it('keeps single hunks by their ranges, and says when the computer can not', async () => {
+    const c = await card()
+    await finish((await start(c)).data.id as string)
+    await h.db.prepare("UPDATE runs SET branch = 'sy/x'").run()
+    const hunks = [{ path: 'a.go', keep: ['-1,4 +1,5'] }]
+    // Only ranges: no line of code travels with the choice.
+    expect((await h.call('POST', `${K}/cards/${c}/approve`, { hunks: [{ path: 'a.go', keep: ['-1,4 +1,5 @@ func secret()'] }] })).data.error).toBe('invalid_input')
+    const old = h.call('POST', `${K}/cards/${c}/approve`, { hunks })
+    await vi.waitFor(() => expect(sent('review')).toHaveLength(1))
+    expect(sent('review')[0]).toMatchObject({ action: 'approve-hunks', hunks })
+    await say({ type: 'error', id: sent('review')[0].id, code: 'not_shared' })
+    expect((await old).data.error).toBe('link_outdated')
+    expect((await read(c)).status).toBe('review')
+  })
+
   it('adds the skills of a card to its first run, keeps workspace defaults and lists files', async () => {
     await h.db.prepare("INSERT INTO skills (name, description, body, enabled, updated_at) VALUES ('tidy', 'd', 'Keep it small.', 1, 1), ('off', 'd', 'Secret.', 0, 1)").run()
     expect((await start(await card({ skills: ['off'] }))).data.error).toBe('unknown_skill')

@@ -18,7 +18,8 @@ import { Icon } from '../ui/icons'
 import { Load } from '../ui/kit'
 import { HarnessTag } from './HarnessTag'
 import { Clock } from './KanbanClock'
-import { Diff, NO_MARKS, OnComputer, Review, type Marks, type Reviewing, Shipped } from './KanbanShip'
+import { Diff, NO_MARKS, type Marks, type Reviewing } from './KanbanDiff'
+import { OnComputer, Review, Shipped } from './KanbanShip'
 import { SkillPick } from './KanbanExtras'
 import { QuestionForm } from './KanbanQuestion'
 import { KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
@@ -83,8 +84,8 @@ function Phases({ run, events }: { run: Run; events: KanbanRunEvent[] }) {
   if (parts.length < 2) return null
   return (
     <div className="phases">
-      <span className="phasebar" aria-hidden="true">{parts.map((p) => <i key={p.id} className={p.id} style={{ flexGrow: p.seconds }} />)}</span>
-      <ul>{parts.map((p) => <li key={p.id} className={p.id}>{t(`kanban.phase.${p.id}`)} <span className="num">{short(p.seconds)}</span></li>)}</ul>
+      <span className="phasebar" aria-hidden="true">{parts.map((p) => <i key={p.id} className={`ph-${p.id}`} style={{ flexGrow: p.seconds }} />)}</span>
+      <ul>{parts.map((p) => <li key={p.id} className={`ph-${p.id}`}>{t(`kanban.phase.${p.id}`)} <span className="num">{short(p.seconds)}</span></li>)}</ul>
     </div>
   )
 }
@@ -185,7 +186,7 @@ function Output({ card, run, review }: { card: string; run: Run; review?: Review
       </div>
       <Checks events={events} />
       {!active(run) && <FromComputer card={card} run={run} here={here} onRead={setHere} />}
-      {diff && <Diff text={diff} review={review} noNotes={!!here} />}
+      {diff && <Diff text={diff} review={review} noNotes={!!here} failed={events.filter((e) => e.kind === 'check' && !e.ok).length} />}
       {!diff && read && !active(run) && run.branch && <p className="m">{t('kanban.run.unchanged')}</p>}
     </>
   )

@@ -331,7 +331,7 @@ const GIT_ERRORS = ['machine_offline', 'no_answer', 'not_shared', 'fetch_failed'
 async function onComputer(reg: Registry, machine: string, what: Record<string, unknown>) {
   const res = await link(reg, machine)?.fetch('https://link/review', { method: 'POST', body: JSON.stringify(what) })
   const a = res ? await res.json<{ type: string; code?: string; result?: Kept }>() : { type: 'error', code: 'machine_offline', result: undefined }
-  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : PUSH_ERRORS.includes(a.code ?? '') ? a.code! : 'review_failed')
+  if (a.type !== 'result') throw new HttpError(409, a.code === 'machine_offline' ? 'machine_offline' : a.code === 'too_busy' ? 'card_running' : a.code === 'not_shared' && what.action === 'approve-hunks' ? 'link_outdated' : a.code === 'changes_moved' || PUSH_ERRORS.includes(a.code ?? '') ? a.code! : 'review_failed')
   return a.result ?? {}
 }
 
@@ -344,6 +344,19 @@ async function pushed(reg: Registry, key: string, run: string, k: Kept) {
   await addComment(reg, 'orbit', key, `Pushed to origin.${compare ? ` Open a pull request: ${compare}` : ''}`)
 }
 
+const HUNK = /^-\d{1,9}(,\d{1,9})? \+\d{1,9}(,\d{1,9})?$/
+
+/** Files of which only some hunks are kept, each named by its line ranges, so that no code is sent. */
+function pickedHunks(v: unknown) {
+  if (v === undefined) return undefined
+  const one = (p: unknown): p is { path: string; keep: string[] } => {
+    const x = p as { path?: unknown; keep?: unknown } | null
+    return !!x && typeof x.path === 'string' && x.path.length <= 400 && Array.isArray(x.keep) && x.keep.length > 0 && x.keep.length <= 500 && x.keep.every((k) => typeof k === 'string' && HUNK.test(k))
+  }
+  if (!Array.isArray(v) || !v.length || v.length > 200 || !v.every(one)) throw new HttpError(400, 'invalid_input')
+  return v.map(({ path, keep }) => ({ path, keep }))
+}
+
 /** Commits, or throws away, the changes of a card on the computer that holds them. */
 async function review(reg: Registry, key: string, action: 'approve' | 'discard', b: Record<string, unknown> = {}) {
   const c = await card(reg, key)
@@ -354,6 +367,7 @@ async function review(reg: Registry, key: string, action: 'approve' | 'discard',
   const message = string(b.message ?? '', 2000)
   if (b.paths !== undefined && (!Array.isArray(b.paths) || b.paths.length > 1000 || !b.paths.every((p) => typeof p === 'string' && p.length <= 400))) throw new HttpError(400, 'invalid_input')
   const paths = b.paths as string[] | undefined
+  const hunks = action === 'approve' ? pickedHunks(b.hunks) : undefined
   const r = await lastRun(reg, key, "branch <> ''")
   let kept: Kept = {}
   if (r && !r.approved_at) {
@@ -362,7 +376,8 @@ async function review(reg: Registry, key: string, action: 'approve' | 'discard',
     const seen = JSON.parse(r.progress || '{}') as Progress
     if (action === 'approve' && (seen.cut || (seen.omitted && !paths))) throw new HttpError(409, 'changes_cut')
     await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}${b.push === true ? ' push' : ''}: ${c.title}`)
-    kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title, message, paths, push: action === 'approve' && b.push === true })
+    // An action of its own: an orbit-link that does not know it refuses, and does not keep the whole file.
+    kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action: hunks ? 'approve-hunks' : action, title: c.title, message, paths, hunks, push: action === 'approve' && b.push === true })
     await reg.db.prepare('UPDATE runs SET approved_at = ? WHERE id = ?').bind(reg.now(), r.id).run()
   }
   if (rollback) {

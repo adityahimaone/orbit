@@ -190,6 +190,9 @@ const (
 	maxPatches = 300         // files whose lines are read
 )
 
+// How a diff is asked for, the same for reading it and for keeping parts of it.
+var diffArgs = []string{"diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", "--src-prefix=a/", "--dst-prefix=b/"}
+
 type change struct {
 	path     string
 	add, del int
@@ -202,7 +205,7 @@ func (s trees) diff(ctx context.Context, t tree) (string, error) {
 	if err := s.stage(ctx, t); err != nil {
 		return "", err
 	}
-	args := []string{"diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all", "--src-prefix=a/", "--dst-prefix=b/"}
+	args := slices.Clip(diffArgs)
 	stat, err := s.git.in(ctx, t, append(args, "--numstat", "-z", t.Base)...)
 	if err != nil {
 		return "", err
@@ -286,8 +289,9 @@ func (s trees) leave(ctx context.Context, t tree, card string) error {
 }
 
 // keep commits what the harness changed to the branch of the card and removes the worktree.
-// With paths, only those files are kept: the others are put back to what they were.
-func (s trees) keep(ctx context.Context, workspace, card, message string, paths []string) (branch, commit string, err error) {
+// With paths, only those files are kept, and with picks only some hunks of a file: the rest is
+// put back to what it was.
+func (s trees) keep(ctx context.Context, workspace, card, message string, paths []string, picks ...Pick) (branch, commit string, err error) {
 	t, ok := s.load(workspace, card)
 	if !ok {
 		return "", "", nil
@@ -295,7 +299,7 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 	if err := s.stage(ctx, t); err != nil {
 		return "", "", err
 	}
-	if paths != nil {
+	if paths != nil || len(picks) > 0 {
 		// What is not kept stays in the repository, under a ref of its own.
 		if err := s.leave(ctx, t, card); err != nil {
 			return "", "", err
@@ -307,8 +311,20 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 		if len(changed) > maxDiff {
 			return "", "", errors.New("too many files changed to keep only some of them")
 		}
-		for _, p := range strings.Split(changed, "\x00") {
-			if p == "" || slices.Contains(paths, p) {
+		names := strings.Split(changed, "\x00")
+		// Every pick is checked before the first file is touched.
+		for _, pick := range picks {
+			if !slices.Contains(names, pick.Path) || (paths != nil && !slices.Contains(paths, pick.Path)) {
+				return "", "", errMoved
+			}
+		}
+		for _, pick := range picks {
+			if err := s.pick(ctx, t, pick); err != nil {
+				return "", "", err
+			}
+		}
+		for _, p := range names {
+			if p == "" || paths == nil || slices.Contains(paths, p) {
 				continue
 			}
 			// ":(literal)" keeps a file name from being read as a pattern.
