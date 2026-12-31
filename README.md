@@ -138,6 +138,15 @@ only reads; Orbit never writes back, no agent tool sees the items, and the datab
 puts what is late, due soon or waiting for your review on top. Deleting a company deletes everything it sent. A new plugin
 is one entry in `web/src/office.ts` and one reader in `internal/office`. Setup: [docs/DEPLOY.md](docs/DEPLOY.md), Office.
 
+## Proof
+
+`/proof` shows when each feature last succeeded on your own computers and data: an agent call, a finished run, a synced
+source, a sent alert. It only reads what the other modules recorded (`worker/src/modules/proof.ts`) and copies each
+newest success to its own table four times a day, because some of those records are cleared after some weeks. "No record
+yet" means Orbit holds none, not that the feature is broken. What Orbit can not see, such as the desktop cleaners or a
+restore of a backup, you mark as worked or failed yourself. No agent tool can set a mark. A new feature is one line in
+`web/src/proof.ts`, its query and its words.
+
 ## Log
 
 `/logs` shows the audit chain together with source syncs, attention changes and proxied DNS changes.
