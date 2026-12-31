@@ -3,7 +3,7 @@
 import { poke } from './board-hub.ts'
 import { accessClaims } from './access.ts'
 import { version } from './version.ts'
-import { pushDevices, pushServices, pushAI, pushUsage, pushVault, sendVault, helloOffice, pairOffice, pushOffice } from './agent.ts'
+import { pushDevices, pushServices, pushAI, pushGateway, pushUsage, pushVault, sendVault, helloOffice, pairOffice, pushOffice } from './agent.ts'
 import { configured, readConfig, sendTest, snoozeFor, writeConfig } from './alerts.ts'
 import { markRead, mute, noticeStmt, readNotices, unreadCount } from './notices.ts'
 import { entries, intact, record } from './audit.ts'
@@ -28,6 +28,7 @@ import { renewal } from './modules/renewal.ts'
 import { office } from './modules/office.ts'
 import { proof } from './modules/proof.ts'
 import { costs } from './modules/costs.ts'
+import { gateway } from './modules/gateway.ts'
 import { security } from './modules/security.ts'
 import { t3 } from './modules/t3.ts'
 import { browser } from './modules/browser.ts'
@@ -51,7 +52,7 @@ import { type Change, describe, loosens, moved, owner } from './settings.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 import { hasKey } from './vault.ts'
 
-export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, browser, kanban, usage, jev, mail, databases, context, today, security, costs, office, proof]
+export const modules = [apps, devices, cloudflare, github, renewal, vault, tools, t3, browser, kanban, usage, jev, mail, databases, context, today, security, costs, office, proof, gateway]
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' http://127.0.0.1:*"
 
@@ -503,6 +504,7 @@ export function createApp(deps: Deps = realDeps) {
       if (url.pathname === '/api/agent/services' && req.method === 'POST') return pushServices(reg, req)
       if (url.pathname === '/api/agent/vault' && req.method === 'POST') return pushVault(reg, req)
       if (url.pathname === '/api/agent/ai' && req.method === 'POST') return pushAI(reg, req)
+      if (url.pathname === '/api/agent/gateway' && req.method === 'POST') return pushGateway(reg, req)
       if (url.pathname === '/api/agent/usage' && req.method === 'POST') return pushUsage(reg, req)
       if (url.pathname === '/api/agent/office' && req.method === 'POST') return pushOffice(reg, req)
       if (url.pathname === '/api/agent/office/hello' && req.method === 'POST') return helloOffice(reg, req)
