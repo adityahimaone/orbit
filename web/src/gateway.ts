@@ -6,16 +6,23 @@ export type GatewayDay = {
 export const reasons = ['key rejected', 'out of credit', 'model not found', 'rate limited', 'provider error'] as const
 export type GatewaySnapshot = {
   version: string
-  providers: { name: string; formats: string[]; keys: number; may_train: boolean; disabled: boolean }[]
+  providers: { name: string; formats: string[]; keys: number; may_train: boolean; disabled: boolean; models: { name: string; price_in?: number; price_out?: number }[] }[]
   combos: { name: string; strategy: string; steps: { provider: string; model: string }[] }[]
   agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean; requests_per_minute: number }[]
   /** `key` is the label of a provider key, not the key. `until` is a Unix time. */
   cooling: { provider: string; key: string; model: string; reason: (typeof reasons)[number]; until: number }[]
   /** From the providers' own balance APIs, for those the config asks. */
   balances: { provider: string; key: string; currency: string; remaining: number }[]
+  /** The last requests, newest first: names, counts and times, never what was said. */
+  recent: GatewayRequest[]
   /** Empty until "orbit-gateway manage" allowed changes from Orbit. */
   gateway_id: string
   overrides: Overrides
+}
+
+export type GatewayRequest = {
+  at: number; agent_key: string; combo: string; provider: string; key: string; model: string; status: number
+  tokens_in: number; tokens_out: number; cost_usd: number; priced: boolean; ttfb_ms: number; total_ms: number; attempts: number
 }
 
 export const strategies = ['fallback', 'round_robin', 'sticky', 'cheapest', 'fastest', 'smart', 'fusion'] as const

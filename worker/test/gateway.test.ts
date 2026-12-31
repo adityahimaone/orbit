@@ -115,6 +115,17 @@ describe('gateway', () => {
     expect(next && next.agents).not.toHaveProperty('old')
   })
 
+  it('keeps only the known fields of models and of recent requests', () => {
+    const r = report({
+      providers: [{ name: 'deepseek', formats: ['chat'], keys: 1, may_train: false, disabled: false, models: [{ name: 'm', price_in: 0.3, secret: 'sk-leak' }] }],
+      recent: [{ at: 1, agent_key: 'mac', combo: 'code', provider: 'deepseek', key: 'main', model: 'm', status: 200, tokens_in: 1, tokens_out: 2, cost_usd: 0, priced: true, ttfb_ms: 5, total_ms: 9, attempts: 1, prompt: 'sk-leak' }],
+    })
+    const s = gatewayReport(r).snapshot
+    expect(s.recent).toHaveLength(1)
+    expect(s.providers[0].models[0].price_in).toBe(0.3)
+    expect(JSON.stringify(s)).not.toContain('sk-leak')
+  })
+
   it('takes nothing while the module is off', async () => {
     expect((await h.call('PUT', '/api/modules/gateway', { enabled: false })).status).toBe(200)
     expect((await push(report())).status).toBe(403)

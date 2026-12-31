@@ -37,7 +37,13 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
     at,
     snapshot: {
       version: str(v.version, 40),
-      providers: list(v.providers, 100).map((p) => ({ name: str(p?.name), formats: list(p.formats, 5).map((f) => str(f, 20)), keys: count(p.keys), may_train: p.may_train === true, disabled: p.disabled === true })),
+      providers: list(v.providers, 100).map((p) => ({ name: str(p?.name), formats: list(p.formats, 5).map((f) => str(f, 20)), keys: count(p.keys), may_train: p.may_train === true, disabled: p.disabled === true,
+        models: list(p.models ?? [], 200).map((m) => ({ name: str(m?.name), price_in: m.price_in === undefined ? undefined : num(m.price_in), price_out: m.price_out === undefined ? undefined : num(m.price_out) })),
+      })),
+      recent: list(v.recent ?? [], 100).map((r) => ({
+        at: count(r?.at), agent_key: str(r.agent_key), combo: str(r.combo), provider: str(r.provider), key: str(r.key), model: str(r.model), status: count(r.status),
+        tokens_in: count(r.tokens_in), tokens_out: count(r.tokens_out), cost_usd: num(r.cost_usd), priced: r.priced === true, ttfb_ms: count(r.ttfb_ms), total_ms: count(r.total_ms), attempts: count(r.attempts),
+      })),
       combos: list(v.combos, 100).map((c) => ({ name: str(c?.name), strategy: str(c.strategy, 20), steps: steps(c.steps) })),
       agent_keys: list(v.agent_keys, 100).map((k) => ({ name: str(k?.name), daily_budget_usd: num(k.daily_budget_usd), spent_today_usd: num(k.spent_today_usd), disabled: k.disabled === true, requests_per_minute: count(k.requests_per_minute ?? 0) })),
       cooling: list(v.cooling, 200).map((c) => {

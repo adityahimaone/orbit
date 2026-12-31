@@ -51,9 +51,19 @@ function Setup() {
   )
 }
 
-type Props = { snapshot: GatewaySnapshot; control: { keys: string[]; last: Change | null }; now: number }
+type Part = 'providers' | 'agents' | 'combos'
+/** Each page edits its own part; what is signed is always the whole of what Orbit changed. */
+type Props = { part: Part; snapshot: GatewaySnapshot; control: { keys: string[]; last: Change | null }; now: number }
 
-function Editor({ snapshot, control, now, onSent }: Props & { onSent: (keys: Fresh[]) => void }) {
+/** A list where the config names the models of the provider, a field where it does not. */
+function ModelField({ label, value, models, onChange }: { label: string; value: string; models: { name: string }[]; onChange: (v: string) => void }) {
+  if (!models.length) return <TextField label={label} value={value} onChange={onChange} />
+  const names = models.map((m) => m.name)
+  if (value && !names.includes(value)) names.push(value)
+  return <Picker label={label} value={value} options={names.map((n) => [n, n] as const)} onChange={onChange} />
+}
+
+function Editor({ part, snapshot, control, now, onSent }: Props & { onSent: (keys: Fresh[]) => void }) {
   const [draft, setDraft] = useState(() => draftOf(snapshot))
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,13 +102,13 @@ function Editor({ snapshot, control, now, onSent }: Props & { onSent: (keys: Fre
     <Card title={t('gateway.edit.title')} note={t('gateway.edit.note')}>
       {last && <p className="m pad" role="status">{last.state === 'refused' ? t('gateway.edit.refused', { reason: t(`gateway.edit.error.${(['proof', 'expired', 'invalid', 'not_stored', 'replaced'].includes(last.error) ? last.error : 'invalid') as 'proof'}`) }) : t(`gateway.edit.${last.state}`)}</p>}
       <ul className="list">
-        {draft.providers.map((p, i) => (
+        {part === 'providers' && draft.providers.map((p, i) => (
           <li key={p.name}>
             <p>{p.name}</p>
             <Check label={t('gateway.edit.on', { name: p.name })} checked={!p.disabled} onChange={(on) => set('providers', i, { disabled: !on })} />
           </li>
         ))}
-        {draft.agents.map((a, i) => (
+        {part === 'agents' && draft.agents.map((a, i) => (
           <li key={a.name}>
             <div>
               <p>{t('gateway.edit.agent', { name: a.name })}</p>
@@ -113,7 +123,7 @@ function Editor({ snapshot, control, now, onSent }: Props & { onSent: (keys: Fre
             </div>
           </li>
         ))}
-        {draft.combos.map((c, i) => (
+        {part === 'combos' && draft.combos.map((c, i) => (
           <li key={c.name}>
             <div>
               <p>{t('gateway.edit.combo', { name: c.name })}</p>
@@ -122,7 +132,7 @@ function Editor({ snapshot, control, now, onSent }: Props & { onSent: (keys: Fre
               {c.steps.map((s, j) => (
                 <div className="row" key={j}>
                   <Picker label={t('gateway.edit.stepProvider', { name: c.name, n: j + 1 })} value={s.provider} options={providers} onChange={(provider) => steps(i, (l) => l.map((x, k) => (k === j ? { ...x, provider } : x)))} />
-                  <TextField label={t('gateway.edit.stepModel', { name: c.name, n: j + 1 })} value={s.model} onChange={(model) => steps(i, (l) => l.map((x, k) => (k === j ? { ...x, model } : x)))} />
+                  <ModelField label={t('gateway.edit.stepModel', { name: c.name, n: j + 1 })} value={s.model} models={snapshot.providers.find((p) => p.name === s.provider)?.models ?? []} onChange={(model) => steps(i, (l) => l.map((x, k) => (k === j ? { ...x, model } : x)))} />
                   <Button type="button" className="btn small" disabled={j === 0} aria-label={t('gateway.edit.up', { name: c.name, n: j + 1 })} onClick={() => steps(i, (l) => l.map((x, k) => (k === j - 1 ? l[j] : k === j ? l[j - 1] : x)))}>↑</Button>
                   <Button type="button" className="btn small" disabled={c.steps.length === 1} aria-label={t('gateway.edit.remove', { name: c.name, n: j + 1 })} onClick={() => steps(i, (l) => l.filter((_, k) => k !== j))}>×</Button>
                 </div>
@@ -132,15 +142,15 @@ function Editor({ snapshot, control, now, onSent }: Props & { onSent: (keys: Fre
           </li>
         ))}
       </ul>
-      <div className="pad row">
+      {part === 'agents' && <div className="pad row">
         <TextField label={t('gateway.edit.newKey')} value={keyName} onChange={setKeyName} />
         <Button type="button" className="btn small" disabled={!keyName.trim() || keyTaken} onClick={() => { void create() }}>{t('gateway.edit.makeKey')}</Button>
         {draft.made.length > 0 && <p className="m">{t('gateway.edit.toMake', { list: draft.made.map((k) => k.name).join(', ') })}</p>}
-      </div>
-      <div className="pad row">
+      </div>}
+      {part === 'combos' && <div className="pad row">
         <TextField label={t('gateway.edit.newCombo')} value={name} onChange={setName} />
         <Button type="button" className="btn small" disabled={!name.trim() || taken} onClick={() => { setDraft((d) => ({ ...d, combos: [...d.combos, { name: name.trim(), strategy: 'fallback', steps: [empty()] }] })); setName('') }}>{t('gateway.edit.add')}</Button>
-      </div>
+      </div>}
       <div className="pad row">
         <Button type="button" className="btn" disabled={!next || busy} onClick={() => { void save() }}>{t('gateway.edit.sign')}</Button>
         <Button type="button" className="btn small" disabled={next === false} onClick={() => { setDraft(draftOf(snapshot)); setPlain([]) }}>{t('gateway.edit.reset')}</Button>
