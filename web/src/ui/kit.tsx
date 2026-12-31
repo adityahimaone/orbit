@@ -41,6 +41,11 @@ export const Empty = ({ children }: { children: ReactNode }) => <p className="em
 export const Skeleton = ({ rows = 3 }: { rows?: number }) => <div className="skeleton" role="status" aria-label={t('app.loading')}>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>
 
 /** One heading per page: title, what it is, and its main actions on the right. */
+/** Shows its controls without letting them be used. */
+export function Locked({ off, children }: { off: boolean; children: ReactNode }) {
+  return <fieldset className="plain" disabled={off}>{children}</fieldset>
+}
+
 export function PageHeader({ title, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) {
   return (
     <header className="headline">

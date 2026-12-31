@@ -126,6 +126,13 @@ describe('gateway', () => {
     expect(JSON.stringify(s)).not.toContain('sk-leak')
   })
 
+  it('signs the token saver switch of a combo', () => {
+    const s = gatewayReport(report()).snapshot
+    const d = draftOf(s)
+    d.combos[0].compact = true
+    expect(overridesFrom(s, d)).toMatchObject({ combos: { code: { compact: true } } })
+  })
+
   it('takes nothing while the module is off', async () => {
     expect((await h.call('PUT', '/api/modules/gateway', { enabled: false })).status).toBe(200)
     expect((await push(report())).status).toBe(403)
