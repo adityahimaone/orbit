@@ -44,7 +44,7 @@ function checkAgent() {
   const wanted = scopes.split(',')
   const within = (set) => new Set(wanted).size === wanted.length && wanted.every((s) => set.includes(s))
   // "ai" is in both: the VPS agent sends 9Router's numbers, your computer those of its assistants.
-  if (!(within(['devices', 'services', 'ai']) || within(['vault', 'skills', 'skills-send', 'ai']) || scopes === 'vault-read' || scopes === 'office')) throw new Error('scopes, separated by commas: from devices, services and ai (VPS); or from vault, skills (read), skills-send and ai (your computer); or vault-read or office alone')
+  if (!(within(['devices', 'services', 'ai']) || within(['vault', 'skills', 'skills-send', 'ai']) || scopes === 'vault-read' || scopes === 'office' || scopes === 'gateway')) throw new Error('scopes, separated by commas: from devices, services and ai (VPS); or from vault, skills (read), skills-send and ai (your computer); or vault-read, office or gateway alone')
 }
 
 if (command === 'bootstrap') {
@@ -58,7 +58,7 @@ if (command === 'bootstrap') {
   const id = token(9)
   audit('agent.token', `${label} ${scopes}`)
   sql(`INSERT INTO agent_tokens (id, label, token_hash, created_at, scopes) VALUES (${quote(id)}, ${quote(label)}, ${quote(sha256(secret))}, ${now}, ${quote(scopes)})`)
-  const place = scopes === 'office' ? 'On your Mac run "orbit-office set ORBIT_OFFICE_TOKEN" and paste it there' : scopes === 'vault-read' ? 'Paste it into the browser extension when it exists; keep it nowhere else' : /vault|skills/.test(scopes) ? 'On your own computer run "orbit-link set ORBIT_COMPUTER_TOKEN" and paste it there' : 'Put it in /etc/orbit/agent.env as ORBIT_AGENT_TOKEN'
+  const place = scopes === 'gateway' ? 'Put it in the env file of orbit-gateway as the variable named by orbit.token_env' : scopes === 'office' ? 'On your Mac run "orbit-office set ORBIT_OFFICE_TOKEN" and paste it there' : scopes === 'vault-read' ? 'Paste it into the browser extension when it exists; keep it nowhere else' : /vault|skills/.test(scopes) ? 'On your own computer run "orbit-link set ORBIT_COMPUTER_TOKEN" and paste it there' : 'Put it in /etc/orbit/agent.env as ORBIT_AGENT_TOKEN'
   console.log(`Agent token "${label}" (shown once). ${place}:\n${secret}`)
 } else if (command === 'agent-scopes') {
   checkAgent()

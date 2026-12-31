@@ -8,6 +8,7 @@ import type browser from './browser.en'
 import type context from './context.en'
 import type costs from './costs.en'
 import type db from './db.en'
+import type gateway from './gateway.en'
 import type jev from './jev.en'
 import type kanban from './kanban.en'
 import type link from './link.en'
@@ -28,7 +29,7 @@ const KEY = 'orbit.lang'
 
 type Paths<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}` }[keyof T & string]
 type Base<K> = K extends `${infer B}_${'one' | 'other'}` ? B : K
-export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof browser, 'browser'> & Pick<typeof context, 'context'> & Pick<typeof costs, 'costs'> & Pick<typeof db, 'db'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof office, 'office'> & Pick<typeof push, 'push'> & Pick<typeof security, 'security'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
+export type Key = Base<Paths<typeof en & typeof pages & { settings: typeof settings } & Pick<typeof t3, 't3'> & Pick<typeof today, 'today'> & Pick<typeof kanban, 'kanban'> & Pick<typeof usage, 'usage'> & Pick<typeof bell, 'bell'> & Pick<typeof browser, 'browser'> & Pick<typeof context, 'context'> & Pick<typeof costs, 'costs'> & Pick<typeof db, 'db'> & Pick<typeof gateway, 'gateway'> & Pick<typeof jev, 'jev'> & Pick<typeof mail, 'mail'> & Pick<typeof net, 'net'> & Pick<typeof office, 'office'> & Pick<typeof push, 'push'> & Pick<typeof security, 'security'> & Pick<typeof skills, 'skills'> & Pick<typeof link, 'link'>>>
 type Params = Record<string, unknown>
 
 const i18n = i18next.createInstance()
@@ -56,6 +57,7 @@ const parts = {
   mail: { en: () => import('./mail.en').then((m) => m.default), id: () => import('./mail.id').then((m) => m.default) },
   context: { en: () => import('./context.en').then((m) => m.default), id: () => import('./context.id').then((m) => m.default) },
   costs: { en: () => import('./costs.en').then((m) => m.default), id: () => import('./costs.id').then((m) => m.default) },
+  gateway: { en: () => import('./gateway.en').then((m) => m.default), id: () => import('./gateway.id').then((m) => m.default) },
   bell: { en: () => import('./bell.en').then((m) => m.default), id: () => import('./bell.id').then((m) => m.default) },
   db: { en: () => import('./db.en').then((m) => m.default), id: () => import('./db.id').then((m) => m.default) },
   today: { en: () => import('./today.en').then((m) => m.default), id: () => import('./today.id').then((m) => m.default) },
@@ -86,6 +88,8 @@ export const browserWords = () => words('browser')
 export const jevWords = () => words('jev')
 /** The same for `costs.*`. */
 export const costsWords = () => words('costs')
+/** The same for `gateway.*`. */
+export const gatewayWords = () => words('gateway')
 /** The same for `bell.*`. */
 export const bellWords = () => words('bell')
 /** The same for `db.*`. */

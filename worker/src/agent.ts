@@ -3,6 +3,7 @@
 // write (and, in production, a Cloudflare Access service token).
 import type { Services, Timer, Unit } from './modules/apps.ts'
 import { report, SOURCE as AI } from './modules/costs.ts'
+import { gatewayReport, saveDays, SOURCE as GATEWAY } from './modules/gateway.ts'
 import { hello, pair, receive } from './modules/office.ts'
 import { saveUsage, usageReport } from './modules/assistants.ts'
 import type { Node } from './modules/devices.ts'
@@ -151,6 +152,17 @@ export async function pushServices(reg: Registry, req: Request) {
 
 export const pushAI = (reg: Registry, req: Request) => push(reg, req, 'costs', 'ai', (b) =>
   (b.ai === undefined ? [] : [part(reg, AI, b.ai as Part & { days?: unknown; models?: unknown }, report)]))
+
+/** Sent by orbit-gateway: its providers, keys and resting keys, and the totals of the last two days. */
+export function pushGateway(reg: Registry, req: Request) {
+  let days: ReturnType<typeof gatewayReport>['days'] = []
+  return push(reg, req, 'gateway', 'gateway', (b) => {
+    const r = gatewayReport(b)
+    days = r.days
+    // A clock ahead of ours must not make a snapshot look fresher than it is.
+    return [{ source: GATEWAY, at: Math.min(r.at, reg.now()), payload: r.snapshot }]
+  }, () => saveDays(reg, days))
+}
 
 /** Sent by Orbit Link on the owner's computer: totals of what the coding assistants used. */
 export async function pushUsage(reg: Registry, req: Request) {

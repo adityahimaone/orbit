@@ -274,7 +274,8 @@ export type Column = { id: string; label: string; title?: string; parts: RowPart
 export function Columns({ columns, label, height }: { columns: Column[]; label: string; height?: number }) {
   const [ref, { w }] = useSize<HTMLDivElement>()
   const sum = (c: Column) => c.parts.reduce((n, p) => n + p.value, 0)
-  const top = Math.max(1, ...columns.map(sum))
+  // The tallest column fills the plot, also when every value is below one, as a cost in dollars can be.
+  const top = Math.max(0, ...columns.map(sum)) || 1
   let before = ''
   const step = labelStep(columns.length, w, Math.max(...columns.map((c) => c.label.length)) * 7.5 + 10)
   return (
@@ -286,7 +287,7 @@ export function Columns({ columns, label, height }: { columns: Column[]; label: 
           if (named) before = c.label
           return <li key={c.id} data-tip={tip(c.title ?? c.label, ...c.parts.map((p) => `${p.name}: ${number(p.value)}`))}>
             <span className="colbox"><span className="col" style={{ height: `${(sum(c) / top) * 100}%` }}>
-              {c.parts.filter((p) => p.value > 0).map((p) => <i key={p.id} style={{ flexGrow: p.value, background: p.color }} />)}
+              {c.parts.filter((p) => p.value > 0).map((p) => <i key={p.id} style={{ flexGrow: p.value / sum(c), background: p.color }} />)}
             </span></span>
             <span className="sr">{`${c.title ?? c.label}: ${number(sum(c))}`}</span>
             <span className="collabel" aria-hidden="true">{named ? c.label : ''}</span>

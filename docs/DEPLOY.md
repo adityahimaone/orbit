@@ -928,3 +928,13 @@ The browser itself is the separate, private repository `orbit-browser`. Its READ
 Docker. That computer's Orbit Link then shares it as the MCP server `browser`, and the Browser page appears once
 Orbit has read its tools. In the MCP hub set the rule `browser/owner_*` to **ask**: those tools change what agents
 may reach. `public_url` decides where the live view opens. With the default it opens only on that computer.
+
+## Gateway (orbit-gateway)
+
+The Gateway page shows what [orbit-gateway](https://github.com/adityahimaone/orbit-gateway) sends: providers,
+combos, agent keys, resting provider keys and day totals. No key, prompt or answer is sent. Install and the
+public `/v1` address are in that repository (`deploy/README.md`).
+
+1. In `worker/`: `node scripts/admin.mjs agent-token gateway gateway` prints the token once.
+2. Put it in the gateway's env file as the variable named by `orbit.token_env`, together with the `/api/agent`
+   Access service token. The page fills within 15 minutes.
