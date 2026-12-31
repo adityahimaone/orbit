@@ -932,7 +932,7 @@ may reach. `public_url` decides where the live view opens. With the default it o
 ## Gateway (orbit-gateway)
 
 The Gateway page shows what [orbit-gateway](https://github.com/adityahimaone/orbit-gateway) sends: providers,
-combos, agent keys, resting provider keys and day totals. No key, prompt or answer is sent. Install and the
+combos, agent keys, resting provider keys, day totals and the last 100 requests. No key, prompt or answer is sent. Install and the
 public `/v1` address are in that repository (`deploy/README.md`).
 
 1. In `worker/`: `node scripts/admin.mjs agent-token gateway gateway` prints the token once.
