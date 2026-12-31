@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { totalsBy } from '../../web/src/gateway.ts'
+import { challengeText, changeText, draftOf, overridesFrom, totalsBy } from '../../web/src/gateway.ts'
+import { gatewayReport } from '../src/modules/gateway.ts'
 import { sha256 } from '../src/util.ts'
 import { harness } from './harness.ts'
 
@@ -76,6 +77,44 @@ describe('gateway', () => {
     expect((await open()).map((i) => i.code)).toEqual(['agent_silent'])
   })
 
+  it('takes a change only when a passkey signed exactly that text', async () => {
+    const send = async (text: string, signed = text) => h.call('POST', '/api/m/gateway/change', { gateway_id: 'ABCDEFGHIJKLMNOP', text, proof: await key.assert({ challenge: Buffer.from(sha256(challengeText('ABCDEFGHIJKLMNOP', sha256(signed))), 'hex').toString('base64url') }) })
+    const text = changeText(now(), { agents: { mac: { disabled: true, daily_budget_usd: 1, requests_per_minute: 0 } } })
+    expect((await send(changeText(now(), { combos: {} }), text)).status).toBe(403)
+    expect((await send(JSON.stringify({ at: now(), providers: { p: { disabled: false, endpoints: {} } } }))).status).toBe(400)
+    expect((await send(text)).status).toBe(200)
+    expect((await list()).control.last.state).toBe('pending')
+
+    const poll = (result: unknown) => h.call('POST', '/api/agent/gateway/change', { gateway_id: 'ABCDEFGHIJKLMNOP', result }, { 'Cf-Access-Jwt-Assertion': h.agentJWT, Authorization: `Bearer ${token}`, Origin: '' })
+    const got = (await poll(null)).data.change
+    expect(got.text).toBe(text)
+    expect(Object.keys(got.proof).sort()).toEqual(['client', 'data', 'id', 'signature'])
+    expect((await poll({ id: got.id, error: 'other' })).status).toBe(400)
+    expect((await poll({ id: got.id, error: '' })).data.change).toBeNull()
+    expect((await list()).control.last).toMatchObject({ state: 'applied', error: '' })
+  })
+
+  it('signs only what differs, on top of what was changed before', () => {
+    const s = { ...gatewayReport(report()).snapshot, overrides: { providers: { old: { disabled: true } } } }
+    const d = draftOf(s)
+    expect(overridesFrom(s, d)).toBe(false)
+    d.agents[0].budget = '2.5'
+    expect(overridesFrom(s, d)).toMatchObject({ providers: { old: { disabled: true } }, agents: { mac: { daily_budget_usd: 2.5 } }, combos: {} })
+    d.agents[0].budget = '-1'
+    expect(overridesFrom(s, d)).toBeNull()
+  })
+
+  it('gives a key made here the combos there are, and drops all of a revoked one', () => {
+    const s = { ...gatewayReport(report()).snapshot, overrides: { keys: { old: { hash: 'b'.repeat(64) } }, agents: { old: { disabled: false, daily_budget_usd: 1, requests_per_minute: 0 } } } }
+    const d = draftOf(s)
+    d.made.push({ name: 'laptop', hash: 'a'.repeat(64) })
+    d.revoked.push('old')
+    const next = overridesFrom(s, d)
+    expect(next).toMatchObject({ keys: { laptop: { hash: 'a'.repeat(64), combos: s.combos.map((c) => c.name) } } })
+    expect(next && next.keys).not.toHaveProperty('old')
+    expect(next && next.agents).not.toHaveProperty('old')
+  })
+
   it('takes nothing while the module is off', async () => {
     expect((await h.call('PUT', '/api/modules/gateway', { enabled: false })).status).toBe(200)
     expect((await push(report())).status).toBe(403)
@@ -83,5 +122,23 @@ describe('gateway', () => {
 
   it('adds days up by one name', () => {
     expect(totalsBy([row(1, 0.1), row(2, 0.2), { ...row(4, 0), provider: 'other' }], (r) => r.provider).map((r) => [r.name, r.requests])).toEqual([['deepseek', 3], ['other', 4]])
+  })
+})
+
+describe('gateway_models', () => {
+  it('tells an agent what can answer now, and says so when the report is old', async () => {
+    const g = await harness({ ORBIT_VAULT_KEY: 'ab'.repeat(32) })
+    await g.signIn()
+    expect(await g.call('POST', '/api/m/tools/connections', { auth: 'none', token: '', expires_at: null, enabled: true, name: 'Orbit', url: 'orbit://self' })).toMatchObject({ status: 200 })
+    const access = await g.jwt({ email: undefined, common_name: 'claude.access' }, { aud: 'aud-mcp' })
+    const bearer = (await g.call('POST', '/api/m/tools/agents', { name: 'Claude Code', connections: ['orbit'], enabled: true, expires_at: null })).data.token
+    await g.call('POST', '/api/m/tools/rules', { pattern: '*/*', policy: 'allow' })
+    await g.db.prepare("INSERT INTO agent_tokens (id, label, token_hash, created_at, scopes) VALUES ('g','gateway',?,0,'gateway')").bind(sha256(token)).run()
+    await g.call('POST', '/api/agent/gateway', { ...report(), at: Math.floor(g.clock.now / 1000) }, { 'Cf-Access-Jwt-Assertion': g.agentJWT, Authorization: `Bearer ${token}`, Origin: '' })
+    const ask = async () => JSON.parse((await g.call('POST', '/mcp/claude-code', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call', arguments: { tool: 'orbit/gateway_models', arguments: {} } } }, { Origin: '', Cookie: '', 'Cf-Access-Jwt-Assertion': access, Authorization: `Bearer ${bearer}`, 'MCP-Protocol-Version': '2025-11-25' })).data.result.content[0].text)
+    expect((await ask()).models[0].steps[0].state).toBe('out of credit')
+    g.advance(2800)
+    expect(await ask()).toMatchObject({ models: [{ steps: [{ state: 'unknown' }] }], balances: [] })
+    await g.close()
   })
 })

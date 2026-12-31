@@ -1,6 +1,7 @@
 // orbit-gateway, the owner's own AI model gateway: what it used, what it spent and which of its
 // keys are resting. It pushes counts and names only; the Worker never calls it.
-import { type GatewayDay, type GatewaySnapshot, reasons } from '../../../web/src/gateway.ts'
+import { type GatewayDay, type GatewaySnapshot, type Overrides, reasons } from '../../../web/src/gateway.ts'
+import { control, controlReads, controlWrites } from '../gateway-control.ts'
 import type { Item, Module, Registry } from '../registry.ts'
 import { HttpError } from '../util.ts'
 import { parse, today } from './renewal.ts'
@@ -15,6 +16,19 @@ const count = (n: unknown) => Math.floor(num(n))
 const str = (s: unknown, max = 120) => { if (typeof s !== 'string' || s.length > max) throw bad(); return s }
 const list = (l: unknown, max: number) => { if (!Array.isArray(l) || l.length > max) throw bad(); return l as any[] }
 
+const map = <T>(v: unknown, max: number, build: (x: any) => T) => {
+  if (v === undefined) return undefined
+  if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length > max) throw bad()
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [str(k), build(x)]))
+}
+const steps = (l: unknown) => list(l, 20).map((s) => ({ provider: str(s?.provider), model: str(s?.model) }))
+const overrides = (v: any): Overrides => ({
+  providers: map(v?.providers, 100, (p) => ({ disabled: p?.disabled === true })),
+  agents: map(v?.agents, 100, (a) => ({ disabled: a?.disabled === true, daily_budget_usd: num(a?.daily_budget_usd), requests_per_minute: count(a.requests_per_minute) })),
+  combos: map(v?.combos, 100, (c) => ({ strategy: str(c?.strategy, 20), steps: steps(c.steps) })),
+  keys: map(v?.keys, 100, (k) => ({ hash: str(k?.hash, 64), combos: k.combos === undefined ? undefined : list(k.combos, 100).map((x) => str(x)), require_no_training: k.require_no_training === true })),
+})
+
 /** Rebuilds the report from known fields only, so nothing else reaches the database. */
 export function gatewayReport(v: Record<string, unknown>): { at: number; snapshot: GatewaySnapshot; days: GatewayDay[] } {
   const at = count(v.at)
@@ -24,14 +38,21 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
     snapshot: {
       version: str(v.version, 40),
       providers: list(v.providers, 100).map((p) => ({ name: str(p?.name), formats: list(p.formats, 5).map((f) => str(f, 20)), keys: count(p.keys), may_train: p.may_train === true, disabled: p.disabled === true })),
-      combos: list(v.combos, 100).map((c) => ({ name: str(c?.name), strategy: str(c.strategy, 20), steps: list(c.steps, 20).map((s) => ({ provider: str(s?.provider), model: str(s?.model) })) })),
-      agent_keys: list(v.agent_keys, 100).map((k) => ({ name: str(k?.name), daily_budget_usd: num(k.daily_budget_usd), spent_today_usd: num(k.spent_today_usd), disabled: k.disabled === true })),
+      combos: list(v.combos, 100).map((c) => ({ name: str(c?.name), strategy: str(c.strategy, 20), steps: steps(c.steps) })),
+      agent_keys: list(v.agent_keys, 100).map((k) => ({ name: str(k?.name), daily_budget_usd: num(k.daily_budget_usd), spent_today_usd: num(k.spent_today_usd), disabled: k.disabled === true, requests_per_minute: count(k.requests_per_minute ?? 0) })),
       cooling: list(v.cooling, 200).map((c) => {
         const until = Math.floor(Date.parse(str(c?.until, 40)) / 1000)
         const reason = reasons.find((r) => r === c.reason)
         if (!until || !reason) throw bad()
         return { provider: str(c.provider), key: str(c.key), model: str(c.model ?? ''), reason, until }
       }),
+      // A gateway before 0.2 sends none of these.
+      balances: list(v.balances ?? [], 100).map((b) => {
+        if (typeof b?.remaining !== 'number' || !Number.isFinite(b.remaining)) throw bad()
+        return { provider: str(b.provider), key: str(b.key), currency: str(b.currency, 5), remaining: b.remaining }
+      }),
+      gateway_id: str(v.gateway_id ?? '', 64),
+      overrides: overrides(v.overrides),
     },
     // Go sends null when nothing was used.
     days: list(v.days ?? [], 2000).map((d) => {
@@ -69,8 +90,11 @@ const state = (reg: Registry) => reg.state(gateway.sources(reg.env)[0])
 async function read(reg: Registry) {
   const { payload, ...source } = await state(reg)
   const days = (await reg.db.prepare('SELECT * FROM gateway_days WHERE day >= ? ORDER BY day').bind(since(reg.now(), SHOWN)).all<GatewayDay>()).results
-  return { now: reg.now(), source, snapshot: (payload ?? null) as GatewaySnapshot | null, days }
+  return { now: reg.now(), source, snapshot: (payload ?? null) as GatewaySnapshot | null, days, control: await control(reg) }
 }
+
+/** Little enough that it will run out soon. */
+const LOW: Record<string, number> = { USD: 1, CNY: 7 }
 
 async function attention(reg: Registry) {
   const s = await state(reg)
@@ -85,6 +109,8 @@ async function attention(reg: Registry) {
       .map((c) => item(`key:${c.provider}:${c.key}`, 'warn', c.reason === 'out of credit' ? 'gateway_credit' : 'gateway_key', { name: c.provider, key: c.key })),
     ...v.agent_keys.filter((k) => !k.disabled && k.daily_budget_usd > 0 && k.spent_today_usd >= k.daily_budget_usd)
       .map((k) => item(`budget:${k.name}`, 'warn', 'gateway_budget', { name: k.name })),
+    ...(v.balances ?? []).filter((b) => b.remaining < (LOW[b.currency] ?? 0))
+      .map((b) => item(`balance:${b.provider}:${b.key}:${b.currency}`, 'warn', 'gateway_low', { name: b.provider, key: b.key })),
   ]
 }
 
@@ -93,5 +119,7 @@ export const gateway: Module = {
   // Pushed by the gateway every fifteen minutes, and hidden until it has reported once.
   sources: () => [{ name: SOURCE, interval: 900, staleAfter: 2700, optional: true, dormant: true }],
   read,
+  reads: controlReads,
+  writes: controlWrites,
   attention,
 }

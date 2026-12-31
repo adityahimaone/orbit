@@ -8,10 +8,89 @@ export type GatewaySnapshot = {
   version: string
   providers: { name: string; formats: string[]; keys: number; may_train: boolean; disabled: boolean }[]
   combos: { name: string; strategy: string; steps: { provider: string; model: string }[] }[]
-  agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean }[]
+  agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean; requests_per_minute: number }[]
   /** `key` is the label of a provider key, not the key. `until` is a Unix time. */
   cooling: { provider: string; key: string; model: string; reason: (typeof reasons)[number]; until: number }[]
+  /** From the providers' own balance APIs, for those the config asks. */
+  balances: { provider: string; key: string; currency: string; remaining: number }[]
+  /** Empty until "orbit-gateway manage" allowed changes from Orbit. */
+  gateway_id: string
+  overrides: Overrides
 }
+
+export const strategies = ['fallback', 'round_robin', 'sticky', 'cheapest', 'fastest', 'smart', 'fusion'] as const
+export type Strategy = (typeof strategies)[number]
+export type Step = { provider: string; model: string }
+/** All that Orbit may change. The gateway refuses anything else. */
+export type Overrides = {
+  providers?: Record<string, { disabled: boolean }>
+  agents?: Record<string, { disabled: boolean; daily_budget_usd: number; requests_per_minute: number }>
+  combos?: Record<string, { strategy: string; steps: Step[] }>
+  /** Agent keys made here. The key itself stays in the browser that made it. */
+  keys?: Record<string, { hash: string; combos?: string[]; require_no_training?: boolean }>
+}
+export type Change = { id: number; at: number; state: 'pending' | 'applied' | 'refused'; error: string }
+export type Draft = {
+  providers: { name: string; disabled: boolean }[]
+  agents: { name: string; disabled: boolean; budget: string; rpm: string }[]
+  combos: { name: string; strategy: string; steps: Step[] }[]
+  /** Keys to make and keys made here to take away. */
+  made: { name: string; hash: string }[]
+  revoked: string[]
+}
+
+export const draftOf = (s: GatewaySnapshot): Draft => ({
+  providers: s.providers.map((p) => ({ name: p.name, disabled: p.disabled })),
+  agents: s.agent_keys.map((a) => ({ name: a.name, disabled: a.disabled, budget: String(a.daily_budget_usd), rpm: String(a.requests_per_minute) })),
+  combos: s.combos.map((c) => ({ name: c.name, strategy: c.strategy, steps: c.steps.map((x) => ({ ...x })) })),
+  made: [],
+  revoked: [],
+})
+
+/**
+ * The whole set of settings to sign: what Orbit changed before, plus what differs now. Null when
+ * a field can not be used, `false` when nothing differs.
+ */
+export function overridesFrom(s: GatewaySnapshot, d: Draft): Overrides | null | false {
+  const before = draftOf(s)
+  const out: Required<Overrides> = { providers: { ...s.overrides.providers }, agents: { ...s.overrides.agents }, combos: { ...s.overrides.combos }, keys: { ...s.overrides.keys } }
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  let changed = false
+  for (const p of d.providers) {
+    if (same(p, before.providers.find((x) => x.name === p.name))) continue
+    out.providers[p.name] = { disabled: p.disabled }
+    changed = true
+  }
+  for (const a of d.agents) {
+    if (same(a, before.agents.find((x) => x.name === a.name))) continue
+    const budget = Number(a.budget || 0), rpm = Number(a.rpm || 0)
+    if (!Number.isFinite(budget) || budget < 0 || !Number.isInteger(rpm) || rpm < 0) return null
+    out.agents[a.name] = { disabled: a.disabled, daily_budget_usd: budget, requests_per_minute: rpm }
+    changed = true
+  }
+  for (const c of d.combos) {
+    if (same(c, before.combos.find((x) => x.name === c.name))) continue
+    const steps = c.steps.map((x) => ({ provider: x.provider, model: x.model.trim() }))
+    if (!c.name.trim() || c.name.includes('/') || !steps.length || steps.some((x) => !x.provider || !x.model) || (c.strategy === 'fusion' && steps.length < 3)) return null
+    out.combos[c.name] = { strategy: c.strategy, steps }
+    changed = true
+  }
+  for (const k of d.made) {
+    // The gateway only takes a budget on a key that lists its combos.
+    out.keys[k.name] = { hash: k.hash, combos: d.combos.map((c) => c.name) }
+    changed = true
+  }
+  for (const name of d.revoked) {
+    delete out.keys[name]
+    delete out.agents[name]
+    changed = true
+  }
+  return changed ? out : false
+}
+
+export const changeText = (at: number, o: Overrides) => JSON.stringify({ at, ...o })
+/** What the passkey signs, as internal/control in orbit-gateway builds it. */
+export const challengeText = (gateway: string, textHash: string) => `orbit-gateway-change-1\n${gateway}\n${textHash}`
 
 export type Total = { name: string; requests: number; errors: number; tokens: number; cost: number; unpriced: number }
 
