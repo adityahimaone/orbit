@@ -27,7 +27,7 @@ function check(text: string) {
   for (const a of Object.values(o.agents ?? {})) if (!only(a, ['disabled', 'daily_budget_usd', 'requests_per_minute'])) throw bad()
   for (const k of Object.values<any>(o.keys ?? {})) if (!only(k, ['hash', 'combos', 'require_no_training']) || !/^[0-9a-f]{64}$/.test(k.hash)) throw bad()
   for (const c of Object.values<any>(o.combos ?? {})) {
-    if (!only(c, ['strategy', 'steps']) || !strategies.includes(c.strategy) || !Array.isArray(c.steps) || !c.steps.length || c.steps.length > 20) throw bad()
+    if (!only(c, ['strategy', 'steps', 'compact']) || !['boolean', 'undefined'].includes(typeof c.compact) || !strategies.includes(c.strategy) || !Array.isArray(c.steps) || !c.steps.length || c.steps.length > 20) throw bad()
     if (c.steps.some((s: unknown) => !only(s, ['provider', 'model']))) throw bad()
   }
 }

@@ -7,7 +7,7 @@ import { HttpError } from '../util.ts'
 import { parse, today } from './renewal.ts'
 
 export const SOURCE = 'gateway'
-const SHOWN = 30
+const SHOWN = 60
 const KEPT = 90
 
 const bad = () => new HttpError(400, 'bad_snapshot')
@@ -25,7 +25,7 @@ const steps = (l: unknown) => list(l, 20).map((s) => ({ provider: str(s?.provide
 const overrides = (v: any): Overrides => ({
   providers: map(v?.providers, 100, (p) => ({ disabled: p?.disabled === true })),
   agents: map(v?.agents, 100, (a) => ({ disabled: a?.disabled === true, daily_budget_usd: num(a?.daily_budget_usd), requests_per_minute: count(a.requests_per_minute) })),
-  combos: map(v?.combos, 100, (c) => ({ strategy: str(c?.strategy, 20), steps: steps(c.steps) })),
+  combos: map(v?.combos, 100, (c) => ({ strategy: str(c?.strategy, 20), steps: steps(c.steps), compact: c.compact === undefined ? undefined : c.compact === true })),
   keys: map(v?.keys, 100, (k) => ({ hash: str(k?.hash, 64), combos: k.combos === undefined ? undefined : list(k.combos, 100).map((x) => str(x)), require_no_training: k.require_no_training === true })),
 })
 
@@ -44,7 +44,7 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
         at: count(r?.at), agent_key: str(r.agent_key), combo: str(r.combo), provider: str(r.provider), key: str(r.key), model: str(r.model), status: count(r.status),
         tokens_in: count(r.tokens_in), tokens_out: count(r.tokens_out), cost_usd: num(r.cost_usd), priced: r.priced === true, ttfb_ms: count(r.ttfb_ms), total_ms: count(r.total_ms), attempts: count(r.attempts),
       })),
-      combos: list(v.combos, 100).map((c) => ({ name: str(c?.name), strategy: str(c.strategy, 20), steps: steps(c.steps) })),
+      combos: list(v.combos, 100).map((c) => ({ name: str(c?.name), strategy: str(c.strategy, 20), steps: steps(c.steps), compact: c.compact === true })),
       agent_keys: list(v.agent_keys, 100).map((k) => ({ name: str(k?.name), daily_budget_usd: num(k.daily_budget_usd), spent_today_usd: num(k.spent_today_usd), disabled: k.disabled === true, requests_per_minute: count(k.requests_per_minute ?? 0) })),
       cooling: list(v.cooling, 200).map((c) => {
         const until = Math.floor(Date.parse(str(c?.until, 40)) / 1000)

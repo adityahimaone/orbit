@@ -7,7 +7,7 @@ export const reasons = ['key rejected', 'out of credit', 'model not found', 'rat
 export type GatewaySnapshot = {
   version: string
   providers: { name: string; formats: string[]; keys: number; may_train: boolean; disabled: boolean; models: { name: string; price_in?: number; price_out?: number }[] }[]
-  combos: { name: string; strategy: string; steps: { provider: string; model: string }[] }[]
+  combos: { name: string; strategy: string; steps: { provider: string; model: string }[]; compact: boolean }[]
   agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean; requests_per_minute: number }[]
   /** `key` is the label of a provider key, not the key. `until` is a Unix time. */
   cooling: { provider: string; key: string; model: string; reason: (typeof reasons)[number]; until: number }[]
@@ -32,7 +32,7 @@ export type Step = { provider: string; model: string }
 export type Overrides = {
   providers?: Record<string, { disabled: boolean }>
   agents?: Record<string, { disabled: boolean; daily_budget_usd: number; requests_per_minute: number }>
-  combos?: Record<string, { strategy: string; steps: Step[] }>
+  combos?: Record<string, { strategy: string; steps: Step[]; compact?: boolean }>
   /** Agent keys made here. The key itself stays in the browser that made it. */
   keys?: Record<string, { hash: string; combos?: string[]; require_no_training?: boolean }>
 }
@@ -40,7 +40,7 @@ export type Change = { id: number; at: number; state: 'pending' | 'applied' | 'r
 export type Draft = {
   providers: { name: string; disabled: boolean }[]
   agents: { name: string; disabled: boolean; budget: string; rpm: string }[]
-  combos: { name: string; strategy: string; steps: Step[] }[]
+  combos: { name: string; strategy: string; steps: Step[]; compact: boolean }[]
   /** Keys to make and keys made here to take away. */
   made: { name: string; hash: string }[]
   revoked: string[]
@@ -49,7 +49,7 @@ export type Draft = {
 export const draftOf = (s: GatewaySnapshot): Draft => ({
   providers: s.providers.map((p) => ({ name: p.name, disabled: p.disabled })),
   agents: s.agent_keys.map((a) => ({ name: a.name, disabled: a.disabled, budget: String(a.daily_budget_usd), rpm: String(a.requests_per_minute) })),
-  combos: s.combos.map((c) => ({ name: c.name, strategy: c.strategy, steps: c.steps.map((x) => ({ ...x })) })),
+  combos: s.combos.map((c) => ({ name: c.name, strategy: c.strategy, steps: c.steps.map((x) => ({ ...x })), compact: c.compact })),
   made: [],
   revoked: [],
 })
@@ -79,7 +79,7 @@ export function overridesFrom(s: GatewaySnapshot, d: Draft): Overrides | null | 
     if (same(c, before.combos.find((x) => x.name === c.name))) continue
     const steps = c.steps.map((x) => ({ provider: x.provider, model: x.model.trim() }))
     if (!c.name.trim() || c.name.includes('/') || !steps.length || steps.some((x) => !x.provider || !x.model) || (c.strategy === 'fusion' && steps.length < 3)) return null
-    out.combos[c.name] = { strategy: c.strategy, steps }
+    out.combos[c.name] = { strategy: c.strategy, steps, compact: c.compact }
     changed = true
   }
   for (const k of d.made) {
