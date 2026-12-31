@@ -46,6 +46,7 @@ export const menu: Group[] = [
       { id: 'renewal', to: '/renewal', label: 'nav.renewal', icon: 'ren', module: 'renewal' },
       { id: 'costs', to: '/costs', label: 'nav.costs', icon: 'coin', module: 'costs' },
       { id: 'vault', to: '/passwords', label: 'nav.vault', icon: 'key', module: 'vault' },
+      { id: 'proof', to: '/proof', label: 'nav.proof', icon: 'check', module: 'proof' },
       { id: 'logs', label: 'nav.logs', icon: 'log', children: [{ to: '/logs', label: 'logs.all' }, log('audit'), log('sync'), log('attention'), log('alert'), log('dns')] },
     ],
   },

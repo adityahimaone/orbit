@@ -87,6 +87,8 @@ describe('reading', () => {
     await choose()
     down = true
     h.advance(2000)
+    // One tick runs four sources at most, those that never ran first, so this one gets the second.
+    await h.app.scheduled(h.env)
     await h.app.scheduled(h.env)
     const before = calls.length
     const { data } = await tool('context_get')

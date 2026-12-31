@@ -28,6 +28,7 @@ const pages = {
   '/renewal': page(() => import('./pages/Renewal')),
   '/office': page(() => import('./pages/Office'), officeWords),
   '/costs': page(() => import('./pages/Costs'), costsWords),
+  '/proof': page(() => import('./pages/Proof')),
   '/tools': page(() => import('./pages/Tools')),
   '/tools/callback': page(() => import('./pages/SignInDone')),
   '/t3code': page(() => import('./pages/T3'), t3Words),
