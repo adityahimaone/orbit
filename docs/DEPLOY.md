@@ -938,3 +938,10 @@ public `/v1` address are in that repository (`deploy/README.md`).
 1. In `worker/`: `node scripts/admin.mjs agent-token gateway gateway` prints the token once.
 2. Put it in the gateway's env file as the variable named by `orbit.token_env`, together with the `/api/agent`
    Access service token. The page fills within 15 minutes.
+
+Changing settings from the page is off until the gateway's machine allows it: run the `orbit-gateway manage`
+command shown under Settings in the folder of the gateway database, then restart the gateway. After that a
+change to combos, budgets, limits, switches or agent keys is signed with a passkey, stored by the Worker
+(migration `0066`) and fetched by the gateway within a minute. The gateway checks the signature itself, so a
+record forged or altered in D1 is refused. New agent keys are made in the browser and only
+their hash is sent. Provider API keys and addresses are never editable here.

@@ -6,6 +6,7 @@ import { askJev, callCap, parse, usedToday } from './jev.ts'
 import { today } from './modules/renewal.ts'
 import { find, pack, propose } from './modules/context.ts'
 import { kinds } from '../../web/src/context.ts'
+import type { GatewaySnapshot } from '../../web/src/gateway.ts'
 import { MODERN } from './mcp.ts'
 import type { apps } from './modules/apps.ts'
 import type { Registry, State } from './registry.ts'
@@ -94,6 +95,20 @@ const tools: Record<string, Tool> = {
     return askJev(reg, { caller: `agent:${who}`, feature: 'mcp', ...parse(a.state, a.questions) })
   } },
   jev_usage: { module: 'jev', description: 'How many Jev calls and tokens were used today and the daily caps.', run: async (reg) => ({ today: await usedToday(reg), call_cap: await reg.setting(callCap) }) },
+  gateway_models: { module: 'gateway', description: 'The model names of the owner\'s AI gateway, which providers each one tries, which of them are resting or low on credit, and the daily budgets. Read only. Use it to pick a model that can answer now.', run: async (reg) => {
+    const v = await view<{ snapshot: GatewaySnapshot | null; source: State }>(reg, 'gateway')
+    const s = v.snapshot, live = v.source.state === 'live'
+    return {
+      models: s?.combos.map((c) => ({ name: c.name, strategy: c.strategy, steps: c.steps.map((x) => {
+        const p = s.providers.find((y) => y.name === x.provider)
+        const resting = live ? s.cooling.find((y) => y.provider === x.provider && (!y.model || y.model === x.model) && y.until > reg.now()) : undefined
+        return { ...x, state: !live ? 'unknown' : p?.disabled ? 'off' : resting ? resting.reason : 'ready' }
+      }) })) ?? [],
+      balances: live ? s?.balances ?? [] : [],
+      budgets: s?.agent_keys.map((a) => ({ name: a.name, daily_budget_usd: a.daily_budget_usd, spent_today_usd: a.spent_today_usd, off: a.disabled })) ?? [],
+      sources: sources([v.source]),
+    }
+  } },
   context_get: { module: 'context', description: 'Who the owner is, how to work with them, and their standing preferences. Call this once at the start of a session, with the project you work on if there is one.', input: { project: { type: 'string', description: 'Also return the memory of this project.' } }, run: (reg, a) => pack(reg, a.project) },
   memory_search: { module: 'context', description: 'Look up what was decided or learned before: preferences, decisions, facts and project notes.', input: { query: { type: 'string', description: 'Words to look for.' }, kind: { type: 'string', enum: [...kinds] }, project: { type: 'string' } }, required: ['query'], run: (reg, a) => find(reg, a.query, a.kind, a.project) },
   memory_propose: { module: 'context', writes: true, description: 'Suggest one thing worth remembering. The owner reads it and decides; nothing is written until then. One short sentence that still makes sense in a year. Never secrets, and nothing about office work.', input: {

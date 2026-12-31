@@ -29,6 +29,7 @@ import { office } from './modules/office.ts'
 import { proof } from './modules/proof.ts'
 import { costs } from './modules/costs.ts'
 import { gateway } from './modules/gateway.ts'
+import { pollGateway } from './gateway-control.ts'
 import { security } from './modules/security.ts'
 import { t3 } from './modules/t3.ts'
 import { browser } from './modules/browser.ts'
@@ -505,6 +506,7 @@ export function createApp(deps: Deps = realDeps) {
       if (url.pathname === '/api/agent/vault' && req.method === 'POST') return pushVault(reg, req)
       if (url.pathname === '/api/agent/ai' && req.method === 'POST') return pushAI(reg, req)
       if (url.pathname === '/api/agent/gateway' && req.method === 'POST') return pushGateway(reg, req)
+      if (url.pathname === '/api/agent/gateway/change' && req.method === 'POST') return pollGateway(reg, req)
       if (url.pathname === '/api/agent/usage' && req.method === 'POST') return pushUsage(reg, req)
       if (url.pathname === '/api/agent/office' && req.method === 'POST') return pushOffice(reg, req)
       if (url.pathname === '/api/agent/office/hello' && req.method === 'POST') return helloOffice(reg, req)

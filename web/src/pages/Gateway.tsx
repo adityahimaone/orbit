@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { type GatewayDay, type GatewaySnapshot, type Total, totalsBy } from '../gateway'
+import { type Change, type GatewayDay, type GatewaySnapshot, strategies, type Total, totalsBy } from '../gateway'
 import { date, dateTime, number } from '../format'
 import { locale, t } from '../i18n'
 import { useLive } from '../live'
+import { GatewayControl } from '../parts/GatewayControl'
 import type { SourceState } from '../format'
 import { Card, Empty, Load, PageHeader, Segmented, Sources, Status } from '../ui/kit'
 import { Columns } from '../ui/plot'
 import * as Table from '../ui/table'
 
-type Data = { now: number; source: SourceState; snapshot: GatewaySnapshot | null; days: GatewayDay[] }
+type Data = { now: number; source: SourceState; snapshot: GatewaySnapshot | null; days: GatewayDay[]; control: { keys: string[]; last: Change | null } }
 type By = 'provider' | 'model' | 'agent_key'
 
 const compact = (v: number) => new Intl.NumberFormat(locale(), { notation: v >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(v)
@@ -91,6 +92,7 @@ function Setup({ data, snapshot }: { data: Data; snapshot: GatewaySnapshot }) {
                   <div>
                     <p>{p.name}</p>
                     <p className="m">{t('gateway.keyCount', { count: p.keys })} · {p.formats.join(', ')}{p.may_train && ` · ${t('gateway.mayTrain')}`}</p>
+                    {live && (snapshot.balances ?? []).filter((b) => b.provider === p.name).map((b) => <p key={`${b.key}|${b.currency}`} className="m">{t('gateway.balance', { key: b.key, value: new Intl.NumberFormat(locale(), { style: 'currency', currency: b.currency }).format(b.remaining) })}</p>)}
                     {down.map((c) => <p key={`${c.key}|${c.model}`} className="m">{[c.key, c.model].filter(Boolean).join(', ')}: {t(`gateway.reason.${c.reason.replaceAll(' ', '_') as 'key_rejected'}`)}, {t('gateway.until', { time: dateTime(c.until) })}</p>)}
                   </div>
                   <Status s={p.disabled ? 'off' : !live ? 'unknown' : down.length ? 'warn' : 'ok'} label={p.disabled ? t('gateway.off') : !live ? undefined : down.length ? t('gateway.resting') : t('gateway.ready')} />
@@ -125,7 +127,7 @@ function Setup({ data, snapshot }: { data: Data; snapshot: GatewaySnapshot }) {
                   <p>{c.name}</p>
                   <p className="m">{c.steps.map((s) => `${s.provider}/${s.model}`).join(', ')}</p>
                 </div>
-                <span className="m">{['fallback', 'round_robin', 'sticky', 'cheapest', 'fastest'].includes(c.strategy) ? t(`gateway.strategy.${c.strategy as 'fallback'}`) : c.strategy}</span>
+                <span className="m">{(strategies as readonly string[]).includes(c.strategy) ? t(`gateway.strategy.${c.strategy as 'fallback'}`) : c.strategy}</span>
               </li>
             ))}
           </ul>
@@ -145,6 +147,7 @@ export default function Gateway() {
           <>
             <Traffic data={data} />
             <Setup data={data} snapshot={data.snapshot} />
+            {data.source.state === 'live' && <GatewayControl snapshot={data.snapshot} control={data.control} now={data.now} />}
           </>
         ))}
       </Load>

@@ -1,0 +1,168 @@
+// Changing the gateway's settings from Orbit. A passkey signs exactly what is sent, and the
+// gateway checks it again, so only a command on its machine can allow any of this.
+import { useState } from 'react'
+import { act } from '../actions'
+import { api } from '../api'
+import { type Change, challengeText, changeText, type Draft, draftOf, type GatewaySnapshot, overridesFrom, strategies } from '../gateway'
+import { t } from '../i18n'
+import { useLive } from '../live'
+import { Button } from '../ui/button'
+import { Check } from '../ui/checkbox'
+import { TextField } from '../ui/form'
+import { Card, Load } from '../ui/kit'
+import { Picker } from '../ui/picker'
+import { Copy } from './Copy'
+
+const bytes = (s: string) => new TextEncoder().encode(s)
+const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(s)))
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+const base64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const command = (code: string) => `orbit-gateway manage ${code}`
+
+/** Made here, shown once, and only its hash is sent. */
+async function newKey() {
+  const key = `ogw_${base64url(crypto.getRandomValues(new Uint8Array(32)))}`
+  return { key, hash: hex(await digest(key)) }
+}
+type Fresh = { name: string; key: string }
+
+/** The challenge is made here from the settings on screen, not taken from the server. */
+async function sign(gateway: string, keys: string[], text: string) {
+  const challenge = base64url(await digest(challengeText(gateway, hex(await digest(text)))))
+  const cred = (await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON({
+    challenge, rpId: location.hostname, userVerification: 'required', allowCredentials: keys.map((id) => ({ id, type: 'public-key' })),
+  }) })) as PublicKeyCredential
+  return cred.toJSON()
+}
+
+function Setup() {
+  const q = useLive<{ code: string; passkeys: string[] }>('/api/m/gateway/manage-code')
+  return (
+    <Card title={t('gateway.edit.title')} note={t('gateway.edit.off')}>
+      <Load q={q}>
+        {({ code, passkeys }) => (
+          <div className="pad linksetup">
+            <Copy label={t('gateway.edit.command')} text={command(code)} />
+            <p className="m">{t('gateway.edit.passkeys', { list: passkeys.join(', ') })}</p>
+          </div>
+        )}
+      </Load>
+    </Card>
+  )
+}
+
+type Props = { snapshot: GatewaySnapshot; control: { keys: string[]; last: Change | null }; now: number }
+
+function Editor({ snapshot, control, now, onSent }: Props & { onSent: (keys: Fresh[]) => void }) {
+  const [draft, setDraft] = useState(() => draftOf(snapshot))
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [keyName, setKeyName] = useState('')
+  const [plain, setPlain] = useState<Fresh[]>([])
+  const mine = snapshot.overrides.keys ?? {}
+  const keyTaken = draft.agents.some((a) => a.name === keyName.trim()) || draft.made.some((k) => k.name === keyName.trim())
+  const create = async () => {
+    const made = await newKey(), label = keyName.trim()
+    setDraft((d) => ({ ...d, made: [...d.made, { name: label, hash: made.hash }] }))
+    setPlain((l) => [...l, { name: label, key: made.key }])
+    setKeyName('')
+  }
+  const next = overridesFrom(snapshot, draft)
+  const providers = snapshot.providers.map((p) => [p.name, p.name] as const)
+  const set = <K extends 'providers' | 'agents' | 'combos'>(part: K, i: number, value: Partial<Draft[K][number]>) =>
+    setDraft((d) => ({ ...d, [part]: d[part].map((x, j) => (j === i ? { ...x, ...value } : x)) }))
+  const steps = (i: number, change: (s: Draft['combos'][number]['steps']) => Draft['combos'][number]['steps']) => set('combos', i, { steps: change(draft.combos[i].steps) })
+  const empty = () => ({ provider: snapshot.providers[0]?.name ?? '', model: '' })
+  const taken = draft.combos.some((c) => c.name === name.trim()) || name.includes('/')
+
+  const save = async () => {
+    if (!next) return
+    setBusy(true)
+    const ok = await act(async () => {
+      const text = changeText(now, next)
+      await api('/api/m/gateway/change', 'POST', { gateway_id: snapshot.gateway_id, text, proof: await sign(snapshot.gateway_id, control.keys, text) })
+    }, t('gateway.edit.sent'))
+    // Only now: a key that was never sent would not work.
+    if (ok) onSent(plain)
+    setBusy(false)
+  }
+
+  const last = control.last
+  return (
+    <Card title={t('gateway.edit.title')} note={t('gateway.edit.note')}>
+      {last && <p className="m pad" role="status">{last.state === 'refused' ? t('gateway.edit.refused', { reason: t(`gateway.edit.error.${(['proof', 'expired', 'invalid', 'not_stored', 'replaced'].includes(last.error) ? last.error : 'invalid') as 'proof'}`) }) : t(`gateway.edit.${last.state}`)}</p>}
+      <ul className="list">
+        {draft.providers.map((p, i) => (
+          <li key={p.name}>
+            <p>{p.name}</p>
+            <Check label={t('gateway.edit.on', { name: p.name })} checked={!p.disabled} onChange={(on) => set('providers', i, { disabled: !on })} />
+          </li>
+        ))}
+        {draft.agents.map((a, i) => (
+          <li key={a.name}>
+            <div>
+              <p>{t('gateway.edit.agent', { name: a.name })}</p>
+              <div className="row">
+                <TextField label={t('gateway.edit.budget', { name: a.name })} inputMode="decimal" value={a.budget} onChange={(budget) => set('agents', i, { budget })} />
+                <TextField label={t('gateway.edit.rpm', { name: a.name })} inputMode="numeric" value={a.rpm} onChange={(rpm) => set('agents', i, { rpm })} />
+              </div>
+            </div>
+            <div className="row">
+              <Check label={t('gateway.edit.on', { name: a.name })} checked={!a.disabled} onChange={(on) => set('agents', i, { disabled: !on })} />
+              {a.name in mine && <Button type="button" className="btn small" aria-pressed={draft.revoked.includes(a.name)} onClick={() => setDraft((d) => ({ ...d, revoked: d.revoked.includes(a.name) ? d.revoked.filter((n) => n !== a.name) : [...d.revoked, a.name] }))}>{t(draft.revoked.includes(a.name) ? 'gateway.edit.keep' : 'gateway.edit.revoke', { name: a.name })}</Button>}
+            </div>
+          </li>
+        ))}
+        {draft.combos.map((c, i) => (
+          <li key={c.name}>
+            <div>
+              <p>{t('gateway.edit.combo', { name: c.name })}</p>
+              <Picker label={t('gateway.edit.strategy', { name: c.name })} value={c.strategy} options={strategies.map((s) => [s, t(`gateway.strategy.${s}`)] as const)} onChange={(strategy) => set('combos', i, { strategy })} />
+              {c.strategy === 'fusion' && <p className="m">{t('gateway.edit.fusion')}</p>}
+              {c.steps.map((s, j) => (
+                <div className="row" key={j}>
+                  <Picker label={t('gateway.edit.stepProvider', { name: c.name, n: j + 1 })} value={s.provider} options={providers} onChange={(provider) => steps(i, (l) => l.map((x, k) => (k === j ? { ...x, provider } : x)))} />
+                  <TextField label={t('gateway.edit.stepModel', { name: c.name, n: j + 1 })} value={s.model} onChange={(model) => steps(i, (l) => l.map((x, k) => (k === j ? { ...x, model } : x)))} />
+                  <Button type="button" className="btn small" disabled={j === 0} aria-label={t('gateway.edit.up', { name: c.name, n: j + 1 })} onClick={() => steps(i, (l) => l.map((x, k) => (k === j - 1 ? l[j] : k === j ? l[j - 1] : x)))}>↑</Button>
+                  <Button type="button" className="btn small" disabled={c.steps.length === 1} aria-label={t('gateway.edit.remove', { name: c.name, n: j + 1 })} onClick={() => steps(i, (l) => l.filter((_, k) => k !== j))}>×</Button>
+                </div>
+              ))}
+              <Button type="button" className="btn small" aria-label={t('gateway.edit.addStepTo', { name: c.name })} onClick={() => steps(i, (l) => [...l, empty()])}>{t('gateway.edit.addStep')}</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="pad row">
+        <TextField label={t('gateway.edit.newKey')} value={keyName} onChange={setKeyName} />
+        <Button type="button" className="btn small" disabled={!keyName.trim() || keyTaken} onClick={() => { void create() }}>{t('gateway.edit.makeKey')}</Button>
+        {draft.made.length > 0 && <p className="m">{t('gateway.edit.toMake', { list: draft.made.map((k) => k.name).join(', ') })}</p>}
+      </div>
+      <div className="pad row">
+        <TextField label={t('gateway.edit.newCombo')} value={name} onChange={setName} />
+        <Button type="button" className="btn small" disabled={!name.trim() || taken} onClick={() => { setDraft((d) => ({ ...d, combos: [...d.combos, { name: name.trim(), strategy: 'fallback', steps: [empty()] }] })); setName('') }}>{t('gateway.edit.add')}</Button>
+      </div>
+      <div className="pad row">
+        <Button type="button" className="btn" disabled={!next || busy} onClick={() => { void save() }}>{t('gateway.edit.sign')}</Button>
+        <Button type="button" className="btn small" disabled={next === false} onClick={() => { setDraft(draftOf(snapshot)); setPlain([]) }}>{t('gateway.edit.reset')}</Button>
+        {next === null && <p className="m" role="alert">{t('gateway.edit.fix')}</p>}
+      </div>
+    </Card>
+  )
+}
+
+export function GatewayControl(props: Props) {
+  // Kept here, so that a new report does not take a new key off the screen.
+  const [fresh, setFresh] = useState<Fresh[]>([])
+  if (!props.snapshot.gateway_id) return <Setup />
+  // A new report of other settings starts the form again, a report of the same ones does not.
+  return (
+    <>
+      <Editor key={JSON.stringify(draftOf(props.snapshot))} {...props} onSent={(keys) => setFresh((l) => [...l, ...keys])} />
+      {fresh.length > 0 && (
+        <Card title={t('gateway.edit.fresh')} note={t('gateway.edit.freshNote')} actions={<Button type="button" className="btn small" onClick={() => setFresh([])}>{t('gateway.edit.saved')}</Button>}>
+          <div className="pad linksetup">{fresh.map((k) => <Copy key={k.name} label={k.name} text={k.key} />)}</div>
+        </Card>
+      )}
+    </>
+  )
+}
