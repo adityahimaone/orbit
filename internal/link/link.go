@@ -46,6 +46,7 @@ func Built() int64 {
 const (
 	pingEvery = 25 * time.Second
 	pingLimit = 15 * time.Second
+	wakeLimit = 5 * time.Second // for the answer to the first ping after a sleep
 	replaced  = websocket.StatusCode(4000)
 	maxWait   = time.Minute
 )
@@ -120,7 +121,7 @@ func (c *Client) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if time.Since(start) > maxWait {
+		if time.Since(start) > maxWait || slept(start) {
 			wait = time.Second
 		}
 		// Another program with the same key took over. Fighting for it would drop calls.
@@ -130,11 +131,11 @@ func (c *Client) Run(ctx context.Context) {
 		}
 		slog.Warn("not connected to Orbit", "error", err, "retry", wait)
 		c.Desk.lost(err)
-		select {
-		case <-ctx.Done():
-		case <-time.After(wait + rand.N(wait/2)):
+		if pause(ctx, wait+rand.N(wait/2)) {
+			wait = time.Second // the network is coming back, so the waits start small again
+		} else {
+			wait = min(wait*2, maxWait)
 		}
-		wait = min(wait*2, maxWait)
 	}
 }
 
@@ -405,13 +406,16 @@ func (c *Client) terminal(ctx context.Context, conn *websocket.Conn, m call) {
 }
 
 // keepAlive sends "ping", which Cloudflare answers itself. A missing answer means the network
-// changed or the computer slept. It returns false when the connection is dead.
+// changed or the computer slept, so it asks at once after a sleep. It returns false when the
+// connection is dead.
 func (c *Client) keepAlive(ctx context.Context, conn *websocket.Conn, heard <-chan struct{}) bool {
 	for {
-		select {
-		case <-ctx.Done():
+		limit := pingLimit
+		if pause(ctx, pingEvery) {
+			limit = wakeLimit
+		}
+		if ctx.Err() != nil {
 			return true
-		case <-time.After(pingEvery):
 		}
 		c.Pool.Tidy(time.Now())
 		if conn.Write(ctx, websocket.MessageText, []byte("ping")) != nil {
@@ -421,7 +425,7 @@ func (c *Client) keepAlive(ctx context.Context, conn *websocket.Conn, heard <-ch
 		case <-ctx.Done():
 			return true
 		case <-heard:
-		case <-time.After(pingLimit):
+		case <-time.After(limit):
 			return false
 		}
 	}
