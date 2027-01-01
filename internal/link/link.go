@@ -18,7 +18,7 @@ import (
 )
 
 // Version is sent to Orbit.
-const Version = "7"
+const Version = "8"
 
 // built is set by the build of the desktop app, which is made more often than this program changes.
 var built string
@@ -56,13 +56,15 @@ type Client struct {
 	AccessClientID, AccessSecret string
 	Key                          ed25519.PrivateKey
 	Pool                         *Pool
-	Runs                         *Runner  // nil: this computer runs nothing for Orbit
-	Power                        *Plugs   // nil: this computer turns nothing on or off
-	Shells                       *Shells  // nil: no terminals
-	Metrics                      *Metrics // nil: says nothing about itself
-	Scan                         *Scanner // nil: checks nothing for the Security Center
-	Edit                         *Editor  // nil: link.json is changed on this computer only
-	Desk                         *Desk    // nil: no desktop app asks here
+	Runs                         *Runner // nil: this computer runs nothing for Orbit
+	Power                        *Plugs  // nil: this computer turns nothing on or off
+	Shells                       *Shells // nil: no terminals
+	// Clipboard is nil while this computer does not share it.
+	Clipboard *ClipboardConfig
+	Metrics   *Metrics // nil: says nothing about itself
+	Scan      *Scanner // nil: checks nothing for the Security Center
+	Edit      *Editor  // nil: link.json is changed on this computer only
+	Desk      *Desk    // nil: no desktop app asks here
 }
 
 type call struct {
@@ -88,6 +90,8 @@ type call struct {
 	Ask      string `json:"ask"`
 	Decision string `json:"decision"`
 	// For the branches of a folder, and for its AGENTS.md.
+	// For a search of the clipboard.
+	Query   string  `json:"query"`
 	Fetch   bool    `json:"fetch"`
 	Content *string `json:"content"`
 	Rev     string  `json:"rev"`
@@ -247,6 +251,17 @@ func (c *Client) once(ctx context.Context) error {
 			}()
 		case m.Type == "scan" && c.Scan != nil:
 			c.Scan.Ask()
+		case m.Type == "clips":
+			go func() {
+				found, err := Clips(c.Clipboard, m.Query)
+				reply := map[string]any{"type": "result", "id": m.ID, "result": map[string]any{"clips": found}}
+				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
 		case m.Type == "call":
 			go c.answer(ctx, conn, m)
 		case m.Type == "power" && c.Power != nil:

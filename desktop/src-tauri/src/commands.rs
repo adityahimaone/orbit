@@ -312,7 +312,7 @@ fn autostart(app: AppHandle, on: bool) -> Done {
 /// About this computer. A change of link.json is only applied after Touch ID or Windows Hello.
 #[tauri::command(async)]
 fn local(app: AppHandle, window: WebviewWindow, core: Kept, op: String, args: Value) -> Done<Value> {
-    if !matches!(op.as_str(), "log" | "tree" | "changes" | "apply" | "discard" | "restart" | "pause" | "resume") {
+    if !matches!(op.as_str(), "log" | "tree" | "clips" | "changes" | "apply" | "discard" | "restart" | "pause" | "resume") {
         return Err("bad_request".into());
     }
     let needs = if op == "tree" { "open" } else { "link" };
@@ -324,7 +324,7 @@ fn local(app: AppHandle, window: WebviewWindow, core: Kept, op: String, args: Va
         confirm(&app, &window, say!(lang, "apply a change to what Orbit may reach here", "menerapkan perubahan akses Orbit di sini"))?;
     }
     let done = core.local(&op, args)?;
-    if !matches!(op.as_str(), "log" | "tree" | "changes") {
+    if !matches!(op.as_str(), "log" | "tree" | "clips" | "changes") {
         core.kick();
     }
     Ok(done)

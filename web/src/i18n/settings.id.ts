@@ -147,6 +147,7 @@ export default {
       },
       devices: {
         terminal: { label: 'Buka terminal', note: 'Shell di komputermu. Passkey atau PIN, setiap kali.' },
+        clipboard: { label: 'Cari di clipboard', note: 'Membaca yang pernah disalin di salah satu komputermu.' },
         power: { label: 'Atur daya komputer', note: 'Nyalakan, matikan, atau putus colokan.' },
       },
       link: {

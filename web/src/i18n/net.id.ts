@@ -1,5 +1,8 @@
 export default {
   net: {
+    clips: {
+      title: 'Clipboard', note: 'Ditanyakan langsung ke GlazeClip di komputer itu. Orbit tidak menyimpan apa pun.', computer: 'Komputer', offline: '{{name}} (offline)', search: 'Cari yang pernah kamu salin', find: 'Cari', searched: 'Komputer sudah ditanya.', none: 'Tidak ada hasil. Yang mirip password atau kunci tetap tinggal di komputer itu.', old: 'Komputer ini memakai Orbit Link lama. Perbarui untuk mencari clipboard-nya.', cut: 'dipotong', kind: { image: 'Gambar', file: 'File', text: 'Teks', link: 'Tautan', code: 'Kode', color: 'Warna' },
+    },
     title: 'Koneksi', note: 'Ping dari VPS ke device ini, bukan dari browser ini.', range: 'Rentang',
     ranges: { h1: '1 jam', h6: '6 jam', h48: '48 jam', d90: '90 hari' },
     now: 'Sekarang', median: 'Median', p95: 'Persentil 95', loss: 'Hilang', via: 'Jalur',

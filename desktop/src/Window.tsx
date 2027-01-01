@@ -12,15 +12,16 @@ import { problem, since, span, w, whyDown } from './words'
 import { BarPage } from './Bar'
 import { DevPage } from './Dev'
 import { NotifyPage } from './Notify'
+import { ClipboardPage } from './Clipboard'
 import { RulesPage } from './Rules'
 
-const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'bar', 'notify', 'modules', 'touchbar', 'general'] as const
+const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'clipboard', 'bar', 'notify', 'modules', 'touchbar', 'general'] as const
 /** Pages that only a Mac has: Windows has no way to the fan, and no room for text in its tray. */
 const MAC: readonly string[] = ['fans', 'bar']
 /** Pages about the computer itself, named by the words of those pages. */
 const CARE: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans']
 type Page = (typeof PAGES)[number]
-const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'flag', bar: 'size', notify: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'flag', clipboard: 'board', bar: 'size', notify: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
 
 export type Shared = { view: View; about: About | null; reread: () => void }
@@ -33,8 +34,8 @@ export function Main({ view }: { view: View }) {
   const shared = { view, about, reread }
   // Once the computer is set up, the page is only listed while it is open.
   const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (!MAC.includes(p) || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
-  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, bar: onMac(BarPage), notify: NotifyPage, modules: Modules, touchbar: Touch, general: General }[page]
-  const label = (p: Page) => (p === 'bar' ? t.bar : p === 'notify' ? t.notes : CARE.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
+  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, clipboard: ClipboardPage, bar: onMac(BarPage), notify: NotifyPage, modules: Modules, touchbar: Touch, general: General }[page]
+  const label = (p: Page) => (p === 'clipboard' ? t.clips.title : p === 'bar' ? t.bar : p === 'notify' ? t.notes : CARE.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
   return (
     <div className="main">
       <nav aria-label={t.settings}>

@@ -62,7 +62,7 @@ export const linkFetch = (reg: Registry) => (async (url: unknown, init?: Request
   throw new McpError(CODES.has(a.code) ? a.code : 'failed')
 }) as typeof fetch
 
-const online = async (reg: Registry, m: Machine) => {
+export const online = async (reg: Registry, m: Pick<Machine, 'id' | 'enabled'>) => {
   if (!m.enabled) return false
   if (demoMode(reg.env)) return true
   try { return (await (await stub(reg, m.id)!.fetch('https://link/state')).json<{ online: boolean }>()).online } catch { return false }

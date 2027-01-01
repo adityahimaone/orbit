@@ -146,6 +146,7 @@ export default {
       },
       devices: {
         terminal: { label: 'Open a terminal', note: 'A shell on your computer. Passkey or PIN, every time.' },
+        clipboard: { label: 'Search a clipboard', note: 'Read what was copied on one of your computers.' },
         power: { label: 'Power a computer', note: 'Turn on, shut down or cut the plug.' },
       },
       link: {

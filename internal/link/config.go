@@ -67,6 +67,8 @@ type File struct {
 	Probes []Probe `json:"probes,omitempty"`
 	// Scan checks repositories and this computer for the Security Center.
 	Scan *ScanConfig `json:"scan,omitempty"`
+	// Clipboard lets the owner search GlazeClip here from Orbit. Off unless named.
+	Clipboard *ClipboardConfig `json:"clipboard,omitempty"`
 }
 
 // Load reads and checks the servers of the file.
@@ -141,6 +143,11 @@ func Parse(b []byte) (File, error) {
 	if c.Scan != nil {
 		if err := c.Scan.check(); err != nil {
 			return File{}, fmt.Errorf("scan: %w", err)
+		}
+	}
+	if c.Clipboard != nil {
+		if err := c.Clipboard.check(); err != nil {
+			return File{}, fmt.Errorf("clipboard: %w", err)
 		}
 	}
 	if c.Runs != nil {
