@@ -101,10 +101,14 @@ export async function store(db: D1Database, now: number, prev: Snapshot | null, 
   if (prev && next.at <= prev.at) return
   const data = samples(prev, next)
   if (!Object.keys(data).length) return
-  await db.prepare('INSERT INTO unit_usage VALUES (60, ?, ?) ON CONFLICT(size, at) DO UPDATE SET data = excluded.data')
-    .bind(next.at - (next.at % 60), JSON.stringify(data)).run()
-  const first = await db.prepare('SELECT MIN(at) AS at FROM unit_usage WHERE size = 60 AND at < ? AND at >= COALESCE((SELECT MAX(at) FROM unit_usage WHERE size = 3600) + 3600, 0)')
-    .bind(now - (now % HOUR)).first<{ at: number | null }>()
+  // One round trip for the minute and the question whether an hour is ready to fold.
+  const [, found] = await db.batch<{ at: number | null }>([
+    db.prepare('INSERT INTO unit_usage VALUES (60, ?, ?) ON CONFLICT(size, at) DO UPDATE SET data = excluded.data')
+      .bind(next.at - (next.at % 60), JSON.stringify(data)),
+    db.prepare('SELECT MIN(at) AS at FROM unit_usage WHERE size = 60 AND at < ? AND at >= COALESCE((SELECT MAX(at) FROM unit_usage WHERE size = 3600) + 3600, 0)')
+      .bind(now - (now % HOUR)),
+  ])
+  const first = found.results[0]
   if (!first?.at) return
   const hour = first.at - (first.at % HOUR)
   const { results } = await db.prepare('SELECT data FROM unit_usage WHERE size = 60 AND at >= ? AND at < ?').bind(hour, hour + HOUR).all<{ data: string }>()

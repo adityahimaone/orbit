@@ -34,6 +34,11 @@ export type Source = {
   fetch?: (reg: Registry) => Promise<{ payload: unknown; at: number }>
   /** Events worth logging when new data replaces old. */
   diff?: (before: unknown, after: unknown) => Omit<Event, 'actor' | 'module' | 'source'>[]
+  /**
+   * A pushed source: the part of a report that its module's attention reads. A report that leaves
+   * it as it was is stored without working the items out again. Without it, the whole report counts.
+   */
+  signature?: (payload: unknown) => string
 }
 
 /** `code` and `params` are translated by the browser; `detail` is technical text shown as is. */
@@ -83,13 +88,17 @@ export interface Module {
   settings?: Setting[]
 }
 
-const BUCKET = 600
+/** One chart point per key and this many seconds, see `record`. */
+export const BUCKET = 600
 /** A Worker on the Free plan may make 50 subrequests. Probes and alerts, which run on every tick, take up to 14. */
 const BUDGET = 34
 /** Parsing answers costs CPU, which the Free plan limits too. */
 const PER_TICK = 4
 const COST = 10
 const KEEP = 7 * 86400
+/** The stored row of one source, see `row`. Exported for callers that fold it into a batch. */
+export const ROW_SQL = 'SELECT payload, ok_at, tried_at, error, logged_at FROM source_state WHERE source = ?'
+export type SourceRow = { payload: string | null; ok_at: number | null; tried_at: number; error: string; logged_at: number }
 
 export class Registry {
   readonly settings: Settings
@@ -136,8 +145,7 @@ export class Registry {
 
   /** The stored row of one source. `succeed` and `failed` forget it. */
   row(source: string) {
-    return this.memo(`source:${source}`, () => this.db.prepare('SELECT payload, ok_at, tried_at, error, logged_at FROM source_state WHERE source = ?').bind(source)
-      .first<{ payload: string | null; ok_at: number | null; tried_at: number; error: string; logged_at: number }>())
+    return this.memo(`source:${source}`, () => this.db.prepare(ROW_SQL).bind(source).first<SourceRow>())
   }
   now() { return seconds(this.deps) }
 
