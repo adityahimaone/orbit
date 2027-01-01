@@ -5,7 +5,7 @@ import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, Sub, ToolsPage } fro
 import { c, onWindows } from './careWords'
 import { diff, neverSetUp, newerLink, wantsSetUp } from './logic'
 import { useNow } from './Popover'
-import type { About, Near, PopTab, SetUp, Settings, View, Waiting } from './types'
+import type { About, Near, PopTab, SetUp, Settings, Timing, View, Waiting } from './types'
 import { Button, Chip, Choice, Dot, Icon, IconButton, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w, whyDown } from './words'
 
@@ -340,6 +340,16 @@ function Tabs({ tabs, mac, save }: { tabs: PopTab[]; mac: boolean; save: (tabs: 
   )
 }
 
+/** How long the dropdown took to open on this computer. */
+function Timings() {
+  const t = w()
+  const [x, set] = useState<{ cold: Timing; warm: Timing } | null>(null)
+  useEffect(() => { call<{ cold: Timing; warm: Timing }>('latency_stats').then(set, () => {}) }, [])
+  if (!x) return null
+  const line = (v: Timing) => (v.p50 === null || v.p95 === null ? t.openNone : t.openTimes(v.p50, v.p95, v.n, v.late))
+  return <Setting label={t.opening} note={<>{t.openWarm}: {line(x.warm)}<br />{t.openCold}: {line(x.cold)}</>} />
+}
+
 function General(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p), a = p.about, mac = a?.os === 'macos'
   const auto = useDoing()
@@ -363,6 +373,8 @@ function General(p: Shared) {
         {program(t.terminalPick, a?.terminals, s.terminal, 'terminal')}
         <Tabs tabs={s.tabs} mac={mac || a?.os === 'windows'} save={(tabs) => save({ tabs })} />
         {Object.entries(c().tiles).filter(([id]) => mac || id !== 'fan').map(([id, name]) => <Setting key={id} label={name} note={c().widgets}><Switch label={name} on={!s.hidden_tiles.includes(id)} onChange={(on) => save({ hidden_tiles: on ? s.hidden_tiles.filter((x) => x !== id) : [...s.hidden_tiles, id] })} /></Setting>)}
+        <Setting label={t.keepReady} note={t.keepReadyNote}><Switch label={t.keepReady} on={s.keep_ready} onChange={(keep_ready) => save({ keep_ready })} /></Setting>
+        <Timings />
         <Setting label={t.autostart} note={t.autostartNote}><Switch label={t.autostart} on={!!a?.autostart} onChange={async (on) => { await auto.run('auto', () => call('autostart', { on })); p.reread() }} /></Setting>
         <Sub>{t.privacy}</Sub>
         <Setting label={t.askBack[os]} note={t.askBackNote}><Switch label={t.askBack[os]} on={asks} onChange={(on) => save({ hide_after: on ? 300 : 0 })} /></Setting>

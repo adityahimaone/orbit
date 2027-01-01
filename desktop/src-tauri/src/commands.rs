@@ -1,6 +1,14 @@
 //! What the pages may ask for. They name a card, a path of Orbit or a program from a list, never
 //! a command or a folder.
-use crate::{care::*, core::Core, engine, exit, focus::Do, handover, link, os, say, settings::Settings, show, updates, windows};
+use crate::{
+    care::*,
+    core::Core,
+    engine, exit,
+    focus::Do,
+    handover, link, os, say,
+    settings::{Kind, Settings},
+    show, updates, windows,
+};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -87,6 +95,12 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         card_press,
         card_gone,
         card_test,
+        notify_test,
+        inbox_open,
+        inbox_read,
+        latency_stats,
+        painted,
+        popover_shown,
         card_light,
         card_over,
         card_more
@@ -225,6 +239,59 @@ fn card_more(app: AppHandle, core: Kept) {
 #[tauri::command(async)]
 fn card_test(app: AppHandle, core: Kept) {
     crate::cards::test(&app, &core);
+}
+
+/// A made-up notification of one kind, the way a real one would come.
+#[tauri::command(async)]
+fn notify_test(app: AppHandle, core: Kept, kind: Kind) -> Done {
+    crate::notes::test(&app, &core, kind)
+}
+
+/// A click on a line of the list.
+#[tauri::command(async)]
+fn inbox_open(app: AppHandle, core: Kept, id: String) -> Done {
+    let press = {
+        let mut s = core.state();
+        if s.hidden {
+            return Err("hidden".into());
+        }
+        let press = s.inbox.iter().find(|e| e.id == id).ok_or("not_found")?.open();
+        crate::inbox::read(&mut s.inbox, Some(&id));
+        press
+    };
+    crate::press::act(&app, press);
+    core.keep();
+    show(&app);
+    Ok(())
+}
+
+/// One line, or all of them.
+#[tauri::command(async)]
+fn inbox_read(app: AppHandle, core: Kept, id: Option<String>) {
+    {
+        let mut s = core.state();
+        crate::inbox::read(&mut s.inbox, id.as_deref());
+        // Its card goes with it.
+        s.cards.retain(|c| id.as_ref().is_some_and(|id| c.note.id != *id));
+    }
+    core.keep();
+    show(&app);
+}
+
+#[tauri::command]
+fn latency_stats(latency: State<crate::latency::Latency>) -> Value {
+    latency.stats()
+}
+
+/// The popover has drawn, after it opened or for the first time.
+#[tauri::command(async)]
+fn painted(app: AppHandle) -> bool {
+    windows::painted(&app)
+}
+
+#[tauri::command]
+fn popover_shown(window: WebviewWindow) -> bool {
+    window.is_visible().unwrap_or(false)
 }
 
 #[tauri::command(async)]

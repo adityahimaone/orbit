@@ -26,6 +26,32 @@ export function on<T>(event: string, run: (payload: T) => void): () => void {
 /** An error of the Rust side is always a code. */
 export const code = (e: unknown) => (typeof e === 'string' ? e : 'failed')
 
+/** The popover stays made while it is closed. Nothing has to be asked for then. */
+let shown = true
+const back = new Set<() => void>()
+const isPopover = typeof location !== 'undefined' && (new URLSearchParams(location.search).get('w') ?? 'popover') === 'popover'
+
+/** For the page of the popover: says that it has drawn, and hears whether it is on screen. */
+export function watchShown(): () => void {
+  if (!isPopover) return () => {}
+  const painted = () => { call<boolean>('painted').then((x) => { shown = x }, () => {}) }
+  const off = on<boolean>('shown', (x) => {
+    shown = x
+    if (!x) return
+    back.forEach((f) => f())
+    painted()
+  })
+  painted()
+  return off
+}
+
+/** Like setInterval, but not while the popover is closed, and at once when it opens. */
+export function every(ms: number, run: () => void): () => void {
+  const timer = setInterval(() => { if (shown) run() }, ms)
+  back.add(run)
+  return () => { back.delete(run); clearInterval(timer) }
+}
+
 export function useView() {
   const [view, set] = useState<View | null>(null)
   useEffect(() => {

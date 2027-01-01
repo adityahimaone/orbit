@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { call, tell, useAbout, useDoing } from './api'
+import { call, every, tell, useAbout, useDoing } from './api'
 import { cardPath, clock, filled, harness, mayWrite, pick, type Reply, stale, urgentFirst } from './logic'
 import { type Say, type Sub, useNow } from './Popover'
 import type { Ask, Asked, Exits, Source, Tree, View } from './types'
@@ -137,8 +137,8 @@ function Exit({ say }: { say: Say }) {
   const read = () => call<Exits>('exits').then(set, () => {})
   useEffect(() => {
     void read()
-    const again = setInterval(read, 15_000)
-    return () => clearInterval(again)
+    const stop = every(15_000, read)
+    return stop
   }, [])
   if (!x || x.state === 'none' || (x.state === 'on' && !x.nodes.length)) return null
   const used = x.nodes.find((n) => n.used)

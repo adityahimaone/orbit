@@ -11,6 +11,8 @@ mod exit;
 mod focus;
 mod handover;
 mod helper;
+mod inbox;
+mod latency;
 mod link;
 mod machine;
 mod model;
@@ -126,6 +128,7 @@ fn main() {
             app.manage(dev::Shown::default());
             app.manage(core.clone());
             app.manage(windows::Places::default());
+            app.manage(latency::Latency::load(app.path().app_config_dir()?.join("latency.json")));
             app.manage(windows::Picked::default());
             app.manage(updates::Next::default());
             app.manage(commands::Asking::default());
@@ -140,6 +143,7 @@ fn main() {
                 let _ = core.save(Default::default());
                 windows::main(&handle, if os::link_installed() { "computer" } else { "setup" });
             }
+            windows::warm(&handle);
             let (h, c) = (handle.clone(), core.clone());
             std::thread::spawn(move || machine::watch(h, c));
             std::thread::spawn(move || watch(handle, core));

@@ -9,7 +9,7 @@ const midnight = new Date().setHours(0, 0, 0, 0) / 1000
 const at = (h: number) => midnight + h * 3600
 const hour = (now - midnight) / 3600
 
-const settings: Settings = { lang: q.get('lang') === 'id' ? 'id' : 'en', theme: q.get('theme') === 'light' ? 'light' : 'dark', hotkey: 'Ctrl+Alt+O', command_key: 'Ctrl+Alt+K', hidden_tiles: (q.get('hide') ?? '').split(',').filter(Boolean), rules: [{ when: 'agent', then: 'cool', on: true }, { when: 'meeting', then: 'hush', on: false }], hide_after: 300, off: [], editor: '', terminal: '', touch_always: true, keep: true, selection: false, bar: (q.get('bar') ?? 'ram,cpu').split(',').filter(Boolean) as Settings['bar'], bar_style: (q.get('style') ?? 'stacked') as Settings['bar_style'], bar_needs: true, bar_meeting: true, notify: { delivery: 'cards', off: [], meeting_lead: 10, quiet: { on: true, from: 22, to: 7, meetings: false }, names: true, sound: false }, bar_auto: false, bar_icon: false, bar_every: 2, fan: { mode: (q.get('mode') ?? 'auto') as Settings['fan']['mode'], rpm: 3000, custom: [[50, 0], [65, 0.35], [75, 0.65], [85, 1]], burst_minutes: 10, agent: null, battery: null }, doubles_in: ['Downloads'], tabs: ['mac', 'today', 'hub'] }
+const settings: Settings = { lang: q.get('lang') === 'id' ? 'id' : 'en', theme: q.get('theme') === 'light' ? 'light' : 'dark', hotkey: 'Ctrl+Alt+O', command_key: 'Ctrl+Alt+K', hidden_tiles: (q.get('hide') ?? '').split(',').filter(Boolean), rules: [{ when: 'agent', then: 'cool', on: true }, { when: 'meeting', then: 'hush', on: false }], hide_after: 300, off: [], editor: '', terminal: '', touch_always: true, keep: true, selection: false, bar: (q.get('bar') ?? 'ram,cpu').split(',').filter(Boolean) as Settings['bar'], bar_style: (q.get('style') ?? 'stacked') as Settings['bar_style'], bar_needs: true, bar_meeting: true, notify: { delivery: 'cards', off: [], meeting_lead: 10, quiet: { on: true, from: 22, to: 7, meetings_through: true }, names: true, sound: false }, bar_auto: false, bar_icon: false, bar_every: 2, fan: { mode: (q.get('mode') ?? 'auto') as Settings['fan']['mode'], rpm: 3000, custom: [[50, 0], [65, 0.35], [75, 0.65], [85, 1]], burst_minutes: 10, agent: null, battery: null }, doubles_in: ['Downloads'], tabs: ['mac', 'today', 'hub'], keep_ready: true }
 const item = { context: '', href: '/today', reasons: [], minutes: 20, pinned: false, canDone: false, canCard: true }
 
 const snapshot: Snapshot = {
@@ -46,7 +46,7 @@ let view: View = {
   reach, hidden: state === 'hidden', read_at: reach === 'offline' ? now - 3000 : now - 20, counts: { today: 21, asks: 1, problems: state === 'empty' ? 0 : 2 }, snapshot: read ? snapshot : null,
   trees: read ? [{ card: 'c_1', workspace: 'orbit', branch: 'orbit/today-page', dir: '~/Development/orbit', changed: 3 }] : [], queued: reach === 'offline' ? 1 : 0, refused: [] as Refused[],
   link: state === 'stopped' || state === 'starting' ? null : { version: '5', host: 'MacBook Pro', connected: reach === 'live', paused: reach === 'paused', since: now - 5400, problem: state === 'broken' ? 'ORBIT_URL is not a URL' : '', broken: state === 'broken' ? 'bad_address' : '', config: '', log: '', runs: [{ card: 'c_2', harness: 'claude', running: true }], origin: 'https://orbit.example.com', servers: 3, workspaces: ['orbit', 'notes', 'portfolio', 'scratch'], terminals: 2, manage: true, waiting: state === 'news' || q.get('page') === 'changes' },
-  paused_until: 0,
+  paused_until: 0, inbox: [{ id: 'meeting:1', kind: 'meeting' as const, title: 'Design review', body: '10:00 – 10:30, Google Meet', at: now - 600, read: false, missed: true, link: true }, { id: 'ended:1', kind: 'run' as const, title: 'Codex finished', body: '', at: now - 3600, read: true, missed: false, link: true }],
   stuck: state === 'stopped' ? 'silent' : '', awake: state !== 'empty', sleeps: false, settings, update: state === 'news' ? { version: '0.3.0', stage: 'ready' } : null,
   focus: state === 'focus' ? { key: 'card:c_1', title: 'Ship the Today page', left: 24, worked: 36, planned: 60, running: true } : state === 'over' ? { key: 'card:c_1', title: 'Ship the Today page', left: 0, worked: 64, planned: 60, running: true } : null,
 }
@@ -120,7 +120,9 @@ export async function call(command: string, args: Record<string, unknown> = {}):
   switch (command) {
     case 'view': return view
     case 'bar_looks': return { looks: looks(), width: { stacked: 55, text: 157, compact: 72, graph: 264 }[view.settings.bar_style] + 48 * Math.max(0, view.settings.bar.length - 2) }
-    case 'notes_about': return { uses: q.get('uses') ?? 'cards', quiet: false }
+    case 'latency_stats': return { warm: { n: 12, p50: 38, p95: 90, late: 0 }, cold: { n: 3, p50: 310, p95: 420, late: 0 } }
+    case 'popover_shown': case 'painted': return true
+    case 'notes_about': return { uses: q.get('uses') ?? 'cards', quiet: false, permission: 'granted', told_at: 0, error: '' }
     case 'notes_pause': return show({ paused_until: args.on ? now + 3600 : 0 })
     case 'cards': return { now: deck(), from: { x: Number(q.get('x') ?? 188), width: 52 } }
     case 'card_over': return false

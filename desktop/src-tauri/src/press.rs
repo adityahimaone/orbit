@@ -32,7 +32,10 @@ fn run(app: &AppHandle, press: Press) {
         }
         Press::Orbit(op, args) => core.act(op, args).map(drop),
         Press::CloseMeeting(id) => {
-            core.state().closed.push(id);
+            let mut s = core.state();
+            crate::inbox::read(&mut s.inbox, Some(&format!("meeting:{id}")));
+            s.closed.push(id);
+            drop(s);
             Ok(())
         }
         Press::SnoozeMeeting { id, from } => {
@@ -87,5 +90,8 @@ fn close_meetings(core: &Core, to: &str) {
     // A room can be used twice a day, so only the one that is near.
     let near = |e: &&crate::model::Meeting| e.join == to && (e.from - now) <= today::EARLIEST * 60 && e.to > now;
     let soon: Vec<_> = s.snapshot.iter().filter_map(|x| x.today.as_ref()).flat_map(|t| &t.events).filter(near).map(|e| e.id()).collect();
+    for id in &soon {
+        crate::inbox::read(&mut s.inbox, Some(&format!("meeting:{id}")));
+    }
     s.closed.extend(soon);
 }

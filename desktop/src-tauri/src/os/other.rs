@@ -69,7 +69,15 @@ pub fn unseal(sealed: &[u8]) -> Option<Vec<u8>> {
 pub mod notify {
     use crate::modules::Note;
     pub fn ready(_app: &tauri::AppHandle, _on: bool) {}
-    pub fn post(_app: &tauri::AppHandle, _note: Note, _sound: bool) {}
+    pub fn post(_app: &tauri::AppHandle, _note: Note, _sound: bool) -> Result<(), String> {
+        Ok(())
+    }
+    pub fn failed() -> Vec<(String, String)> {
+        vec![]
+    }
+    pub fn permission() -> &'static str {
+        "unknown"
+    }
     pub fn clear(_ids: &[String]) {}
 }
 

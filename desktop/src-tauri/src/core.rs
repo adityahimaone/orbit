@@ -66,6 +66,13 @@ pub struct State {
     pub fan: Option<crate::modules::FanNow>,
     /// Notifications that were shown, so none is shown twice.
     pub book: crate::notes::Book,
+    /// All of them, until they are dealt with.
+    pub inbox: Vec<crate::inbox::Entry>,
+    /// When meetings that passed were last looked for.
+    pub checked_at: i64,
+    /// When the system last took a notification, and what it said the last time it did not.
+    pub told_at: i64,
+    pub tell_error: String,
     /// Until when a meeting is not mentioned.
     pub snoozed: HashMap<String, i64>,
     /// All notifications wait until then.
@@ -90,6 +97,8 @@ struct Kept {
     last: u64,
     closed: Vec<String>,
     noted: Vec<String>,
+    inbox: Vec<crate::inbox::Entry>,
+    checked_at: i64,
     snoozed: std::collections::BTreeMap<String, i64>,
     paused_until: i64,
     focus: Option<Focus>,
@@ -145,6 +154,8 @@ impl Core {
             last: s.last,
             closed: s.closed.clone(),
             noted,
+            inbox: s.inbox.clone(),
+            checked_at: s.checked_at,
             snoozed: s.snoozed.clone().into_iter().collect(),
             paused_until: s.paused_until,
             focus: s.focus.clone(),
@@ -491,6 +502,8 @@ impl State {
         self.gone = k.queue.iter().filter_map(|q| hides(&q.op, &q.args)).collect();
         (self.queue, self.refused, self.last, self.closed) = (k.queue, k.refused, k.last, k.closed);
         self.book.noted = k.noted.into_iter().collect();
+        self.inbox = k.inbox;
+        self.checked_at = k.checked_at;
         self.snoozed = k.snoozed.into_iter().filter(|x| x.1 > now).collect();
         self.paused_until = k.paused_until;
         self.focus = k.focus;
@@ -575,6 +588,7 @@ impl State {
                 "key": if names { &f.key } else { "" }, "title": if names { &f.title } else { "" },
                 "left": f.left(clock()), "worked": f.seconds(clock()) / 60, "planned": f.planned, "running": f.running(),
             })),
+            "inbox": crate::inbox::view(&self.inbox, clock(), self.hidden, self.settings.notify.names),
             "paused_until": if self.paused_until > clock() { self.paused_until } else { 0 },
             "update": self.update, "queued": self.queue.len(), "refused": if names { json!(self.refused) } else { json!([]) },
             "link": self.link, "stuck": self.stuck, "awake": self.awake, "sleeps": self.let_sleep, "settings": self.settings,

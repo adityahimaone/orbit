@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { above, base, byRule, bend, line, notch, notches, picked, share, short, size, step, thin, treemap } from './careLogic'
 import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, StartupItem } from './careTypes'
 import { c, onWindows, trouble } from './careWords'
-import { call, on, put, tell, useDoing, useKept } from './api'
+import { call, every, on, put, tell, useDoing, useKept } from './api'
 import { Working } from './Working'
 import type { FanMode, Settings, View } from './types'
 import { Button, Check, Chip, Choice, Icon, IconButton, Menu, Notice, RoundButton, Skeleton, Slider, Sure, Switch, Trouble } from './ui'
@@ -22,8 +22,8 @@ export function useMac(processes: boolean) {
     const read = () => { call<Mac>('mac_about', { processes }).then((m) => { if (!gone) set(m) }, () => {}) }
     read()
     const off = on<Omit<Mac, 'helper' | 'sensors'>>('machine', (m) => set((old) => (old ? { ...old, ...m } : old)))
-    const again = setInterval(read, processes ? 4000 : 15000)
-    return () => { gone = true; off(); clearInterval(again) }
+    const stop = every(processes ? 4000 : 15000, read)
+    return () => { gone = true; off(); stop() }
   }, [processes])
   return mac
 }

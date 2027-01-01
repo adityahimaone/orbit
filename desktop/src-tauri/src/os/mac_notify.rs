@@ -12,9 +12,9 @@ use objc2::{
 };
 use objc2_foundation::{NSArray, NSBundle, NSError, NSObject, NSObjectProtocol, NSSet, NSString};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationAction, UNNotificationActionOptions, UNNotificationCategory, UNNotificationCategoryOptions,
-    UNNotificationDismissActionIdentifier, UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse, UNNotificationSound, UNUserNotificationCenter,
-    UNUserNotificationCenterDelegate,
+    UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification, UNNotificationAction, UNNotificationActionOptions, UNNotificationCategory,
+    UNNotificationCategoryOptions, UNNotificationDismissActionIdentifier, UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse, UNNotificationSettings,
+    UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 use std::{
     collections::HashMap,
@@ -24,6 +24,30 @@ use tauri::AppHandle;
 
 /// The notes that stand there now.
 static NOTES: Mutex<Option<HashMap<String, Note>>> = Mutex::new(None);
+
+/// The ids that macOS did not take, and why. It answers later.
+static FAILED: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+/// What the owner said when macOS asked.
+static ALLOWED: Mutex<&str> = Mutex::new("unknown");
+
+pub fn failed() -> Vec<(String, String)> {
+    std::mem::take(&mut *FAILED.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+pub fn permission() -> &'static str {
+    let Some(center) = center() else { return "no_bundle" };
+    // The owner may change it in System Settings at any time, so it is asked again.
+    let heard = RcBlock::new(|s: std::ptr::NonNull<UNNotificationSettings>| {
+        let status = unsafe { s.as_ref() }.authorizationStatus();
+        *ALLOWED.lock().unwrap_or_else(|e| e.into_inner()) = match status {
+            UNAuthorizationStatus::Authorized | UNAuthorizationStatus::Provisional => "granted",
+            UNAuthorizationStatus::Denied => "denied",
+            _ => "unknown",
+        };
+    });
+    center.getNotificationSettingsWithCompletionHandler(&heard);
+    *ALLOWED.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn notes() -> MutexGuard<'static, Option<HashMap<String, Note>>> {
     NOTES.lock().unwrap_or_else(|e| e.into_inner())
@@ -116,8 +140,8 @@ fn category(n: &Note) -> Retained<UNNotificationCategory> {
     )
 }
 
-pub fn post(_app: &AppHandle, note: Note, sound: bool) {
-    let Some(center) = center() else { return };
+pub fn post(_app: &AppHandle, note: Note, sound: bool) -> Result<(), String> {
+    let center = center().ok_or("no_bundle")?;
     let mut all = notes();
     let all = all.get_or_insert_default();
     all.insert(note.id.clone(), note.clone());
@@ -131,7 +155,18 @@ pub fn post(_app: &AppHandle, note: Note, sound: bool) {
         c.setSound(Some(&UNNotificationSound::defaultSound()));
     }
     let r = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&note.id), &c, None);
-    center.addNotificationRequest_withCompletionHandler(&r, None);
+    let id = note.id.clone();
+    let done = RcBlock::new(move |e: *mut NSError| {
+        if let Some(e) = unsafe { e.as_ref() } {
+            FAILED.lock().unwrap_or_else(|x| x.into_inner()).push((id.clone(), e.localizedDescription().to_string()));
+        }
+    });
+    center.addNotificationRequest_withCompletionHandler(&r, Some(&done));
+    // Without the permission it takes them and shows nothing.
+    match permission() {
+        "denied" => Err("denied".into()),
+        _ => Ok(()),
+    }
 }
 
 /// Takes away what is over, such as a question that was answered elsewhere.

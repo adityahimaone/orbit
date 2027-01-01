@@ -73,6 +73,15 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
   the icon's menu), names off and sound. What comes in quiet hours or a pause waits and comes as one summary. A meeting that was
   read before is told while Orbit is offline too, and says when the calendar was read. While titles are hidden they name nothing. If the browser on the same
   computer has Orbit's notifications too, you get both: turn that device off in Orbit.
+  Quiet hours let meetings through unless you turn that off.
+- **The list of notifications** (the bell in the dropdown) keeps 30 days of them, encrypted with the rest of what the app keeps.
+  A meeting, approval, question, alert or renewal stays unread until you open or close it, or the thing is over; a meeting that
+  passed stays as missed. This also catches what the system did not show.
+- **Testing and delivery**: the page Notifications says whether the system allows them, when one was last handed over and why the
+  last one failed, and sends a test of any kind. One that the system refuses is tried again up to five times. On Windows a
+  meeting, approval or question stays on the screen until it is answered.
+- **The dropdown** stays made while it is closed (General, **Keep the dropdown ready**), and is shown only once its page has
+  something to draw. General shows how long the last openings took, new window and ready window apart. The numbers stay on the computer.
 - **Selected text** (off by default): the key for a new card brings the selected text along. A Mac asks for Accessibility access,
   and again after each update, because the app is not signed by Apple.
 - **Exit node**: which one Tailscale uses on this computer. Only the local `tailscale` program is asked. Orbit does not hear of it.
@@ -104,8 +113,8 @@ needs one in Orbit is set there, in Settings > Security > Passkey locks.
 ![A card grows out of the menu bar item, another one joins it, and both go back](screenshots/desktop-cards.gif)
 
 On a Mac a notification is a card that grows out of Orbit's place in the menu bar and goes back into it. The window (`cards`) never takes the
-keyboard. At most three cards show, the rest is a line that opens the Hub. A card with something to decide stays: a meeting until 5 minutes after it began, an
-approval until it ends. The others leave by themselves after 8 or 12 seconds, and the pointer on a card stops that clock.
+keyboard. At most three cards show, the rest is a line that opens the Hub. A card with something to decide stays: a meeting until it ends, an approval until it ends,
+a question until it is answered. The others leave by themselves after 8 or 12 seconds, and the pointer on a card stops that clock.
 
 The outline is one line (`src/blob.ts`), drawn for each frame of 620 ms and not at all after that. It is longer than DESIGN.md allows for motion, at the owner's wish.
 With reduced motion a card only fades.

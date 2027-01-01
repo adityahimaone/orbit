@@ -46,6 +46,8 @@ pub struct Settings {
     /// Widgets of the Mac tab that are not shown.
     pub hidden_tiles: Vec<String>,
     pub notify: Notify,
+    /// The dropdown stays made after it closes, so that it opens at once. It costs the memory of a page.
+    pub keep_ready: bool,
 }
 
 /// What a notification is about. Each kind has its own switch.
@@ -96,6 +98,7 @@ pub struct Quiet {
     pub from: u8,
     pub to: u8,
     /// Meetings come through.
+    #[serde(rename = "meetings_through")]
     pub meetings: bool,
 }
 
@@ -103,7 +106,7 @@ pub const LEADS: [i64; 4] = [1, 5, 10, 15];
 
 impl Default for Quiet {
     fn default() -> Self {
-        Quiet { on: true, from: 22, to: 7, meetings: false }
+        Quiet { on: true, from: 22, to: 7, meetings: true }
     }
 }
 
@@ -258,6 +261,7 @@ impl Default for Settings {
             rules: vec![],
             hidden_tiles: vec![],
             notify: Notify::default(),
+            keep_ready: true,
         }
     }
 }

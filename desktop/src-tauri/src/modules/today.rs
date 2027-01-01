@@ -15,7 +15,7 @@ fn minutes(at: i64, now: i64) -> i64 {
     (at - now + 59).div_euclid(60)
 }
 
-/// A meeting stays announced until this many seconds after it began.
+/// A meeting without an end stays announced until this many seconds after it began.
 const LATE: i64 = 300;
 /// How long a snooze is, and how long before the start it ends at the latest.
 const SNOOZE: i64 = 300;
@@ -70,7 +70,9 @@ fn meeting_keys(n: &Now, e: &Meeting) -> Vec<Key> {
 
 fn notes(n: &Now, out: &mut Vec<Note>) {
     let events = n.snapshot.and_then(|s| s.today.as_ref()).map_or(&[][..], |t| &t.events);
-    let near = |e: &&Meeting| n.at >= e.from - n.lead * 60 && n.at < e.from + LATE;
+    // It stays until it is over, so that one that was not seen is still there.
+    let end = |e: &Meeting| e.to.max(e.from + LATE);
+    let near = |e: &&Meeting| n.at >= e.from - n.lead * 60 && n.at < end(e);
     for e in events.iter().filter(near).filter(|e| !n.closed.contains(&e.id()) && n.snoozed.get(&e.id()).is_none_or(|&u| u <= n.at)).take(3) {
         let plain = say!(n.lang, "A meeting starts soon", "Rapat segera mulai");
         // The number of minutes would be wrong while it stands there, the time is not.
@@ -96,7 +98,7 @@ fn notes(n: &Now, out: &mut Vec<Note>) {
             body: body.join(", "),
             keys,
             at: Some(e.from),
-            until: Some(e.from + LATE),
+            until: Some(end(e)),
             ..Note::new(Kind::Meeting, format!("meeting:{}", e.id()), plain, Press::Today)
         });
     }
