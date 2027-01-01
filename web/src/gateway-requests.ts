@@ -2,6 +2,7 @@
 // it here, types any provider key, and signs. Keys are never part of a request.
 import { type GatewaySnapshot, type Overrides, type Sealed, type Step, withAdded, without } from './gateway'
 import { presets } from './providers'
+import { withoutCombo } from './gateway-catalog'
 import type { Endpoints } from './seal.ts'
 
 export type Op =
@@ -106,17 +107,7 @@ export function apply(snapshot: GatewaySnapshot, asked: Asked[], sealed: Record<
       case 'remove_combo': {
         // A combo of the config file stays; what Orbit changed about one can be undone.
         if (!(op.name in (s.overrides.combos ?? {}))) return 'combo_unknown'
-        const combos = { ...s.overrides.combos }
-        delete combos[op.name]
-        const keys = { ...s.overrides.keys }
-        for (const [name, k] of Object.entries(keys)) {
-          if (!k.combos?.includes(op.name)) continue
-          const left = k.combos.filter((c) => c !== op.name)
-          // A key left without a combo would reach every one, so it goes too.
-          if (left.length) keys[name] = { ...k, combos: left }
-          else delete keys[name]
-        }
-        s.overrides = { ...s.overrides, combos, keys }
+        s.overrides = withoutCombo(s, op.name)
         s.combos = s.combos.filter((c) => c.name !== op.name)
         return
       }
