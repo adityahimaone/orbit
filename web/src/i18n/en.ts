@@ -36,6 +36,7 @@ export default {
     pages: 'Pages', devices: 'Devices', actions: 'Actions', appearance: 'Appearance', theme: 'Switch theme', widgets: 'Edit Hub widgets', refetch: 'Fetch all pulled sources again', refetched: 'All pulled sources fetched again.',
   },
   attention: {
+    vault_stale_one: 'Notes are not syncing on {{name}}', vault_stale_other: 'Notes are not syncing on {{count}} computers: {{name}}',
     vault_conflicts_one: '{{count}} note conflict waits in Living Brain', vault_conflicts_other: '{{count}} note conflicts wait in Living Brain',
     vault_proposals_one: '{{count}} proposed edit waits in Living Brain', vault_proposals_other: '{{count}} proposed edits wait in Living Brain',
     context_waiting_one: '{{count}} memory suggestion waits for you', context_waiting_other: '{{count}} memory suggestions wait for you',

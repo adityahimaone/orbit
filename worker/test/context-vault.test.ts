@@ -6,6 +6,7 @@ const DIR = '40-Agents/Context'
 let h: Awaited<ReturnType<typeof harness>>
 let calls: { name: string; args: any }[]
 let version: string, head: number, conflicts: number, down: boolean
+let extra: object = {}
 let files: Record<string, string>
 let access: string, token: string
 
@@ -33,7 +34,7 @@ beforeEach(async () => {
     if (rpc.method !== 'tools/call') return new Response(null, { status: 404 })
     const { name, arguments: a } = rpc.params
     calls.push({ name, args: a })
-    if (name === 'vault_status') return text({ head_seq: head, total_notes: 4, inbox: 0, triage: 0, proposals: 0, conflicts, devices: [{ id: 'mac', name: 'Mac', platform: 'macos', role: 'client', state: 'behind', last_sync_seq: 3, progress_pct: 40, last_seen_at: '2026-12-24T09:00:00Z' }] })
+    if (name === 'vault_status') return text({ head_seq: head, total_notes: 4, inbox: 0, triage: 0, proposals: 0, conflicts, devices: [{ id: 'mac', name: 'Mac', platform: 'macos', role: 'client', state: 'behind', last_sync_seq: 3, progress_pct: 40, last_seen_at: '2026-12-24T09:00:00Z' }], ...extra })
     if (name === 'vault_map') return text(a.since === version ? { version, unchanged: true } : map())
     if (name === 'request_sync') return text({ triggered: ['mac'], offline_queued: [] })
     if (name === 'search_memory') return text({ hits: [{ slug: 'orbit', title: 'Orbit', rel_path: '10-Projects/orbit.md' }, { slug: 'payroll', title: 'Payroll', rel_path: 'Work/payroll.md' }] })
@@ -49,6 +50,7 @@ beforeEach(async () => {
   token = (await h.call('POST', '/api/m/tools/agents', { name: 'Claude Code', connections: ['orbit', 'notes'], enabled: true, expires_at: null })).data.token
   await h.call('POST', '/api/m/tools/rules', { pattern: '*/*', policy: 'allow' })
   calls = []
+  extra = {}
 })
 afterEach(async () => { await h.close() })
 
@@ -98,6 +100,18 @@ describe('vault view', () => {
     expect((await rpc('call', { tool: 'notes/request_sync', arguments: {} })).data.result.isError).toBe(true)
     expect((await rpc('search', {})).data.result.content[0].text).not.toContain('notes/request_sync')
     expect(calls).toEqual([])
+  })
+
+  it('counts folders without naming private ones, and calls out a computer that stopped syncing', async () => {
+    extra = {
+      folders: [{ folder: '10-Projects', total: 5, visible: 2 }, { folder: 'Work', total: 3, visible: 0 }],
+      devices: [{ id: 'mac', name: 'Mac', platform: 'macos', role: 'client', state: 'idle', last_sync_seq: 7, progress_pct: 100, last_seen_at: '2026-12-24T09:00:00Z', last_synced_at: null, last_error: 'cannot read Work/payroll.md' }],
+    }
+    await tick()
+    const { data } = await get('vault')
+    expect(data.status).toMatchObject({ folders: [{ folder: '10-Projects', total: 5, visible: 2 }], held_back: 3, devices: [{ last_error: 'hidden' }] })
+    expect(await stored()).not.toMatch(/payroll/i)
+    expect((await h.call('GET', '/api/attention')).data).toMatchObject([{ code: 'vault_stale', params: { count: 1, name: 'Mac' } }])
   })
 
   it('tells the bell about conflicts that wait in Living Brain', async () => {

@@ -7,7 +7,7 @@ import { body, HttpError, json } from '../util.ts'
 import { credential } from './tools.ts'
 import { call, type Found, NEVER, OFFICE, servers } from './context.ts'
 import { SECRET } from '../../../web/src/skill.ts'
-import type { VaultMap, VaultStatus } from '../../../web/src/vaultMap.ts'
+import { isStale, type VaultMap, type VaultStatus } from '../../../web/src/vaultMap.ts'
 
 const STALE = 1800
 type Payload = { connection: string; status: VaultStatus; map: VaultMap }
@@ -42,6 +42,16 @@ function screen(raw: VaultMap): VaultMap {
   return { version: raw.version, taxonomy: raw.taxonomy, folders, notes, links }
 }
 
+/** Folder names and error texts pass the same screen as notes. */
+function screenStatus(s: VaultStatus): VaultStatus {
+  const kept = s.folders?.filter((f) => !private_(`${f.folder}/x`))
+  return {
+    ...s,
+    ...(s.folders && { folders: kept, held_back: s.folders.reduce((n, f) => n + f.total, 0) - kept!.reduce((n, f) => n + f.total, 0) }),
+    devices: s.devices.map((d) => (d.last_error && (OFFICE.test(d.last_error) || SECRET.test(d.last_error) || private_(d.last_error.replace(/["' ]+/g, '/'))) ? { ...d, last_error: 'hidden' } : d)),
+  }
+}
+
 export const vaultView: Source = {
   name: 'vault_view', interval: 300, cost: 3, staleAfter: STALE, optional: true,
   due: async (reg) => !!(await reg.db.prepare("SELECT 1 FROM tools WHERE name = 'vault_map' AND gone = 0 AND NOT EXISTS (SELECT 1 FROM modules WHERE id = 'tools' AND enabled = 0)").first()),
@@ -53,7 +63,7 @@ export const vaultView: Source = {
     const [status, map] = await Promise.all([call(reg, c, c.status, secret, {}, false), call(reg, c, c.map, secret, since ? { since } : {}, false)])
     const s = status.value as VaultStatus | undefined, m = map.value as (VaultMap & { unchanged?: boolean }) | undefined
     if (status.error || map.error || !Array.isArray(s?.devices) || !m?.version || (!m.unchanged && !Array.isArray(m.notes))) throw new McpError('context_unclear')
-    return { payload: { connection: c.id, status: s, map: m.unchanged ? old!.map : screen(m) } satisfies Payload, at: reg.now() }
+    return { payload: { connection: c.id, status: screenStatus(s), map: m.unchanged ? old!.map : screen(m) } satisfies Payload, at: reg.now() }
   },
 }
 
@@ -107,8 +117,11 @@ export const vaultWrites: Write[] = [
 /** Conflicts and proposals wait in Living Brain; the bell says so. */
 export async function vaultAttention(reg: Registry): Promise<Item[]> {
   const status = (await cached(reg)).held?.status
-  return (['conflicts', 'proposals'] as const).flatMap((k) => {
+  // A phone sleeps with Obsidian in the background all day, so only computers are called out.
+  const stale = (status?.devices ?? []).filter((d) => d.role !== 'hub' && ['macos', 'windows'].includes(d.platform) && isStale(d, reg.now() * 1000))
+  const out: Item[] = stale.length ? [{ key: 'context:vault_stale', module: 'context', severity: 'warn', code: 'vault_stale', params: { count: stale.length, name: stale.map((d) => d.name).join(', ') } }] : []
+  return out.concat((['conflicts', 'proposals'] as const).flatMap((k) => {
     const count = status?.[k] ?? 0
     return count ? [{ key: `context:vault_${k}`, module: 'context', severity: 'warn' as const, code: `vault_${k}`, params: { count } }] : []
-  })
+  }))
 }

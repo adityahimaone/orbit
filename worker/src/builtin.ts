@@ -52,8 +52,8 @@ const tools: Record<string, Tool> = {
     return { ok: true }
   } },
   sync_status: { module: 'context', description: 'How many notes the vault hub has, how many Orbit can see, and how far each device is with syncing.', run: async (reg) => {
-    const v = await (await import('./modules/vault-view.ts')).vaultReads[0].run(reg, [], new URLSearchParams()) as { available: boolean; sources: State[]; status: { total_notes?: number; head_seq?: number; conflicts?: number; devices?: unknown[] } | null; map: { notes: unknown[] } | null }
-    return { available: v.available, notes_in_hub: v.status?.total_notes ?? null, notes_visible_to_orbit: v.map?.notes.length ?? null, head_seq: v.status?.head_seq ?? null, conflicts: v.status?.conflicts ?? null, devices: v.status?.devices ?? [], sources: sources(v.sources) }
+    const v = await (await import('./modules/vault-view.ts')).vaultReads[0].run(reg, [], new URLSearchParams()) as { available: boolean; sources: State[]; status: { total_notes?: number; head_seq?: number; conflicts?: number; devices?: unknown[]; folders?: unknown[] } | null; map: { notes: unknown[] } | null }
+    return { available: v.available, notes_in_hub: v.status?.total_notes ?? null, notes_visible_to_orbit: v.map?.notes.length ?? null, head_seq: v.status?.head_seq ?? null, conflicts: v.status?.conflicts ?? null, devices: v.status?.devices ?? [], folders: v.status?.folders ?? [], sources: sources(v.sources) }
   } },
   overview: { description: 'What needs attention in the owner\'s systems now, and how fresh each data source is. Start here.', run: async (reg) => ({
     attention: (await reg.open()).map((i) => ({ module: i.module, severity: i.severity, title: title('en', i.code, JSON.stringify(i.params)), ...(i.detail ? { detail: i.detail } : {}) })),

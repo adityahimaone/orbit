@@ -37,6 +37,7 @@ export default {
     pages: 'Halaman', devices: 'Perangkat', actions: 'Aksi', appearance: 'Tampilan', theme: 'Ganti tema', widgets: 'Atur widget Hub', refetch: 'Ambil ulang semua sumber yang dipoll', refetched: 'Semua sumber yang dipoll diambil ulang.',
   },
   attention: {
+    vault_stale_one: 'Catatan tidak sync di {{name}}', vault_stale_other: 'Catatan tidak sync di {{count}} komputer: {{name}}',
     vault_conflicts_one: '{{count}} konflik catatan menunggu di Living Brain', vault_conflicts_other: '{{count}} konflik catatan menunggu di Living Brain',
     vault_proposals_one: '{{count}} usulan edit menunggu di Living Brain', vault_proposals_other: '{{count}} usulan edit menunggu di Living Brain',
     context_waiting_one: '{{count}} usulan memory menunggumu', context_waiting_other: '{{count}} usulan memory menunggumu',
