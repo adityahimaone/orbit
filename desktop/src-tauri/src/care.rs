@@ -498,12 +498,12 @@ pub fn care_quit(core: Kept, machine: State<Machine>, name: String) -> Res {
 }
 
 #[cfg(windows)]
-fn quit(name: &str) -> Res {
+pub fn quit(name: &str) -> Res {
     if orbit_care::win::read::close(name) { Ok(()) } else { Err("refused".into()) }
 }
 
 #[cfg(not(windows))]
-fn quit(name: &str) -> Res {
+pub fn quit(name: &str) -> Res {
     let out = Command::new("/usr/bin/osascript").arg("-e").arg(format!("tell application \"{name}\" to quit")).status();
     if out.is_ok_and(|s| s.success()) { Ok(()) } else { Err("refused".into()) }
 }

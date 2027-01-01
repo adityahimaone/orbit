@@ -110,6 +110,18 @@ The widgets of the Mac tab can be hidden one by one in General. In the popover `
 more. A change of `link.json` and sending the setup to another computer always ask. Passkeys are not asked in the app: what
 needs one in Orbit is set there, in Settings > Security > Passkey locks.
 
+## Free RAM
+
+Memory comes back only when an app quits, so Free RAM lists the apps that use the most, quits the ticked
+ones as their own menu would, waits up to 20 seconds, and reports the memory in use before and five
+seconds after. An app still open may be asking about unsaved work: it can be force quit, after a second
+confirmation. Orbit, the file browser and terminals are never offered.
+
+Automatic rules are off until turned on. They act only when memory pressure stays high for two minutes,
+only on ticked apps, only between 09.00 and 22.00, at most so often and so many times a day. A
+notification comes 30 seconds before, with Cancel. The app in front, call apps and any time with a
+meeting in the calendar are left alone, and nothing is forced. History stays on the computer (`ram.json`).
+
 ## Cards of the menu bar
 
 ![A card grows out of the menu bar item, another one joins it, and both go back](screenshots/desktop-cards.gif)

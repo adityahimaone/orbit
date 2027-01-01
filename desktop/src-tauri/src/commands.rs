@@ -2,6 +2,7 @@
 //! a command or a folder.
 use crate::{
     care::*,
+    freeram::*,
     core::Core,
     engine, exit,
     focus::Do,
@@ -85,6 +86,11 @@ pub fn all() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         care_speed,
         care_traffic,
         care_quit,
+        ram_about,
+        ram_free,
+        ram_force,
+        ram_again,
+        ram_cancel,
         care_access,
         helper_install,
         helper_remove,

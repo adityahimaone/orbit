@@ -9,6 +9,7 @@ mod dnd;
 mod engine;
 mod exit;
 mod focus;
+mod freeram;
 mod handover;
 mod helper;
 mod inbox;
@@ -134,6 +135,7 @@ fn main() {
             app.manage(commands::Asking::default());
             app.manage(machine::Machine::default());
             app.manage(care::Care::default());
+            app.manage(freeram::FreeRam::load(&app.path().app_config_dir()?.join("ram.json")));
             let handle = app.handle().clone();
             tray::make(&handle)?;
             #[cfg(target_os = "macos")]

@@ -227,6 +227,21 @@ fn post(app: &tauri::AppHandle, core: &Core, n: Note, sound: bool) {
     }
 }
 
+/// One that cannot wait for the next look, and goes away by itself.
+pub fn now(app: &tauri::AppHandle, core: &Core, note: Note) {
+    let set = core.state().settings.notify.clone();
+    if !core.state().settings.on("notify") || set.off.contains(&note.kind) {
+        return;
+    }
+    os::notify::ready(app, true);
+    if set.delivery == Delivery::Cards && uses(clock()) == Uses::Cards {
+        cards::add(core, note);
+        cards::sync(app);
+    } else {
+        post(app, core, note, set.sound);
+    }
+}
+
 /// A made-up one of a kind, the way it would come now.
 pub fn test(app: &tauri::AppHandle, core: &Core, kind: Kind) -> Result<(), String> {
     let (note, set) = {

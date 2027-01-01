@@ -29,9 +29,10 @@ export type Hub = {
 }
 export type Snapshot = { now: number; access: 'read' | 'write' | 'words'; origin: string; today: Today | null; hub: Hub; agents: { asks: Ask[]; active: Run[]; reviews: number } | null; approvals?: Approval[] }
 export type Tree = { card: string; workspace: string; branch: string; dir: string; changed: number }
+export type AutoRam = { on: boolean; apps: string[]; level: 'warning' | 'critical'; after_minutes: number; cooldown_minutes: number; per_day: number; from: number; to: number }
 export type Settings = {
   lang: 'en' | 'id'; theme: 'system' | 'dark' | 'light'; hotkey: string; command_key: string; rules: Rule[]; hidden_tiles: string[]; hide_after: number; off: string[]; editor: string; terminal: string; touch_always: boolean; keep: boolean; selection: boolean
-  bar: BarItem[]; bar_style: BarStyle; bar_auto: boolean; bar_icon: boolean; bar_needs: boolean; bar_meeting: boolean; notify: NotifySettings; bar_every: number; fan: FanSettings; doubles_in: string[]; tabs: PopTab[]; keep_ready: boolean
+  bar: BarItem[]; bar_style: BarStyle; bar_auto: boolean; bar_icon: boolean; bar_needs: boolean; bar_meeting: boolean; notify: NotifySettings; bar_every: number; fan: FanSettings; doubles_in: string[]; tabs: PopTab[]; keep_ready: boolean; ram: AutoRam
 }
 export type BarStyle = 'text' | 'compact' | 'graph' | 'stacked'
 /** What the status bar draws: one line, or two above each other. */

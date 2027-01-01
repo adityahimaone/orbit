@@ -44,6 +44,10 @@ fn run(app: &AppHandle, press: Press) {
             Ok(())
         }
         Press::Nothing => Ok(()),
+        Press::RamCancel => {
+            app.state::<crate::freeram::FreeRam>().cancel();
+            Ok(())
+        }
         Press::Start(key) => core.focus(&key),
         Press::Focus(what) => core.focus_do(what),
         Press::Update => updates::install(app),
