@@ -48,6 +48,17 @@ export default {
       stays_one: '{{count}} item tidak ikut', stays_other: '{{count}} item tidak ikut',
       reason: { login: 'Login langganan. Gateway hanya menerima API key.', tool: 'Layanan pencarian atau pengambil halaman, bukan model.', unknown: 'Alamatnya tidak diketahui. Tambah manual.', address: 'Alamatnya bukan https.', off: 'Dimatikan di 9Router, atau tidak punya key.', there: 'Sudah ada di gateway.' },
     },
+    ask: {
+      title: 'Diminta agent-mu', note: 'Tidak ada yang berubah sebelum kamu tanda tangan. Baca satu per satu dulu.', from: 'Diminta oleh {{name}}', include: 'Ikutkan', take: 'Ikutkan: {{name}}', dismiss: 'Tolak', dismissOne: 'Tolak: {{name}}',
+      sign_one: 'Tanda tangan dan kirim {{count}} perubahan', sign_other: 'Tanda tangan dan kirim {{count}} perubahan', wait: 'Gateway belum bisa menerima perubahan: perubahan terakhir belum dipakai, laporannya sudah lama, atau perubahan belum diizinkan.',
+      strange: 'Orbit tidak mengenal alamat ini. Key yang kamu ketik akan dikirim ke sana, jadi cek dulu.',
+      add_provider: 'Tambah provider {{name}} dengan key "{{label}}"', add_key: 'Tambah key "{{label}}" ke {{name}}', remove_key: 'Hapus key "{{label}}" milik {{name}}', remove_provider: 'Hapus provider {{name}}', provider_on: 'Nyalakan {{name}}', provider_off: 'Matikan {{name}}',
+      set_combo: 'Atur combo {{name}}', remove_combo: 'Hapus combo {{name}}', create_agent_key: 'Buat kunci agen bernama {{name}}', set_agent_key: 'Ubah kunci agen {{name}}', revoke_agent_key: 'Cabut kunci agen {{name}}',
+      problem: {
+        provider_unknown: 'Providernya belum ada. Ikutkan permintaan yang menambahkannya.', provider_exists: 'Sudah ada provider dengan nama itu.', label_taken: 'Label itu sudah dipakai.', key_unknown: 'Tidak ada key tambahan Orbit dengan label itu.', last_key: 'Ini key terakhir: hapus providernya saja.',
+        not_web: 'Provider itu ada di file config gateway.', combo_unknown: 'Combo itu tidak dibuat atau diubah Orbit.', agent_unknown: 'Tidak ada kunci agen itu yang bisa diubah Orbit.', agent_exists: 'Sudah ada kunci agen dengan nama itu.', no_sealing: 'Gateway belum bisa menerima key dari Orbit.',
+      },
+    },
     strategy: { fallback: 'Berurutan', round_robin: 'Bergiliran', sticky: 'Tetap di satu', cheapest: 'Termurah dulu', fastest: 'Tercepat dulu', smart: 'Yang kecil ke termurah', fusion: 'Tanya semua, lalu nilai' },
   },
 }

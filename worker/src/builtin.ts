@@ -10,6 +10,7 @@ import type { GatewaySnapshot } from '../../web/src/gateway.ts'
 import { MODERN } from './mcp.ts'
 import type { apps } from './modules/apps.ts'
 import type { Registry, State } from './registry.ts'
+import { gatewayTools } from './gateway-tools.ts'
 import { kanbanTools } from './kanban-tools.ts'
 import { history, HOST } from './unit-usage.ts'
 import { listSkills, readSkill, readSkillFile } from './skills.ts'
@@ -35,6 +36,7 @@ type NodeRow = { name: string; os: string; online: boolean | null; load_avg: str
 
 const tools: Record<string, Tool> = {
   ...kanbanTools,
+  ...gatewayTools,
   overview: { description: 'What needs attention in the owner\'s systems now, and how fresh each data source is. Start here.', run: async (reg) => ({
     attention: (await reg.open()).map((i) => ({ module: i.module, severity: i.severity, title: title('en', i.code, JSON.stringify(i.params)), ...(i.detail ? { detail: i.detail } : {}) })),
     sources: (await reg.sourceList()).filter((s) => s.enabled).map((s) => ({ module: s.module, ...sources([s])[0] })),

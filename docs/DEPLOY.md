@@ -952,3 +952,9 @@ prints the same), so D1 holds only the encrypted form. The export file is read i
 uploaded; it holds every key in the clear, so delete it afterwards. This needs the orbit-gateway version that
 reports a `seal_key`.
 
+Agents reach the same pages as tools of the Orbit connection (`gateway_status`, `gateway_add_provider`,
+`gateway_set_combo` and the others, migration `0067`). A tool that changes something only files a request:
+it shows on the Gateway page and does nothing until you sign it with a passkey. No API key or agent key is
+ever an argument or a result; you type keys on the page. Each tool starts as "ask first" under the agent
+rules; set the `gateway_*` change tools to "allow" if signing on the page is approval enough.
+

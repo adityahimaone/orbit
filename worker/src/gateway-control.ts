@@ -2,9 +2,11 @@
 // "orbit-gateway manage", which keeps the public half of their passkeys there. A change is signed
 // by a passkey over exactly its text, and the gateway checks that itself, so this Worker only
 // carries it. The gateway asks once a minute: the Worker never connects to it.
+import type { Asked } from '../../web/src/gateway-requests.ts'
 import { type Change, challengeText, strategies } from '../../web/src/gateway.ts'
 import { authAgent, touch } from './agent.ts'
 import { record } from './audit.ts'
+import { waiting } from './gateway-tools.ts'
 import { Passkeys } from './passkey.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
@@ -39,11 +41,12 @@ function check(text: string) {
   }
 }
 
-export async function control(reg: Registry): Promise<{ keys: string[]; last: Change | null }> {
+export async function control(reg: Registry): Promise<{ keys: string[]; last: Change | null; requests: Asked[] }> {
   const keys = (await passkeys(reg).keys()).map((k) => k.id)
+  const requests = await waiting(reg)
   const row = await reg.db.prepare("SELECT id, at, state, error, json_extract(text, '$.at') AS signed FROM gateway_changes ORDER BY id DESC LIMIT 1").first<Change>()
-  if (row?.state === 'pending' && reg.now() - row.at > WAIT) return { keys, last: { ...row, state: 'refused', error: 'expired' } }
-  return { keys, last: row ?? null }
+  if (row?.state === 'pending' && reg.now() - row.at > WAIT) return { keys, requests, last: { ...row, state: 'refused', error: 'expired' } }
+  return { keys, requests, last: row ?? null }
 }
 
 export const controlReads: Read[] = [
@@ -58,9 +61,10 @@ export const controlWrites: Write[] = [
   // The signature is the permission: an open screen, a session or a PIN changes nothing.
   { method: 'POST', path: /^change$/, own: true, run: async (reg, _, req) => {
     const b = await body(req, 2 * MAX)
-    const { gateway_id: gateway, text, proof } = b as { gateway_id?: unknown; text?: unknown; proof?: { id?: unknown; response?: Record<string, unknown> } }
+    const { gateway_id: gateway, text, proof, requests = [] } = b as { gateway_id?: unknown; text?: unknown; requests?: unknown; proof?: { id?: unknown; response?: Record<string, unknown> } }
     if (typeof gateway !== 'string' || !/^[A-Z0-9]{10,64}$/.test(gateway) || typeof text !== 'string' || text.length > MAX) throw bad()
     check(text)
+    if (!Array.isArray(requests) || requests.length > 80 || requests.some((i) => typeof i !== 'string' || !/^[\w-]{12}$/.test(i))) throw bad()
     const challenge = Buffer.from(sha256(challengeText(gateway, sha256(text))), 'hex').toString('base64url')
     try {
       await passkeys(reg).verify(challenge, proof)
@@ -74,6 +78,8 @@ export const controlWrites: Write[] = [
       reg.db.prepare("UPDATE gateway_changes SET state = 'refused', error = 'replaced', done_at = ? WHERE state = 'pending'").bind(reg.now()),
       reg.db.prepare('DELETE FROM gateway_changes WHERE at < ?').bind(reg.now() - 90 * 86400),
       reg.db.prepare('INSERT INTO gateway_changes (at, text, proof) VALUES (?,?,?)').bind(reg.now(), text, JSON.stringify({ id: proof!.id, client: clientDataJSON, data: authenticatorData, signature })),
+      // The requests this signature answers, so that the agent can learn what became of them.
+      reg.db.prepare("UPDATE gateway_requests SET state = 'sent', change_id = last_insert_rowid() WHERE state = 'waiting' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(requests)),
     ])
     return json({ ok: true })
   } },

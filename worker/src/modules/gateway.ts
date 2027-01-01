@@ -2,6 +2,7 @@
 // keys are resting. It pushes counts and names only; the Worker never calls it.
 import { type GatewayDay, type GatewaySnapshot, type Overrides, reasons } from '../../../web/src/gateway.ts'
 import { control, controlReads, controlWrites } from '../gateway-control.ts'
+import { requestReads, requestWrites, waiting } from '../gateway-tools.ts'
 import type { Item, Module, Registry } from '../registry.ts'
 import { HttpError } from '../util.ts'
 import { parse, today } from './renewal.ts'
@@ -121,11 +122,15 @@ const LOW: Record<string, number> = { USD: 1, CNY: 7 }
 async function attention(reg: Registry) {
   const s = await state(reg)
   const item = (key: string, severity: Item['severity'], code: string, params: Item['params'], detail = '') => ({ key: `gateway:${key}`, module: 'gateway', severity, code, params, detail })
+  // What an agent asked for waits whatever the state of the report.
+  const asked = await waiting(reg)
+  const asks = asked.length ? [item('requests', 'warn', 'gateway_request', { count: asked.length, name: asked[asked.length - 1].agent })] : []
   // Old keys and budgets say nothing about now, so only silence is reported then.
-  if (s.state === 'stale') return [item('source', 'warn', 'agent_silent', { source: SOURCE }, s.error)]
-  if (s.state !== 'live') return []
+  if (s.state === 'stale') return [...asks, item('source', 'warn', 'agent_silent', { source: SOURCE }, s.error)]
+  if (s.state !== 'live') return asks
   const v = s.payload as GatewaySnapshot
   return [
+    ...asks,
     // A rate limit or a provider fault clears by itself. These two need the owner.
     ...v.cooling.filter((c) => c.until > reg.now() && (c.reason === 'key rejected' || c.reason === 'out of credit'))
       .map((c) => item(`key:${c.provider}:${c.key}`, 'warn', c.reason === 'out of credit' ? 'gateway_credit' : 'gateway_key', { name: c.provider, key: c.key })),
@@ -141,7 +146,7 @@ export const gateway: Module = {
   // Pushed by the gateway every fifteen minutes, and hidden until it has reported once.
   sources: () => [{ name: SOURCE, interval: 900, staleAfter: 2700, optional: true, dormant: true }],
   read,
-  reads: controlReads,
-  writes: controlWrites,
+  reads: [...controlReads, ...requestReads],
+  writes: [...controlWrites, ...requestWrites],
   attention,
 }
