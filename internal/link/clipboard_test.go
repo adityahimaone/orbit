@@ -32,7 +32,7 @@ func TestClips(t *testing.T) {
 	if _, err := Clips(nil, ""); err != errClipsOff {
 		t.Fatal("shared without being switched on:", err)
 	}
-	file := filepath.Join(t.TempDir(), "with space?", "history.db")
+	file := filepath.Join(t.TempDir(), "with space #", "history.db")
 	cfg := &ClipboardConfig{Database: file, Exclude: []string{"Safari"}}
 	if _, err := Clips(cfg, ""); err != errNoClips {
 		t.Fatal(err)
