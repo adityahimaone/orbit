@@ -35,7 +35,7 @@ export default function NewConnection({ data, onCancel, onMade }: { data: Tools;
     const input = { name, client, connections: [...on], only_tools: patterns, direct, cautious, enabled: true, expires_at: expires ? Date.parse(expires) / 1000 : null }
     await act(async () => {
       const made = await api<{ id: string; token: string }>('/api/m/tools/agents', 'POST', input)
-      onMade({ ...input, id: made.id, browser: false, expired: false, used_at: 0, created_at: 0, calls: 0 }, made.token)
+      onMade({ ...input, trusted: false, confirm_destructive: false, id: made.id, browser: false, expired: false, used_at: 0, created_at: 0, calls: 0 }, made.token)
     }, t('common.saved'))
   }
 

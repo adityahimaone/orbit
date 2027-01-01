@@ -3,8 +3,9 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { above, base, byRule, bend, line, notch, notches, picked, share, short, size, step, thin, treemap } from './careLogic'
 import type { AppInfo, Cleaned, DiskMap, LargeFile, Mac, Outcome, Scan, Speed, StartupItem } from './careTypes'
 import { c, onWindows, trouble } from './careWords'
-import { call, on, put, tell, useDoing, useKept } from './api'
+import { call, every, on, put, tell, useDoing, useKept } from './api'
 import { Working } from './Working'
+import { FreeRam } from './freeram'
 import type { FanMode, Settings, View } from './types'
 import { Button, Check, Chip, Choice, Icon, IconButton, Menu, Notice, RoundButton, Skeleton, Slider, Sure, Switch, Trouble } from './ui'
 import { since, span } from './words'
@@ -22,8 +23,8 @@ export function useMac(processes: boolean) {
     const read = () => { call<Mac>('mac_about', { processes }).then((m) => { if (!gone) set(m) }, () => {}) }
     read()
     const off = on<Omit<Mac, 'helper' | 'sensors'>>('machine', (m) => set((old) => (old ? { ...old, ...m } : old)))
-    const again = setInterval(read, processes ? 4000 : 15000)
-    return () => { gone = true; off(); clearInterval(again) }
+    const stop = every(processes ? 4000 : 15000, read)
+    return () => { gone = true; off(); stop() }
   }, [processes])
   return mac
 }
@@ -88,7 +89,7 @@ export function MacTab({ view }: { view: View }) {
         <Meter value={mem} tone={now.mem?.pressure === 'critical' ? 'dng' : now.mem?.pressure === 'warning' ? 'wrn' : ''} />
         <Button small aria-expanded={freeing} onClick={() => setFreeing(!freeing)}>{t.freeRam}<Icon name={freeing ? 'up' : 'down'} size={13} /></Button>
       </div>}
-      {shows('memory') && freeing && <FreeRam />}
+      {shows('memory') && freeing && <FreeRam view={view} />}
       {shows('disk') && <div className="tile wide disk-row">
         <div className="words"><div className="tile-top"><h2>{t.disk}</h2><span className="big-num">{now.disk ? t.free(size(now.disk.free)) : t.unknown}</span></div><Meter value={disk} tone={tone(disk)} /></div>
         <RoundButton primary label={t.diskTip} icon="search" disabled={view.settings.off.includes('care')} onClick={() => tell('window', { page: 'clean' })} />
@@ -96,24 +97,6 @@ export function MacTab({ view }: { view: View }) {
       </div>}
       {fans && <FanQuick view={view} fan={fan} temp={now.cpu_temp} helper={mac.helper} />}
       {shows('network') && <div className="wide net-row"><h2>{t.network}</h2><span className="num">{now.net ? `↑ ${t.perSecond(size(now.net.up))}` : t.unknown}</span>{now.net && <span className="num">{`↓ ${t.perSecond(size(now.net.down))}`}</span>}</div>}
-    </div>
-  )
-}
-
-/** Memory comes back when an app quits, so that is what it offers. Who uses what is only read while this is open. */
-function FreeRam() {
-  const t = c(), mac = useMac(true), quit = useDoing('mac.quit')
-  const [said, say] = useState('')
-  const apps = mac?.memory?.filter((p) => p.app && p.app !== 'Orbit' && p.app !== 'Finder').slice(0, 3)
-  return (
-    <div className="tile wide free-ram">
-      <h2>{t.freeRamText}</h2>
-      {!apps ? <div className="n" role="status">{t.looking}</div> : apps.length ? apps.map((p) => (
-        <div className="row" key={p.pid}><span className="cut fill">{p.name}</span><span className="num">{size(p.memory)}</span>
-          <Sure small label={t.quit} aria-label={`${t.quit} ${p.name}`} sure={t.quitSure} onYes={() => quit.run('quit', () => call('care_quit', { name: p.app })).then((ok) => ok && say(t.asked(p.name)))} /></div>
-      )) : <div className="n">{t.freeRamNone}</div>}
-      <div className="n" role="status">{said || t.freeRamNote}</div>
-      <Trouble text={quit.error && trouble(quit.error)} />
     </div>
   )
 }

@@ -146,6 +146,7 @@ export default {
       },
       devices: {
         terminal: { label: 'Open a terminal', note: 'A shell on your computer. Passkey or PIN, every time.' },
+        clipboard: { label: 'Search a clipboard', note: 'Read what was copied on one of your computers.' },
         power: { label: 'Power a computer', note: 'Turn on, shut down or cut the plug.' },
       },
       link: {
@@ -174,6 +175,7 @@ export default {
         approve: { label: 'Approve a dangerous call', note: 'A yes to an agent for a tool marked dangerous.' },
         agents: { label: 'Add an agent', note: 'A new agent that can reach Orbit.' },
         tokens: { label: 'Make an agent token', note: 'The token gives access as that agent.' },
+        agent_trust: { label: 'Trust an agent', note: 'Lets one agent run every tool without asking.' },
         agent_browser: { label: 'Set what an agent may browse', note: 'Which sites and profiles the agent reaches.' },
         rules: { label: 'Change tool rules', note: 'Rules decide which calls run without asking you.' },
         sign_in: { label: 'Sign in to a server', note: 'Connects an account to an MCP server.' },

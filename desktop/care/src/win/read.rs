@@ -24,7 +24,7 @@ use windows::{
             SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX},
             Threading::{GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
         },
-        UI::WindowsAndMessaging::{EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE},
+        UI::WindowsAndMessaging::{EnumWindows, GetWindowTextLengthW, GetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE},
     },
     core::{BOOL, PCWSTR, PWSTR},
 };
@@ -297,6 +297,19 @@ pub fn close(name: &str) -> bool {
         }
     }
     asked
+}
+
+/// The app in front, by the name its processes have.
+pub fn front() -> Option<String> {
+    let mut pid = 0;
+    // SAFETY: both only read what Windows knows about the window in front.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    look(pid).map(|p| stem(&p.0))
+}
+
+/// Where the program of an open app is, to start it again.
+pub fn path_of(name: &str) -> Option<String> {
+    windows_of_apps().into_iter().find_map(|(_, pid)| look(pid).filter(|p| stem(&p.0) == name).map(|p| p.0))
 }
 
 /// These run on the Windows of CI: they say that the calls still give what they should.

@@ -3,6 +3,7 @@ import type { PageProps } from '../App'
 import { dateTime, gigabytes, pct, status, called, type Node } from '../format'
 import { locale, t } from '../i18n'
 import { useLive } from '../live'
+import Clipboard from '../parts/Clipboard'
 import Connection from '../parts/Connection'
 import Measured from '../parts/Measured'
 import Power from '../parts/Power'
@@ -184,6 +185,7 @@ export default function Devices({ go, url }: PageProps) {
               </div>
               {node && power.filter((p) => called(node, p.device)).map((p) => <Power key={`${p.machine}/${p.id}`} target={p} />)}
               {node && !node.self && <Connection key={node.name} name={node.name} />}
+              <Clipboard />
             </>
           )
         }}

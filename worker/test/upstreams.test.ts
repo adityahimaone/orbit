@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { why } from '../src/upstreams.ts'
 import { harness } from './harness.ts'
 
 const env = { ORBIT_CF_ANALYTICS_TOKEN: 'analytics-token', ORBIT_CF_ACCOUNT_ID: 'a'.repeat(32) }
@@ -105,5 +106,14 @@ describe('emergency button', () => {
     await h.login(key)
     expect((await h.call('DELETE', '/api/emergency')).status).toBe(200)
     expect(await cut()).toEqual(['gmail:work'])
+  })
+})
+
+describe('why a tool failed', () => {
+  it('knows a limit said only in the text', () => {
+    expect(why({ isError: true, content: [{ text: 'Rate Limit Exceeded' }] }).reason).toBe('rate')
+    expect(why({ error: 'http_429' }).reason).toBe('rate')
+    expect(why({ error: 'sign_in_again' }).reason).toBe('auth')
+    expect(why({ error: 'too_large' })).toEqual({ code: 'too_large', reason: 'down' })
   })
 })

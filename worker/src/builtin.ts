@@ -1,6 +1,7 @@
 // Orbit as an MCP server for its own agents. Apart from the kanban it only reads, and it answers
 // through the same client, rules, approvals and history as every other server. Every answer says
 // how old the data is, so that an agent does not present old numbers as current.
+import { adminTools } from './admin-tools.ts'
 import { title } from './alerts.ts'
 import { askJev, callCap, parse, usedToday } from './jev.ts'
 import { today } from './modules/renewal.ts'
@@ -17,10 +18,12 @@ import { listSkills, readSkill, readSkillFile } from './skills.ts'
 import { HttpError, SELF } from './util.ts'
 
 export { SELF }
+/** The tools that only a trusted agent may see and run. */
+export const isAdmin = (name: string) => Object.hasOwn(adminTools, name)
 
 /** `who` is the id of the agent that called. */
 type Run = (reg: Registry, a: Record<string, unknown>, who: string) => Promise<unknown>
-export type Tool = { module?: string; description: string; input?: Record<string, object>; required?: string[]; writes?: boolean; destroys?: boolean; run: Run }
+export type Tool = { module?: string; description: string; input?: Record<string, object>; required?: string[]; writes?: boolean; destroys?: boolean; admin?: boolean; run: Run }
 
 const iso = (at: number | null | undefined) => (at ? new Date(at * 1000).toISOString() : null)
 const sources = (all: Omit<State, 'payload'>[]) => all.map((s) => ({ source: s.source, state: s.state, last_success: iso(s.ok_at), ...(s.error ? { error: s.error } : {}) }))
@@ -37,6 +40,21 @@ type NodeRow = { name: string; os: string; online: boolean | null; load_avg: str
 const tools: Record<string, Tool> = {
   ...kanbanTools,
   ...gatewayTools,
+  ...adminTools,
+  today: { module: 'today', description: 'What the owner has to do now, and the meetings of today with their join links.', run: async (reg) => {
+    // Imported when used: these modules import this file themselves.
+    const g = await (await import('./modules/today.ts')).glance(reg, 'en')
+    return { items: g.items.map(({ key, kind, title, reasons, minutes, canDone }) => ({ key, kind, title, reasons, minutes, can_done: canDone })), total: g.total, meetings: g.events.map((e) => ({ title: e.title, from: iso(e.from), to: iso(e.to), where: e.where, join: e.join })), calendar: { state: g.calendar.state, last_success: iso(g.calendar.ok_at) } }
+  } },
+  today_mark: { module: 'today', writes: true, description: 'Mark an item of Today: done, later (3 hours), tomorrow, pin, unpin or undo.', input: { key: { type: 'string', description: 'The key that `today` returned.' }, action: { type: 'string', enum: ['done', 'later', 'tomorrow', 'pin', 'unpin', 'undo'] } }, required: ['key', 'action'], run: async (reg, a) => {
+    await (await import('./modules/today.ts')).decide(reg, a)
+    await reg.changed()
+    return { ok: true }
+  } },
+  sync_status: { module: 'context', description: 'How many notes the vault hub has, how many Orbit can see, and how far each device is with syncing.', run: async (reg) => {
+    const v = await (await import('./modules/vault-view.ts')).vaultReads[0].run(reg, [], new URLSearchParams()) as { available: boolean; sources: State[]; status: { total_notes?: number; head_seq?: number; conflicts?: number; devices?: unknown[]; folders?: unknown[] } | null; map: { notes: unknown[] } | null }
+    return { available: v.available, notes_in_hub: v.status?.total_notes ?? null, notes_visible_to_orbit: v.map?.notes.length ?? null, head_seq: v.status?.head_seq ?? null, conflicts: v.status?.conflicts ?? null, devices: v.status?.devices ?? [], folders: v.status?.folders ?? [], sources: sources(v.sources) }
+  } },
   overview: { description: 'What needs attention in the owner\'s systems now, and how fresh each data source is. Start here.', run: async (reg) => ({
     attention: (await reg.open()).map((i) => ({ module: i.module, severity: i.severity, title: title('en', i.code, JSON.stringify(i.params)), ...(i.detail ? { detail: i.detail } : {}) })),
     sources: (await reg.sourceList()).filter((s) => s.enabled).map((s) => ({ module: s.module, ...sources([s])[0] })),
@@ -135,6 +153,8 @@ async function run(reg: Registry, name: string, a: Record<string, unknown>, who:
   const t = Object.hasOwn(tools, name) ? tools[name] : undefined
   if (!t) return say('No such tool.', true)
   if (t.module && !(await reg.enabled(t.module))) return say(`The owner switched off the module "${t.module}".`, true)
+  // The hub hides these already. This holds for every other way in, such as a saved view.
+  if (t.admin && !(await reg.db.prepare('SELECT 1 FROM agents WHERE id = ? AND trusted = 1').bind(who).first())) return say('Only a trusted agent may use this.', true)
   let v: unknown
   try {
     v = await t.run(reg, a, who)

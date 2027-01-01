@@ -12,11 +12,11 @@ const ID = '([a-z0-9][a-z0-9-]{0,39})'
 
 export async function listAgents(reg: Registry) {
   const [agents, calls] = await reg.db.batch<any>([
-    reg.db.prepare('SELECT a.id, name, client, connections, only_tools, direct, cautious, signer, enabled, expires_at, used_at, a.created_at, l.machine, l.app, l.ok_at, l.error, l.error_at FROM agents a LEFT JOIN app_links l ON l.agent = a.id ORDER BY name'),
+    reg.db.prepare('SELECT a.id, name, client, connections, only_tools, direct, cautious, trusted, confirm_destructive, signer, enabled, expires_at, used_at, a.created_at, l.machine, l.app, l.ok_at, l.error, l.error_at FROM agents a LEFT JOIN app_links l ON l.agent = a.id ORDER BY name'),
     reg.db.prepare('SELECT agent, COUNT(*) AS n FROM tool_calls WHERE at > ? GROUP BY agent').bind(reg.now() - 86400),
   ])
   const n = new Map((calls.results as { agent: string; n: number }[]).map((r) => [r.agent, r.n]))
-  return agents.results.map(({ signer, machine, app, ok_at, error, error_at, ...a }: any) => ({ ...a, ...(app ? { link: { machine, app, ok_at, error, error_at } } : {}), browser: !!signer, connections: JSON.parse(a.connections), only_tools: JSON.parse(a.only_tools), direct: !!a.direct, cautious: !!a.cautious, enabled: !!a.enabled, expired: a.expires_at !== null && a.expires_at <= reg.now(), calls: n.get(a.id) ?? 0 }))
+  return agents.results.map(({ signer, machine, app, ok_at, error, error_at, ...a }: any) => ({ ...a, ...(app ? { link: { machine, app, ok_at, error, error_at } } : {}), browser: !!signer, connections: JSON.parse(a.connections), only_tools: JSON.parse(a.only_tools), direct: !!a.direct, cautious: !!a.cautious, trusted: !!a.trusted, confirm_destructive: !!a.confirm_destructive, enabled: !!a.enabled, expired: a.expires_at !== null && a.expires_at <= reg.now(), calls: n.get(a.id) ?? 0 }))
 }
 
 export const pruneCalls = async (reg: Registry) => reg.db.prepare('DELETE FROM tool_calls WHERE at < ?').bind(reg.now() - (await reg.setting(keepCalls))).run()
@@ -86,6 +86,19 @@ export const agentWrites: Write[] = [
     await reg.db.prepare('DELETE FROM approvals WHERE agent = ?').bind(id).run()
     one(await reg.db.prepare('UPDATE agents SET signer = ? WHERE id = ?').bind(sub, id).run())
     return json({ ok: true, id })
+  } },
+  // Every tool without asking. Giving it asks for the passkey, taking it back never does.
+  { method: 'POST', path: new RegExp(`^agents/${ID}/trust$`), own: true, lock: 'tools.agent_trust', fresh: true, run: async (reg, [id], req) => {
+    const b = await body(req)
+    if (typeof b.confirm_destructive !== 'boolean') throw new HttpError(400, 'invalid_input')
+    await note(reg, 'tools.agent_trusted', `${id}${b.confirm_destructive ? ', destructive asks' : ''}`)
+    one(await reg.db.prepare('UPDATE agents SET trusted = 1, confirm_destructive = ? WHERE id = ?').bind(b.confirm_destructive ? 1 : 0, id).run())
+    return json({ ok: true })
+  } },
+  { method: 'DELETE', path: new RegExp(`^agents/${ID}/trust$`), own: true, run: async (reg, [id]) => {
+    await note(reg, 'tools.agent_untrusted', id)
+    one(await reg.db.prepare('UPDATE agents SET trusted = 0 WHERE id = ?').bind(id).run())
+    return json({ ok: true })
   } },
   { method: 'DELETE', path: new RegExp(`^agents/${ID}$`), own: true, run: async (reg, [id]) => {
     await note(reg, 'tools.agent_removed', id)

@@ -5,6 +5,7 @@ import { MacTab } from './care'
 import { c } from './careWords'
 import { AskPage, HubTab, OpenPage } from './Hub'
 import { clock, neverSetUp, screen, wantsSetUp } from './logic'
+import { InboxList } from './Inbox'
 import { TodayTab } from './Today'
 import type { PopTab, View } from './types'
 import { Button, Dot, Icon, IconButton, Notice, Section, Skeleton, useEscape } from './ui'
@@ -23,6 +24,8 @@ export function Popover({ view }: { view: View }) {
   const tabs = view.settings.tabs.filter((x) => x !== 'mac' || !view.settings.off.includes('monitor'))
   const tab: PopTab = asked && tabs.includes(asked) ? asked : (tabs[0] ?? 'today')
   const [sub, setSub] = useState<Sub>(null)
+  const [box, setBox] = useState(false)
+  const unread = view.inbox.filter((x) => !x.read).length
   const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown>; at: number } | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const show = screen(view)
@@ -35,7 +38,7 @@ export function Popover({ view }: { view: View }) {
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  useEffect(() => on<string>('tab', (x) => { setTab(asTab(x)); setSub(null) }), [])
+  useEffect(() => on<string>('tab', (x) => { setTab(asTab(x)); setSub(null); setBox(false) }), [])
   useEffect(() => {
     if (!toast) return
     const x = setTimeout(() => setToast(null), TOAST)
@@ -55,36 +58,41 @@ export function Popover({ view }: { view: View }) {
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
   }, [tabs.join(), view.settings.off.join(), mac])
-  useEscape(() => (sub ? setSub(null) : tell('close')))
+  useEscape(() => (box ? setBox(false) : sub ? setSub(null) : tell('close')))
 
   const ask = sub && 'ask' in sub ? view.snapshot?.agents?.asks.find((a) => a.run === sub.ask) : undefined
   const tree = sub && 'card' in sub ? view.trees.find((x) => x.card === sub.card) : undefined
   const inside = show === 'main' && (ask || tree)
   return (
     <div className="popover" ref={root}>
-      {inside ? (
+      {box ? (
+        <header className="top"><IconButton label={t.back} icon="left" onClick={() => setBox(false)} /><h1>{t.inbox}</h1></header>
+      ) : inside ? (
         <header className="top"><IconButton label={t.back} icon="left" onClick={() => setSub(null)} /><h1>{ask ? t.question : t.openHere}</h1></header>
       ) : (
         <header className="top">
           <Badge size={24} />
           <Tabs tab={tab} tabs={tabs} count={view.reach === 'live' || view.reach === 'offline' ? view.counts.problems + view.counts.asks : 0} pick={(x) => { setTab(x); setToast(null) }} />
           <span className="fill" />
+          <span className="badged"><IconButton label={t.inbox} icon="bell" onClick={() => setBox(true)} />{unread > 0 && <span className="count">{unread}</span>}</span>
           <IconButton label={t.newCard} icon="plus" onClick={() => tell('capture')} disabled={view.settings.off.includes('capture')} />
           <IconButton label={t.settings} icon="set" onClick={() => tell('window', { page: 'computer' })} />
         </header>
       )}
-      <div className="body" key={inside ? 'inside' : tab}>
-        {!inside && show !== 'wait' && <News view={view} />}
-        {!inside && tab !== 'hub' && tabs.includes('hub') && !view.settings.off.includes('hub') && <Needed view={view} show={() => setTab('hub')} />}
-        {tab === 'mac' && !inside ? <MacTab view={view} /> : show === 'main' ? (
-          ask ? <AskPage ask={ask} view={view} done={(x) => { setSub(null); say(x) }} />
-          : tree ? <OpenPage view={view} tree={tree} done={(x) => { setSub(null); say(x) }} />
-          : <>
-              {view.reach === 'offline' && <Offline view={view} />}
-              <Refused view={view} />
-              {tab === 'today' ? <TodayTab view={view} say={say} open={setSub} /> : <HubTab view={view} say={say} open={setSub} />}
-            </>
-        ) : show === 'hidden' ? <Hidden view={view} /> : show === 'wait' ? <Skeleton /> : <Stuck view={view} />}
+      <div className="body" key={box ? 'box' : inside ? 'inside' : tab}>
+        {box ? <InboxList view={view} /> : <>
+          {!inside && show !== 'wait' && <News view={view} />}
+          {!inside && tab !== 'hub' && tabs.includes('hub') && !view.settings.off.includes('hub') && <Needed view={view} show={() => setTab('hub')} />}
+          {tab === 'mac' && !inside ? <MacTab view={view} /> : show === 'main' ? (
+            ask ? <AskPage ask={ask} view={view} done={(x) => { setSub(null); say(x) }} />
+            : tree ? <OpenPage view={view} tree={tree} done={(x) => { setSub(null); say(x) }} />
+            : <>
+                {view.reach === 'offline' && <Offline view={view} />}
+                <Refused view={view} />
+                {tab === 'today' ? <TodayTab view={view} say={say} open={setSub} /> : <HubTab view={view} say={say} open={setSub} />}
+              </>
+          ) : show === 'hidden' ? <Hidden view={view} /> : show === 'wait' ? <Skeleton /> : <Stuck view={view} />}
+        </>}
       </div>
       {toast && (
         <div className="toast" role="status" key={toast.at}><span className="ok"><Icon name="okay" size={16} /></span><span className="fill">{toast.text}</span>

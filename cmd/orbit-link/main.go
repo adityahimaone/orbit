@@ -459,6 +459,7 @@ func client(p link.Places, secrets *[]string) (c *link.Client, end func(), err e
 		}
 		c.Scan = link.NewScanner(*file.Scan, filepath.Join(filepath.Dir(p.Key), "scan.json"), hide)
 	}
+	c.Clipboard = file.Clipboard
 	if file.Runs != nil {
 		// The output of runs that Orbit has not confirmed is kept next to the key.
 		if c.Runs, err = link.NewRunner(*file.Runs, filepath.Join(filepath.Dir(p.Key), "runs"), hide); err != nil {

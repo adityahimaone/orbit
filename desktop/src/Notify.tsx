@@ -8,7 +8,7 @@ import { Button, Choice, Icon, type IconName, Menu, Switch, Trouble } from './ui
 import { type Shared, Setting, useSettings } from './Window'
 import { problem, w } from './words'
 
-const KINDS: [NoteKind, IconName][] = [['meeting', 'today'], ['approval', 'shield'], ['ask', 'chat'], ['run', 'okay'], ['alert', 'fail'], ['renewal', 'ren'], ['focus', 'clock'], ['computer', 'dev'], ['app', 'info']]
+export const KINDS: [NoteKind, IconName][] = [['meeting', 'today'], ['approval', 'shield'], ['ask', 'chat'], ['run', 'okay'], ['alert', 'fail'], ['renewal', 'ren'], ['focus', 'clock'], ['computer', 'dev'], ['app', 'info']]
 const LEADS = [1, 5, 10, 15]
 const hour = (h: number) => `${String(h).padStart(2, '0')}:00`
 
@@ -18,8 +18,8 @@ export function NotifyPage(p: Shared) {
   const mac = p.about?.os === 'macos', on = !s.off.includes('notify'), paused = p.view.paused_until > 0
   const [about, setAbout] = useState<NotesAbout | null>(null)
   const doing = useDoing()
+  const read = () => { call<NotesAbout>('notes_about').then(setAbout, () => {}) }
   useEffect(() => {
-    const read = () => { call<NotesAbout>('notes_about').then(setAbout, () => {}) }
     read()
     // The owner may switch a Focus on, or give access, while this page is open.
     addEventListener('focus', read)
@@ -36,8 +36,13 @@ export function NotifyPage(p: Shared) {
           {mac && <>
             <Setting label={t.delivery} note={t.deliveryNote}><Choice label={t.delivery} value={n.delivery} options={(['cards', 'system'] as const).map((id) => ({ id, label: t.deliveries[id] }))} onPick={(delivery) => set({ delivery })} /></Setting>
             {n.delivery === 'cards' && about && about.uses !== 'none' && <div className={`alert ${about.uses === 'unknown' ? 'wrn' : 'calm'}`} role="status"><Icon name={about.uses === 'cards' ? 'okay' : 'info'} /><div className="fill">{t.uses[about.uses]}</div>{about.uses === 'unknown' && <Button small onClick={() => tell('care_access')}>{t.allowAccess}</Button>}</div>}
-            <Setting label={t.tryCard} note={t.tryNote}><Button small onClick={() => doing.run('test', () => call('card_test'))}>{t.tryIt}</Button></Setting>
           </>}
+          {about && <div className={`alert ${about.permission === 'granted' && !about.error ? 'calm' : 'wrn'}`} role="status"><Icon name={about.permission === 'granted' && !about.error ? 'okay' : 'info'} /><div className="fill">
+            {t.permission[about.permission]}
+            {about.told_at > 0 && <div>{t.lastTold(clock(about.told_at))}</div>}
+            {about.error && <div>{t.lastError(about.error)}</div>}
+          </div></div>}
+          <Setting label={t.tryCard} note={t.tryNote}><Menu label={t.tryCard} value={t.tryIt} items={KINDS.map(([kind]) => ({ label: t.kinds[kind][0], on: false, run: () => { void doing.run('test', () => call('notify_test', { kind })).then(read) } }))} /></Setting>
           <Sub>{t.whatTells}</Sub>
           {KINDS.map(([id, icon]) => {
             const [name, text] = t.kinds[id], yes = !n.off.includes(id)
@@ -51,7 +56,7 @@ export function NotifyPage(p: Shared) {
           <Setting label={t.quietHours} note={t.quietNote}><Switch label={t.quietHours} on={n.quiet.on} onChange={(x) => set({ quiet: { ...n.quiet, on: x } })} /></Setting>
           {n.quiet.on && <>
             <Setting label={`${t.quietFrom}, ${t.quietTo.toLowerCase()}`}>{hours(t.quietFrom, n.quiet.from, (from) => set({ quiet: { ...n.quiet, from } }))}{hours(t.quietTo, n.quiet.to, (to) => set({ quiet: { ...n.quiet, to } }))}</Setting>
-            <Setting label={t.quietMeetings}><Switch label={t.quietMeetings} on={n.quiet.meetings} onChange={(meetings) => set({ quiet: { ...n.quiet, meetings } })} /></Setting>
+            <Setting label={t.quietMeetings}><Switch label={t.quietMeetings} on={n.quiet.meetings_through} onChange={(meetings_through) => set({ quiet: { ...n.quiet, meetings_through } })} /></Setting>
           </>}
           <Setting label={t.namesOn} note={t.namesNote}><Switch label={t.namesOn} on={n.names} onChange={(names) => set({ names })} /></Setting>
           <Setting label={t.sound}><Switch label={t.sound} on={n.sound} onChange={(sound) => set({ sound })} /></Setting>

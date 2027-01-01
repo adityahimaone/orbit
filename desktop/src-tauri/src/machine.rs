@@ -291,6 +291,9 @@ pub fn watch(app: AppHandle, core: Arc<Core>) {
                 s.fan = l.now.fans.first().map(|f| FanNow { rpm: f.rpm, temp: l.now.cpu_temp, mode });
             }
             tray::update(&app, &core);
+            if settings.on("monitor") {
+                crate::freeram::watch(&app, &core, now.mem.as_ref().map_or(Pressure::Normal, |m| m.pressure));
+            }
             if watched {
                 let _ = app.emit("machine", machine.view());
             }
@@ -323,7 +326,9 @@ pub fn watch(app: AppHandle, core: Arc<Core>) {
             let _ = fan.step(&core, &machine, &helper::ask);
             tray::update(&app, &core);
         }
-        machine.rest(Duration::from_secs(pause(&settings, watched, fan.sent != Want::Auto)));
+        // An announced quit happens on time.
+        let soon = app.state::<crate::freeram::FreeRam>().pending();
+        machine.rest(Duration::from_secs(pause(&settings, watched, fan.sent != Want::Auto || soon)));
     }
 }
 

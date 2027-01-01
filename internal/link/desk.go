@@ -194,6 +194,11 @@ func (d *Desk) do(ask deskAsk) (any, error) {
 		Args json.RawMessage `json:"args"`
 		Card string          `json:"card"`
 		Hash string          `json:"hash"`
+		Q    string          `json:"q"`
+		// For a change of one clip.
+		Do     string `json:"do"`
+		Clip   string `json:"clip"`
+		Pinned bool   `json:"pinned"`
 	}
 	if len(ask.Args) > 0 && json.Unmarshal(ask.Args, &a) != nil {
 		return nil, errDeskAsk
@@ -201,6 +206,17 @@ func (d *Desk) do(ask deskAsk) (any, error) {
 	switch ask.Op {
 	case "orbit":
 		return d.relay(a.Op, a.Args)
+	case "clips":
+		found, err := Clips(c.Clipboard, a.Q)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"clips": found}, nil
+	case "clip":
+		if err := ClipAct(c.Clipboard, a.Do, a.Clip, a.Pinned); err != nil {
+			return nil, err
+		}
+		return map[string]any{}, nil
 	case "trees":
 		if c.Runs == nil {
 			return map[string]any{"trees": []any{}}, nil

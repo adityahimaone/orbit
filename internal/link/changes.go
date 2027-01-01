@@ -8,7 +8,7 @@ import (
 
 // Difference is one difference between two versions of link.json.
 type Difference struct {
-	Part string `json:"part"` // servers, runs, power, terminals, probes, metrics
+	Part string `json:"part"` // servers, runs, power, terminals, probes, metrics, clipboard
 	Name string `json:"name,omitempty"`
 	Kind string `json:"kind"` // added, removed, changed
 	// Fields are the settings that differ, for a change.
@@ -34,6 +34,19 @@ func Compare(before, after File) []Difference {
 		d.field("ssh", a.SSH == b.SSH, true)
 		return
 	})...)
+	switch b, a := before.Clipboard, after.Clipboard; {
+	case b == nil && a != nil:
+		out = append(out, Difference{Part: "clipboard", Kind: "added", Opens: true, After: a})
+	case b != nil && a == nil:
+		out = append(out, Difference{Part: "clipboard", Kind: "removed"})
+	case b != nil:
+		var d diff
+		d.field("database", b.Database == a.Database, true)
+		d.field("exclude", slices.Equal(b.Exclude, a.Exclude), !within(b.Exclude, a.Exclude))
+		if len(d.fields) > 0 {
+			out = append(out, Difference{Part: "clipboard", Kind: "changed", Fields: d.fields, Opens: d.opens, After: a})
+		}
+	}
 	on := func(f File) bool { return f.Metrics == nil || *f.Metrics }
 	if on(before) != on(after) {
 		out = append(out, Difference{Part: "metrics", Kind: "changed", Fields: []string{"metrics"}, Opens: on(after)})

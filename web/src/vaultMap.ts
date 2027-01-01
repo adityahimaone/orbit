@@ -3,8 +3,30 @@
 /** slug, title, folder index, domain, updated (days since 1970), file name */
 export type VaultNote = [string, string, number, string, number, string]
 export type VaultMap = { version: string; taxonomy: { id: string; label: string; color: string }[]; folders: string[]; notes: VaultNote[]; links: [number, number][] }
-export type VaultDevice = { id: string; name: string; platform: string; role: string; state: 'synced' | 'syncing' | 'behind' | 'offline' | 'conflict' | 'never' | 'idle'; last_sync_seq: number; progress_pct: number; last_seen_at: string }
-export type VaultStatus = { head_seq: number; total_notes: number; inbox: number; triage: number; proposals: number; conflicts: number; devices: VaultDevice[] }
+export type VaultDevice = { id: string; name: string; platform: string; role: string; state: 'synced' | 'syncing' | 'behind' | 'offline' | 'conflict' | 'never' | 'idle'; last_sync_seq: number; progress_pct: number; last_seen_at: string
+  /** From braind with folder counts. An older one leaves them out. */
+  last_synced_at?: string | null; last_error?: string | null; pending_ops?: number; app_version?: string | null }
+export type VaultStatus = { head_seq: number; total_notes: number; inbox: number; triage: number; proposals: number; conflicts: number; devices: VaultDevice[]
+  /** Notes per top-level folder of the hub, and how many Orbit's token may list. */
+  folders?: { folder: string; total: number; visible: number }[]
+  /** Notes in folders whose name Orbit does not keep. */
+  held_back?: number }
+
+/** Reachable, but Obsidian has not had everything for this long. */
+export const STALE_AFTER = 1800
+export const isStale = (d: VaultDevice, now: number) =>
+  d.state === 'idle' && d.last_synced_at !== undefined && now - (Date.parse(d.last_synced_at ?? '') || 0) > STALE_AFTER * 1000
+
+/** Per folder: what the hub holds, what the token may list, and what this page shows. */
+export function vaultCheck(status: VaultStatus, map: VaultMap) {
+  const shown = new Map<string, number>()
+  for (const n of map.notes) {
+    const path = map.folders[n[2]] ?? ''
+    const top = path.split('/')[0]
+    shown.set(top, (shown.get(top) ?? 0) + 1)
+  }
+  return (status.folders ?? []).map((f) => ({ ...f, shown: shown.get(f.folder) ?? 0 }))
+}
 
 export const isSkill = (folder: string) => /(^|\/)skills(\/|$)/i.test(folder)
 

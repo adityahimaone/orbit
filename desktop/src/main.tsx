@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './app.css'
-import { useView } from './api'
+import { useView, watchShown } from './api'
 import { Capture } from './Capture'
 import { Cards } from './Cards'
 import { Command } from './Command'
 import { Main } from './Window'
 import { Popover } from './Popover'
+import { Skeleton } from './ui'
 import { speak } from './words'
 
 const kind = new URLSearchParams(location.search).get('w') ?? 'popover'
@@ -20,7 +21,10 @@ function App() {
     m.addEventListener('change', change)
     return () => m.removeEventListener('change', change)
   }, [])
-  if (!view) return null
+  const drawn = !!view
+  // After the first real draw, so that a new window is not shown before there is something in it.
+  useEffect(() => { if (drawn) return watchShown() }, [drawn])
+  if (!view) return kind === 'popover' ? <div className="popover"><div className="body"><Skeleton /></div></div> : null
   const theme = view.settings.theme === 'system' ? (dark ? 'dark' : 'light') : view.settings.theme
   document.documentElement.dataset.th = theme === 'light' ? 'siang' : 'malam'
   speak(view.settings.lang)

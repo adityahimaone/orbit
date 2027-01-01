@@ -9,8 +9,11 @@ mod dnd;
 mod engine;
 mod exit;
 mod focus;
+mod freeram;
 mod handover;
 mod helper;
+mod inbox;
+mod latency;
 mod link;
 mod machine;
 mod model;
@@ -126,11 +129,13 @@ fn main() {
             app.manage(dev::Shown::default());
             app.manage(core.clone());
             app.manage(windows::Places::default());
+            app.manage(latency::Latency::load(app.path().app_config_dir()?.join("latency.json")));
             app.manage(windows::Picked::default());
             app.manage(updates::Next::default());
             app.manage(commands::Asking::default());
             app.manage(machine::Machine::default());
             app.manage(care::Care::default());
+            app.manage(freeram::FreeRam::load(&app.path().app_config_dir()?.join("ram.json")));
             let handle = app.handle().clone();
             tray::make(&handle)?;
             #[cfg(target_os = "macos")]
@@ -140,6 +145,7 @@ fn main() {
                 let _ = core.save(Default::default());
                 windows::main(&handle, if os::link_installed() { "computer" } else { "setup" });
             }
+            windows::warm(&handle);
             let (h, c) = (handle.clone(), core.clone());
             std::thread::spawn(move || machine::watch(h, c));
             std::thread::spawn(move || watch(handle, core));

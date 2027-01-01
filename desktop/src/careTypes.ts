@@ -26,3 +26,6 @@ export type DiskMap = { at: string; home: string; nodes: MapNode[] }
 export type AppInfo = { name: string; path: string; bundle: string; version: string; size: number }
 export type StartupItem = { label: string; path: string; own: boolean; on: boolean; kept: boolean }
 export type Speed = { down: number; up: number; responsiveness: number | null }
+
+export type RamEntry = { at: number; auto: boolean; apps: string[]; still: string[]; before: number | null; after: number | null }
+export type RamAbout = { mem: { used: number; total: number; pressure: 'normal' | 'warning' | 'critical' } | null; apps: { name: string; memory: number }[]; pending: { in: number; apps: string[] } | null; history: RamEntry[] }

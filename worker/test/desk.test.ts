@@ -241,3 +241,32 @@ describe('what the assistants used', () => {
     await h.call('PUT', '/api/modules/costs', { enabled: true })
   })
 })
+
+describe('several computers', () => {
+  const add = (id: string) => h.db.prepare("INSERT OR IGNORE INTO machines (id, name, public_key, created_at, desk) VALUES (?, ?, ?, 1, 'write')").bind(id, id, `key-${id}`).run()
+
+  it('lets the one that was used last ring, and one alone always', async () => {
+    await add('pc')
+    const rings = async (machine: string, active: boolean) => (await ask('state', { active }, machine)).result.rings
+    expect(await rings('mac', true)).toBe(true)
+    h.advance(200)
+    expect(await rings('pc', true)).toBe(true)
+    expect(await rings('mac', false)).toBe(false)
+    h.advance(700) // nobody was at either for a while
+    expect(await rings('mac', false)).toBe(true)
+    expect((await ask('state')).result.rings).toBe(true) // an app that does not say
+  })
+
+  it('tells the others what was dealt with, without an audit entry', async () => {
+    await add('pc')
+    const first = (await ask('state', {}, 'pc')).result
+    h.advance(1)
+    const before = (await log()).length
+    expect((await ask('ack', { id: 'meeting:abc' })).ok).toBe(true)
+    const next = (await ask('state', { rev: first.rev, at: first.now, mark: first.mark }, 'pc')).result
+    expect(next.acks).toContain('meeting:abc')
+    expect((await log()).length).toBe(before)
+    await allow('read')
+    expect(await code('ack', { id: 'x' })).toBe('desk_read_only')
+  })
+})

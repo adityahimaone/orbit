@@ -12,7 +12,7 @@ import type { Module, Read, Registry, Reminder, Source, Write } from '../registr
 import { ruleQuery, type Rule as ToolRules } from '../rules.ts'
 import { choice } from '../settings.ts'
 import { addDays, type Busy, type Candidate, CLOSE, dayOf, estimate, HABIT_DAYS, habits, measured, midnight, phaseOf, plan, rank, sortOf } from '../today-engine.ts'
-import { CutOff } from '../upstreams.ts'
+import { CutOff, why } from '../upstreams.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { seal, type Sealed, unseal } from '../vault.ts'
 import { createCard, OWNER } from './kanban.ts'
@@ -141,13 +141,16 @@ async function events(reg: Registry, connection: string, slot = 0): Promise<Stor
   await reg.upstreams.check(upstream)
   const found: GoogleEvent[] = []
   let pageToken: string | undefined
-  for (let page = 0; page < PAGES; page++) {
+  let size = 250
+  for (let page = 0; page < (size === 250 ? PAGES : PAGES * 3); page++) {
     // Local times without an offset, as the tool asks for.
-    const out = await runTool(reg, 'today', tool, { startTime: `${from}T00:00:00`, endTime: `${to}T00:00:00`, timeZone: 'Asia/Jakarta', pageSize: 250, orderBy: 'startTime', ...(pageToken && { pageToken }) })
+    const out = await runTool(reg, 'today', tool, { startTime: `${from}T00:00:00`, endTime: `${to}T00:00:00`, timeZone: 'Asia/Jakarta', pageSize: size, orderBy: 'startTime', ...(pageToken && { pageToken }) })
     if ('error' in out || out.isError) {
-      const code = 'error' in out ? out.error : 'tool_error'
-      await reg.upstreams.failed(upstream, /sign|auth|401/i.test(code) ? 'auth' : 'down')
-      throw new HttpError(502, 'calendar_failed')
+      const { code, reason } = why(out)
+      // A busy calendar can answer with more than the hub takes. Ask again in smaller pieces.
+      if (code === 'too_large' && size > 50) { size = 50; page = -1; found.length = 0; pageToken = undefined; continue }
+      await reg.upstreams.failed(upstream, reason)
+      throw new HttpError(502, code === 'too_large' ? 'calendar_too_large' : 'calendar_failed')
     }
     try {
       const data = (out.structuredContent ?? JSON.parse(String((out.content[0] as { text?: unknown } | undefined)?.text))) as { events?: GoogleEvent[]; nextPageToken?: string }
@@ -749,7 +752,8 @@ export async function glance(reg: Registry, lang: 'en' | 'id') {
       key: i.key, kind: i.kind, href: i.href, reasons: i.reasons, minutes: i.minutes, measured: !!i.measured, severity: i.severity, pinned: i.pinned, canDone: i.canDone, canCard: i.canCard,
       title: i.kind === 'mail' ? '' : i.title ?? attentionWords(lang, i.code!, JSON.stringify(i.params)), context: i.kind === 'mail' ? '' : i.context ?? '',
     })),
-    events: b.meetings.filter((e) => !e.allDay && !e.free).map((e) => ({ from: e.from, to: e.to, title: e.title, where: e.where ?? '', join: /^https:\/\//.test(e.join ?? '') ? e.join! : '' })),
+    // Also what begins within two hours, so that a meeting shortly after midnight is told in time.
+    events: b.cal.events.filter((e) => e.to > midnight(b.today) && e.from < Math.max(midnight(addDays(b.today, 1)), b.now + 7200) && !e.allDay && !e.free).map((e) => ({ from: e.from, to: e.to, title: e.title, where: e.where ?? '', join: /^https:\/\//.test(e.join ?? '') ? e.join! : '' })),
     boards: b.boards,
   }
 }

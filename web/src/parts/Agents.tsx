@@ -54,7 +54,7 @@ export default function Agents({ data, adding, pairing, go }: { data: Tools; add
                         {apps.length > SHOWN && <li className="m">{t('connect.moreApps', { count: apps.length - SHOWN })}</li>}
                       </ul>
                     ) : <p className="m">{t('agents.noServers')}</p>}
-                    <p className="m">{[a.client && client.id !== 'other' && client.name !== a.name ? client.name : '', a.browser ? t('agents.browser') : '', a.direct ? t('agents.shapes.direct') : '', a.only_tools.length ? t('agents.limited', { list: a.only_tools.join(', ') }) : ''].filter(Boolean).join(' · ')}</p>
+                    <p className="m">{[a.trusted ? t('agents.trust') : '', a.client && client.id !== 'other' && client.name !== a.name ? client.name : '', a.browser ? t('agents.browser') : '', a.direct ? t('agents.shapes.direct') : '', a.only_tools.length ? t('agents.limited', { list: a.only_tools.join(', ') }) : ''].filter(Boolean).join(' · ')}</p>
                     <p className="m">{t('agents.calls', { count: a.calls })}{a.used_at ? ` · ${t('agents.used', { age: age(a.used_at, now) })}` : ''}{a.expires_at ? ` · ${t('tools.expiresOn', { date: dateTime(a.expires_at) })}` : ''}</p>
                     {a.link && tested[a.id] && <ProofLine proof={tested[a.id]} app={a.link.app} />}
                     <div className="row">

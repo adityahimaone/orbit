@@ -200,6 +200,8 @@ pub enum Press {
     /// Only for show.
     Nothing,
     Fan(crate::settings::FanMode),
+    /// Stops the automatic quit that was announced.
+    RamCancel,
 }
 
 /// A notification, as a card of our own or of the system.

@@ -46,6 +46,42 @@ pub struct Settings {
     /// Widgets of the Mac tab that are not shown.
     pub hidden_tiles: Vec<String>,
     pub notify: Notify,
+    /// The dropdown stays made after it closes, so that it opens at once. It costs the memory of a page.
+    pub keep_ready: bool,
+    /// Closes listed apps by itself when memory stays short. Off until the owner turns it on.
+    pub ram: AutoRam,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum RamLevel {
+    #[default]
+    Warning,
+    Critical,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct AutoRam {
+    pub on: bool,
+    /// The only apps it may quit.
+    pub apps: Vec<String>,
+    pub level: RamLevel,
+    pub after_minutes: u32,
+    pub cooldown_minutes: u32,
+    pub per_day: u8,
+    /// Full hours in which it may act.
+    pub from: u8,
+    pub to: u8,
+}
+
+pub const COOLDOWNS: [u32; 3] = [15, 30, 60];
+pub const PER_DAY: [u8; 3] = [1, 3, 5];
+
+impl Default for AutoRam {
+    fn default() -> Self {
+        AutoRam { on: false, apps: vec![], level: RamLevel::Warning, after_minutes: 2, cooldown_minutes: 30, per_day: 3, from: 9, to: 22 }
+    }
 }
 
 /// What a notification is about. Each kind has its own switch.
@@ -96,6 +132,7 @@ pub struct Quiet {
     pub from: u8,
     pub to: u8,
     /// Meetings come through.
+    #[serde(rename = "meetings_through")]
     pub meetings: bool,
 }
 
@@ -103,7 +140,7 @@ pub const LEADS: [i64; 4] = [1, 5, 10, 15];
 
 impl Default for Quiet {
     fn default() -> Self {
-        Quiet { on: true, from: 22, to: 7, meetings: false }
+        Quiet { on: true, from: 22, to: 7, meetings: true }
     }
 }
 
@@ -258,6 +295,8 @@ impl Default for Settings {
             rules: vec![],
             hidden_tiles: vec![],
             notify: Notify::default(),
+            keep_ready: true,
+            ram: AutoRam::default(),
         }
     }
 }
@@ -341,6 +380,21 @@ impl Settings {
         // Today and Hub are not both gone: the popover needs one that every computer has.
         if !self.tabs.iter().any(|t| *t != Tab::Mac) {
             self.tabs.push(Tab::Today);
+        }
+        let ram = AutoRam::default();
+        self.ram.apps.sort();
+        self.ram.apps.dedup();
+        self.ram.apps.retain(|a| crate::freeram::offered(a));
+        self.ram.apps.truncate(40);
+        self.ram.after_minutes = ram.after_minutes;
+        if !COOLDOWNS.contains(&self.ram.cooldown_minutes) {
+            self.ram.cooldown_minutes = ram.cooldown_minutes;
+        }
+        if !PER_DAY.contains(&self.ram.per_day) {
+            self.ram.per_day = ram.per_day;
+        }
+        if self.ram.from >= self.ram.to || self.ram.to > 24 {
+            (self.ram.from, self.ram.to) = (ram.from, ram.to);
         }
         self.off.retain(|id| MODULES.iter().any(|m| m.id == id));
         self.off.sort();

@@ -429,6 +429,26 @@ What to know:
 - An agent of the hub that you give these tools does not go through the T3 Code page. It could ask for threads of **every** project,
   office ones included. Leave them unticked for agents unless that is fine.
 
+#### Search the clipboard (optional)
+
+Orbit can search what GlazeClip kept on a computer: Devices > Clipboard in the web app, and the page Clipboard in Orbit
+Desktop. It needs `orbit-link` 8 and is off until that computer's `link.json` says so:
+
+```json
+"clipboard": { "exclude": ["Messages"] }
+```
+
+- `exclude` leaves out clips copied from these apps. Password managers are always left out, as is anything that looks like a
+  password, key, one-time code or card number. That filter guesses, so do not treat it as a vault.
+- The history is read only. GlazeClip's `vault.db` is never opened.
+- Nothing is stored in Orbit. The question and the answer pass through the Worker, and the audit log keeps only that a search
+  was made. A search from the web asks for your passkey. Agents have no access.
+- `database` names the `history.db` when it is not in the usual place.
+- Pinning a clip and putting it back on that computer's clipboard need GlazeClip 0.4.13 with
+  **Settings > Privacy & Vault > Let other apps pin and copy clips** switched on. Nothing is typed or pasted for you.
+- **Save as note** writes the text to `Clips/` inside the folder chosen under Context & Memory. It refuses text that looks
+  like a secret or office work.
+
 #### Edit link.json from Orbit (optional)
 
 Off until you allow it on each computer. Needs `orbit-link` version 3 there.

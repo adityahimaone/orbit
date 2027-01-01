@@ -2,7 +2,7 @@
 use crate::{
     cards,
     core::{Core, State, clock},
-    dnd,
+    dnd, inbox,
     modules::{self, Key, Look, Note, Press, Reach},
     os, say,
     settings::{Delivery, Kind, When},
@@ -10,18 +10,24 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
+/// After so many times it is left in the list.
+const TRIES: u8 = 5;
 /// How long "pause" in the menu lasts.
 pub const PAUSE: i64 = 3600;
 /// A warning about the computer counts as news for this long.
 const FRESH: i64 = 3600;
+/// A gap this long between two looks is a sleep or a closed app.
+const MISSED: i64 = 120;
 
 /// What was told, and what waits until the quiet ends.
 #[derive(Default)]
 pub struct Book {
     pub noted: HashSet<String>,
     pub waited: HashSet<String>,
+    /// The ones that the system did not take: how often, and when to try again.
+    failed: HashMap<String, (u8, i64)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -52,6 +58,16 @@ fn unsure(id: &str) -> bool {
 }
 
 impl Book {
+    /// The system did not take it. It is told again later, a few times.
+    pub fn fail(&mut self, id: &str, at: i64) {
+        let f = self.failed.entry(id.to_string()).or_default();
+        f.0 += 1;
+        if f.0 < TRIES {
+            f.1 = at + (10 << f.0);
+            self.noted.remove(id);
+        }
+    }
+
     /// The new ones, and the ids of those that no longer count.
     fn news(&mut self, now: Vec<Note>, live: bool, hold: Hold, looking: bool, lang: Lang) -> (Vec<Note>, Vec<String>) {
         let ids: HashSet<_> = now.iter().map(|n| n.id.clone()).collect();
@@ -59,6 +75,7 @@ impl Book {
         let over: Vec<_> = self.noted.iter().filter(|i| gone(i)).cloned().collect();
         self.noted.retain(|i| !gone(i));
         self.waited.retain(|i| !gone(i));
+        self.failed.retain(|i, _| !gone(i));
         let mut new: Vec<_> = now.into_iter().filter(|n| !self.noted.contains(&n.id) && (live || !unsure(&n.id))).collect();
         if hold != Hold::No {
             let (tell, wait): (Vec<_>, Vec<_>) = new.into_iter().partition(|n| hold == Hold::NotMeetings && n.kind == Kind::Meeting);
@@ -112,9 +129,37 @@ fn all(s: &mut State, at: i64) -> Vec<Note> {
     let noted = &s.book.noted;
     s.warned.retain(|(t, n)| at - t < FRESH || !noted.contains(&n.id));
     let mut now = modules::notes(&s.settings, &s.now());
+    // Sent through Orbit, by the owner or an agent the owner trusts.
+    let sent = s.snapshot.iter().flat_map(|x| &x.messages).filter(|_| !s.settings.notify.off.contains(&Kind::App)).map(|m| {
+        let plain = say!(s.settings.lang, "A message from Orbit", "Pesan dari Orbit");
+        let n = Note { title: short(&m.title, 80), body: short(&m.body, 300), ..Note::new(Kind::App, format!("msg:{}", m.id), plain, Press::HubTab) };
+        modules::dress(&s.settings, s.hidden, n)
+    });
+    now.extend(sent.collect::<Vec<_>>());
     let own = s.ruled.tell.iter().map(|&when| told(s.settings.lang, when)).chain(s.warned.iter().map(|w| w.1.clone()));
     now.extend(own.filter(|n| !s.settings.notify.off.contains(&n.kind)).map(|n| modules::dress(&s.settings, s.hidden, n)));
     now
+}
+
+/// Meetings that began and ended while the computer slept or the app was closed.
+fn missed(s: &mut State, at: i64) {
+    let since = std::mem::replace(&mut s.checked_at, at);
+    if since == 0 || at - since <= MISSED || !s.settings.on("today") || s.settings.notify.off.contains(&Kind::Meeting) {
+        return;
+    }
+    let events = s.snapshot.as_ref().and_then(|x| x.today.as_ref()).map_or(&[][..], |t| &t.events);
+    let gone: Vec<Note> = events
+        .iter()
+        .filter(|e| e.to > since && e.to <= at)
+        .map(|e| {
+            let plain = say!(s.settings.lang, "You missed a meeting", "Ada rapat yang terlewat");
+            let title = if e.title.is_empty() { plain.clone() } else { short(&e.title, 80) };
+            let n = Note { title, at: Some(e.from), ..Note::new(Kind::Meeting, format!("meeting:{}", e.id()), plain, Press::Today) };
+            modules::dress(&s.settings, s.hidden, n)
+        })
+        .filter(|n| !s.inbox.iter().any(|x| n.id == x.id))
+        .collect();
+    inbox::record(&mut s.inbox, &gone, at, |_| false);
 }
 
 pub fn update(app: &tauri::AppHandle, core: &Core) {
@@ -129,9 +174,22 @@ pub fn update(app: &tauri::AppHandle, core: &Core) {
             drop(s);
             return cards::sync(app);
         }
-        let now = all(&mut s, at);
+        for (id, why) in os::notify::failed() {
+            s.tell_error = why;
+            s.book.fail(&id, at);
+        }
+        missed(&mut s, at);
+        let mut now = all(&mut s, at);
         cards::refresh(&mut s, &now, at);
         let live = !matches!(s.reach, Reach::Starting | Reach::Offline | Reach::Stopped | Reach::Paused);
+        let read = s.snapshot.is_some();
+        // Nothing is over before Orbit was read once.
+        inbox::record(&mut s.inbox, &now, at, |id| read && (live || !unsure(id)));
+        now.retain(|n| s.book.failed.get(&n.id).is_none_or(|f| f.1 <= at));
+        if s.quiet_here {
+            // The computer in use says these. They wait here in case it stops being the one.
+            now.retain(|n| !matches!(n.kind, Kind::Meeting | Kind::Approval | Kind::Ask) || s.book.noted.contains(&n.id));
+        }
         let (hold, looking, lang) = (hold(&s, at), s.looking, s.settings.lang);
         let (new, over) = s.book.news(now, live, hold, looking, lang);
         s.cards.retain(|c| !over.contains(&c.note.id));
@@ -141,13 +199,62 @@ pub fn update(app: &tauri::AppHandle, core: &Core) {
     if !new.is_empty() {
         let own = set.delivery == Delivery::Cards && uses(at) == Uses::Cards;
         for n in new {
-            if own { cards::add(core, n) } else { os::notify::post(app, n, set.sound) }
+            if own {
+                cards::add(core, n);
+                core.state().told_at = at;
+            } else {
+                post(app, core, n, set.sound);
+            }
         }
         if own && set.sound {
             os::chime(app);
         }
     }
     cards::sync(app);
+}
+
+/// Hands one to the system, and remembers how that went.
+fn post(app: &tauri::AppHandle, core: &Core, n: Note, sound: bool) {
+    let id = n.id.clone();
+    let done = os::notify::post(app, n, sound);
+    let mut s = core.state();
+    match done {
+        Ok(()) => s.told_at = clock(),
+        Err(why) => {
+            s.book.fail(&id, clock());
+            s.tell_error = why;
+        }
+    }
+}
+
+/// One that cannot wait for the next look, and goes away by itself.
+pub fn now(app: &tauri::AppHandle, core: &Core, note: Note) {
+    let set = core.state().settings.notify.clone();
+    if !core.state().settings.on("notify") || set.off.contains(&note.kind) {
+        return;
+    }
+    os::notify::ready(app, true);
+    if set.delivery == Delivery::Cards && uses(clock()) == Uses::Cards {
+        cards::add(core, note);
+        cards::sync(app);
+    } else {
+        post(app, core, note, set.sound);
+    }
+}
+
+/// A made-up one of a kind, the way it would come now.
+pub fn test(app: &tauri::AppHandle, core: &Core, kind: Kind) -> Result<(), String> {
+    let (note, set) = {
+        let s = core.state();
+        (modules::dress(&s.settings, s.hidden, sample(s.settings.lang, kind, clock())), s.settings.notify.clone())
+    };
+    os::notify::ready(app, true);
+    if set.delivery == Delivery::Cards && uses(clock()) == Uses::Cards {
+        cards::add(core, note);
+        cards::sync(app);
+        return Ok(());
+    }
+    os::notify::post(app, note, set.sound).inspect_err(|why| core.state().tell_error.clone_from(why))
 }
 
 #[derive(Serialize, PartialEq, Debug, Clone, Copy)]
@@ -177,7 +284,9 @@ pub fn uses(at: i64) -> Uses {
 /// For the page of the settings.
 pub fn about(core: &Core) -> Value {
     let at = clock();
-    json!({ "uses": uses(at), "quiet": hold(&core.state(), at) != Hold::No })
+    let permission = os::notify::permission();
+    let s = core.state();
+    json!({ "uses": uses(at), "quiet": hold(&s, at) != Hold::No, "permission": permission, "told_at": s.told_at, "error": s.tell_error })
 }
 
 /// Holds all of them for an hour, or lets them come again.
@@ -187,17 +296,29 @@ pub fn pause(core: &Core, on: bool) {
     core.kick();
 }
 
-/// A made-up meeting, to see how a card looks and moves.
-pub fn sample(lang: Lang, at: i64) -> Note {
-    let title = say!(lang, "Design review", "Tinjauan desain");
-    let keys = vec![
-        Key::new(say!(lang, "Join", "Gabung"), Look::Main, Press::Nothing),
-        Key::new(say!(lang, "Snooze 5 min", "Tunda 5 mnt"), Look::Plain, Press::Nothing),
-        Key::new(say!(lang, "Dismiss", "Tutup"), Look::Plain, Press::Nothing),
-    ];
+/// A made-up meeting or other notification, to see that it arrives and how it looks.
+pub fn sample(lang: Lang, kind: Kind, at: i64) -> Note {
+    let meeting = kind == Kind::Meeting;
+    let title = match kind {
+        Kind::Meeting => say!(lang, "Design review", "Tinjauan desain"),
+        Kind::Approval => say!(lang, "An agent waits for your approval", "Agen menunggu persetujuanmu"),
+        Kind::Ask => say!(lang, "An agent asks", "Agen bertanya"),
+        Kind::Run => say!(lang, "A run ended", "Sebuah run selesai"),
+        Kind::Alert => say!(lang, "Something is broken", "Ada yang rusak"),
+        Kind::Renewal => say!(lang, "Something renews soon", "Ada yang segera diperpanjang"),
+        Kind::Focus => say!(lang, "The focus time is over", "Waktu fokus selesai"),
+        Kind::Computer => say!(lang, "The disk is almost full", "Disk hampir penuh"),
+        Kind::App => say!(lang, "An update is ready", "Pembaruan siap"),
+    };
+    let mut keys = vec![];
+    if meeting {
+        keys.push(Key::new(say!(lang, "Join", "Gabung"), Look::Main, Press::Nothing));
+        keys.push(Key::new(say!(lang, "Snooze 5 min", "Tunda 5 mnt"), Look::Plain, Press::Nothing));
+    }
+    keys.push(Key::new(say!(lang, "Dismiss", "Tutup"), Look::Plain, Press::Nothing));
     let body = say!(lang, "This is a test", "Ini percobaan");
-    let plain = say!(lang, "A meeting starts soon", "Rapat segera mulai");
-    Note { title, body, keys, at: Some(at + 600), until: Some(at + 20), ..Note::new(Kind::Meeting, format!("test:{at}"), plain, Press::Nothing) }
+    let until = meeting.then_some(at + 20);
+    Note { title: title.clone(), body, keys, at: meeting.then_some(at + 600), until, ..Note::new(kind, format!("test:{at}:{kind:?}"), title, Press::Nothing) }
 }
 
 #[cfg(test)]
@@ -280,11 +401,11 @@ mod tests {
         let n = told(&at(start - 300, 5)).unwrap();
         let labels = |n: &Note| n.keys.iter().map(|k| k.label.clone()).collect::<Vec<_>>().join(",");
         // 1720 seconds after 1970 began.
-        assert_eq!((n.body.as_str(), labels(&n).as_str(), n.until), ("00:28 – 00:58, Google Meet", "Join,Snooze 4 min,Dismiss", Some(start + 300)));
+        assert_eq!((n.body.as_str(), labels(&n).as_str(), n.until), ("00:28 – 00:58, Google Meet", "Join,Snooze 4 min,Dismiss", Some(start + 1800)));
         assert_eq!(labels(&told(&at(start - 600, 10)).unwrap()), "Join,Snooze 5 min,Dismiss");
         // Too close to put off. It stays a little after the start.
         assert_eq!(labels(&told(&at(start - 30, 5)).unwrap()), "Join,Dismiss");
-        assert!(told(&at(start + 299, 5)).is_some() && told(&at(start + 300, 5)).is_none());
+        assert!(told(&at(start + 1799, 5)).is_some() && told(&at(start + 1800, 5)).is_none());
         let id = s.today.as_ref().unwrap().events[0].id();
         let snoozed = std::collections::HashMap::from([(id, start - 200)]);
         assert!(told(&modules::Now { snoozed: &snoozed, ..at(start - 201, 5) }).is_none());

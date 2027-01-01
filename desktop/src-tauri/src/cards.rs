@@ -37,7 +37,9 @@ fn rank(k: Kind) -> u8 {
 fn stay(n: &Note) -> Option<u32> {
     match n.kind {
         _ if n.until.is_some() => None,
-        Kind::Ask | Kind::Alert => Some(12),
+        // The agent goes on waiting, so the card does too.
+        Kind::Ask => None,
+        Kind::Alert => Some(12),
         _ => Some(8),
     }
 }
@@ -102,17 +104,25 @@ pub fn sync(app: &AppHandle) {
 
 /// A button of a card, or the card itself. It leaves with that.
 pub fn act(app: &AppHandle, core: &Core, id: u64, key: Option<usize>) {
-    let press = {
+    let (press, dealt) = {
         let mut s = core.state();
         let Some(at) = s.cards.iter().position(|c| c.id == id) else { return };
         let n = s.cards.remove(at).note;
+        crate::inbox::read(&mut s.inbox, Some(&n.id));
+        // A snooze is for this computer only.
+        let snooze = key.and_then(|i| n.keys.get(i)).is_some_and(|k| matches!(k.press, Press::SnoozeMeeting { .. }));
+        let dealt = (!snooze).then(|| n.id.clone());
         // The names may have been hidden a moment ago, and with them the buttons.
         let n = modules::dress(&s.settings, s.hidden, n);
-        match key {
+        let press = match key {
             Some(i) => n.keys.get(i).map_or(n.open, |k| k.press.clone()),
             None => n.open,
-        }
+        };
+        (press, dealt)
     };
+    if let Some(id) = dealt {
+        core.ack(&id);
+    }
     if press != Press::Nothing {
         press::act(app, press);
     }
@@ -129,7 +139,7 @@ pub fn gone(app: &AppHandle, core: &Core, id: u64) {
 pub fn test(app: &AppHandle, core: &Core) {
     let note = {
         let s = core.state();
-        modules::dress(&s.settings, s.hidden, crate::notes::sample(s.settings.lang, clock()))
+        modules::dress(&s.settings, s.hidden, crate::notes::sample(s.settings.lang, Kind::Meeting, clock()))
     };
     add(core, note);
     sync(app);

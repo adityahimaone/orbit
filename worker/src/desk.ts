@@ -72,13 +72,38 @@ async function agentsPart(reg: Registry, machine: string) {
   }
 }
 
+/** Somebody who worked here this long ago still counts as here. */
+const HERE = 600
+/** How often it is written down that somebody works at a computer. */
+const NOTED = 120
+/** A notice that was dealt with is told to the others for this long. */
+const ACKS = 2 * DAY
+
+/**
+ * Whether this computer should make itself heard: unless somebody worked at another one later.
+ * Only a computer that says whether it is in use takes part.
+ */
+async function rings(reg: Registry, machine: string, active: unknown) {
+  if (typeof active !== 'boolean') return true
+  const now = reg.now()
+  if (active) await reg.db.prepare('UPDATE machines SET active_at = ? WHERE id = ? AND active_at <= ?').bind(now, machine, now - NOTED).run()
+  const other = await reg.db.prepare("SELECT id, active_at FROM machines WHERE enabled = 1 AND desk <> '' AND active_at > ? ORDER BY active_at DESC, id LIMIT 1").bind(now - HERE).first<{ id: string; active_at: number }>()
+  return !other || other.id === machine || (active && other.active_at < now - NOTED)
+}
+
+/** Changes when another computer dealt with something or a message waits. Not part of `rev`, so no open page reads again for it. */
+const mark = async (reg: Registry) => (await reg.db.prepare('SELECT MAX((SELECT COALESCE(MAX(at), 0) FROM desk_acks), (SELECT COALESCE(MAX(at), 0) FROM desk_messages)) AS n').first<{ n: number }>())!.n
+
 async function state(reg: Registry, machine: string, access: string, a: Args) {
   const now = reg.now(), rev = await reg.rev()
-  if (a.rev === rev && typeof a.at === 'number' && now - a.at < REREAD) return { same: true, now }
+  const ring = await rings(reg, machine, a.active), seen = await mark(reg)
+  if (a.rev === rev && (a.mark ?? 0) === seen && typeof a.at === 'number' && now - a.at < REREAD) return { same: true, now, ...(typeof a.active === 'boolean' ? { rings: ring } : {}) }
   const lang: Lang = a.lang === 'id' ? 'id' : 'en'
   const off = await reg.disabled()
   return {
-    now, rev, access, origin: reg.env.ORBIT_ORIGIN,
+    now, rev, access, origin: reg.env.ORBIT_ORIGIN, rings: ring, mark: seen,
+    acks: (await reg.db.prepare('SELECT id FROM desk_acks WHERE at > ? ORDER BY at DESC LIMIT 100').bind(now - ACKS).all<{ id: string }>()).results.map((r) => r.id),
+    messages: (await reg.db.prepare("SELECT id, title, body FROM desk_messages WHERE at > ? AND machine IN ('', ?) ORDER BY id DESC LIMIT 5").bind(now - DAY, machine).all()).results,
     today: off.has('today') ? null : await glance(reg, lang),
     hub: await hubPart(reg, off, lang),
     approvals: await pending(reg),
@@ -172,6 +197,16 @@ export async function desk(reg: Registry, machine: string, m: Record<string, unk
     const args = (m.args && typeof m.args === 'object' ? m.args : {}) as Args
     if (m.op === 'state') return { ok: true, result: await state(reg, machine, row.desk, args) }
     if (m.op === 'usage') return { ok: true, result: await usagePart(reg) }
+    // Closing a notice is not a change in Orbit: no audit entry, and no page has to read again.
+    if (m.op === 'ack') {
+      if (row.desk !== 'write' && row.desk !== 'words') throw new HttpError(403, 'desk_read_only')
+      const id = text(args.id, 300)
+      await reg.db.batch([
+        reg.db.prepare('DELETE FROM desk_acks WHERE at < ?').bind(reg.now() - ACKS),
+        reg.db.prepare('INSERT INTO desk_acks (id, at) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET at = excluded.at').bind(id, reg.now()),
+      ])
+      return { ok: true, result: {} }
+    }
     const w = Object.hasOwn(writes, String(m.op)) ? writes[String(m.op)] : undefined
     if (!w) throw invalid()
     if (row.desk !== 'write' && row.desk !== 'words') throw new HttpError(403, 'desk_read_only')

@@ -147,6 +147,7 @@ export default {
       },
       devices: {
         terminal: { label: 'Buka terminal', note: 'Shell di komputermu. Passkey atau PIN, setiap kali.' },
+        clipboard: { label: 'Cari di clipboard', note: 'Membaca yang pernah disalin di salah satu komputermu.' },
         power: { label: 'Atur daya komputer', note: 'Nyalakan, matikan, atau putus colokan.' },
       },
       link: {
@@ -175,6 +176,7 @@ export default {
         approve: { label: 'Setujui panggilan berbahaya', note: 'Mengizinkan agen memakai tool bertanda berbahaya.' },
         agents: { label: 'Tambah agen', note: 'Agen baru yang bisa menjangkau Orbit.' },
         tokens: { label: 'Buat token agen', note: 'Token ini memberi akses sebagai agen tersebut.' },
+        agent_trust: { label: 'Percayai agen', note: 'Satu agen boleh menjalankan semua tool tanpa bertanya.' },
         agent_browser: { label: 'Atur akses browser agen', note: 'Situs dan profil yang bisa dijangkau agen.' },
         rules: { label: 'Ubah aturan tool', note: 'Aturan menentukan panggilan yang jalan tanpa bertanya.' },
         sign_in: { label: 'Masuk ke server MCP', note: 'Menghubungkan akunmu ke server MCP.' },

@@ -1,7 +1,13 @@
 //! Three windows, made when they are needed and destroyed when they are not, because each one
 //! costs the memory of a web page.
-use crate::core::{Core, clock};
-use std::sync::{Arc, Mutex};
+use crate::{
+    core::{Core, clock},
+    latency::Latency,
+};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Rect, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 
 const POPOVER: f64 = 384.0;
@@ -10,8 +16,10 @@ const GAP: f64 = 8.0;
 /// A card is 344 wide and has room for its shadow around it.
 const CARDS: f64 = 376.0;
 const CARDS_TALLEST: f64 = 640.0;
-/// A hidden popover opens at once again within this time.
+/// Without the window kept ready, a hidden popover opens at once again within this time.
 const KEEP: i64 = 60;
+/// A new popover is shown when its page has something to show, and after this without it.
+const PATIENCE: std::time::Duration = std::time::Duration::from_millis(900);
 
 #[derive(Default)]
 pub struct Places {
@@ -19,6 +27,11 @@ pub struct Places {
     icon: Mutex<Option<Rect>>,
     hidden_at: Mutex<Option<(i64, std::time::Instant)>>,
     pub from: Mutex<From>,
+    /// The page of the popover has drawn once.
+    ready: AtomicBool,
+    /// A click waits for that. The number tells one wait from the next.
+    waits: AtomicU64,
+    waiting: AtomicBool,
 }
 
 /// Where the icon is, seen from the window of the cards: its middle and its width.
@@ -79,42 +92,118 @@ pub fn toggle(app: &AppHandle, icon: Rect) {
     *p.icon.lock().unwrap() = Some(icon);
     // The same click took the focus from the popover, which hid it.
     let just = p.hidden_at.lock().unwrap().is_some_and(|(_, t)| t.elapsed().as_millis() < 250);
-    if !just {
-        // Every opening starts on the owner's first tab. A second click only closes it.
-        if app.get_webview_window("popover").is_some_and(|w| w.is_visible().unwrap_or(false)) {
-            if let Some(w) = app.get_webview_window("popover") {
-                let _ = w.hide();
-            }
-            app.state::<Arc<Core>>().state().looking = false;
-            return;
-        }
-        let first = app.state::<Arc<Core>>().state().settings.tabs.first().map(|t| t.id());
+    // Nor does a second click take back the first, while nothing is there yet.
+    if just || p.waiting.load(Ordering::SeqCst) {
+        return;
+    }
+    // A second click closes it, once its page is there.
+    if p.ready.load(Ordering::SeqCst)
+        && let Some(w) = app.get_webview_window("popover")
+        && w.is_visible().unwrap_or(false)
+    {
+        return hide(app, &w.as_ref().window());
+    }
+    // Every opening starts on the owner's first tab.
+    let first = app.state::<Arc<Core>>().state().settings.tabs.first().map(|t| t.id());
+    // Windows can not make a window while it hands out the click: https://github.com/tauri-apps/wry/issues/583
+    if cfg!(windows) && app.get_webview_window("popover").is_none() {
+        let app = app.clone();
+        std::thread::spawn(move || popover(&app, first));
+    } else {
         popover(app, first);
     }
 }
 
+fn hide(app: &AppHandle, w: &Window) {
+    let _ = w.hide();
+    app.state::<Arc<Core>>().state().looking = false;
+    let _ = app.emit_to("popover", "shown", false);
+}
+
+/// The popover, made and not shown.
+fn make(app: &AppHandle, tab: Option<&str>) -> Option<WebviewWindow> {
+    app.state::<Places>().ready.store(false, Ordering::SeqCst);
+    build(app, "popover", &format!("popover&tab={}", tab.unwrap_or("today")), (POPOVER, 480.0)).and_then(shadowed).ok()
+}
+
+/// Makes it ahead of the first click, so that the click only has to show it.
+pub fn warm(app: &AppHandle) {
+    if app.state::<Arc<Core>>().state().settings.keep_ready && app.get_webview_window("popover").is_none() {
+        let app = app.clone();
+        std::thread::spawn(move || drop(make(&app, None)));
+    }
+}
+
 pub fn popover(app: &AppHandle, tab: Option<&str>) {
-    let w = match app.get_webview_window("popover") {
-        Some(w) => w,
-        None => match build(app, "popover", &format!("popover&tab={}", tab.unwrap_or("today")), (POPOVER, 480.0)).and_then(shadowed) {
-            Ok(w) => w,
-            Err(_) => return,
-        },
-    };
+    let there = app.get_webview_window("popover");
+    app.state::<Latency>().click(there.is_none());
+    let Some(w) = there.or_else(|| make(app, tab)) else { return };
     if let Some(t) = tab {
         let _ = w.emit("tab", t);
     }
-    *app.state::<Places>().hidden_at.lock().unwrap() = None;
+    let p = app.state::<Places>();
+    *p.hidden_at.lock().unwrap() = None;
+    if p.ready.load(Ordering::SeqCst) {
+        return open(app, &w);
+    }
+    // An empty, see-through window would look like a click that did nothing.
+    p.waiting.store(true, Ordering::SeqCst);
+    let mine = p.waits.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(PATIENCE);
+        let p = app.state::<Places>();
+        if p.waits.load(Ordering::SeqCst) == mine
+            && p.waiting.swap(false, Ordering::SeqCst)
+            && let Some(w) = app.get_webview_window("popover")
+        {
+            app.state::<Latency>().shown(true);
+            open(&app, &w);
+        }
+    });
+}
+
+/// The page of the popover has drawn something. Says whether it is on screen.
+pub fn painted(app: &AppHandle) -> bool {
+    let p = app.state::<Places>();
+    p.ready.store(true, Ordering::SeqCst);
+    let Some(w) = app.get_webview_window("popover") else { return false };
+    if p.waiting.swap(false, Ordering::SeqCst) {
+        app.state::<Latency>().shown(false);
+        open(app, &w);
+        return true;
+    }
+    let seen = w.is_visible().unwrap_or(false);
+    if seen {
+        app.state::<Latency>().shown(false);
+    }
+    seen
+}
+
+fn open(app: &AppHandle, w: &WebviewWindow) {
     let core = app.state::<Arc<Core>>();
     core.state().looking = true;
     cards(app, false, true);
-    place(app, &w);
-    front(&w);
+    place(app, w);
+    front(w);
+    let _ = app.emit_to("popover", "shown", true);
     core.kick();
+    // A Mac does not always bring an app without a dock icon to the front on the first try.
+    let w = w.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if w.is_visible().unwrap_or(false) && !w.is_focused().unwrap_or(true) {
+            let _ = w.set_focus();
+        }
+    });
 }
 
 /// Under the icon on a Mac, above it on Windows, and always on the screen.
 fn place(app: &AppHandle, w: &WebviewWindow) {
+    place_once(app, w, false);
+}
+
+fn place_once(app: &AppHandle, w: &WebviewWindow, again: bool) {
     let Some(icon) = *app.state::<Places>().icon.lock().unwrap() else {
         let _ = w.center();
         return;
@@ -126,6 +215,10 @@ fn place(app: &AppHandle, w: &WebviewWindow) {
     let (left, top, width, height) = (f64::from(screen.position().x), f64::from(screen.position().y), f64::from(screen.size().width), f64::from(screen.size().height));
     let spot = spot((at.x, at.y, size.width, size.height), (f64::from(own.width), f64::from(own.height)), (left, top, width, height), GAP * scale);
     let _ = w.set_position(PhysicalPosition::new(spot.0, spot.1));
+    // On a screen with another scaling it has another size now, so it is placed once more.
+    if !again && w.scale_factor().is_ok_and(|s| (s - scale).abs() > f64::EPSILON) {
+        place_once(app, w, true);
+    }
 }
 
 fn spot(icon: (f64, f64, f64, f64), own: (f64, f64), screen: (f64, f64, f64, f64), gap: f64) -> (f64, f64) {
@@ -326,9 +419,12 @@ pub fn event(w: &Window, e: &WindowEvent) {
             if app.state::<crate::commands::Asking>().0.load(std::sync::atomic::Ordering::Relaxed) {
                 return;
             }
-            let _ = w.hide();
+            // Not a window that only waits for its page.
+            if !w.is_visible().unwrap_or(false) {
+                return;
+            }
+            hide(app, w);
             *app.state::<Places>().hidden_at.lock().unwrap() = Some((clock(), std::time::Instant::now()));
-            app.state::<Arc<Core>>().state().looking = false;
         }
         // Nothing is lost when it goes: it opens again at once.
         ("command", WindowEvent::Focused(false)) => {
@@ -344,6 +440,9 @@ pub fn event(w: &Window, e: &WindowEvent) {
 
 /// Destroys a popover that nobody opened again.
 pub fn tidy(app: &AppHandle) {
+    if app.state::<Arc<Core>>().state().settings.keep_ready {
+        return warm(app);
+    }
     let p = app.state::<Places>();
     let mut at = p.hidden_at.lock().unwrap();
     if at.is_some_and(|(t, _)| clock() - t >= KEEP) {

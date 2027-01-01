@@ -24,6 +24,8 @@ export default function AgentForm({ agent: a, data, onClose }: { agent: HubAgent
   const [expires, setExpires] = useState(day(a.expires_at))
   const [enabled, setEnabled] = useState(a.enabled)
   const [removing, setRemoving] = useState(false)
+  const [trusting, setTrusting] = useState(false)
+  const [asks, setAsks] = useState(a.confirm_destructive)
   const patterns = only.split(/\s+/).filter(Boolean)
   const bad = patterns.find((p) => !PATTERN.test(p))
   const reach = data.tools.filter((x) => servers.has(x.connection) && ['allow', 'ask'].includes(x.verdict) && (!patterns.length || patterns.some((p) => matches(p, `${x.connection}/${x.name}`)))).length
@@ -34,6 +36,7 @@ export default function AgentForm({ agent: a, data, onClose }: { agent: HubAgent
     if (await send(base, 'PUT', input)) onClose()
   }
   if (removing) return <Confirm title={t('agents.removeTitle', { name: a.name })} text={t('agents.removeText')} action={t('common.delete')} onClose={() => setRemoving(false)} onYes={async () => { if (await send(base, 'DELETE', undefined, t('agents.removed'))) onClose() }} />
+  if (trusting) return <Confirm title={t('agents.trustTitle', { name: a.name })} text={t('agents.trustNote')} action={t('agents.trustGive')} onClose={() => setTrusting(false)} onYes={async () => { if (await send(`${base}/trust`, 'POST', { confirm_destructive: asks }, t('agents.trusted'))) onClose() }} />
   return (
     <Modal title={t('tools.editTitle', { name: a.name })} onClose={onClose} className="wideform">
       <form onSubmit={submit}>
@@ -53,6 +56,14 @@ export default function AgentForm({ agent: a, data, onClose }: { agent: HubAgent
           <Picker label={t('agents.caution')} value={cautious ? 'on' : 'off'} onChange={(v) => setCautious(v === 'on')} options={[['on', t('agents.cautions.on')], ['off', t('agents.cautions.off')]]} />
           <Picker label={t('agents.access')} value={enabled ? 'on' : 'off'} onChange={(v) => setEnabled(v === 'on')} options={[['on', t('tools.on')], ['off', t('tools.off')]]} />
           <p className="m wide">{t('agents.cautionNote')}</p>
+          <Picker label={t('agents.trustAsk')} value={asks ? 'on' : 'off'} onChange={(v) => setAsks(v === 'on')} options={[['off', t('agents.trustAsks.off')], ['on', t('agents.trustAsks.on')]]} />
+          <div className="field" role="group" aria-label={t('agents.trust')}>
+            <span>{t('agents.trust')}</span>
+            {a.trusted
+              ? <Button type="button" className="btn danger" onClick={async () => { if (await send(`${base}/trust`, 'DELETE', undefined, t('agents.untrusted'))) onClose() }}>{t('agents.trustTake')}</Button>
+              : <Button type="button" className="btn" onClick={() => setTrusting(true)}>{t('agents.trustGive')}</Button>}
+          </div>
+          <p className="m wide">{t('agents.trustNote')}</p>
         </div>
         <div className="row end">
           <Button type="button" className="btn danger" onClick={() => setRemoving(true)}>{t('common.delete')}</Button>

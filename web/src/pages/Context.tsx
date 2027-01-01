@@ -14,6 +14,7 @@ import { NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 import { toast } from '../ui/toaster'
 import Memory from './context/Memory'
+import { isStale } from '../vaultMap'
 import Sync from './context/Sync'
 import Vault from './context/Vault'
 
@@ -119,7 +120,7 @@ function Health() {
   const status = q.data?.status
   if (!q.data?.available || !status) return null
   const devices = status.devices.filter((d) => d.role !== 'hub')
-  const bad = devices.filter((d) => d.state === 'behind' || d.state === 'conflict' || d.state === 'never').length
+  const bad = devices.filter((d) => d.state === 'behind' || d.state === 'conflict' || d.state === 'never' || isStale(d, Date.now())).length
   return (
     <p className="note">
       <Status s={q.data.sources[0]?.state === 'stale' ? 'unknown' : bad || status.conflicts ? 'warn' : 'ok'} label={t('context.health', { devices: devices.length, bad, conflicts: status.conflicts })} />

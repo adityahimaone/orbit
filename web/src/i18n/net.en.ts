@@ -1,6 +1,9 @@
 // Words for specs and the connection chart. They load with the Devices page, see netWords in index.ts.
 export default {
   net: {
+    clips: {
+      put: 'Now on the clipboard of {{name}}.', there: 'Put on {{name}}', pin: 'Pin', unpin: 'Unpin', pinned: 'Pinned.', unpinned: 'Unpinned.', isPinned: 'pinned', note2: 'Save as note', noted: 'Saved to Clips in your notes.', title: 'Clipboard', note: 'Asked live from GlazeClip on that computer. Orbit stores nothing.', computer: 'Computer', offline: '{{name}} (offline)', search: 'Search what you copied', find: 'Search', searched: 'Asked the computer.', none: 'Nothing found. Anything that looks like a password or key stays on the computer.', old: 'This computer runs an older Orbit Link. Update it to search its clipboard.', cut: 'cut short', kind: { image: 'Picture', file: 'File', text: 'Text', link: 'Link', code: 'Code', color: 'Colour' },
+    },
     title: 'Connection', note: 'Ping from your VPS to this device, not from this browser.', range: 'Range',
     ranges: { h1: '1 h', h6: '6 h', h48: '48 h', d90: '90 days' },
     now: 'Now', median: 'Median', p95: '95th percentile', loss: 'Lost', via: 'Path',

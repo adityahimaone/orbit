@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { send } from '../actions'
-import { age, type Mark } from '../format'
+import { age, type Mark, dateTime } from '../format'
 import { t, tx } from '../i18n'
 import type { CalendarAccount } from '../today'
 import { Button } from '../ui/button'
@@ -10,6 +10,7 @@ import { NavLink } from '../ui/link'
 import { Picker } from '../ui/picker'
 import { Tip } from '../ui/tooltip'
 import type { Go } from './Hours'
+import { reason } from '../api'
 
 const URL = '/api/m/today'
 const COLORS = [0, 1, 2, 3, 4, 5] as const
@@ -34,7 +35,8 @@ export function AccountFilterBar({
         {accounts.map((a) => {
           const on = !hidden.has(a.id)
           const issue = a.missing || a.state !== 'live'
-          return (
+          const why = a.error ? reason(a.error) : ''
+          const pill = (
             <Button
               key={a.id}
               type="button"
@@ -46,8 +48,10 @@ export function AccountFilterBar({
               <i className="calswatch" aria-hidden="true" />
               <span>{a.name}</span>
               {issue && <Dot s={statusMark(a)} />}
+              {issue && <span className="m">{a.state === 'stale' && !a.error ? t('today.cal.behind') : t('today.cal.failing')}</span>}
             </Button>
           )
+          return issue ? <Tip key={a.id} text={a.ok_at ? t('today.cal.lastRead', { time: dateTime(new Date(a.ok_at * 1000).toISOString()), why }) : t('today.cal.neverRead', { why })}>{pill}</Tip> : pill
         })}
         {layers && (
           <>

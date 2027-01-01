@@ -1,6 +1,7 @@
 // Tailnet devices. The data is PUSHED by the agent on the VPS (see src/agent.ts); the
 // Worker never connects to the VPS or the tailnet. Two sources stay separate so one can
 // fail without hiding the other.
+import { clipReads, clipWrites } from '../clips.ts'
 import { list } from '../env.ts'
 import { type Battery, type Care, type Gpu, measured } from '../metrics.ts'
 import { netView, type Spec } from '../net.ts'
@@ -199,6 +200,7 @@ async function topologyPiece(reg: Registry): Promise<Piece> {
 const writes: Write[] = [
   ...powerWrites,
   ...terminalWrites,
+  ...clipWrites,
   { method: 'PUT', path: /^places\/([^/]+)$/, run: async (reg, [raw], req) => {
     const name = decodeURIComponent(raw).toLowerCase()
     const { lat, lon } = await body(req)
@@ -218,7 +220,7 @@ export const devices: Module = {
   id: 'devices',
   sources: () => sources,
   read: view,
-  reads: [{ path: /^net\/([^/]+)$/, run: (reg, [name], query) => netView(reg, decodeURIComponent(name).toLowerCase(), query.get('range') ?? '1h') }, ...powerReads],
+  reads: [{ path: /^net\/([^/]+)$/, run: (reg, [name], query) => netView(reg, decodeURIComponent(name).toLowerCase(), query.get('range') ?? '1h') }, ...powerReads, ...clipReads],
   writes,
   attention,
   settled,

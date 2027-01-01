@@ -5,22 +5,23 @@ import { AppsPage, CleanPage, FansPage, FilesPage, MacPage, Sub, ToolsPage } fro
 import { c, onWindows } from './careWords'
 import { diff, neverSetUp, newerLink, wantsSetUp } from './logic'
 import { useNow } from './Popover'
-import type { About, Near, PopTab, SetUp, Settings, View, Waiting } from './types'
+import type { About, Near, PopTab, SetUp, Settings, Timing, View, Waiting } from './types'
 import { Button, Chip, Choice, Dot, Icon, IconButton, type IconName, Kbd, Line, Menu, Notice, Skeleton, Sure, Switch, Trouble } from './ui'
 import { problem, since, span, w, whyDown } from './words'
 
 import { BarPage } from './Bar'
 import { DevPage } from './Dev'
 import { NotifyPage } from './Notify'
+import { ClipboardPage } from './Clipboard'
 import { RulesPage } from './Rules'
 
-const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'bar', 'notify', 'modules', 'touchbar', 'general'] as const
+const PAGES = ['setup', 'computer', 'changes', 'mac', 'clean', 'files', 'apps', 'tools', 'fans', 'dev', 'rules', 'clipboard', 'bar', 'notify', 'modules', 'touchbar', 'general'] as const
 /** Pages that only a Mac has: Windows has no way to the fan, and no room for text in its tray. */
 const MAC: readonly string[] = ['fans', 'bar']
 /** Pages about the computer itself, named by the words of those pages. */
 const CARE: readonly string[] = ['mac', 'clean', 'files', 'apps', 'tools', 'fans']
 type Page = (typeof PAGES)[number]
-const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'flag', bar: 'size', notify: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
+const ICON: Record<Page, IconName> = { mac: 'pulse', clean: 'shield', files: 'board', apps: 'plug', tools: 'code', fans: 'sync', dev: 'code', rules: 'flag', clipboard: 'board', bar: 'size', notify: 'bell', setup: 'key', computer: 'dev', changes: 'code', modules: 'plug', touchbar: 'side', general: 'set' }
 const asPage = (s: string | null): Page => (PAGES.includes(s as Page) ? (s as Page) : 'computer')
 
 export type Shared = { view: View; about: About | null; reread: () => void }
@@ -33,8 +34,8 @@ export function Main({ view }: { view: View }) {
   const shared = { view, about, reread }
   // Once the computer is set up, the page is only listed while it is open.
   const pages = PAGES.filter((p) => (p !== 'touchbar' || about?.os === 'macos') && (!MAC.includes(p) || about?.os === 'macos') && (p !== 'setup' || page === 'setup' || (about && !about.installed)))
-  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, bar: onMac(BarPage), notify: NotifyPage, modules: Modules, touchbar: Touch, general: General }[page]
-  const label = (p: Page) => (p === 'bar' ? t.bar : p === 'notify' ? t.notes : CARE.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
+  const Body = { setup: SetUpPage, computer: Computer, changes: Changes, mac: onMac(MacPage), clean: onMac(CleanPage), files: onMac(FilesPage), apps: onMac(AppsPage), tools: onMac(ToolsPage), fans: onMac(FansPage), dev: DevPage, rules: RulesPage, clipboard: ClipboardPage, bar: onMac(BarPage), notify: NotifyPage, modules: Modules, touchbar: Touch, general: General }[page]
+  const label = (p: Page) => (p === 'clipboard' ? t.clips.title : p === 'bar' ? t.bar : p === 'notify' ? t.notes : CARE.includes(p) ? c()[p as 'mac'] : p === 'dev' ? t.developer : t[p as 'computer'])
   return (
     <div className="main">
       <nav aria-label={t.settings}>
@@ -340,6 +341,16 @@ function Tabs({ tabs, mac, save }: { tabs: PopTab[]; mac: boolean; save: (tabs: 
   )
 }
 
+/** How long the dropdown took to open on this computer. */
+function Timings() {
+  const t = w()
+  const [x, set] = useState<{ cold: Timing; warm: Timing } | null>(null)
+  useEffect(() => { call<{ cold: Timing; warm: Timing }>('latency_stats').then(set, () => {}) }, [])
+  if (!x) return null
+  const line = (v: Timing) => (v.p50 === null || v.p95 === null ? t.openNone : t.openTimes(v.p50, v.p95, v.n, v.late))
+  return <Setting label={t.opening} note={<>{t.openWarm}: {line(x.warm)}<br />{t.openCold}: {line(x.cold)}</>} />
+}
+
 function General(p: Shared) {
   const t = w(), { s, save, error } = useSettings(p), a = p.about, mac = a?.os === 'macos'
   const auto = useDoing()
@@ -363,6 +374,8 @@ function General(p: Shared) {
         {program(t.terminalPick, a?.terminals, s.terminal, 'terminal')}
         <Tabs tabs={s.tabs} mac={mac || a?.os === 'windows'} save={(tabs) => save({ tabs })} />
         {Object.entries(c().tiles).filter(([id]) => mac || id !== 'fan').map(([id, name]) => <Setting key={id} label={name} note={c().widgets}><Switch label={name} on={!s.hidden_tiles.includes(id)} onChange={(on) => save({ hidden_tiles: on ? s.hidden_tiles.filter((x) => x !== id) : [...s.hidden_tiles, id] })} /></Setting>)}
+        <Setting label={t.keepReady} note={t.keepReadyNote}><Switch label={t.keepReady} on={s.keep_ready} onChange={(keep_ready) => save({ keep_ready })} /></Setting>
+        <Timings />
         <Setting label={t.autostart} note={t.autostartNote}><Switch label={t.autostart} on={!!a?.autostart} onChange={async (on) => { await auto.run('auto', () => call('autostart', { on })); p.reread() }} /></Setting>
         <Sub>{t.privacy}</Sub>
         <Setting label={t.askBack[os]} note={t.askBackNote}><Switch label={t.askBack[os]} on={asks} onChange={(on) => save({ hide_after: on ? 300 : 0 })} /></Setting>

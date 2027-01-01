@@ -6,11 +6,11 @@
 /** The part before the dot is the feature the action is shown under. */
 export const LOCKS = [
   'core.settings', 'core.emergency', 'core.push',
-  'devices.terminal', 'devices.power',
+  'devices.terminal', 'devices.power', 'devices.clipboard',
   'link.add', 'link.on', 'link.desk', 'link.config',
   'kanban.run', 'kanban.allow', 'kanban.approve', 'kanban.push', 'kanban.ship', 'kanban.discard', 'kanban.limits', 'kanban.instructions', 'kanban.board_delete',
   't3.projects', 't3.send',
-  'tools.approve', 'tools.agents', 'tools.tokens', 'tools.agent_browser', 'tools.rules', 'tools.sign_in', 'tools.clients', 'tools.outside', 'tools.studio',
+  'tools.approve', 'tools.agents', 'tools.tokens', 'tools.agent_browser', 'tools.agent_trust', 'tools.rules', 'tools.sign_in', 'tools.clients', 'tools.outside', 'tools.studio',
   'browser.watches', 'browser.flow_run', 'browser.flow_delete', 'browser.profiles', 'browser.live',
   'context.memory', 'context.source', 'context.proposals',
   'databases.add', 'databases.backup_delete',

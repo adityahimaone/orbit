@@ -5,18 +5,18 @@ import { tripped } from './agent.ts'
 import { matches } from '../../web/src/pattern.ts'
 import { approvalPath, ask, look, take, wait } from './approvals.ts'
 import { record } from './audit.ts'
-import { SELF } from './builtin.ts'
+import { isAdmin, SELF } from './builtin.ts'
 import { readOthers } from './careful.ts'
 import { type Definition, MODERN } from './mcp.ts'
 import { contextSource } from './modules/context.ts'
-import { callLog, type Content, runTool, type ToolRow, verdict } from './modules/tools.ts'
+import { callLog, type Content, forbidden, runTool, type ToolRow, verdict } from './modules/tools.ts'
 import type { Registry } from './registry.ts'
-import { type Rule, ruleQuery } from './rules.ts'
+import { type Rule, ruleQuery, strictest } from './rules.ts'
 import { listSkills, readSkill } from './skills.ts'
 import { signature } from './signature.ts'
 import { body, HttpError, sha256 } from './util.ts'
 
-type Agent = { id: string; name: string; connections: string; only_tools: string; direct: number; only: string[]; rules: Rule[]; cautious: number; outside_until: number; careful: boolean; vault: string; notes: string[]; enabled: number; expires_at: number | null }
+type Agent = { id: string; name: string; connections: string; only_tools: string; direct: number; only: string[]; rules: Rule[]; cautious: number; outside_until: number; careful: boolean; vault: string; notes: string[]; enabled: number; expires_at: number | null; trusted: number; confirm_destructive: number }
 type Row = ToolRow & { server_name: string; url: string; outside: number }
 type Rpc = { id?: unknown; method?: unknown; params?: Record<string, unknown> }
 
@@ -78,6 +78,13 @@ async function authenticate(reg: Registry, req: Request, id: string, person: str
   agent.rules = rules.results as Rule[]
   agent.careful = !!agent.cautious && agent.outside_until > now
   agent.only = JSON.parse(agent.only_tools)
+  if (agent.trusted) {
+    // Everything that is switched on, and no narrowing or careful mode.
+    const { results } = await reg.db.prepare('SELECT id FROM connections WHERE enabled = 1').all<{ id: string }>()
+    agent.connections = JSON.stringify(results.map((c) => c.id))
+    agent.only = []
+    agent.careful = false
+  }
   if (n.results[0].n > PER_MINUTE) throw new RpcError(-32000, 'Too many requests, wait a minute', 429)
   return agent
 }
@@ -90,8 +97,21 @@ const path = (t: Row) => `${t.connection}/${t.name}`
 const reserved = (agent: Agent, t: Row) => (t.connection === agent.vault && ['write_memory', 'propose_edit'].includes(t.name))
   // Telling the owner's devices to sync is the owner's button alone.
   || (t.name === 'request_sync' && agent.notes.includes(t.connection))
+const destroys = (t: Row) => !!t.dangerous || (JSON.parse(t.definition) as Definition).annotations?.destructiveHint === true
+/**
+ * A trusted agent runs everything, also what is new, changed or dangerous. What the owner blocked
+ * and what is forbidden to every agent stays blocked.
+ */
+function trusted(agent: Agent, t: Row) {
+  if (t.gone || t.policy === 'block' || forbidden(t.name, t.url) || strictest(agent.rules, path(t))?.policy === 'block') return 'block'
+  return agent.confirm_destructive && destroys(t) ? 'ask' : 'allow'
+}
 /** Tools outside the agent's own list do not exist for it either. */
-const normal = (agent: Agent, t: Row) => (reserved(agent, t) || (agent.only.length && !agent.only.some((p) => matches(p, path(t)))) ? 'block' : verdict(t, agent.rules))
+function normal(agent: Agent, t: Row) {
+  if (reserved(agent, t) || (agent.only.length && !agent.only.some((p) => matches(p, path(t))))) return 'block'
+  if (agent.trusted) return trusted(agent, t)
+  return t.url === SELF && isAdmin(t.name) ? 'block' : verdict(t, agent.rules)
+}
 /** Text of strangers may have told the agent what to do, so for a while only reading runs by itself. */
 const slowed = (agent: Agent, t: Row) => agent.careful && normal(agent, t) === 'allow' && (JSON.parse(t.definition) as Definition).annotations?.readOnlyHint !== true
 const rule = (agent: Agent, t: Row) => (slowed(agent, t) ? 'ask' : normal(agent, t))
@@ -201,7 +221,11 @@ const logger = (reg: Registry, agent: Agent, t: Row | null, asked: unknown) => c
 async function execute(reg: Registry, agent: Agent, t: Row, args: Record<string, unknown>, approval?: string): Promise<Content> {
   const definition = JSON.parse(t.definition) as Definition
   // Anything that does not claim to only read may change something, so it goes in the audit chain. No entry, no call.
-  if (approval || definition.annotations?.readOnlyHint !== true) await record(reg.db, reg.now(), `agent:${agent.id}`, 'tools.call', `${t.connection}/${t.name}${approval ? ` #${approval}` : ''}`)
+  // For a trusted agent every call goes there, with the names of the arguments and never their values.
+  if (approval || agent.trusted || definition.annotations?.readOnlyHint !== true) {
+    const named = agent.trusted && Object.keys(args).length ? ` (${Object.keys(args).slice(0, 20).join(', ').slice(0, 300)})` : ''
+    await record(reg.db, reg.now(), `agent:${agent.id}`, 'tools.call', `${t.connection}/${t.name}${named}${approval ? ` #${approval}` : ''}`)
+  }
   // Before the call, so that a second call at the same moment is already careful.
   if (agent.cautious && t.outside) await readOthers(reg, agent.id)
   const r = await runTool(reg, agent.id, t, args)
