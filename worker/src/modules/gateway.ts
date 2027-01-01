@@ -22,8 +22,22 @@ const map = <T>(v: unknown, max: number, build: (x: any) => T) => {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [str(k), build(x)]))
 }
 const steps = (l: unknown) => list(l, 20).map((s) => ({ provider: str(s?.provider), model: str(s?.model) }))
+const endpoints = (v: any) => {
+  if (v === undefined || v === null) return undefined
+  return Object.fromEntries((['chat', 'messages', 'responses'] as const).filter((f) => v[f] !== undefined).map((f) => [f, str(v[f], 300)]))
+}
+const optional = <T>(v: unknown, build: (v: unknown) => T) => (v === undefined ? undefined : build(v))
+const providerOverride = (p: any) => ({
+  disabled: p?.disabled === true,
+  // Sealed keys only: they are kept so that the next change can carry them on.
+  keys: optional(p?.keys, (l) => list(l, 50).map((k) => ({ label: str(k?.label), sealed: str(k.sealed, 4000), weight: optional(k.weight, count) }))),
+  endpoints: endpoints(p?.endpoints), auth: optional(p?.auth, (a) => str(a, 20)), session_header: optional(p?.session_header, (h) => str(h)),
+  models: optional(p?.models, (l) => list(l, 200).map((m) => ({ name: str(m?.name), price_in: optional(m.price_in, num), price_out: optional(m.price_out, num), price_cache_read: optional(m.price_cache_read, num), price_cache_write: optional(m.price_cache_write, num) }))),
+  may_train: optional(p?.may_train, (x) => x === true), balance: optional(p?.balance, (x) => str(x, 20)),
+})
 const overrides = (v: any): Overrides => ({
-  providers: map(v?.providers, 100, (p) => ({ disabled: p?.disabled === true })),
+  at: optional(v?.at, count),
+  providers: map(v?.providers, 100, providerOverride),
   agents: map(v?.agents, 100, (a) => ({ disabled: a?.disabled === true, daily_budget_usd: num(a?.daily_budget_usd), requests_per_minute: count(a.requests_per_minute) })),
   combos: map(v?.combos, 100, (c) => ({ strategy: str(c?.strategy, 20), steps: steps(c.steps), compact: c.compact === undefined ? undefined : c.compact === true })),
   keys: map(v?.keys, 100, (k) => ({ hash: str(k?.hash, 64), combos: k.combos === undefined ? undefined : list(k.combos, 100).map((x) => str(x)), require_no_training: k.require_no_training === true })),
@@ -38,7 +52,8 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
     snapshot: {
       version: str(v.version, 40),
       providers: list(v.providers, 100).map((p) => ({ name: str(p?.name), formats: list(p.formats, 5).map((f) => str(f, 20)), keys: count(p.keys), may_train: p.may_train === true, disabled: p.disabled === true,
-        models: list(p.models ?? [], 200).map((m) => ({ name: str(m?.name), price_in: m.price_in === undefined ? undefined : num(m.price_in), price_out: m.price_out === undefined ? undefined : num(m.price_out) })),
+        models: list(p.models ?? [], 200).map((m) => ({ name: str(m?.name), price_in: optional(m.price_in, num), price_out: optional(m.price_out, num) })),
+        endpoints: endpoints(p.endpoints), key_labels: optional(p.key_labels, (l) => list(l, 100).map((x) => str(x))), web: p.web === true,
       })),
       recent: list(v.recent ?? [], 100).map((r) => ({
         at: count(r?.at), agent_key: str(r.agent_key), combo: str(r.combo), provider: str(r.provider), key: str(r.key), model: str(r.model), status: count(r.status),
@@ -58,6 +73,7 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
         return { provider: str(b.provider), key: str(b.key), currency: str(b.currency, 5), remaining: b.remaining }
       }),
       gateway_id: str(v.gateway_id ?? '', 64),
+      seal_key: optional(v.seal_key, (k) => str(k, 100)),
       overrides: overrides(v.overrides),
     },
     // Go sends null when nothing was used.

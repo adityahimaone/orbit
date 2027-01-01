@@ -9,7 +9,8 @@ import { Passkeys } from './passkey.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
 
-const MAX = 32 * 1024
+/** Room for a sealed key of every provider. The gateway reads up to twice this. */
+const MAX = 96 * 1024
 /** As long as the gateway accepts a signature. */
 const WAIT = 3600
 const RESULTS = ['', 'proof', 'expired', 'invalid', 'not_stored']
@@ -23,7 +24,13 @@ function check(text: string) {
   try { o = JSON.parse(text) } catch { throw bad() }
   const only = (v: unknown, keys: string[]) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every((k) => keys.includes(k))
   if (!only(o, ['at', 'providers', 'agents', 'combos', 'keys']) || !Number.isInteger(o.at)) throw bad()
-  for (const p of Object.values(o.providers ?? {})) if (!only(p, ['disabled'])) throw bad()
+  for (const p of Object.values<any>(o.providers ?? {})) {
+    if (!only(p, ['disabled', 'keys', 'endpoints', 'auth', 'session_header', 'models', 'may_train', 'balance'])) throw bad()
+    // Only the sealed form of a key is ever accepted.
+    if (p.keys !== undefined && (!Array.isArray(p.keys) || p.keys.length > 50 || p.keys.some((k: any) => !only(k, ['label', 'sealed', 'weight']) || typeof k.label !== 'string' || !/^[A-Za-z0-9_-]{100,4000}$/.test(k.sealed)))) throw bad()
+    if (p.endpoints !== undefined && (!only(p.endpoints, ['chat', 'messages', 'responses']) || Object.values(p.endpoints).some((u) => typeof u !== 'string' || !u.startsWith('https://')))) throw bad()
+    if (p.models !== undefined && (!Array.isArray(p.models) || p.models.some((m: unknown) => !only(m, ['name', 'price_in', 'price_out', 'price_cache_read', 'price_cache_write'])))) throw bad()
+  }
   for (const a of Object.values(o.agents ?? {})) if (!only(a, ['disabled', 'daily_budget_usd', 'requests_per_minute'])) throw bad()
   for (const k of Object.values<any>(o.keys ?? {})) if (!only(k, ['hash', 'combos', 'require_no_training']) || !/^[0-9a-f]{64}$/.test(k.hash)) throw bad()
   for (const c of Object.values<any>(o.combos ?? {})) {
@@ -34,7 +41,7 @@ function check(text: string) {
 
 export async function control(reg: Registry): Promise<{ keys: string[]; last: Change | null }> {
   const keys = (await passkeys(reg).keys()).map((k) => k.id)
-  const row = await reg.db.prepare('SELECT id, at, state, error FROM gateway_changes ORDER BY id DESC LIMIT 1').first<Change>()
+  const row = await reg.db.prepare("SELECT id, at, state, error, json_extract(text, '$.at') AS signed FROM gateway_changes ORDER BY id DESC LIMIT 1").first<Change>()
   if (row?.state === 'pending' && reg.now() - row.at > WAIT) return { keys, last: { ...row, state: 'refused', error: 'expired' } }
   return { keys, last: row ?? null }
 }
