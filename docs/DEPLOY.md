@@ -958,3 +958,5 @@ it shows on the Gateway page and does nothing until you sign it with a passkey. 
 ever an argument or a result; you type keys on the page. Each tool starts as "ask first" under the agent
 rules; set the `gateway_*` change tools to "allow" if signing on the page is approval enough.
 
+The same pages can be served by orbit-gateway itself (`orbit-gateway ui on`). They are built from `web/standalone/` with `pnpm build:gateway`; `scripts/ui.sh` in orbit-gateway copies the result there. After a change to the Gateway pages, run it again and open a pull request there.
+

@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import type { PageProps } from '../App'
 import { type Change, type GatewayDay, type GatewayRequest, type GatewaySnapshot, type Total, totalsBy } from '../gateway'
 import { age, date, dateTime, number } from '../format'
+import { gatewayBase } from '../gatewayBase'
 import { type Key, locale, t } from '../i18n'
 import { useLive } from '../live'
 import type { Asked } from '../gateway-requests'
@@ -227,7 +228,7 @@ function Endpoint({ data, snapshot }: Props) {
     <Card title={t('gateway.endpoint.title')} note={t('gateway.endpoint.note')}>
       <div className="pad linksetup">
         <Sources sources={[data.source]} now={data.now} />
-        <Copy label={t('gateway.endpoint.url')} text={`${location.origin}/v1`} />
+        <Copy label={t('gateway.endpoint.url')} text={`${gatewayBase()}/v1`} />
         {live && <p className="m">{t('gateway.endpoint.state', { ready: on.filter((p) => !down.has(p.name)).length, total: on.length })}</p>}
       </div>
     </Card>
@@ -247,7 +248,7 @@ function Tools() {
       <p className="m">{t('gateway.cli.note')}</p>
       {cli.map((c) => (
         <Card key={c.id} title={c.name} note={t(`gateway.cli.${c.id}`)} actions={<Brand app={c.brand} name={c.name} />}>
-          <div className="pad linksetup"><Copy label={t('gateway.edit.run')} text={c.command(location.origin)} /></div>
+          <div className="pad linksetup"><Copy label={t('gateway.edit.run')} text={c.command(gatewayBase())} /></div>
         </Card>
       ))}
     </>
