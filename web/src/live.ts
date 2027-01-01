@@ -63,8 +63,12 @@ let retry = 0
 let again = 1000
 let soon = 0
 
+/** For a server with no socket, as the gateway's own page: the check below finds changes. */
+let sockets = true
+export const withoutSocket = () => { sockets = false }
+
 function listen() {
-  if (socket || !poll || typeof WebSocket === 'undefined') return
+  if (!sockets || socket || !poll || typeof WebSocket === 'undefined') return
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`)
   socket = ws
   ws.onopen = () => { again = 1000 }

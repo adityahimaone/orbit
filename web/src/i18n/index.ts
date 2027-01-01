@@ -92,6 +92,9 @@ export const costsWords = () => words('costs')
 export const gatewayWords = () => words('gateway')
 /** The same for `bell.*`. */
 export const bellWords = () => words('bell')
+/** For a build of these pages that says some things its own way: the gateway's own page. */
+export const patchWords = (l: Lang, patch: object) => { i18n.addResourceBundle(l, 'translation', patch, true, true) }
+
 /** The same for `db.*`. */
 export const dbWords = () => words('db')
 /** The same for `mail.*`. */

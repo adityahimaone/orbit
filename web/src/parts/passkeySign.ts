@@ -2,14 +2,10 @@
 import { challengeText } from '../gateway'
 import { base64url } from '../seal'
 
+export { newKey } from './agentKey'
+
 const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
-
-/** An agent key made here, shown once, and only its hash is sent. */
-export async function newKey() {
-  const key = `ogw_${base64url(crypto.getRandomValues(new Uint8Array(32)))}`
-  return { key, hash: hex(await digest(key)) }
-}
 
 /** The challenge is made here from the settings on screen, not taken from the server. */
 export async function sign(gateway: string, keys: string[], text: string) {
