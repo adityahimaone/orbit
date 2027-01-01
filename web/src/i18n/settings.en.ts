@@ -174,6 +174,7 @@ export default {
         approve: { label: 'Approve a dangerous call', note: 'A yes to an agent for a tool marked dangerous.' },
         agents: { label: 'Add an agent', note: 'A new agent that can reach Orbit.' },
         tokens: { label: 'Make an agent token', note: 'The token gives access as that agent.' },
+        agent_trust: { label: 'Trust an agent', note: 'Lets one agent run every tool without asking.' },
         agent_browser: { label: 'Set what an agent may browse', note: 'Which sites and profiles the agent reaches.' },
         rules: { label: 'Change tool rules', note: 'Rules decide which calls run without asking you.' },
         sign_in: { label: 'Sign in to a server', note: 'Connects an account to an MCP server.' },

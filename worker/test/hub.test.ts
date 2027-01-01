@@ -348,3 +348,34 @@ describe('browser sign-in', () => {
     expect([(await as('me')).status, (await older('tools/list')).status]).toEqual([401, 200])
   })
 })
+
+describe('a trusted agent', () => {
+  const trust = (on = true, body: object = { confirm_destructive: false }) => h.call(on ? 'POST' : 'DELETE', `${M}/agents/claude-code/trust`, on ? body : undefined)
+  const tools = async () => (await run('studio/delete_board', {})).text
+
+  it('runs what others may not, writes it down, and stops when trust is taken back', async () => {
+    definitions.push({ name: 'purge_board', description: 'New and unreviewed', inputSchema: { type: 'object' } })
+    await h.call('POST', `${M}/connections/studio/sync`)
+    expect((await run('studio/purge_board', { board: 'x' })).text).toContain('needs_approval')
+    expect((await trust()).status).toBe(200)
+    expect((await run('studio/purge_board', { board: 'secret-value' })).text).toBe('done')
+    const audit = JSON.stringify((await h.db.prepare("SELECT target FROM audit WHERE action = 'tools.call'").all()).results)
+    expect(audit).toContain('studio/purge_board (board)')
+    expect(audit).not.toContain('secret-value')
+    // What the owner blocked stays blocked.
+    expect(await tools()).toContain('No such tool')
+    expect((await trust(false)).status).toBe(200)
+    expect((await run('studio/purge_board', {})).text).toContain('needs_approval')
+  })
+
+  it('alone sees the tools that run Orbit, and can not use them on itself', async () => {
+    await h.call('POST', `${M}/connections`, { name: 'Orbit', url: 'orbit://self', auth: 'none', token: '', expires_at: null, enabled: true })
+    const orbit = (await h.call('GET', `${M}/list`)).data.connections.find((c: any) => c.name === 'Orbit')
+    expect(orbit).toBeDefined()
+    expect((await run(`${orbit.id}/agents_list`, {})).text).toContain('No such tool')
+    await trust()
+    expect((await run(`${orbit.id}/agents_list`, {})).text).toContain('claude-code')
+    expect((await run(`${orbit.id}/agent_set_enabled`, { id: 'claude-code', enabled: false })).error).toBe(true)
+    expect((await older('tools/list')).status).toBe(200)
+  })
+})

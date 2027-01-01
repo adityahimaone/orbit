@@ -104,18 +104,25 @@ pub fn sync(app: &AppHandle) {
 
 /// A button of a card, or the card itself. It leaves with that.
 pub fn act(app: &AppHandle, core: &Core, id: u64, key: Option<usize>) {
-    let press = {
+    let (press, dealt) = {
         let mut s = core.state();
         let Some(at) = s.cards.iter().position(|c| c.id == id) else { return };
         let n = s.cards.remove(at).note;
         crate::inbox::read(&mut s.inbox, Some(&n.id));
+        // A snooze is for this computer only.
+        let snooze = key.and_then(|i| n.keys.get(i)).is_some_and(|k| matches!(k.press, Press::SnoozeMeeting { .. }));
+        let dealt = (!snooze).then(|| n.id.clone());
         // The names may have been hidden a moment ago, and with them the buttons.
         let n = modules::dress(&s.settings, s.hidden, n);
-        match key {
+        let press = match key {
             Some(i) => n.keys.get(i).map_or(n.open, |k| k.press.clone()),
             None => n.open,
-        }
+        };
+        (press, dealt)
     };
+    if let Some(id) = dealt {
+        core.ack(&id);
+    }
     if press != Press::Nothing {
         press::act(app, press);
     }

@@ -749,7 +749,8 @@ export async function glance(reg: Registry, lang: 'en' | 'id') {
       key: i.key, kind: i.kind, href: i.href, reasons: i.reasons, minutes: i.minutes, measured: !!i.measured, severity: i.severity, pinned: i.pinned, canDone: i.canDone, canCard: i.canCard,
       title: i.kind === 'mail' ? '' : i.title ?? attentionWords(lang, i.code!, JSON.stringify(i.params)), context: i.kind === 'mail' ? '' : i.context ?? '',
     })),
-    events: b.meetings.filter((e) => !e.allDay && !e.free).map((e) => ({ from: e.from, to: e.to, title: e.title, where: e.where ?? '', join: /^https:\/\//.test(e.join ?? '') ? e.join! : '' })),
+    // Also what begins within two hours, so that a meeting shortly after midnight is told in time.
+    events: b.cal.events.filter((e) => e.to > midnight(b.today) && e.from < Math.max(midnight(addDays(b.today, 1)), b.now + 7200) && !e.allDay && !e.free).map((e) => ({ from: e.from, to: e.to, title: e.title, where: e.where ?? '', join: /^https:\/\//.test(e.join ?? '') ? e.join! : '' })),
     boards: b.boards,
   }
 }

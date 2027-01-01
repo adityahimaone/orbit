@@ -77,6 +77,8 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
 - **The list of notifications** (the bell in the dropdown) keeps 30 days of them, encrypted with the rest of what the app keeps.
   A meeting, approval, question, alert or renewal stays unread until you open or close it, or the thing is over; a meeting that
   passed stays as missed. This also catches what the system did not show.
+- **Several computers**: only the one that was used last makes meetings, approvals and questions heard; the others keep them in
+  the list. What you close on one is closed on the others within about a minute. Without a connection a computer always rings.
 - **Testing and delivery**: the page Notifications says whether the system allows them, when one was last handed over and why the
   last one failed, and sends a test of any kind. One that the system refuses is tried again up to five times. On Windows a
   meeting, approval or question stays on the screen until it is answered.

@@ -259,6 +259,7 @@ fn inbox_open(app: AppHandle, core: Kept, id: String) -> Done {
         crate::inbox::read(&mut s.inbox, Some(&id));
         press
     };
+    core.ack(&id);
     crate::press::act(&app, press);
     core.keep();
     show(&app);
@@ -268,6 +269,8 @@ fn inbox_open(app: AppHandle, core: Kept, id: String) -> Done {
 /// One line, or all of them.
 #[tauri::command(async)]
 fn inbox_read(app: AppHandle, core: Kept, id: Option<String>) {
+    let unread: Vec<String> = core.state().inbox.iter().filter(|e| !e.read && id.as_ref().is_none_or(|id| e.id == *id)).map(|e| e.id.clone()).collect();
+    unread.iter().take(20).for_each(|id| core.ack(id));
     {
         let mut s = core.state();
         crate::inbox::read(&mut s.inbox, id.as_deref());

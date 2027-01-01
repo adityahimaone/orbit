@@ -380,3 +380,20 @@ Cloudflare: [Durable Objects pricing](https://developers.cloudflare.com/durable-
 Claude: [connector authentication](https://claude.com/docs/connectors/building/authentication.md).
 Agent settings paths: a [third-party list](https://cdn.jsdelivr.net/npm/@softspark/ai-toolkit@4.20.0/kb/reference/mcp-editor-compatibility.md), so they need checking.
 Your servers: read from your repositories.
+
+## 12. Trusted agents and the tools that run Orbit
+
+An agent can be **trusted** (MCP hub, Agents, edit; giving it asks for the passkey, taking it back does not). It then runs every
+tool of every connection that is switched on without approval, also unreviewed, changed and dangerous ones, and careful mode
+does not slow it. What the owner blocked, by tool or by rule, and what is forbidden to every agent (vault secrets, sending mail,
+orders, job applications) stays closed. Memory is still written by the owner's approval alone. An option keeps approval for
+destructive tools; it is off. Switch off, expiry, token rotation, the rate limit and pause all work as for any agent, and every
+call of a trusted agent goes in the audit chain with the names of its arguments.
+
+The risk is plain: an agent that reads mail or web pages can be talked into a harmful call by what it reads, and nothing stops
+it first.
+
+Orbit's own server has tools that only a trusted agent sees: `agents_list`, `agent_set_enabled` (not itself), `rules_list`,
+`rule_add` (only stricter), `approvals_list`, `approval_deny`, `notifications_list`, `notification_snooze`,
+`desktop_computers` and `desktop_notify`. None of them gives trust, makes a token, removes a rule or says yes to an approval.
+`today`, `today_mark` and `sync_status` are ordinary tools.

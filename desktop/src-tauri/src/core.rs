@@ -21,7 +21,9 @@ type Ask = Box<dyn Fn(&str, Value) -> Result<Value, String> + Send + Sync>;
 
 const MAX_QUEUE: usize = 50;
 /// These can be sent later without surprise. An answer or a stop can not: by then it is about something else.
-const LATER: [&str; 4] = ["mark", "snooze", "card", "focus"];
+const LATER: [&str; 5] = ["mark", "snooze", "card", "focus", "ack"];
+/// Seconds without input after which nobody is at the computer.
+const AWAY: u64 = 120;
 /// A Today that is older than this is not worth showing after a start.
 const OLD: i64 = 7 * 86_400;
 
@@ -73,6 +75,10 @@ pub struct State {
     /// When the system last took a notification, and what it said the last time it did not.
     pub told_at: i64,
     pub tell_error: String,
+    /// Another computer is the one in use, so meetings and questions stay quiet here.
+    pub quiet_here: bool,
+    /// Somebody used this computer a moment ago.
+    pub active: bool,
     /// Until when a meeting is not mentioned.
     pub snoozed: HashMap<String, i64>,
     /// All notifications wait until then.
@@ -218,12 +224,12 @@ impl Core {
         let mut news = None;
         if reach == Reach::Live {
             self.send_queue();
-            let (rev, at, lang) = {
+            let (rev, at, mark, lang, active) = {
                 let s = self.state();
                 let known = s.snapshot.as_ref().filter(|_| s.gone.is_empty());
-                (known.map(|x| x.rev), known.map(|x| x.now), s.settings.lang)
+                (known.map(|x| x.rev), known.map(|x| x.now), known.map(|x| x.mark), s.settings.lang, s.active)
             };
-            match self.orbit("state", json!({ "rev": rev, "at": at, "lang": lang })) {
+            match self.orbit("state", json!({ "rev": rev, "at": at, "mark": mark, "lang": lang, "active": active })) {
                 Ok(v) => news = Some(v),
                 Err(code) if unsent(&code) || code == "link_lost" || code == "no_answer" || code == "too_busy" => reach = Reach::Offline,
                 Err(code) => reach = Reach::Refused(code),
@@ -241,15 +247,19 @@ impl Core {
             s.raw = Value::Null;
             s.snapshot = None;
         }
+        // Without an answer this computer can not know, and then it rings.
+        s.quiet_here = reach == Reach::Live && news.as_ref().and_then(|v| v["rings"].as_bool()).map_or(s.quiet_here, |r| !r);
         if let Some(v) = news {
             s.read_at = clock();
             if v["same"] != true {
-                match serde_json::from_value(v.clone()) {
+                match serde_json::from_value::<Snapshot>(v.clone()) {
                     Ok(x) => {
                         // Cards that waited for the name of a board can go now.
                         s.kick |= s.snapshot.is_none() && !s.queue.is_empty();
+                        let acks = x.acks.clone();
                         s.snapshot = Some(x);
                         s.raw = v;
+                        s.apply(&acks);
                         // What still waits here is not in Orbit yet.
                         let waits: HashSet<String> = s.queue.iter().filter_map(|q| hides(&q.op, &q.args)).collect();
                         s.gone = waits;
@@ -272,6 +282,12 @@ impl Core {
             let mut s = self.state();
             match answer {
                 Err(code) if unsent(&code) => return,
+                // Nothing of the owner's is lost with a notice that Orbit did not want to hear of.
+                Err(_) if q.op == "ack" => {
+                    if s.queue.front().is_some_and(|f| f.id == q.id) {
+                        s.queue.pop_front();
+                    }
+                }
                 Err(code) => {
                     // The owner's words are not thrown away because Orbit did not take them.
                     if s.queue.front().is_some_and(|f| f.id == q.id) {
@@ -286,6 +302,20 @@ impl Core {
                 }
             }
         }
+    }
+
+    /// The owner dealt with a notice here, so the other computers can drop it.
+    pub fn ack(&self, id: &str) {
+        let mut s = self.state();
+        // Only what other computers have under the same name.
+        if !modules::allowed(&s.settings, "ack") || id.starts_with("test:") || id.starts_with("rule:") || id == "waited" || s.queue.len() >= MAX_QUEUE {
+            return;
+        }
+        s.last += 1;
+        let n = s.last;
+        s.queue.push_back(Queued { id: n, op: "ack".into(), args: json!({ "id": id }), code: String::new() });
+        drop(s);
+        self.kick();
     }
 
     /// Something the owner does. `{"queued": true}` when it waits here for a connection.
@@ -461,6 +491,7 @@ impl Core {
     /// Hides the names after a break. Returns whether that changed.
     pub fn away(&self, idle: u64) -> bool {
         let mut s = self.state();
+        s.active = idle < AWAY;
         let hide = s.settings.hide_after > 0 && idle >= s.settings.hide_after;
         let news = hide && !s.hidden;
         s.hidden |= hide;
@@ -526,6 +557,19 @@ impl State {
         let Some(s) = &self.snapshot else { return false };
         args["board"] = s.today.as_ref().and_then(|t| t.boards.first()).map_or("", |b| &b.id).into();
         true
+    }
+
+    /// Drops what was dealt with on another computer.
+    fn apply(&mut self, acks: &[String]) {
+        for id in acks {
+            crate::inbox::read(&mut self.inbox, Some(id));
+            self.cards.retain(|c| c.note.id != *id);
+            if let Some(meeting) = id.strip_prefix("meeting:")
+                && !self.closed.iter().any(|c| c == meeting)
+            {
+                self.closed.push(meeting.into());
+            }
+        }
     }
 
     /// Takes what was dealt with out of the snapshot.

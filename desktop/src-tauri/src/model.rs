@@ -12,6 +12,19 @@ pub struct Snapshot {
     pub hub: Hub,
     pub agents: Option<Agents>,
     pub approvals: Vec<Approval>,
+    /// Marks what was dealt with elsewhere, and the messages.
+    pub mark: i64,
+    pub acks: Vec<String>,
+    /// Sent by Orbit itself, for this computer.
+    pub messages: Vec<Message>,
+}
+
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct Message {
+    pub id: i64,
+    pub title: String,
+    pub body: String,
 }
 
 /// A call of an agent that waits for a yes, without its arguments.

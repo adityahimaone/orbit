@@ -129,6 +129,13 @@ fn all(s: &mut State, at: i64) -> Vec<Note> {
     let noted = &s.book.noted;
     s.warned.retain(|(t, n)| at - t < FRESH || !noted.contains(&n.id));
     let mut now = modules::notes(&s.settings, &s.now());
+    // Sent through Orbit, by the owner or an agent the owner trusts.
+    let sent = s.snapshot.iter().flat_map(|x| &x.messages).filter(|_| !s.settings.notify.off.contains(&Kind::App)).map(|m| {
+        let plain = say!(s.settings.lang, "A message from Orbit", "Pesan dari Orbit");
+        let n = Note { title: short(&m.title, 80), body: short(&m.body, 300), ..Note::new(Kind::App, format!("msg:{}", m.id), plain, Press::HubTab) };
+        modules::dress(&s.settings, s.hidden, n)
+    });
+    now.extend(sent.collect::<Vec<_>>());
     let own = s.ruled.tell.iter().map(|&when| told(s.settings.lang, when)).chain(s.warned.iter().map(|w| w.1.clone()));
     now.extend(own.filter(|n| !s.settings.notify.off.contains(&n.kind)).map(|n| modules::dress(&s.settings, s.hidden, n)));
     now
@@ -179,6 +186,10 @@ pub fn update(app: &tauri::AppHandle, core: &Core) {
         // Nothing is over before Orbit was read once.
         inbox::record(&mut s.inbox, &now, at, |id| read && (live || !unsure(id)));
         now.retain(|n| s.book.failed.get(&n.id).is_none_or(|f| f.1 <= at));
+        if s.quiet_here {
+            // The computer in use says these. They wait here in case it stops being the one.
+            now.retain(|n| !matches!(n.kind, Kind::Meeting | Kind::Approval | Kind::Ask) || s.book.noted.contains(&n.id));
+        }
         let (hold, looking, lang) = (hold(&s, at), s.looking, s.settings.lang);
         let (new, over) = s.book.news(now, live, hold, looking, lang);
         s.cards.retain(|c| !over.contains(&c.note.id));
