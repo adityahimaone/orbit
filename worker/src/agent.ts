@@ -9,7 +9,7 @@ import { saveUsage, usageReport } from './modules/assistants.ts'
 import type { Node } from './modules/devices.ts'
 import { parseNet, saveNet, spec, watched } from './net.ts'
 import { counts, type Counts, saveCheck, summary } from './modules/vault.ts'
-import type { Registry } from './registry.ts'
+import { BUCKET, type Registry, ROW_SQL, type SourceRow } from './registry.ts'
 import { ingest } from './security/store.ts'
 import { store } from './unit-usage.ts'
 import { body, HttpError, json, sha256 } from './util.ts'
@@ -75,9 +75,11 @@ export async function tripped(reg: Registry, bearer: string) {
   if (module && (await reg.enabled('security'))) await reg.settle(module, 'agent')
 }
 
-export async function authAgent(reg: Registry, req: Request, scope: string) {
-  const bearer = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get('Authorization') ?? '')?.[1]
-  const row = bearer && (await reg.db.prepare('SELECT id, scopes FROM agent_tokens WHERE token_hash = ? AND revoked_at = 0').bind(sha256(bearer)).first<{ id: string; scopes: string }>())
+const bearerOf = (req: Request) => /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get('Authorization') ?? '')?.[1]
+type TokenRow = { id: string; scopes: string; used_at: number | null }
+const tokenSQL = 'SELECT id, scopes, used_at FROM agent_tokens WHERE token_hash = ? AND revoked_at = 0'
+
+async function checkToken(reg: Registry, bearer: string | undefined, row: TokenRow | null | undefined, scope: string) {
   if (!row) {
     if (bearer) await tripped(reg, bearer)
     throw new HttpError(401, 'unauthorized')
@@ -86,8 +88,53 @@ export async function authAgent(reg: Registry, req: Request, scope: string) {
   return row.id
 }
 
+export async function authAgent(reg: Registry, req: Request, scope: string) {
+  const bearer = bearerOf(req)
+  return checkToken(reg, bearer, bearer ? await reg.db.prepare(tokenSQL).bind(sha256(bearer)).first<TokenRow>() : null, scope)
+}
+
 /** When a token was last used, to about ten minutes. It pushes every minute, and each write counts. */
-export const touch = (reg: Registry, id: string) => reg.db.prepare('UPDATE agent_tokens SET used_at = ?1 WHERE id = ?2 AND (used_at IS NULL OR used_at < ?1 - 600)').bind(reg.now(), id).run()
+const TOUCH = 600
+export const touch = (reg: Registry, id: string) => reg.db.prepare(`UPDATE agent_tokens SET used_at = ?1 WHERE id = ?2 AND (used_at IS NULL OR used_at < ?1 - ${TOUCH})`).bind(reg.now(), id).run()
+
+/**
+ * What every push reads before it writes, in one round trip: the token, the module switches,
+ * the cron mark and the stored rows of the module's pushed sources. The Free plan allows 10 ms
+ * of CPU a request, and each call to D1 costs some of it, so a push that asked for these one by
+ * one ran out. The rows and the switches are kept in the request's memo, so `row` and `enabled`
+ * do not ask again.
+ */
+async function start(reg: Registry, req: Request, scope: string, sources: string[]) {
+  const bearer = bearerOf(req)
+  if (!bearer) return { id: await checkToken(reg, bearer, null, scope), usedAt: null, cronAt: 0 }
+  const [token, off, cron, ...rows] = await reg.db.batch<Record<string, unknown>>([
+    reg.db.prepare(tokenSQL).bind(sha256(bearer)),
+    reg.db.prepare('SELECT id FROM modules WHERE enabled = 0'),
+    reg.db.prepare("SELECT value FROM meta WHERE key = 'cron'"),
+    ...sources.map((s) => reg.db.prepare(ROW_SQL).bind(s)),
+  ])
+  const found = token.results[0] as TokenRow | undefined
+  const id = await checkToken(reg, bearer, found, scope)
+  void reg.memo('off', async () => new Set(off.results.map((r) => r.id as string)))
+  sources.forEach((s, i) => void reg.memo(`source:${s}`, async () => (rows[i].results[0] as SourceRow | undefined) ?? null))
+  return { id, usedAt: found!.used_at, cronAt: Number(cron.results[0]?.value ?? 0) }
+}
+
+/**
+ * Whether a stored report needs its module's items worked out again now. That reads most of
+ * what the module shows, and it is most of a push's CPU. It is needed when the source was not
+ * live and clean before (an item about it may be open), when what attention reads changed, and
+ * once per chart slot, so that the charts keep a point. The cron tick looks again at every
+ * tenth minute, so what changes with time alone is not missed.
+ */
+export function needsLook(reg: Registry, source: string, old: SourceRow | null, payload: unknown) {
+  const def = reg.source(source)?.source
+  if (!def || !old || old.ok_at === null || old.payload === null || old.error) return true
+  if (reg.now() - old.ok_at > def.staleAfter) return true
+  if (Math.floor(old.tried_at / BUCKET) !== Math.floor(reg.now() / BUCKET)) return true
+  if (!def.signature) return old.payload !== JSON.stringify(payload)
+  return def.signature(JSON.parse(old.payload)) !== def.signature(payload)
+}
 
 type Part = { collected_at?: unknown; error?: unknown }
 
@@ -105,25 +152,26 @@ async function push(reg: Registry, req: Request, moduleId: string, scope: string
   keep?: () => Promise<unknown>, reply?: () => Promise<object>,
   /** A report that follows the last one sooner than this many seconds is not stored. */
   gap = 0) {
-  const id = await authAgent(reg, req, scope)
   const module = reg.module(moduleId)!
+  const pushed = module.sources(reg.env).filter((s) => !s.fetch).map((s) => s.name)
+  const { id, usedAt, cronAt } = await start(reg, req, scope, pushed)
   if (!(await reg.enabled(moduleId))) throw new HttpError(403, 'module_off')
   // Validate everything before writing anything.
-  let stored = false
+  let look = false
   const writes = parts(await body(req, MAX_BODY))
   if (!writes.length) throw new HttpError(400, 'bad_snapshot')
   for (const w of writes) {
-    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); stored = true; continue }
+    if ('error' in w) { await reg.failed(w.source, w.error!, 'agent'); look = true; continue }
     const old = await reg.row(w.source)
     if ((old?.ok_at ?? 0) > w.at) continue // replayed or out of order
     if (gap && old?.ok_at && !old.error && w.at - old.ok_at < gap) continue
+    look ||= needsLook(reg, w.source, old, w.payload)
     await reg.succeed(w.source, w.payload, w.at, 'agent')
-    stored = true
   }
   await keep?.()
-  await touch(reg, id)
-  if (stored) await reg.settle(module, 'agent')
-  return json({ ok: true, cron_at: await reg.cronAt(), ...(await reply?.()) })
+  if (usedAt === null || usedAt < reg.now() - TOUCH) await touch(reg, id)
+  if (look) await reg.settle(module, 'agent')
+  return json({ ok: true, cron_at: cronAt, ...(await reply?.()) })
 }
 
 export function pushDevices(reg: Registry, req: Request) {
@@ -137,13 +185,18 @@ export function pushDevices(reg: Registry, req: Request) {
 }
 
 export async function pushServices(reg: Registry, req: Request) {
-  // The report before this one: rates come from the difference of the two.
-  const old = await reg.row('services')
+  // The report before this one: rates come from the difference of the two. Taken once the
+  // token is checked, from the row the push already read.
+  let before: ReturnType<Registry['row']> | undefined
   let sent: ReturnType<typeof part> | undefined
   return push(reg, req, 'apps', 'services',
-    (b) => (b.services === undefined ? [] : [(sent = part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services))]),
+    (b) => {
+      before = reg.row('services')
+      return b.services === undefined ? [] : [(sent = part(reg, 'services', b.services as Part & { units?: unknown; timers?: unknown }, services))]
+    },
     async () => {
       if (!sent || !('payload' in sent)) return
+      const old = await before
       const now = sent.payload as Services
       const prev = old?.payload && old.ok_at ? { at: old.ok_at, ...(JSON.parse(old.payload) as Services) } : null
       await store(reg.db, reg.now(), prev, { at: sent.at!, units: now.units, host: now.host })
