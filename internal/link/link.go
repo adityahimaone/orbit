@@ -91,7 +91,11 @@ type call struct {
 	Decision string `json:"decision"`
 	// For the branches of a folder, and for its AGENTS.md.
 	// For a search of the clipboard.
-	Query   string  `json:"query"`
+	Query string `json:"query"`
+	// For a change of one clip.
+	Do      string  `json:"do"`
+	Clip    string  `json:"clip"`
+	Pinned  bool    `json:"pinned"`
 	Fetch   bool    `json:"fetch"`
 	Content *string `json:"content"`
 	Rev     string  `json:"rev"`
@@ -256,6 +260,16 @@ func (c *Client) once(ctx context.Context) error {
 				found, err := Clips(c.Clipboard, m.Query)
 				reply := map[string]any{"type": "result", "id": m.ID, "result": map[string]any{"clips": found}}
 				if err != nil {
+					e := errFailed
+					errors.As(err, &e)
+					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}
+				}
+				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
+			}()
+		case m.Type == "clip":
+			go func() {
+				reply := map[string]any{"type": "result", "id": m.ID, "result": map[string]any{"ok": true}}
+				if err := ClipAct(c.Clipboard, m.Do, m.Clip, m.Pinned); err != nil {
 					e := errFailed
 					errors.As(err, &e)
 					reply = map[string]any{"type": "error", "id": m.ID, "code": e.Code, "message": e.Message}

@@ -166,7 +166,7 @@ export async function call(command: string, args: Record<string, unknown> = {}):
     case 'focus': return show({ focus: { key: String(args.key), title: 'Ship the Today page', left: 60, worked: 0, planned: 60, running: true } })
     case 'focus_do': return show({ focus: args.what === 'done' || args.what === 'stop' ? null : { ...view.focus!, running: args.what !== 'pause', left: view.focus!.left || 10 } })
     case 'clipboard': return 'Your domain expires on 3 January. Auto renew is off.'
-    case 'local': return op === 'log' ? { lines: log } : op === 'changes' ? waiting : op === 'clips' ? { clips: [{ kind: 'text', text: 'pnpm build && pnpm test', app: 'Terminal', bytes: 23, at: Math.floor(Date.now() / 1000) - 120 }] } : {}
+    case 'local': return op === 'log' ? { lines: log } : op === 'changes' ? waiting : op === 'clips' ? { clips: [{ id: 'c1', kind: 'text', text: 'pnpm build && pnpm test', app: 'Terminal', bytes: 23, at: Math.floor(Date.now() / 1000) - 120 }] } : {}
     case 'act':
       if (op === 'mark' && view.snapshot?.today) {
         const t = view.snapshot.today

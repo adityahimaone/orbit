@@ -242,6 +242,26 @@ async function rewrite(reg: Registry, c: Change, label: string) {
   await forget(reg)
 }
 
+/** Keeps a clip as a new note. Never overwrites, and never takes what looks like a secret or office text. */
+export async function saveClip(reg: Registry, text: string) {
+  if (SECRET.test(text)) throw new HttpError(409, 'context_secret')
+  if (OFFICE.test(text)) throw new HttpError(409, 'context_office')
+  const at = await place(reg)
+  if (!at) throw new HttpError(409, 'context_not_set_up')
+  const server_ = await server(reg, at.connection)
+  if (!server_.write) throw new HttpError(409, 'context_write_off')
+  const secret = await credential(reg, server_)
+  const stamp = new Date((reg.now() + 7 * 3600) * 1000).toISOString().slice(0, 19).replace('T', ' ')
+  const filename = `clip-${stamp.replace(/[: ]/g, '-')}.md`
+  const namespace = `${at.folder}/Clips`
+  await record(reg.db, reg.now(), 'owner', 'context.write', `Clips/${filename}`)
+  // An empty hash means: only if there is no such file yet.
+  const r = await call(reg, server_, server_.write, secret, { namespace, filename, content: `---\nsource: clipboard\nsaved: ${stamp} WIB\n---\n\n${text}\n`, expected_sha256: '' }, true)
+  if (/sha256 mismatch/i.test(r.error)) throw new HttpError(409, 'context_changed')
+  if (r.error) throw new HttpError(409, 'context_refused')
+  return `${namespace}/${filename}`
+}
+
 async function write(reg: Registry, p: Proposal) {
   await rewrite(reg, change(p, reg.now()), p.id)
   await reg.db.prepare("UPDATE context_proposals SET state = 'written', written_at = ? WHERE id = ?").bind(reg.now(), p.id).run()

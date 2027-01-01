@@ -186,6 +186,7 @@ export class LinkHub {
         return Response.json(await this.ask(c, 100_000))
       }
       case '/clips': return Response.json(await this.ask({ type: 'clips', ...(await req.json<{ query: string }>()) }, 15_000))
+      case '/clip': return Response.json(await this.ask({ type: 'clip', ...(await req.json<{ do: string; clip: string; pinned: boolean }>()) }, 15_000))
       case '/files': return Response.json(await this.ask({ type: 'files', ...(await req.json<{ workspace: string }>()) }, 20_000))
       case '/log': {
         const q = new URL(req.url).searchParams

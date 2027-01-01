@@ -37,4 +37,21 @@ describe('clipboard search', () => {
     await h.db.prepare('UPDATE machines SET enabled = 0').run()
     expect((await h.call('POST', M, { machine: 'mac', q: '' })).status).toBe(404)
   })
+
+  it('pins and copies through the computer, and only those two things', async () => {
+    answer = { type: 'result', result: { ok: true } }
+    expect((await h.call('POST', `${M}/act`, { machine: 'mac', clip: 'c1', do: 'pin', pinned: true })).status).toBe(200)
+    expect((await h.call('POST', `${M}/act`, { machine: 'mac', clip: 'c1', do: 'delete' })).status).toBe(400)
+    expect(sent).toEqual([{ do: 'pin', clip: 'c1', pinned: true }])
+    h.advance(600)
+    expect((await h.call('POST', `${M}/act`, { machine: 'mac', clip: 'c1', do: 'copy' })).data.error).toBe('reauth')
+  })
+
+  it('does not make a note of a secret, of office work, or without a folder to write to', async () => {
+    const note = async (text: string) => (await h.call('POST', `${M}/note`, { text })).data.error
+    expect(await note(`ghp_${'a'.repeat(36)}`)).toBe('context_secret')
+    expect(await note('Fast8 sprint notes')).toBe('context_office')
+    expect(await note('buy milk')).toBe('context_not_set_up')
+    expect(await note(' ')).toBe('invalid_input')
+  })
 })

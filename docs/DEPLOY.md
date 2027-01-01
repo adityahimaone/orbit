@@ -444,6 +444,10 @@ Desktop. It needs `orbit-link` 8 and is off until that computer's `link.json` sa
 - Nothing is stored in Orbit. The question and the answer pass through the Worker, and the audit log keeps only that a search
   was made. A search from the web asks for your passkey. Agents have no access.
 - `database` names the `history.db` when it is not in the usual place.
+- Pinning a clip and putting it back on that computer's clipboard need GlazeClip 0.4.13 with
+  **Settings > Privacy & Vault > Let other apps pin and copy clips** switched on. Nothing is typed or pasted for you.
+- **Save as note** writes the text to `Clips/` inside the folder chosen under Context & Memory. It refuses text that looks
+  like a secret or office work.
 
 #### Edit link.json from Orbit (optional)
 

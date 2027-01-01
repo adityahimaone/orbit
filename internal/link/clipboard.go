@@ -44,11 +44,17 @@ func (c ClipboardConfig) path() string {
 	if runtime.GOOS == "windows" {
 		return filepath.Join(os.Getenv("APPDATA"), "GlazeClip", "history.db")
 	}
-	return filepath.Join(home, "Library", "Application Support", "com.glazeclip.app", "history.db")
+	// GlazeClip writes to the first. Its privacy page names the second.
+	own := filepath.Join(home, "Library", "Application Support", "GlazeClip", "history.db")
+	if other := filepath.Join(home, "Library", "Application Support", "com.glazeclip.app", "history.db"); !isFile(own) && isFile(other) {
+		return other
+	}
+	return own
 }
 
 // Clip is what leaves the computer of one copied thing. Pictures and files only say what they are.
 type Clip struct {
+	ID     string `json:"id"`
 	Kind   string `json:"kind"`
 	Text   string `json:"text"`
 	Cut    bool   `json:"cut,omitempty"`
@@ -86,7 +92,7 @@ func Clips(cfg *ClipboardConfig, query string) ([]Clip, error) {
 		return nil, errNoClips
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT type, coalesce(title, ''), coalesce(content, preview, ''), coalesce(source_app, ''), coalesce(byte_size, 0), coalesce(pinned, 0), created_at
+	rows, err := db.Query(`SELECT id, type, coalesce(title, ''), coalesce(content, preview, ''), coalesce(source_app, ''), coalesce(byte_size, 0), coalesce(pinned, 0), created_at
 		FROM clips WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT ?`, clipRows)
 	if err != nil {
 		return nil, &Error{Code: "clipboard_unread", Message: "the GlazeClip history could not be read"}
@@ -99,7 +105,7 @@ func Clips(cfg *ClipboardConfig, query string) ([]Clip, error) {
 		var title, content string
 		var pinned int
 		var at int64
-		if rows.Scan(&c.Kind, &title, &content, &c.App, &c.Bytes, &pinned, &at) != nil {
+		if rows.Scan(&c.ID, &c.Kind, &title, &content, &c.App, &c.Bytes, &pinned, &at) != nil {
 			continue
 		}
 		if excluded(c.App, cfg.Exclude) || Sensitive(content) || Sensitive(title) {
@@ -256,4 +262,9 @@ func looksRandom(s string) bool {
 		entropy -= c / n * math.Log2(c/n)
 	}
 	return lower+upper+digit+other >= 3 && entropy > 3.5
+}
+
+func isFile(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.Mode().IsRegular()
 }

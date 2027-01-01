@@ -45,11 +45,11 @@ func TestClips(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(`CREATE TABLE clips (type TEXT, title TEXT, content TEXT, preview TEXT, source_app TEXT, byte_size INTEGER, pinned INTEGER, created_at INTEGER, deleted_at INTEGER)`); err != nil {
+	if _, err := db.Exec(`CREATE TABLE clips (id TEXT, type TEXT, title TEXT, content TEXT, preview TEXT, source_app TEXT, byte_size INTEGER, pinned INTEGER, created_at INTEGER, deleted_at INTEGER)`); err != nil {
 		t.Fatal(err)
 	}
 	add := func(kind, content, app string, at int64, deleted any) {
-		if _, err := db.Exec(`INSERT INTO clips VALUES (?, NULL, ?, '', ?, 10, 0, ?, ?)`, kind, content, app, at, deleted); err != nil {
+		if _, err := db.Exec(`INSERT INTO clips VALUES (hex(randomblob(4)), ?, NULL, ?, '', ?, 10, 0, ?, ?)`, kind, content, app, at, deleted); err != nil {
 			t.Fatal(err)
 		}
 	}
