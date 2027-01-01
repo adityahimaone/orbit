@@ -11,7 +11,6 @@ import { Option } from '../ui/checkbox'
 import { FilePick } from '../ui/file'
 import { SecretField, TextField, Wrong } from '../ui/form'
 import { Modal } from '../ui/kit'
-import { Picker } from '../ui/picker'
 
 type Send = (o: Overrides) => Promise<boolean>
 type Props = { snapshot: GatewaySnapshot; send: Send; onClose: () => void }
@@ -22,29 +21,31 @@ const sealed = (s: GatewaySnapshot, provider: string, endpoints: Endpoints, keys
 const EXAMPLE = 'https://…/v1'
 const urls = (e: Endpoints) => [...new Set(Object.values(e))].join(', ')
 
-/** A key for a provider that is there, or (without `provider`) a new provider with its first key. */
-export function AddKey({ snapshot, send, onClose, provider }: Props & { provider?: string }) {
-  const have = snapshot.providers.find((p) => p.name === provider)
-  const [preset, setPreset] = useState(presets[0].id)
+/** What the dialog adds: a key to a provider that is there, or a new provider of a preset or an own address. */
+export type Start = { provider: string } | { preset: string } | { custom: 'chat' | 'messages' }
+
+export function AddKey({ snapshot, send, onClose, start }: Props & { start: Start }) {
+  const have = 'provider' in start ? snapshot.providers.find((p) => p.name === start.provider) : undefined
+  const chosen = 'preset' in start ? presets.find((p) => p.id === start.preset) : undefined
+  const family = 'custom' in start ? start.custom : undefined
   const [name, setName] = useState('')
-  const [chat, setChat] = useState('')
-  const [messages, setMessages] = useState('')
+  const [url, setUrl] = useState('')
   const [label, setLabel] = useState(have ? '' : 'main')
   const [secret, setSecret] = useState('')
   const [safe, setSafe] = useState(false)
   const [busy, setBusy] = useState(false)
-  const chosen = presets.find((p) => p.id === preset)
   // A preset whose name is in use gets a number, so that a second account needs no typing.
   const taken = (n: string) => snapshot.providers.some((p) => p.name === n)
   let free = chosen?.id ?? ''
-  for (let i = 2; taken(free); i++) free = `${chosen!.id}-${i}`
+  for (let i = 2; free && taken(free); i++) free = `${chosen!.id}-${i}`
   const to = have?.name ?? (name.trim() || free)
-  const endpoints: Endpoints = have ? have.endpoints! : chosen ? chosen.endpoints
-    : { ...(chat.trim() ? { chat: chat.trim() } : {}), ...(messages.trim() ? { messages: messages.trim() } : {}) }
+  const endpoints: Endpoints = have ? have.endpoints! : chosen ? chosen.endpoints : url.trim() && family ? { [family]: url.trim() } : {}
   const nameWrong = !have && (to.includes('/') || taken(to)) ? t('gateway.add.nameTaken') : undefined
-  const urlWrong = !have && Object.values(endpoints).some((u) => !u.startsWith('https://')) ? t('gateway.add.https') : undefined
+  const urlWrong = family && url.trim() && !url.trim().startsWith('https://') ? t('gateway.add.https') : undefined
   const labelWrong = have?.key_labels?.includes(label.trim()) ? t('gateway.add.labelTaken') : undefined
   const ready = to && Object.keys(endpoints).length && label.trim() && secret.trim() && !nameWrong && !urlWrong && !labelWrong
+  const title = have ? t('gateway.add.keyFor', { name: have.name }) : chosen ? t('gateway.cards.connect', { name: chosen.name })
+    : t(family === 'chat' ? 'gateway.cards.addOpenAI' : 'gateway.cards.addAnthropic')
 
   const save = async () => {
     setBusy(true)
@@ -57,21 +58,11 @@ export function AddKey({ snapshot, send, onClose, provider }: Props & { provider
   }
 
   return (
-    <Modal title={have ? t('gateway.add.keyFor', { name: have.name }) : t('gateway.add.provider')} onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form className="addform" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void save() }}>
-        {!have && (
-          <>
-            <Picker label={t('gateway.add.preset')} value={preset} options={[...presets.map((p) => [p.id, p.name] as const), ['', t('gateway.add.custom')] as const]} onChange={setPreset} />
-            <TextField label={t('gateway.add.name')} value={name} onChange={setName} placeholder={free} error={nameWrong} autoComplete="off" />
-            {!chosen && (
-              <>
-                <TextField label={t('gateway.add.chat')} value={chat} onChange={setChat} placeholder={EXAMPLE} error={urlWrong} inputMode="url" />
-                <TextField label={t('gateway.add.messages')} value={messages} onChange={setMessages} hint={t('gateway.add.messagesHint')} inputMode="url" />
-              </>
-            )}
-            {chosen && <p className="m">{urls(chosen.endpoints)}</p>}
-          </>
-        )}
+        {!have && <TextField label={t('gateway.add.name')} value={name} onChange={setName} placeholder={free} error={nameWrong} autoComplete="off" />}
+        {family && <TextField label={t(family === 'chat' ? 'gateway.add.chat' : 'gateway.add.messages')} value={url} onChange={setUrl} placeholder={EXAMPLE} hint={family === 'messages' ? t('gateway.add.messagesHint') : undefined} error={urlWrong} inputMode="url" />}
+        {chosen && <p className="m">{urls(chosen.endpoints)}</p>}
         <TextField label={t('gateway.add.label')} value={label} onChange={setLabel} error={labelWrong} autoComplete="off" />
         <SecretField label={t('gateway.add.key')} value={secret} onChange={setSecret} />
         {!have && <Option label={t('gateway.add.noTraining')} checked={safe} onChange={setSafe} />}

@@ -1,14 +1,20 @@
 import { type ReactNode, useState } from 'react'
 import type { PageProps } from '../App'
 import { type Change, type GatewayDay, type GatewayRequest, type GatewaySnapshot, type Total, totalsBy } from '../gateway'
-import { date, dateTime, number } from '../format'
+import { age, date, dateTime, number } from '../format'
 import { type Key, locale, t } from '../i18n'
 import { useLive } from '../live'
 import type { Asked } from '../gateway-requests'
 import { GatewayControl } from '../parts/GatewayControl'
 import { GatewayRequests } from '../parts/GatewayRequests'
+import { type Gateway, Setup } from '../parts/gateway/change'
+import { Combos } from '../parts/gateway/Combos'
+import { ProviderMap } from '../parts/gateway/Map'
+import { Provider } from '../parts/gateway/Provider'
+import { Providers } from '../parts/gateway/Providers'
+import { Brand } from '../ui/brand'
 import type { SourceState } from '../format'
-import { Card, Empty, Load, PageHeader, Segmented, Sources, Status } from '../ui/kit'
+import { Card, Dot, Empty, Load, PageHeader, Segmented, Sources, Status } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import { Columns, Segments } from '../ui/plot'
 import { Copy } from '../parts/Copy'
@@ -38,21 +44,48 @@ function Overview({ data, snapshot }: Props) {
   const perDay = new Map(totalsBy(rows, (r) => r.day).map((d) => [d.name, d]))
   const value = (d?: Total) => (priced ? d?.cost : d?.requests) ?? 0
   const column = priced ? t('gateway.daily') : t('gateway.dailyRequests')
-  const figures: [string, string][] = [
-    [t('gateway.requests'), compact(sum('requests'))], [t('gateway.tokensIn'), compact(sum('tokens_in'))], [t('gateway.cached'), compact(sum('cache_read'))],
-    [t('gateway.tokensOut'), compact(sum('tokens_out'))], [t('gateway.cost'), money(sum('cost_usd'))], [t('gateway.errors'), compact(sum('errors'))],
+  const figures: [string, string, string?][] = [
+    [t('gateway.requests'), compact(sum('requests'))], [t('gateway.tokensIn'), compact(sum('tokens_in')), 'in'], [t('gateway.cached'), compact(sum('cache_read')), 'cached'],
+    [t('gateway.tokensOut'), compact(sum('tokens_out')), 'out'], [t('gateway.cost'), money(sum('cost_usd'))],
   ]
-  const recent = (snapshot.recent ?? []).slice(0, 10)
+  const recent = (snapshot.recent ?? []).slice(0, 12)
+  const traffic = new Map<string, number>()
+  for (const r of rows) traffic.set(r.provider, (traffic.get(r.provider) ?? 0) + r.requests)
   return (
     <>
-      <Card title={t('gateway.traffic')} note={t('gateway.note')} actions={<Segmented label={t('gateway.range')} value={range} onChange={setRange} options={[['1', t('gateway.today')], ['7', t('gateway.week')], ['30', t('gateway.month')], ['60', t('gateway.twoMonths')]]} />}>
-        <div className="pad">
-          <Sources sources={[data.source]} now={data.now} />
-          <dl className="figures">{figures.map(([label, text]) => <div key={label}><dt className="m">{label}</dt><dd className="big num">{text}</dd></div>)}</dl>
-          <p className="m">{t('gateway.estimate')}</p>
-          {sum('unpriced') > 0 && <p className="m">{t('gateway.unpriced', { count: sum('unpriced') })}</p>}
-        </div>
-        {!rows.length ? <Empty>{t('gateway.noTraffic')}</Empty> : range !== '1' && (
+      <div className="gwbar end">
+        <Segmented label={t('gateway.range')} value={range} onChange={setRange} options={[['1', t('gateway.today')], ['7', t('gateway.week')], ['30', t('gateway.month')], ['60', t('gateway.twoMonths')]]} />
+      </div>
+      <Sources sources={[data.source]} now={data.now} />
+      <dl className="gwstats">
+        {figures.map(([label, text, kind]) => <div key={label} className={kind}><dt className="m">{label}</dt><dd className="big num">{text}</dd></div>)}
+      </dl>
+      <p className="m">
+        {t('gateway.estimate')} {t('gateway.errors')}: {compact(sum('errors'))}.{sum('unpriced') > 0 && ` ${t('gateway.unpriced', { count: sum('unpriced') })}`}
+      </p>
+      <div className="gwsplit">
+        <Card title={t('gateway.providers')}>
+          {!snapshot.providers.length ? <Empty>{t('gateway.add.none')}</Empty> : <ProviderMap snapshot={snapshot} requests={traffic} />}
+        </Card>
+        <Card title={t('gateway.recent')}>
+          {!recent.length ? <Empty>{t('gateway.log.empty')}</Empty> : (
+            <Table.Table label={t('gateway.recent')}>
+              <Table.Head columns={[t('gateway.model'), { text: t('gateway.inOut'), num: true }, { text: t('gateway.when'), num: true }]} />
+              <Table.Body>
+                {recent.map((r, i) => (
+                  <Table.Row key={i}>
+                    <Table.RowHead><Dot s={r.status >= 400 ? 'warn' : 'ok'} /><span className="sr">{r.status}</span> {r.model}</Table.RowHead>
+                    <Table.Cell className="num gwio"><span className="in">{compact(r.tokens_in)}↑</span> <span className="out">{compact(r.tokens_out)}↓</span></Table.Cell>
+                    <Table.Cell className="num">{age(r.at, data.now * 1000)}</Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table.Table>
+          )}
+        </Card>
+      </div>
+      <Card title={t('gateway.traffic')} note={t('gateway.note')}>
+        {!rows.length ? <Empty>{t('gateway.noTraffic')}</Empty> : range === '1' ? <Empty>{t('gateway.oneDay')}</Empty> : (
           <div className="pageviz">
             <Columns label={column} height={220} columns={days.map((d) => ({
               id: d, label: new Date(`${d}T00:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }),
@@ -60,22 +93,6 @@ function Overview({ data, snapshot }: Props) {
               parts: [{ id: 'value', name: column, value: value(perDay.get(d)), color: 'var(--g1)' }],
             }))} />
           </div>
-        )}
-      </Card>
-      <Card title={t('gateway.recent')}>
-        {!recent.length ? <Empty>{t('gateway.log.empty')}</Empty> : (
-          <Table.Table label={t('gateway.recent')}>
-            <Table.Head columns={[t('gateway.model'), { text: t('gateway.inOut'), num: true }, { text: t('gateway.when'), num: true }]} />
-            <Table.Body>
-              {recent.map((r, i) => (
-                <Table.Row key={i}>
-                  <Table.RowHead>{r.model}</Table.RowHead>
-                  <Table.Cell className="num">{compact(r.tokens_in)} / {compact(r.tokens_out)}</Table.Cell>
-                  <Table.Cell className="num">{dateTime(r.at)}</Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Table>
         )}
       </Card>
       {rows.length > 0 && (
@@ -219,9 +236,9 @@ function Endpoint({ data, snapshot }: Props) {
 
 /** Names and commands are not words, so they are the same in every language. */
 const cli = [
-  { id: 'claude', name: 'Claude Code', command: (url: string) => `ORBIT_GATEWAY_KEY=ogw_... orbit-gateway connect claude -url ${url}` },
-  { id: 'codex', name: 'Codex', command: (url: string) => `orbit-gateway connect codex -url ${url} -model coding` },
-  { id: 'opencode', name: 'OpenCode', command: (url: string) => `orbit-gateway connect opencode -url ${url} -model coding` },
+  { id: 'claude', brand: 'claude-code', name: 'Claude Code', command: (url: string) => `ORBIT_GATEWAY_KEY=ogw_... orbit-gateway connect claude -url ${url}` },
+  { id: 'codex', brand: 'codex', name: 'Codex', command: (url: string) => `orbit-gateway connect codex -url ${url} -model coding` },
+  { id: 'opencode', brand: 'opencode', name: 'OpenCode', command: (url: string) => `orbit-gateway connect opencode -url ${url} -model coding` },
 ] as const
 
 function Tools() {
@@ -229,7 +246,7 @@ function Tools() {
     <>
       <p className="m">{t('gateway.cli.note')}</p>
       {cli.map((c) => (
-        <Card key={c.id} title={c.name} note={t(`gateway.cli.${c.id}`)}>
+        <Card key={c.id} title={c.name} note={t(`gateway.cli.${c.id}`)} actions={<Brand app={c.brand} name={c.name} />}>
           <div className="pad linksetup"><Copy label={t('gateway.edit.run')} text={c.command(location.origin)} /></div>
         </Card>
       ))}
@@ -237,33 +254,40 @@ function Tools() {
   )
 }
 
-type Sub = { label: Key; lead: Key; show?: (p: Props) => ReactNode; part?: 'keys' | 'providers' | 'combos' | 'saver' }
+type Sub = { label: Key; lead: Key; show: (p: Props & { go: (to: string) => void; id: string; gateway: Gateway }) => ReactNode; part?: 'keys' | 'saver' }
 /** In the order of the menu of 9Router. */
 const subs: Record<string, Sub> = {
   '': { label: 'nav.gwEndpoint', lead: 'gateway.lead.endpoint', show: (p) => <Endpoint {...p} />, part: 'keys' },
-  providers: { label: 'nav.gwProviders', lead: 'gateway.lead.providers', part: 'providers' },
-  combos: { label: 'nav.gwCombos', lead: 'gateway.lead.combos', part: 'combos' },
+  providers: { label: 'nav.gwProviders', lead: 'gateway.lead.providers', show: ({ gateway, go, id }) => <>{id ? <Provider key={id} {...gateway} name={id} go={go} /> : <Providers {...gateway} go={go} />}<Setup snapshot={gateway.snapshot} /></> },
+  combos: { label: 'nav.gwCombos', lead: 'gateway.lead.combos', show: ({ gateway }) => <><Combos {...gateway} /><Setup snapshot={gateway.snapshot} /></> },
   usage: { label: 'nav.gwUsage', lead: 'gateway.lead.usage', show: (p) => <Usage {...p} /> },
   quota: { label: 'nav.gwQuota', lead: 'gateway.lead.quota', show: (p) => <Quota {...p} /> },
-  'token-saver': { label: 'nav.gwSaver', lead: 'gateway.lead.saver', part: 'saver' },
+  'token-saver': { label: 'nav.gwSaver', lead: 'gateway.lead.saver', show: () => null, part: 'saver' },
   'cli-tools': { label: 'nav.gwTools', lead: 'gateway.lead.tools', show: () => <Tools /> },
 }
 
-export default function Gateway({ url }: PageProps) {
+const decoded = (v: string) => { try { return decodeURIComponent(v) } catch { return v } }
+
+export default function Gateway({ url, go }: PageProps) {
   const q = useLive<Data>('/api/m/gateway/list')
-  const sub = subs[url.split('?')[0].split('/')[2] ?? ''] ?? subs['']
+  const [, , page = '', id = ''] = url.split('?')[0].split('/')
+  const sub = subs[page] ?? subs['']
   return (
     <>
       <PageHeader title={t(sub.label)} lead={t(sub.lead)} />
       <Load q={q}>
-        {(data) => (!data.snapshot ? <Card><Empty>{t('gateway.empty')}</Empty></Card> : (
-          <>
-            {data.source.state !== 'live' && <p className="m">{t('gateway.stale')}</p>}
-            <GatewayRequests asked={data.control.requests ?? []} snapshot={data.snapshot} control={data.control} now={data.now} live={data.source.state === 'live'} />
-            {sub.show?.({ data, snapshot: data.snapshot })}
-            {sub.part && <GatewayControl part={sub.part} snapshot={data.snapshot} control={data.control} now={data.now} live={data.source.state === 'live'} />}
-          </>
-        ))}
+        {(data) => {
+          if (!data.snapshot) return <Card><Empty>{t('gateway.empty')}</Empty></Card>
+          const gateway = { snapshot: data.snapshot, control: data.control, now: data.now, live: data.source.state === 'live' }
+          return (
+            <>
+              {!gateway.live && <p className="m">{t('gateway.stale')}</p>}
+              <GatewayRequests asked={data.control.requests ?? []} {...gateway} />
+              {sub.show({ data, snapshot: data.snapshot, go, id: decoded(id), gateway })}
+              {sub.part && <GatewayControl part={sub.part} {...gateway} />}
+            </>
+          )
+        }}
       </Load>
     </>
   )

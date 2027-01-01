@@ -68,6 +68,12 @@ export function locate(url: string): { entry: Entry; child?: Child } {
     if (child || entry.to === path) return { entry, child }
   }
   // Settings shows its own menu, so /settings/security/pin belongs to the one entry in the sidebar.
+  // /gateway/providers/name is still Providers: the longest child the address starts with.
+  const within = pages.filter((c) => path.startsWith(`${c.to}/`)).sort((a, b) => b.to.length - a.to.length)[0]
+  if (within) for (const entry of entries) {
+    const child = entry.children?.find((c) => c.to === within.to)
+    if (child) return { entry, child }
+  }
   const entry = entries.find((e) => path.split('/')[1] === (e.to ?? e.children![0].to).split('/')[1]) ?? entries[0]
   return { entry, child: entry.children?.[0] }
 }
