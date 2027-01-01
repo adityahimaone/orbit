@@ -31,6 +31,7 @@ describe('usage of apps', () => {
     await h.signIn()
     await h.db.prepare('INSERT INTO agent_tokens (id, label, token_hash, created_at, scopes) VALUES (?,?,?,0,?)').bind('ag1', 'vps', sha(TOKEN), 'services').run()
     await h.db.prepare("INSERT INTO monitors (id, name, grp, url, unit, created_at) VALUES ('one', 'one', 'vps', 'https://one.example.dev/', 'vps-one', ?)").bind(Math.floor(h.clock.now / 1000)).run()
+    h.outbound.handler = () => new Response('ok')
   })
   afterEach(async () => { await h.close() })
   const TOKEN = 'b'.repeat(43)
@@ -41,6 +42,8 @@ describe('usage of apps', () => {
     restarts += extra
     const body = { services: { collected_at: new Date(h.clock.now).toISOString(), timers: [], units: [{ name: 'vps-one', active: 'active', sub: 'running', since: 1, restarts, memory, cpu_ns: cpu, tasks: 4 }], host: { cpu_busy: cpu / 1e8, cpu_total: cpu / 2.5e7, mem_used: 2048 * MB, mem_total: 4096 * MB } } }
     expect((await h.call('POST', '/api/agent/services', body, { 'Cf-Access-Jwt-Assertion': h.agentJWT, Authorization: `Bearer ${TOKEN}`, Origin: '', Cookie: '' })).status).toBe(200)
+    // Usage is judged by the cron tick, which runs every minute; a report only raises what its unit states change.
+    await h.app.scheduled(h.env)
     await h.db.prepare('UPDATE sessions SET last_seen_at = ?').bind(Math.floor(h.clock.now / 1000)).run()
   }
   const codes = async () => (await h.call('GET', '/api/attention')).data.filter((i: any) => i.module === 'apps').map((i: any) => i.code)

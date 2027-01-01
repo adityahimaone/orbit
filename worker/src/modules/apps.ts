@@ -43,10 +43,11 @@ const KEEP_HOURS = 400 * DAY
 const UNFOLDED = 'COALESCE((SELECT MAX(at) FROM uptime WHERE size = 3600) + 3600, 0)'
 
 const probes: Source = { name: 'probes', interval: 60, staleAfter: 180, always: true, fetch: async (reg) => ({ payload: await run(reg), at: reg.now() }) }
-// Attention reads the state of each unit and timer. The counters change with every report, and
-// what they add up to (memory, CPU, restarts) is judged by the cron tick, which looks every minute.
+// Attention reads the state of each unit and timer, and a restart can make a loop. The other
+// counters change with every report; what they add up to (memory, CPU) is judged by the cron
+// tick, which looks every minute.
 const services: Source = { name: 'services', interval: 60, staleAfter: 180, optional: true,
-  signature: (p) => { const s = p as Services; return JSON.stringify([s.units.map((u) => [u.name, u.active, u.sub]), s.timers.map((t) => [t.name, t.active, t.result])]) } }
+  signature: (p) => { const s = p as Services; return JSON.stringify([s.units.map((u) => [u.name, u.active, u.sub, u.restarts]), s.timers.map((t) => [t.name, t.active, t.result])]) } }
 /** The Workers behind apps. It asks nothing while no app names one. */
 const workerStats: Source = { name: 'workers', interval: 300, staleAfter: 900, optional: true, cost: 1,
   due: async (reg) => !!(await reg.db.prepare('SELECT 1 FROM monitors WHERE enabled = 1 AND script IS NOT NULL').first()),
