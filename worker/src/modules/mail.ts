@@ -7,7 +7,7 @@ import { appOf } from '../catalogue.ts'
 import { noticeStmt } from '../notices.ts'
 import type { Item, Module, Read, Registry, Source, Write } from '../registry.ts'
 import { ruleQuery, type Rule as ToolRules } from '../rules.ts'
-import { CutOff } from '../upstreams.ts'
+import { CutOff, why } from '../upstreams.ts'
 import { body, HttpError, json, sha256 } from '../util.ts'
 import { seal, type Sealed, unseal } from '../vault.ts'
 import { runTool, type ToolRow, verdict } from './tools.ts'
@@ -61,8 +61,7 @@ async function call(reg: Registry, connection: string, name: string, args: Recor
   await reg.upstreams.check(upstream)
   const out = await runTool(reg, 'mail', tool!, args)
   if ('error' in out || out.isError) {
-    const code = 'error' in out ? out.error : 'tool_error'
-    await reg.upstreams.failed(upstream, /sign|auth|401/i.test(code) ? 'auth' : 'down')
+    await reg.upstreams.failed(upstream, why(out).reason)
     throw new HttpError(502, 'mail_failed')
   }
   await reg.upstreams.ok(upstream)

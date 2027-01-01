@@ -11,6 +11,13 @@ type Row = { id: string; cut: number; failures: number; level: number; reason: R
 const FAILURES = 3
 const BACKOFF = [300, 900, 3600, 21600]
 
+/** Why a tool of a service failed. A tool often says "too many requests" only in its text. */
+export function why(out: { error: string } | { isError?: boolean; content: unknown[] }): { code: string; reason: 'auth' | 'rate' | 'down' } {
+  const code = 'error' in out ? out.error : 'tool_error'
+  const said = 'error' in out ? code : `${code} ${String((out.content[0] as { text?: unknown } | undefined)?.text ?? '').slice(0, 500)}`
+  return { code, reason: /429|rate.?limit|too many requests|quota/i.test(said) ? 'rate' : /sign.?in|unauthorized|invalid_grant|\b401\b/i.test(said) ? 'auth' : 'down' }
+}
+
 export class CutOff extends Error {
   constructor(readonly upstream: string, readonly reason: Reason | '') { super(`cut_off ${upstream}`) }
 }
@@ -54,7 +61,7 @@ export class Upstreams {
     // A trial that fails goes straight back.
     const cut = reason !== 'down' || !!old?.cut || failures >= FAILURES
     const level = old?.cut ? Math.min(old.level + 1, BACKOFF.length - 1) : 0
-    const retry = !cut || reason === 'auth' ? null : now + (reason === 'rate' ? Math.min(BACKOFF.at(-1)!, Math.max(60, wait ?? BACKOFF[0])) : BACKOFF[level])
+    const retry = !cut || reason === 'auth' ? null : now + (reason === 'rate' ? Math.min(BACKOFF.at(-1)!, Math.max(60, wait ?? BACKOFF[level])) : BACKOFF[level])
     const next: Row = { id, cut: cut ? 1 : 0, failures, level, reason: cut ? reason : '', since: old?.cut ? old.since : cut ? now : 0, retry_at: retry, by_owner: 0 }
     rows.set(id, next)
     const stmts = [this.put(next)]

@@ -1,6 +1,6 @@
 export default {
   errors: {
-    calendar_too_many: 'Paling banyak enam akun kalender bisa digabung. Putuskan satu dulu.',
+    calendar_failed: 'Kalender tidak bisa dibaca.', calendar_too_large: 'Jawaban kalender terlalu besar untuk dibaca.', calendar_cut_off: 'Orbit menunggu dulu sebelum bertanya lagi ke kalender ini.', calendar_unreadable: 'Jawaban kalender tidak bisa dibaca.', calendar_not_approved: 'Tool kalender menunggu persetujuanmu.', calendar_too_many: 'Paling banyak enam akun kalender bisa digabung. Putuskan satu dulu.',
   },
   today: {
     title: 'Hari ini', next: 'Kerjakan ini dulu', queue: 'Lalu', queueNote: '{{count}} terbuka, sesuai urutan',
@@ -37,7 +37,7 @@ export default {
       join: 'Gabung', google: 'Buka di Google Calendar', close: 'Tutup', free: 'Ditandai kosong, jadi tidak dihitung di rencana.', nothing: 'Tidak ada rencana', emptyDay: 'Tidak ada rencana di hari ini.', unread: 'Rapat belum dibaca',
       entries_one: '{{count}} entri', entries_other: '{{count}} entri', more: '+{{count}} lagi',
       conflict: 'Bentrok dengan rapat lain', conflictDetail: 'Bentrok dengan {{names}}.',
-      filters: 'Saring kalender dan lapisan', layerPlan: 'Rencana Orbit', layerDue: 'Jatuh tempo & perpanjangan',
+      filters: 'Saring kalender dan lapisan', failing: 'gagal', behind: 'lama', lastRead: 'Terakhir dibaca {{time}}. {{why}}', neverRead: 'Belum pernah dibaca. {{why}}', layerPlan: 'Rencana Orbit', layerDue: 'Jatuh tempo & perpanjangan',
       hiddenAll: 'Semua kalender disembunyikan. Nyalakan satu di atas untuk melihat jadwal.',
       showAll: 'Tampilkan semua',
     },

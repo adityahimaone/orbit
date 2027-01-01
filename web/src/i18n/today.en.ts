@@ -1,7 +1,7 @@
 // Words for the Today page. The Worker also reads `message` for the morning message.
 export default {
   errors: {
-    calendar_too_many: 'At most six calendar accounts can be combined. Disconnect one first.',
+    calendar_failed: 'The calendar could not be read.', calendar_too_large: 'The calendar answered with too much to read.', calendar_cut_off: 'Orbit is waiting before it asks this calendar again.', calendar_unreadable: 'The calendar answer could not be read.', calendar_not_approved: 'The calendar tool waits for your approval.', calendar_too_many: 'At most six calendar accounts can be combined. Disconnect one first.',
   },
   today: {
     title: 'Today', next: 'Do this first', queue: 'Then', queueNote: '{{count}} open, in the order to take them',
@@ -38,7 +38,7 @@ export default {
       join: 'Join', google: 'Open in Google Calendar', close: 'Close', free: 'Marked as free, so the plan does not count it.', nothing: 'Nothing planned', emptyDay: 'Nothing planned on this day.', unread: 'Meetings not read',
       entries_one: '{{count}} entry', entries_other: '{{count}} entries', more: '+{{count}} more',
       conflict: 'Overlaps another meeting', conflictDetail: 'Overlaps with {{names}}.',
-      filters: 'Filter calendars and layers', layerPlan: 'Orbit plan', layerDue: 'Due & renewals',
+      filters: 'Filter calendars and layers', failing: 'not read', behind: 'old', lastRead: 'Last read {{time}}. {{why}}', neverRead: 'Never read. {{why}}', layerPlan: 'Orbit plan', layerDue: 'Due & renewals',
       hiddenAll: 'All calendars are hidden. Turn one on above to see events.',
       showAll: 'Show all',
     },
