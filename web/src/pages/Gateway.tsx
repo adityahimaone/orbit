@@ -4,7 +4,9 @@ import { type Change, type GatewayDay, type GatewayRequest, type GatewaySnapshot
 import { date, dateTime, number } from '../format'
 import { type Key, locale, t } from '../i18n'
 import { useLive } from '../live'
+import type { Asked } from '../gateway-requests'
 import { GatewayControl } from '../parts/GatewayControl'
+import { GatewayRequests } from '../parts/GatewayRequests'
 import type { SourceState } from '../format'
 import { Card, Empty, Load, PageHeader, Segmented, Sources, Status } from '../ui/kit'
 import { Picker } from '../ui/picker'
@@ -12,7 +14,7 @@ import { Columns, Segments } from '../ui/plot'
 import { Copy } from '../parts/Copy'
 import * as Table from '../ui/table'
 
-type Data = { now: number; source: SourceState; snapshot: GatewaySnapshot | null; days: GatewayDay[]; control: { keys: string[]; last: Change | null } }
+type Data = { now: number; source: SourceState; snapshot: GatewaySnapshot | null; days: GatewayDay[]; control: { keys: string[]; last: Change | null; requests?: Asked[] } }
 type By = 'provider' | 'model' | 'agent_key'
 
 const compact = (v: number) => new Intl.NumberFormat(locale(), { notation: v >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(v)
@@ -257,6 +259,7 @@ export default function Gateway({ url }: PageProps) {
         {(data) => (!data.snapshot ? <Card><Empty>{t('gateway.empty')}</Empty></Card> : (
           <>
             {data.source.state !== 'live' && <p className="m">{t('gateway.stale')}</p>}
+            <GatewayRequests asked={data.control.requests ?? []} snapshot={data.snapshot} control={data.control} now={data.now} live={data.source.state === 'live'} />
             {sub.show?.({ data, snapshot: data.snapshot })}
             {sub.part && <GatewayControl part={sub.part} snapshot={data.snapshot} control={data.control} now={data.now} live={data.source.state === 'live'} />}
           </>

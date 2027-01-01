@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { act } from '../actions'
 import { api } from '../api'
-import { type Change, challengeText, changeText, type Draft, draftOf, type GatewaySnapshot, type Overrides, overridesFrom, settling, strategies, without } from '../gateway'
+import { type Change, changeText, type Draft, draftOf, type GatewaySnapshot, type Overrides, overridesFrom, settling, strategies, without } from '../gateway'
 import { locale, t } from '../i18n'
 import { useLive } from '../live'
 import { fingerprint } from '../seal'
@@ -14,28 +14,10 @@ import { TextField } from '../ui/form'
 import { Card, Confirm, Empty, Load, Locked, Status } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import { Copy } from './Copy'
+import { newKey, sign } from './passkeySign'
 
-const bytes = (s: string) => new TextEncoder().encode(s)
-const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(s)))
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
-const base64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const command = (code: string) => `orbit-gateway manage ${code}`
-
-/** Made here, shown once, and only its hash is sent. */
-async function newKey() {
-  const key = `ogw_${base64url(crypto.getRandomValues(new Uint8Array(32)))}`
-  return { key, hash: hex(await digest(key)) }
-}
 type Fresh = { name: string; key: string }
-
-/** The challenge is made here from the settings on screen, not taken from the server. */
-async function sign(gateway: string, keys: string[], text: string) {
-  const challenge = base64url(await digest(challengeText(gateway, hex(await digest(text)))))
-  const cred = (await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON({
-    challenge, rpId: location.hostname, userVerification: 'required', allowCredentials: keys.map((id) => ({ id, type: 'public-key' })),
-  }) })) as PublicKeyCredential
-  return cred.toJSON()
-}
 
 function Setup() {
   const q = useLive<{ code: string; passkeys: string[] }>('/api/m/gateway/manage-code')

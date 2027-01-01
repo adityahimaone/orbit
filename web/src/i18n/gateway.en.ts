@@ -48,6 +48,17 @@ export default {
       stays_one: '{{count}} item stays behind', stays_other: '{{count}} items stay behind',
       reason: { login: 'A subscription sign-in. The gateway only takes API keys.', tool: 'A search or page fetch service, not a model.', unknown: 'No address known for it. Add it by hand.', address: 'Its address is not https.', off: 'Switched off in 9Router, or it has no key.', there: 'The gateway has it already.' },
     },
+    ask: {
+      title: 'Asked by your agents', note: 'Nothing changes until you sign. Read each one first.', from: 'Asked by {{name}}', include: 'Include', take: 'Include: {{name}}', dismiss: 'Dismiss', dismissOne: 'Dismiss: {{name}}',
+      sign_one: 'Sign and send {{count}} change', sign_other: 'Sign and send {{count}} changes', wait: 'The gateway can not take a change right now: it has not applied the last one, has not reported lately, or does not allow changes yet.',
+      strange: 'Orbit does not know this address. A key you type is sent to it, so check it first.',
+      add_provider: 'Add provider {{name}} with the key "{{label}}"', add_key: 'Add the key "{{label}}" to {{name}}', remove_key: 'Remove the key "{{label}}" of {{name}}', remove_provider: 'Remove provider {{name}}', provider_on: 'Switch {{name}} on', provider_off: 'Switch {{name}} off',
+      set_combo: 'Set combo {{name}}', remove_combo: 'Remove combo {{name}}', create_agent_key: 'Make an agent key named {{name}}', set_agent_key: 'Change agent key {{name}}', revoke_agent_key: 'Revoke agent key {{name}}',
+      problem: {
+        provider_unknown: 'Its provider is not there. Include the request that adds it.', provider_exists: 'A provider with that name exists.', label_taken: 'That label is taken.', key_unknown: 'No key added in Orbit has that label.', last_key: 'It is the last key: remove the provider instead.',
+        not_web: 'That provider is in the config file of the gateway.', combo_unknown: 'Orbit did not make or change that combo.', agent_unknown: 'There is no such agent key that Orbit can change.', agent_exists: 'An agent key with that name exists.', no_sealing: 'The gateway can not take keys from Orbit yet.',
+      },
+    },
     strategy: { fallback: 'In order', round_robin: 'Take turns', sticky: 'Stay on one', cheapest: 'Cheapest first', fastest: 'Fastest first', smart: 'Cheap for small ones', fusion: 'Ask all, then judge' },
   },
 }
