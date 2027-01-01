@@ -44,10 +44,13 @@ export type Node = {
   measured_at?: number
 }
 
+/** What attention reads of a device: whether it is online, its key and its disk. */
+const signature = (p: unknown) => JSON.stringify((p as Node[]).map((n) => [n.name, n.host, n.online, n.key_expiry, n.disk_pct === null ? null : Math.round(n.disk_pct)]))
+
 // Tailmon is optional: it only shows up once the agent has sent it at least once.
 const sources = [
-  { name: 'tailscale', interval: 60, staleAfter: 180 },
-  { name: 'tailmon', interval: 60, staleAfter: 300, optional: true },
+  { name: 'tailscale', interval: 60, staleAfter: 180, signature },
+  { name: 'tailmon', interval: 60, staleAfter: 300, optional: true, signature },
 ]
 
 /** The sources and Orbit's own readings. Enough to judge the devices, without what only the page shows. */

@@ -233,3 +233,35 @@ describe('seeded monitors', () => {
     await s.close()
   })
 })
+
+/** Counts the calls that reach D1. Each one costs the Worker CPU, and the Free plan allows 10 ms a request. */
+function calls(env: { DB: D1Database }) {
+  const real = env.DB
+  const count = { n: 0 }
+  const wrap = (s: any): any => ({
+    inner: s,
+    bind: (...a: unknown[]) => wrap(s.bind(...a)),
+    run: () => { count.n++; return s.run() },
+    all: () => { count.n++; return s.all() },
+    first: (column?: string) => { count.n++; return column === undefined ? s.first() : s.first(column) },
+  })
+  env.DB = { prepare: (q: string) => wrap(real.prepare(q)), batch: (list: any[]) => { count.n++; return real.batch(list.map((s) => s.inner)) } } as unknown as D1Database
+  return { count, restore: () => { env.DB = real } }
+}
+
+describe('a report that changes nothing that matters', () => {
+  it('is stored with a few calls, and a failed unit still raises its item at once', async () => {
+    await addAgent()
+    const counters = (cpu: number) => [{ ...unit('vps-web'), cpu_ns: cpu }]
+    expect((await push(counters(1))).status).toBe(200)
+    // Same ten-minute chart slot, same unit states, new counters.
+    h.advance(60)
+    const c = calls(h.env)
+    expect((await push(counters(2))).status).toBe(200)
+    c.restore()
+    expect(c.count.n).toBeLessThanOrEqual(4)
+    h.advance(60)
+    expect((await push([unit('vps-web', 'failed')])).status).toBe(200)
+    expect((await open()).map((i: any) => i.key)).toContain('apps:unit:vps-web')
+  })
+})

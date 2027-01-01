@@ -71,7 +71,8 @@ async function read(reg: Registry) {
 export const costs: Module = {
   id: 'costs',
   // Pushed by the agent every five minutes, and hidden until it has reported once.
-  sources: () => [{ name: SOURCE, interval: 300, staleAfter: 1200, optional: true, dormant: true }],
+  // Attention only asks whether the report is late or failed, never what it says.
+  sources: () => [{ name: SOURCE, interval: 300, staleAfter: 1200, optional: true, dormant: true, signature: () => '' }],
   read,
   attention: async (reg) => {
     const s = await reg.state(costs.sources(reg.env)[0])
