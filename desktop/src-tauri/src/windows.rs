@@ -71,14 +71,24 @@ fn shadowed(b: Builder) -> tauri::Result<WebviewWindow> {
     floating(b.shadow(cfg!(target_os = "macos")))
 }
 
+/// Hands the window of AppKit to `f` on the main thread, the only one that may touch it. A
+/// window can be made from any thread, such as the one that gets the popover ready.
+#[cfg(target_os = "macos")]
+fn appkit(w: &WebviewWindow, f: impl FnOnce(&objc2_app_kit::NSWindow) + Send + 'static) {
+    let own = w.clone();
+    // On the main thread already, it runs at once.
+    let _ = w.run_on_main_thread(move || {
+        if let Ok(p) = own.ns_window() {
+            f(unsafe { &*p.cast() });
+        }
+    });
+}
+
 /// Lets it open above an app that fills the screen.
 #[cfg(target_os = "macos")]
 fn over_full_screen(w: &WebviewWindow) {
-    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior as B};
-    if let Ok(p) = w.ns_window() {
-        let w: &NSWindow = unsafe { &*p.cast() };
-        w.setCollectionBehavior(B::CanJoinAllSpaces | B::FullScreenAuxiliary);
-    }
+    use objc2_app_kit::NSWindowCollectionBehavior as B;
+    appkit(w, |w| w.setCollectionBehavior(B::CanJoinAllSpaces | B::FullScreenAuxiliary));
 }
 
 fn front(w: &WebviewWindow) {
@@ -264,13 +274,11 @@ pub fn cards_done(w: &WebviewWindow) {
 #[cfg(target_os = "macos")]
 fn keep_behind(w: &WebviewWindow) {
     use objc2::{msg_send, runtime::NSObjectProtocol, sel};
-    use objc2_app_kit::NSWindow;
-    if let Ok(p) = w.ns_window() {
-        let w: &NSWindow = unsafe { &*p.cast() };
+    appkit(w, |w| {
         if w.respondsToSelector(sel!(_setPreventsActivation:)) {
             let _: () = unsafe { msg_send![w, _setPreventsActivation: true] };
         }
-    }
+    });
 }
 
 fn reveal(w: &WebviewWindow) {
