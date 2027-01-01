@@ -1940,3 +1940,12 @@ html[data-vt=board]::view-transition-group(*){animation-duration:.32s;animation-
 .place{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--sp-3);margin:0}
 .place dt{font-size:var(--t-xs);color:var(--ink3)}
 .place dd{margin:0;overflow-wrap:anywhere;font-size:var(--t-sm)}
+.keychips .chip{margin:0;padding:0 2px 0 10px;gap:2px;overflow-wrap:anywhere}
+.keychips .chip .icon{width:24px;min-height:24px}
+.modal.wide{width:min(640px,calc(100% - 32px))}
+.modal.wide>.list{margin:var(--sp-3) 0}
+.modal.wide .list li{padding-inline:0}
+.modal.wide h3{margin:var(--sp-3) 0 0;font-size:14px;font-weight:500}
+.modal.wide>*{flex:none}
+.modal.wide>.row.end{position:sticky;bottom:-20px;z-index:1;margin:var(--sp-3) -20px -20px;padding:var(--sp-3) 20px;background:var(--s1);border-top:1px solid var(--line)}
+.modal .addform{display:flex;flex-direction:column;gap:var(--sp-2)}

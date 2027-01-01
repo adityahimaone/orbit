@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { challengeText, changeText, draftOf, overridesFrom, totalsBy } from '../../web/src/gateway.ts'
+import { challengeText, changeText, draftOf, overridesFrom, withAdded, without, totalsBy } from '../../web/src/gateway.ts'
 import { gatewayReport } from '../src/modules/gateway.ts'
 import { sha256 } from '../src/util.ts'
 import { harness } from './harness.ts'
@@ -81,7 +81,10 @@ describe('gateway', () => {
     const send = async (text: string, signed = text) => h.call('POST', '/api/m/gateway/change', { gateway_id: 'ABCDEFGHIJKLMNOP', text, proof: await key.assert({ challenge: Buffer.from(sha256(challengeText('ABCDEFGHIJKLMNOP', sha256(signed))), 'hex').toString('base64url') }) })
     const text = changeText(now(), { agents: { mac: { disabled: true, daily_budget_usd: 1, requests_per_minute: 0 } } })
     expect((await send(changeText(now(), { combos: {} }), text)).status).toBe(403)
-    expect((await send(JSON.stringify({ at: now(), providers: { p: { disabled: false, endpoints: {} } } }))).status).toBe(400)
+    expect((await send(JSON.stringify({ at: now(), providers: { p: { disabled: false, endpoints: { chat: 'http://example.com' } } } }))).status).toBe(400)
+    // A key that is not sealed has nowhere to go.
+    expect((await send(JSON.stringify({ at: now(), providers: { p: { disabled: false, keys: [{ label: 'k', sealed: 'sk-plain' }] } } }))).status).toBe(400)
+    expect((await send(JSON.stringify({ at: now(), providers: { p: { disabled: false, keys: [{ label: 'k', key: 'sk-plain' }] } } }))).status).toBe(400)
     expect((await send(text)).status).toBe(200)
     expect((await list()).control.last.state).toBe('pending')
 
@@ -158,5 +161,36 @@ describe('gateway_models', () => {
     g.advance(2800)
     expect(await ask()).toMatchObject({ models: [{ steps: [{ state: 'unknown' }] }], balances: [] })
     await g.close()
+  })
+
+  it('keeps sealed keys and web providers of a report, and carries them into the next change', () => {
+    const web = { disabled: false, endpoints: { chat: 'https://api.example.com/v1' }, keys: [{ label: 'one', sealed: 'A'.repeat(200) }] }
+    const s = gatewayReport(report({
+      seal_key: 'B'.repeat(87), overrides: { at: 5, providers: { web } },
+      providers: [{ name: 'web', formats: ['chat'], keys: 1, may_train: true, disabled: false, endpoints: web.endpoints, key_labels: ['one'], web: true, secret: 'sk-leak' }],
+    })).snapshot
+    expect(JSON.stringify(s)).not.toContain('sk-leak')
+    expect(s.overrides).toMatchObject({ at: 5, providers: { web } })
+    const more = withAdded(s, { web: { disabled: false, keys: [{ label: 'two', sealed: 'C'.repeat(200) }] } })
+    expect(more.providers!.web.endpoints).toEqual(web.endpoints)
+    expect(more.providers!.web.keys!.map((k) => k.label)).toEqual(['one', 'two'])
+    const d = draftOf(s)
+    d.providers[0].disabled = true
+    expect(overridesFrom(s, d)).toMatchObject({ providers: { web: { disabled: true, keys: web.keys, endpoints: web.endpoints } } })
+    expect(changeText(9, s.overrides)).toContain('"at":9')
+  })
+
+  it('takes a provider made here away with the steps and combos that used it', () => {
+    const step = (provider: string) => ({ provider, model: 'm' })
+    const s = { ...gatewayReport(report()).snapshot, overrides: {
+      providers: { web: { disabled: false, endpoints: { chat: 'https://api.example.com' }, keys: [] } },
+      combos: { both: { strategy: 'fallback', steps: [step('web'), step('deepseek')] }, only: { strategy: 'fallback', steps: [step('web')] } },
+      keys: { a: { hash: 'a'.repeat(64), combos: ['both', 'only'] }, b: { hash: 'b'.repeat(64), combos: ['only'] } },
+    } }
+    const next = without(s, 'web')
+    expect(next.providers).toEqual({})
+    expect(next.combos).toEqual({ both: { strategy: 'fallback', steps: [step('deepseek')] } })
+    // A key left without a combo would reach every one.
+    expect(next.keys).toEqual({ a: { hash: 'a'.repeat(64), combos: ['both'] } })
   })
 })

@@ -945,3 +945,10 @@ change to combos, budgets, limits, switches or agent keys is signed with a passk
 (migration `0066`) and fetched by the gateway within a minute. The gateway checks the signature itself, so a
 record forged or altered in D1 is refused. New agent keys are made in the browser and only
 their hash is sent. Provider API keys and addresses are never editable here.
+
+Provider keys can be added on the Providers page, and brought over from a 9Router database export. A key is
+encrypted in the browser to the gateway's own key (the page shows its fingerprint, and `orbit-gateway manage`
+prints the same), so D1 holds only the encrypted form. The export file is read in the browser and never
+uploaded; it holds every key in the clear, so delete it afterwards. This needs the orbit-gateway version that
+reports a `seal_key`.
+
