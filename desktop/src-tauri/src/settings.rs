@@ -54,6 +54,8 @@ pub struct Settings {
     pub lid: bool,
     /// The lid may stay closed on battery too, not only on power.
     pub lid_battery: bool,
+    /// On power, the lid may be closed with no run too, so that one can be started from away.
+    pub lid_ready: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
@@ -300,7 +302,7 @@ impl Default for Settings {
             hidden_tiles: vec![],
             notify: Notify::default(),
             keep_ready: true,
-            lid: false, lid_battery: false, ram: AutoRam::default(),
+            lid: false, lid_battery: false, lid_ready: false, ram: AutoRam::default(),
         }
     }
 }

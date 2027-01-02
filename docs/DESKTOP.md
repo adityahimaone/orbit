@@ -66,7 +66,8 @@ app  --socket file of your user-->  orbit-link  --its outgoing connection-->  Wo
   awake for a run, closing the lid does not stop it. It needs the helper (asked once for the password), which runs
   `pmset disablesleep 1` for 90 seconds at a time: when the app quits, crashes or is removed, sleep comes back. Only on
   power unless **Lid closed on battery** is on, never below 20%, and not above 90 °C. A Mac that is shut down, or that
-  you put to sleep from the Apple menu, runs nothing.
+  you put to sleep from the Apple menu, runs nothing. **Ready while charging** (off by default) holds the lid without a
+  run too, while on power, so that a run can be started from away.
 - **Focus**: a timer for one item of Today, in the popover, the status bar and the Touch Bar. It pauses during sleep. Orbit gets the
   key of the item and the minutes. After three finished items of one sort, Today plans with their median instead of its guess. A
   size on the card (`2h`) wins.

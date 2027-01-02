@@ -462,11 +462,14 @@ impl Core {
         s.awake
     }
 
-    /// Whether the lid may be closed right now. Only while it is kept awake anyway, and on
-    /// battery only when the owner said so and there is enough of it.
+    /// Whether the lid may be closed right now. While it is kept awake anyway, and on
+    /// battery only when the owner said so and there is enough of it. Ready mode needs no run,
+    /// and never runs from the battery.
     pub fn lid_awake(&self, battery: Option<(u8, bool)>) -> bool {
         let s = self.state();
-        s.settings.lid && s.awake && !battery.is_some_and(|(left, draining)| draining && (!s.settings.lid_battery || left < awake::LOW))
+        let draining = battery.is_some_and(|(_, draining)| draining);
+        let spent = battery.is_some_and(|(left, draining)| draining && (!s.settings.lid_battery || left < awake::LOW));
+        s.settings.lid && ((s.awake && !spent) || (s.settings.lid_ready && !draining))
     }
 
     /// Looks which rules hold, with what the computer says now.
@@ -852,6 +855,12 @@ mod tests {
         assert!(c.lid_awake(Some((50, true))) && !c.lid_awake(Some((19, true))));
         c.let_sleep(true);
         c.stay_awake(None);
+        assert!(!c.lid_awake(None));
+        // Ready mode needs no run, only the switch and the charger.
+        c.state().settings.lid_ready = true;
+        assert!(c.lid_awake(None) && c.lid_awake(Some((50, false))));
+        assert!(!c.lid_awake(Some((90, true))));
+        c.state().settings.lid = false;
         assert!(!c.lid_awake(None));
     }
 
