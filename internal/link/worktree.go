@@ -368,6 +368,11 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 		if _, err := s.git.in(ctx, t, "commit", "--no-verify", "-m", message); err != nil {
 			return "", "", err
 		}
+	} else if last, err := s.git.in(ctx, t, "log", "-1", "--format=%s"); err == nil && strings.HasPrefix(last, joinSaid) {
+		// A card of parts is named after itself, not after the part that was joined last.
+		if _, err := s.git.in(ctx, t, "commit", "--no-verify", "--allow-empty", "-m", message); err != nil {
+			return "", "", err
+		}
 	}
 	head, err := s.git.in(ctx, t, "rev-parse", "HEAD")
 	if err != nil {

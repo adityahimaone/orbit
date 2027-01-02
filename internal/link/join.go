@@ -66,7 +66,7 @@ func (r *Runner) join(ctx context.Context, w Workspace, card string, v Verdict) 
 	if err := errors.Join(whole.mend(), part.mend()); err != nil {
 		return nil, failed
 	}
-	message := "orbit: " + strings.TrimSpace(cut(strings.ReplaceAll(v.Title, "\n", " "), 200))
+	message := joinSaid + strings.TrimSpace(cut(strings.ReplaceAll(v.Title, "\n", " "), 200))
 	commit, err := r.trees.snapshot(ctx, part, "refs/orbit/joined/"+card, message)
 	if err != nil {
 		return nil, failed
@@ -86,6 +86,9 @@ func (r *Runner) join(ctx context.Context, w Workspace, card string, v Verdict) 
 	}
 	return done, nil
 }
+
+// joinSaid starts the message of a commit that joins one part.
+const joinSaid = "orbit: join "
 
 // commit puts everything a worktree holds on its branch, if there is anything.
 func (s trees) commit(ctx context.Context, t tree, message string) error {

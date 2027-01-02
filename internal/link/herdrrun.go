@@ -49,11 +49,20 @@ type attached struct {
 	// Where this run begins in the session file, and how far it was told.
 	Start  int64 `json:"start"`
 	Offset int64 `json:"offset"`
+	// Where the session asks the owner and shows its plan. The terminal keeps these for as
+	// long as it lives, so a new orbit-link answers at the same place.
+	Gate  string `json:"gate,omitempty"`
+	Token string `json:"token,omitempty"`
 }
 
 func (r *Runner) herdrFile(run string) string { return filepath.Join(r.dir, run+".herdr.json") }
 
 func (r *Runner) remember(a *attached) {
+	r.mu.Lock()
+	if g := r.gates[a.ID]; g != nil {
+		a.Gate, a.Token = strings.TrimPrefix(g.url, "http://"), g.token
+	}
+	r.mu.Unlock()
 	tmp := r.herdrFile(a.ID) + ".new"
 	if err := os.WriteFile(tmp, raw(a), 0o600); err == nil {
 		err = os.Rename(tmp, r.herdrFile(a.ID))
@@ -534,12 +543,9 @@ func (l *sessionLog) usage() *Usage {
 	return sum.usage(len(l.used), 0)
 }
 
-// herdrMoved refuses to keep work that changed after its run ended, when the owner or the
-// agent went on in the terminal: nothing is kept unseen.
-func (r *Runner) herdrMoved(ctx context.Context, w Workspace, card string) error {
-	if len(herdrTerms(ctx, card)) == 0 {
-		return nil
-	}
+// moved refuses to keep work that changed after its run ended, whether the terminal is still
+// there or not, and whoever changed it: nothing is kept unseen.
+func (r *Runner) moved(ctx context.Context, w Workspace, card string) error {
 	if herdrBusy(ctx, card) {
 		return &Error{Code: "herdr_working"}
 	}

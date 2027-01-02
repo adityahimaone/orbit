@@ -203,6 +203,13 @@ func TestRunInHerdr(t *testing.T) {
 	if got = until(t, r, "r_ccccccccccc"); !got[len(got)-1].OK || !strings.Contains(diffOf(got), "+late") {
 		t.Fatalf("recheck %+v", got)
 	}
+	// Nor with the terminal closed.
+	_ = os.WriteFile(filepath.Join(cwd, "later.txt"), []byte("later\n"), 0o600)
+	herdrEnd(context.Background(), card)
+	if _, err := r.Review(context.Background(), "app", card, Verdict{Action: "approve", Title: "x"}); errCode(err) != "changed_since" {
+		t.Fatalf("approved late changes without a terminal: %v", err)
+	}
+	_ = os.Remove(filepath.Join(cwd, "later.txt"))
 	if _, err := r.Review(context.Background(), "app", card, Verdict{Action: "approve", Title: "x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -264,6 +271,7 @@ func TestHerdrOutlivesOrbitLink(t *testing.T) {
 	f := startHC(t)
 	f.finish = false
 	r, _, s := herdrCard(t)
+	r.asker = []string{"orbit-link", "approve-prompt"}
 	r.Start(s)
 	for range 500 {
 		if a, ok := r.recall(s.ID); ok && a.Offset > 0 {
@@ -271,13 +279,28 @@ func TestHerdrOutlivesOrbitLink(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	before, _ := r.recall(s.ID)
 	r.Close()
 	again, err := NewRunner(r.cfg, r.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(again.Close)
+	// The same address and word answer again, for the session that still has them.
+	again.asker = []string{"orbit-link", "approve-prompt"}
 	again.Continue()
+	for range 500 {
+		again.mu.Lock()
+		g := again.gates[s.ID]
+		again.mu.Unlock()
+		if g != nil {
+			if g.url != "http://"+before.Gate || g.token != before.Token || before.Gate == "" {
+				t.Fatalf("gate moved: %s", g.url)
+			}
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	f.mu.Lock()
 	f.end(f.terms["t1"])
 	f.mu.Unlock()
@@ -408,7 +431,11 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"o
 	if d := diffOf(run(Spec{Card: whole, Branch: "feature/whole", Recheck: true}, "")); !strings.Contains(d, "+both") {
 		t.Fatalf("the whole: %s", d)
 	}
-	if res, code := review(whole, Verdict{Action: "approve"}); code != "" || out(t, dir, "show", res["branch"].(string)+":p.txt") != "both" {
+	res, code := review(whole, Verdict{Action: "approve"})
+	if got := out(t, dir, "log", "-1", "--format=%s", "feature/whole"); got != "orbit: x" {
+		t.Fatalf("named %q", got)
+	}
+	if code != "" || out(t, dir, "show", res["branch"].(string)+":p.txt") != "both" {
 		t.Fatalf("approve the whole %v %s", res, code)
 	}
 }

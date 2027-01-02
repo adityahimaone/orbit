@@ -569,8 +569,10 @@ export async function stopRun(reg: Registry, actor: string, key: string) {
 async function allow(reg: Registry, key: string, b: Record<string, unknown>) {
   const ask = string(b.ask, 20), decision = string(b.decision, 10)
   if (!/^a_[a-f0-9]{12}$/.test(ask) || !['once', 'run', 'deny'].includes(decision)) throw new HttpError(400, 'invalid_input')
-  const r = await reg.db.prepare("SELECT id, machine, workspace FROM runs WHERE card_id = ? AND state = 'running'").bind(key).first<{ id: string; machine: string; workspace: string }>()
+  const r = await reg.db.prepare("SELECT id, machine, workspace, progress FROM runs WHERE card_id = ? AND state = 'running'").bind(key).first<{ id: string; machine: string; workspace: string; progress: string }>()
   if (!r) throw new HttpError(409, 'no_run')
+  // A dialog of the terminal itself: nothing said here reaches it.
+  if (progressed(r.progress).asks?.some((a) => a.id === ask && a.tool === 'Herdr')) throw new HttpError(409, 'answer_in_herdr')
   if (decision !== 'deny' && (await reg.paused())) throw new HttpError(409, 'agents_paused')
   await record(reg.db, reg.now(), OWNER, 'kanban.run.allow', `${r.machine}/${r.workspace} ${decision}: ${r.id} ${ask}`)
   if (!(await tell(reg, r.machine, 'allow', { id: r.id, ask, decision }))) throw new HttpError(409, 'machine_offline')

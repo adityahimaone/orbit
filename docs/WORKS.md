@@ -19,7 +19,7 @@ names, never commands.
   say **Answer this one in Herdr**.
 - A run in Herdr goes on when orbit-link restarts. Without a running core it works headless and says so.
 - Stuck or wrong: stop it, change harness or model, and start again. The new run is told to look at what is there.
-- Files changed after a run ended are never approved unseen: **Run checks again** first.
+- Files changed after a run ended, with or without Herdr, are never approved unseen: **Run checks again** first.
 
 ## Parts (orchestration)
 

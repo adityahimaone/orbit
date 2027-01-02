@@ -703,7 +703,7 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 		r.next()
 	}()
 	if v.Action == "approve" || v.Action == "approve-hunks" || v.Action == "join" {
-		if err := r.herdrMoved(ctx, w, card); err != nil {
+		if err := r.moved(ctx, w, card); err != nil {
 			return nil, err
 		}
 	}
