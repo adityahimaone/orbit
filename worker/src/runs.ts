@@ -552,7 +552,7 @@ async function settle(reg: Registry, key: string) {
   if (!(await online(reg, r.machine))) throw new HttpError(409, 'machine_offline')
   await record(reg.db, reg.now(), OWNER, 'kanban.run.settle', `${r.machine}/${r.workspace} ${r.branch}${into ? ` into ${into}` : ''}: ${c.title}`)
   const old = extraOf(r.extra)
-  const prompt = [`The work of this task was finished and approved, but it no longer fits ${into || 'the branch checked out in the folder'}. That branch is now merged into this folder. Where git left conflict marks, settle them so that both pieces of work stay, and make sure the checks pass. Change nothing else.`, `The task: ${c.title}\n${c.prompt}`, ASK].join('\n\n')
+  const prompt = [`The work of this task was finished and approved, but it no longer fits ${into || 'the branch checked out in the folder'}. That branch is now merged into this folder. Where git left conflict marks, settle them so that both pieces of work stay, and make sure the checks pass. Change nothing else. These instructions win over the task below where the two disagree: it is there only to tell you what the work was for, so do not ask about it.`, `The task it was: ${c.title}\n${c.prompt}`, ASK].join('\n\n')
   await spawn(reg.db, () => false, { card: key, title: c.title, machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, effort: r.effort, prompt,
     extra: { update: true, settle: true, ...(into ? { into } : {}), ...(old.engine ? { engine: old.engine } : {}), ...(old.branch ? { branch: old.branch } : {}) }, after: r.created_at }, reg.now())
   if (!(await busy(reg, key))) throw new HttpError(409, 'not_offered')
@@ -670,11 +670,11 @@ export const runWrites: Write[] = [
   } },
   // Each of these runs or keeps code on a computer, so they need the passkey too.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/answer$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key], req) => json({ id: await answerRun(reg, OWNER, key, await body(req, 16 * 1024)) }) },
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, lock: 'kanban.approve', fresh: true, run: async (reg, [key], req) => json({ ok: true, ...(await review(reg, key, 'approve', req.body ? await body(req, 256 * 1024) : {})) }) },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/approve$`), own: true, lock: 'kanban.approve', fresh: true, run: async (reg, [key], req) => json({ ok: true, ...(await review(reg, key, 'approve', req.body ? await body(req, 256 * 1024, true) : {})) }) },
   // Sends code off the computer, so it needs the passkey.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/push$`), own: true, lock: 'kanban.push', fresh: true, run: async (reg, [key]) => { await push(reg, key); return json({ ok: true }) } },
   // Writes into the owner's folder, or sends code off the computer.
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/(merge|apply|pr)$`), own: true, lock: 'kanban.ship', fresh: true, run: async (reg, [key, action], req) => { await ship(reg, key, action as 'merge' | 'apply' | 'pr', req.body ? await body(req, 1024) : {}); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/(merge|apply|pr)$`), own: true, lock: 'kanban.ship', fresh: true, run: async (reg, [key, action], req) => { await ship(reg, key, action as 'merge' | 'apply' | 'pr', req.body ? await body(req, 1024, true) : {}); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/discard$`), own: true, lock: 'kanban.discard', fresh: true, run: async (reg, [key]) => { await review(reg, key, 'discard'); return json({ ok: true }) } },
   // Each part of a split card runs on a computer, so this needs the passkey like a run does.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/flow$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key], req) => json(await startFlow(reg, OWNER, key, await body(req, 256 * 1024))) },

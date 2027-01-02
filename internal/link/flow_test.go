@@ -516,3 +516,14 @@ func TestConflictMarksAreNotKept(t *testing.T) {
 		t.Fatal("marks read wrong")
 	}
 }
+
+// What the server sends has to arrive in the run.
+func TestRunMessageKeepsInto(t *testing.T) {
+	var m call
+	if err := json.Unmarshal([]byte(`{"type":"run","id":"r_1","update":true,"settle":true,"into":"develop"}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	if s := m.run(); s.Into != "develop" || !s.Settle || !s.Update {
+		t.Fatalf("%+v", s)
+	}
+}

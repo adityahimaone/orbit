@@ -1,3 +1,5 @@
+import { runOffer } from '../src/link.ts'
+import { body } from '../src/util.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { advance, type Computer } from '../src/flow.ts'
 import type { Job } from '../src/link.ts'
@@ -103,5 +105,16 @@ describe('a finished card that no longer fits', () => {
     expect((await h.call('POST', `${K}/cards/${id}/settle`, {})).data.error).toBe('move_not_allowed')
     await h.db.prepare("UPDATE runs SET progress = '{\"conflict\":\"develop\"}' WHERE id = 'r_1'").run()
     expect((await h.call('POST', `${K}/cards/${id}/settle`, {})).data.error).toBe('link_outdated')
+  })
+})
+
+describe('what a computer and a browser send', () => {
+  it('keeps that the computer can settle', () => {
+    expect(runOffer({ parallel: 1, workspaces: [{ id: 'app', harness: ['claude'], permission: 'accept-edits', settle: true }] })?.workspaces[0].settle).toBe(true)
+  })
+  it('takes an empty body where one is optional', async () => {
+    const empty = () => new Request('https://x', { method: 'POST', body: '' })
+    expect(await body(empty(), 64, true)).toEqual({})
+    await expect(body(empty(), 64)).rejects.toThrow('bad_request')
   })
 })

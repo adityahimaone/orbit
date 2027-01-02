@@ -67,7 +67,7 @@ export function runOffer(v: unknown): RunOffer | null {
   const workspaces: RunOffer['workspaces'] = []
   for (const w of o.workspaces) {
     if (typeof w?.id !== 'string' || !NAME.test(w.id) || !PERMISSIONS.includes(w.permission) || !Array.isArray(w.harness) || !w.harness.length || w.harness.length > 6 || !w.harness.every((h) => typeof h === 'string' && NAME.test(h)) || workspaces.some((x) => x.id === w.id)) return null
-    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}), ...(w.merge === true ? { merge: true } : {}), ...(w.ask === true ? { ask: true } : {}), ...(w.local === true ? { local: true } : {}), ...(w.git === true ? { git: true } : {}), ...(w.herdr === true ? { herdr: true } : {}), ...(w.flow === true ? { flow: true } : {}) })
+    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}), ...(w.merge === true ? { merge: true } : {}), ...(w.ask === true ? { ask: true } : {}), ...(w.local === true ? { local: true } : {}), ...(w.git === true ? { git: true } : {}), ...(w.herdr === true ? { herdr: true } : {}), ...(w.flow === true ? { flow: true } : {}), ...(w.settle === true ? { settle: true } : {}) })
   }
   return { parallel: o.parallel, workspaces }
 }
