@@ -67,6 +67,24 @@ describe('gateway', () => {
     expect((await push(report({ days: [] }))).status).toBe(200)
   })
 
+  it('tells of a key in a new country for two days, and of refused keys that keep coming', async () => {
+    const at = now()
+    const over = (count: number) => ({ cooling: [], days: [], refused: { count, since: at }, agent_keys: [{ name: 'mac', daily_budget_usd: 0, spent_today_usd: 0, disabled: false, places: [{ country: 'ID', since: at - 9 }, { country: 'US', since: at }] }] })
+    h.advance(1)
+    await push(report(over(30)))
+    expect((await open()).map((i) => i.key)).toEqual(['gateway:place:mac:US', 'gateway:refused'])
+    h.advance(1)
+    await push(report(over(29)))
+    expect((await open()).map((i) => i.key)).toEqual(['gateway:place:mac:US'])
+    h.advance(1)
+    const old = over(0)
+    old.agent_keys[0].places[1].since = at - 3 * 86400
+    await push(report(old))
+    expect(await open()).toEqual([])
+    h.advance(1)
+    await push(report({ days: [] }))
+  })
+
   it('carries a test of a provider to the gateway and back, and never more than was asked', async () => {
     const agent = { 'Cf-Access-Jwt-Assertion': h.agentJWT, Authorization: `Bearer ${token}`, Origin: '' }
     const poll = async () => (await h.call('POST', '/api/agent/gateway/change', { gateway_id: 'ABCDEFGHIJKLMNOP', result: null }, agent)).data.check

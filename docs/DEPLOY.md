@@ -978,7 +978,13 @@ and results come back, never a key. Importing models is a change like any other,
 
 The bell tells when a provider rejects a key, a key has no credit or a low balance, a key of a tool used 80% or all of
 its daily budget, and when every step of a combo has failed for over a minute. The gateway reports these within a
-minute instead of waiting for its regular report. This needs orbit-gateway with `checks` in its report.
+minute instead of waiting for its regular report. It also tells when
+a key of a tool is used from a new country (for two days) and when 30 requests in an hour came with a wrong or
+deleted key. This needs orbit-gateway with `checks` in its report.
+
+Tools reach `/v1` with a gateway key alone: that path of the host bypasses Cloudflare Access, and a WAF rule drops
+requests that carry no gateway key. Everything else of Orbit stays behind Access. Steps and the way back are in
+`deploy/README.md` of orbit-gateway.
 
 Agents reach the same pages as tools of the Orbit connection (`gateway_status`, `gateway_add_provider`,
 `gateway_set_combo` and the others, migration `0067`). A tool that changes something only files a request:
