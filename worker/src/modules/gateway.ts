@@ -62,7 +62,8 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
         tokens_in: count(r.tokens_in), tokens_out: count(r.tokens_out), cost_usd: num(r.cost_usd), priced: r.priced === true, ttfb_ms: count(r.ttfb_ms), total_ms: count(r.total_ms), attempts: count(r.attempts),
       })),
       combos: list(v.combos, 100).map((c) => ({ name: str(c?.name), strategy: str(c.strategy, 20), steps: steps(c.steps), compact: c.compact === true })),
-      agent_keys: list(v.agent_keys, 100).map((k) => ({ name: str(k?.name), daily_budget_usd: num(k.daily_budget_usd), spent_today_usd: num(k.spent_today_usd), disabled: k.disabled === true, requests_per_minute: count(k.requests_per_minute ?? 0), hint: optional(k.hint, (h) => str(h, 4)), created_at: optional(k.created_at, count) })),
+      agent_keys: list(v.agent_keys, 100).map((k) => ({ name: str(k?.name), daily_budget_usd: num(k.daily_budget_usd), spent_today_usd: num(k.spent_today_usd), disabled: k.disabled === true, requests_per_minute: count(k.requests_per_minute ?? 0), hint: optional(k.hint, (h) => str(h, 4)), created_at: optional(k.created_at, count),
+        places: optional(k.places, (l) => list(l, 250).map((p) => ({ country: str(p?.country, 2), since: count(p.since) }))) })),
       cooling: list(v.cooling, 200).map((c) => {
         const until = Math.floor(Date.parse(str(c?.until, 40)) / 1000)
         const reason = reasons.find((r) => r === c.reason)
@@ -84,6 +85,8 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
         return { provider: str(p.provider), key: str(p.key), reason, since: count(p.since) }
       })),
       down: optional(v.down, (l) => list(l, 100).map((d) => ({ combo: str(d?.combo), since: count(d.since) }))),
+      refused: optional(v.refused, (r: any) => ({ count: count(r?.count), since: count(r.since) })),
+      default_rpm: optional(v.default_rpm, count),
       overrides: overrides(v.overrides),
     },
     // Go sends null when nothing was used.
@@ -128,6 +131,11 @@ async function read(reg: Registry) {
 /** Little enough that it will run out soon. */
 const LOW: Record<string, number> = { USD: 1, CNY: 7 }
 
+/** Refused requests in an hour: a tool with an old key, or someone trying. */
+const MANY = 30
+/** How long a country that is new for a key stays in the bell. */
+const NEWS = 2 * 86400
+
 /** This much of a daily budget is worth a word before it is gone. */
 const NEAR = 0.8
 
@@ -150,6 +158,9 @@ async function attention(reg: Registry) {
       .map((c) => item(`key:${c.provider}:${c.key}`, 'warn', c.reason === 'out of credit' ? 'gateway_credit' : 'gateway_key', { name: c.provider, key: c.key })),
     ...v.agent_keys.filter((k) => !k.disabled && k.daily_budget_usd > 0 && k.spent_today_usd >= k.daily_budget_usd * NEAR)
       .map((k) => item(`budget:${k.name}`, 'warn', k.spent_today_usd >= k.daily_budget_usd ? 'gateway_budget' : 'gateway_budget_near', { name: k.name })),
+    ...v.agent_keys.flatMap((k) => (k.places ?? []).slice(1).filter((p) => p.since > reg.now() - NEWS)
+      .map((p) => item(`place:${k.name}:${p.country}`, 'warn', 'gateway_place', { name: k.name, country: p.country }))),
+    ...((v.refused?.count ?? 0) >= MANY ? [item('refused', 'warn', 'gateway_refused', { name: 'gateway' })] : []),
     ...(v.balances ?? []).filter((b) => b.remaining < (LOW[b.currency] ?? 0))
       .map((b) => item(`balance:${b.provider}:${b.key}:${b.currency}`, 'warn', 'gateway_low', { name: b.provider, key: b.key })),
   ]

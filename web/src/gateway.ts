@@ -12,7 +12,7 @@ export type GatewaySnapshot = {
   providers: { name: string; formats: string[]; keys: number; may_train: boolean; disabled: boolean; models: { name: string; price_in?: number; price_out?: number; context?: number }[]; endpoints?: Endpoints; key_labels?: string[]; web?: boolean }[]
   combos: { name: string; strategy: string; steps: { provider: string; model: string }[]; compact: boolean }[]
   /** `hint` is the end of the key and `created_at` when it was made, for a key made on the Gateway page. */
-  agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean; requests_per_minute: number; hint?: string; created_at?: number }[]
+  agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean; requests_per_minute: number; hint?: string; created_at?: number; places?: { country: string; since: number }[] }[]
   /** `key` is the label of a provider key, not the key. `until` is a Unix time. */
   cooling: { provider: string; key: string; model: string; reason: (typeof reasons)[number]; until: number }[]
   /** From the providers' own balance APIs, for those the config asks. */
@@ -31,6 +31,10 @@ export type GatewaySnapshot = {
   problems?: { provider: string; key: string; reason: (typeof reasons)[number]; since: number }[]
   /** Combos of which every step failed for over a minute. */
   down?: { combo: string; since: number }[]
+  /** Requests without a good key in the last hour. */
+  refused?: { count: number; since: number }
+  /** Requests a minute for a key without a limit of its own. */
+  default_rpm?: number
   overrides: Overrides
 }
 

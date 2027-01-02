@@ -82,6 +82,7 @@ export function Keys(props: Gateway & { days: GatewayDay[] }) {
               a.created_at ? t('gateway.keys.created', { when: date(new Date(a.created_at * 1000).toISOString()) }) : '', lastUsed(a),
               a.daily_budget_usd > 0 ? t('gateway.spent', { spent: usd(a.spent_today_usd), budget: usd(a.daily_budget_usd) }) : a.spent_today_usd > 0 ? t('gateway.keys.spent', { spent: usd(a.spent_today_usd) }) : '',
               a.requests_per_minute > 0 ? t('gateway.keys.rpm', { count: a.requests_per_minute }) : '',
+              a.places?.length ? t('gateway.keys.places', { list: a.places.map((p) => p.country).join(', ') }) : '',
               a.name in mine && limited(a.name) ? t('gateway.keys.only', { list: combosOf(a.name).join(', ') }) : '',
             ].filter(Boolean)
             return (
@@ -136,7 +137,7 @@ function KeyForm({ form, set, busy, mine, snapshot, onSave }: Gateway & { form: 
         {form.fresh && <TextField label={t('gateway.keys.name')} placeholder={EXAMPLE} value={form.name} onChange={(v) => set({ ...form, name: v })} error={taken ? t('gateway.keys.taken') : undefined} autoComplete="off" autoFocus />}
         <div className="gwtwo">
           <TextField label={t('gateway.budgetShort')} placeholder={t('gateway.keys.noLimit')} inputMode="decimal" value={form.budget} onChange={(v) => set({ ...form, budget: v })} error={wrongBudget ? t('gateway.edit.fix') : noPrice ? t('gateway.keys.noPrice', { model: noPrice }) : undefined} />
-          <TextField label={t('gateway.rpmShort')} placeholder={t('gateway.keys.noLimit')} inputMode="numeric" value={form.rpm} onChange={(v) => set({ ...form, rpm: v })} error={wrongRpm ? t('gateway.edit.fix') : undefined} />
+          <TextField label={t('gateway.rpmShort')} placeholder={snapshot.default_rpm ? String(snapshot.default_rpm) : t('gateway.keys.noLimit')} inputMode="numeric" value={form.rpm} onChange={(v) => set({ ...form, rpm: v })} error={wrongRpm ? t('gateway.edit.fix') : undefined} />
         </div>
         {mine && snapshot.combos.length > 0 && (
           <div className="gwrestrict">

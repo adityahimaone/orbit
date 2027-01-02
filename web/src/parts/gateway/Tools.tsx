@@ -16,8 +16,6 @@ const tools: { id: Tool; brand?: string; name: string; command: (url: string, mo
   { id: 'opencode', brand: 'opencode', name: 'OpenCode', command: (url, model) => `orbit-gateway connect opencode -url ${url} -model ${model}` },
   { id: 'curl', name: 'curl', command: (url, model) => `curl ${url}/v1/chat/completions \\
   -H "Authorization: Bearer $ORBIT_GATEWAY_KEY" \\
-  -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \\
-  -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \\
   -H "Content-Type: application/json" \\
   -d '{"model":"${model}","messages":[{"role":"user","content":"ping"}]}'` },
 ]
