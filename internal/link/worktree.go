@@ -38,6 +38,8 @@ type tree struct {
 	Unready bool `json:"unready,omitempty"`
 	// Setup: the folder has setup commands, to run again in a worktree that came back.
 	Setup bool `json:"setup,omitempty"`
+	// Target is the name the branch gets when the work is kept.
+	Target string `json:"target,omitempty"`
 	// Expired is the commit that holds the files of a worktree that was taken away.
 	Expired string `json:"expired,omitempty"`
 }
@@ -154,7 +156,9 @@ func (s trees) open(ctx context.Context, w Workspace, card, base string, run ...
 	if err != nil {
 		return t, false, nil
 	}
-	if base != "" {
+	if commit, ok := strings.CutPrefix(base, "@"); ok {
+		head = commit
+	} else if base != "" {
 		if head, err = s.git.tip(ctx, w.Path, base); err != nil {
 			return t, true, err
 		}
@@ -368,6 +372,9 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 	head, err := s.git.in(ctx, t, "rev-parse", "HEAD")
 	if err != nil {
 		return "", "", err
+	}
+	if t.Target != "" {
+		t.Branch = s.named(ctx, t, strings.TrimSpace(head))
 	}
 	if _, err := s.git.run(ctx, t.Repo, "symbolic-ref", keptRef(card), "refs/heads/"+t.Branch); err != nil {
 		return "", "", err

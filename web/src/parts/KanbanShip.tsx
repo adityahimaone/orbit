@@ -8,7 +8,7 @@ import { picked, REASONS, sendBack, type Reason } from '../rundiff'
 import type { KanbanDetail, KanbanTargets } from '../types'
 import { Button } from '../ui/button'
 import { Check, Option } from '../ui/checkbox'
-import { TextArea } from '../ui/form'
+import { TextArea, TextField } from '../ui/form'
 import { Confirm } from '../ui/kit'
 import { ExtLink } from '../ui/link'
 import { NO_MARKS, type Reviewing } from './KanbanDiff'
@@ -96,7 +96,9 @@ export function OnComputer({ card }: { card: KanbanDetail }) {
   const q = useLive<KanbanTargets>(`${base}/targets`)
   const ran = card.runs.find((r) => r.started_at)
   if (!ran) return null
-  const local = q.data?.machines.find((m) => m.id === ran.machine)?.workspaces.find((w) => w.id === ran.workspace)?.local
+  const at = q.data?.machines.find((m) => m.id === ran.machine)?.workspaces.find((w) => w.id === ran.workspace)
+  const local = at?.local
+  const again = at?.flow && card.runs.some((r) => !r.approved_at && r.started_at) && ['review', 'todo', 'failed'].includes(card.status)
   // In review the form above has its own button to throw away.
   const back = card.runs.some((r) => r.branch && !r.approved_at) && ['backlog', 'todo', 'failed', 'blocked'].includes(card.status)
   const does = async (what: string, done: string) => {
@@ -109,6 +111,7 @@ export function OnComputer({ card }: { card: KanbanDetail }) {
       {local && <p className="m">{t('kanban.local.run')}</p>}
       <p className="row">
         <Button type="button" className="btn small" disabled={busy} onClick={() => does('open', t('kanban.local.opened'))}>{t('kanban.local.open')}</Button>
+        {again && <Button type="button" className="btn small" disabled={busy} onClick={() => does('recheck', t('kanban.run.started'))}>{t('kanban.work.recheck')}</Button>}
         {back && <Button type="button" className="btn small danger" disabled={busy} onClick={() => setAsking(true)}>{t('kanban.local.rollback')}</Button>}
       </p>
       {asking && <Confirm title={t('kanban.run.discardTitle')} text={t('kanban.run.discardText')} action={t('kanban.run.discard')} onClose={() => setAsking(false)} onYes={() => { setAsking(false); void does('discard', t('kanban.run.discarded')) }} />}
@@ -122,12 +125,13 @@ export function Shipped({ card }: { card: KanbanDetail }) {
   const allowed = useAllowed(run)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<'merge' | 'apply' | null>(null)
+  const [into, setInto] = useState('')
   if (!run?.branch) return null
   const landed = run.progress.merged || run.progress.applied
   const open = card.status === 'done'
   const does = async (what: string, done: string) => {
     setBusy(true)
-    await send(`${base}/cards/${card.id}/${what}`, 'POST', undefined, done)
+    await send(`${base}/cards/${card.id}/${what}`, 'POST', what === 'merge' && into.trim() ? { into: into.trim() } : undefined, done)
     setBusy(false)
   }
   return (
@@ -135,6 +139,7 @@ export function Shipped({ card }: { card: KanbanDetail }) {
       {!!run.progress.merged && <p className="kstate ok">{t('kanban.ship.merged', { branch: run.branch })}</p>}
       {!!run.progress.applied && <p className="kstate ok">{t('kanban.ship.applied', { branch: run.branch })}</p>}
       {!!run.pushed_at && <p className="m">{t('kanban.ship.pushed', { branch: run.branch })}</p>}
+      {open && !landed && allowed?.merge && allowed.flow && <TextField label={t('kanban.ship.into')} placeholder={t('kanban.ship.intoHint')} value={into} onChange={setInto} maxLength={200} autoComplete="off" />}
       <p className="row">
         {open && !landed && allowed?.merge && <Button type="button" className="primary" disabled={busy} onClick={() => setAsking('merge')}>{t('kanban.ship.merge')}</Button>}
         {open && !landed && allowed?.merge && <Button type="button" className="btn" disabled={busy} onClick={() => setAsking('apply')}>{t('kanban.ship.apply')}</Button>}

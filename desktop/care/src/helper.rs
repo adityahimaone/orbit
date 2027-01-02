@@ -8,7 +8,9 @@ pub const SOCKET: &str = "/var/run/space.adityahimaone.orbit-helper.sock";
 pub const PROGRAM: &str = "/Library/PrivilegedHelperTools/space.adityahimaone.orbit-helper";
 pub const PLIST: &str = "/Library/LaunchDaemons/space.adityahimaone.orbit-helper.plist";
 /// Raised when the helper changes. The app then asks to replace it.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+/// Left while the helper keeps the Mac awake with the lid closed, so that it is undone after a crash.
+pub const LID_MARK: &str = "/var/db/space.adityahimaone.orbit-helper.lid";
 pub const MAX_LINE: u64 = 4096;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -19,6 +21,8 @@ pub enum Request {
     Purge,
     FlushDns,
     Reindex,
+    /// Stay awake with the lid closed for this many seconds, unless asked again. 0 ends it.
+    Lid { seconds: u64 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Default, PartialEq)]
@@ -33,6 +37,8 @@ pub struct Reply {
     /// Seconds that full burst has left.
     pub left: Option<u64>,
     pub temp: Option<f32>,
+    /// Whether the lid may be closed without sleep right now.
+    pub lid: bool,
 }
 
 impl Reply {
@@ -86,7 +92,15 @@ pub fn install_script(from: &str, sha256: &str, uid: u32) -> String {
 }
 
 pub fn remove_script() -> String {
-    format!("/bin/launchctl bootout system/{LABEL} 2>/dev/null || true\n/bin/rm -f {} {} {}\n", quote(PLIST), quote(PROGRAM), quote(SOCKET))
+    format!(
+        "/bin/launchctl bootout system/{LABEL} 2>/dev/null || true\n\
+         test ! -e {mark} || /usr/bin/pmset -a disablesleep 0\n\
+         /bin/rm -f {mark} {} {} {}\n",
+        quote(PLIST),
+        quote(PROGRAM),
+        quote(SOCKET),
+        mark = quote(LID_MARK),
+    )
 }
 
 /// The AppleScript that runs a script as an administrator.

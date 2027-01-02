@@ -76,6 +76,8 @@ type hcTerminal struct {
 	Foreground *struct {
 		Cwd string `json:"cwd"`
 	} `json:"foreground"`
+	Labels   map[string]string `json:"labels"`
+	ExitCode *int              `json:"exit_code"`
 }
 
 // hcSockets lists where hc may listen, in the order it chooses itself. A socket path set in
@@ -363,6 +365,10 @@ func (r *Runner) herdrReport(ctx context.Context, w *herdrWatch) HerdrReport {
 	slices.Sort(ids)
 	for _, id := range ids {
 		t := w.terms[id]
+		// The run of a card is shown on its card.
+		if t.Labels[labelCard] != "" {
+			continue
+		}
 		// "vps/t7" runs on another computer, so its folder is not one of this computer.
 		if t.Status == nil || t.Status.App != "claude-code" || strings.Contains(id, "/") || len(rep.Sessions) == herdrMany {
 			continue

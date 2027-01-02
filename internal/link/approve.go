@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,9 @@ const (
 	// Set to "1" when the server also offers the tool that asks the owner.
 	asksEnv = "ORBIT_APPROVE_ASK"
 )
+
+// noAnswer is said when the question did not get through.
+const noAnswer = "Orbit could not ask the owner."
 
 type decision struct {
 	Allow  bool   `json:"allow"`
@@ -115,6 +119,7 @@ func (r *Runner) closeGate(run string, g *gate) {
 	delete(r.gates, run)
 	r.mu.Unlock()
 	_ = os.Remove(g.config)
+	_ = os.Remove(strings.TrimSuffix(g.config, ".mcp.json") + ".settings.json")
 	_ = g.server.Close()
 }
 
@@ -248,7 +253,7 @@ func report(ctx context.Context, url, token string, args json.RawMessage) string
 // verdict passes the question on and words the answer as Claude Code expects it. Anything that
 // goes wrong is a no.
 func verdict(ctx context.Context, url, token string, args json.RawMessage) map[string]any {
-	no := map[string]any{"behavior": "deny", "message": "Orbit could not ask the owner."}
+	no := map[string]any{"behavior": "deny", "message": noAnswer}
 	var q struct {
 		Input map[string]any `json:"input"`
 	}

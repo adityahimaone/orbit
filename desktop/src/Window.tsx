@@ -110,6 +110,7 @@ function Computer({ view, about, reread }: Shared) {
         <Fact label={t.access} value={access === 'words' ? t.accessWords : access === 'write' ? t.accessWrite : access === 'read' ? t.accessRead : refused ? problem(view.reach) : t.accessNone} note={t.accessNote}>{l.origin && <Button small icon="external" onClick={() => tell('go', { to: '/tools/computers' })}>{t.change}</Button>}</Fact>
         <Fact label={t.shared} value={t.sharedCount(l.workspaces?.length ?? 0, l.servers ?? 0, l.terminals ?? 0)} note={t.fromFile} />
         <Fact label={t.stay} value={view.settings.off.includes('awake') ? t.stayOff : t.stayOn} note={t.stayNote(l.runs.length)} />
+        <Lid settings={view.settings} />
         {l.connected && <SendSetUp />}
         <Fact label={t.version} value={t.versions(about?.version ?? '', l.version)} note={fresh ? t.newerLink : u ? (u.stage === 'busy' ? t.installing : u.stage === 'failed' ? t.notInstalled : t.ready(u.version)) : undefined}>
           {fresh ? <Button small busy={busy === 'engine'} onClick={upgrade}>{t.updateLink}</Button>
@@ -119,6 +120,28 @@ function Computer({ view, about, reread }: Shared) {
         </Fact>
       </dl>
       <Log label={t.log} lines={log} />
+    </>
+  )
+}
+
+/** Keeps a Mac working with its lid closed, through the helper that asks for the password once. */
+function Lid({ settings: s }: { settings: View['settings'] }) {
+  const t = w()
+  const { busy, error, run } = useDoing()
+  const [helper, setHelper] = useState<{ running: boolean; old: boolean } | null>(null)
+  const [mac, setMac] = useState(false)
+  const read = () => call<{ os: string }>('about').then((a) => { setMac(a.os === 'macos'); if (a.os === 'macos') return call<{ helper: { running: boolean; old: boolean } }>('care_about').then((c) => setHelper(c.helper)) }).catch(() => {})
+  useEffect(() => { void read() }, [])
+  if (!mac) return null
+  const ready = !!helper?.running && !helper.old
+  const save = (v: Partial<View['settings']>) => run('lid', () => call('save', { settings: { ...s, ...v } }))
+  return (
+    <>
+      <Fact label={t.lid} value={s.lid ? (ready ? t.lidOn : t.lidNeedsHelper) : t.stayOff} note={error ? problem(error) : t.lidNote}>
+        {!ready && <Button small busy={busy === 'helper'} onClick={async () => { if (await run('helper', () => call('helper_install'))) await read() }}>{t.lidInstall}</Button>}
+        <Switch label={t.lid} on={s.lid} disabled={!ready && !s.lid} onChange={(lid) => void save({ lid })} />
+      </Fact>
+      {s.lid && <Fact label={t.lidBattery} value={s.lid_battery ? t.lidOn : t.stayOff} note={t.lidBatteryNote}><Switch label={t.lidBattery} on={s.lid_battery} onChange={(lid_battery) => void save({ lid_battery })} /></Fact>}
     </>
   )
 }

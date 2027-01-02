@@ -30,22 +30,46 @@ func (r *Runner) ready(ctx context.Context, w Workspace, card string) (top, bran
 }
 
 // merge brings the branch into the one checked out. It is tried, and checked, in a worktree of
-// its own first, so that a conflict or a failing check leaves the folder as it was.
-func (r *Runner) merge(ctx context.Context, w Workspace, card string) (map[string]any, error) {
+// its own first, so that a conflict or a failing check leaves the folder as it was. With a name
+// in into that is not checked out, that branch moves and the folder's files stay as they are.
+func (r *Runner) merge(ctx context.Context, w Workspace, card, into string) (map[string]any, error) {
 	top, branch, err := r.ready(ctx, w, card)
 	if err != nil {
 		return nil, err
 	}
 	git := r.trees.git
 	target, err := git.run(ctx, top, "symbolic-ref", "--short", "-q", "HEAD")
-	if err != nil {
+	target = strings.TrimSpace(target)
+	here, at := into == "" || into == target, "HEAD"
+	switch {
+	case here && err != nil:
 		return nil, &Error{Code: "merge_detached"}
+	case !here:
+		ref := "refs/heads/" + into
+		if !goodBranch(into) || branch == into {
+			return nil, &Error{Code: "merge_nothing"}
+		}
+		if _, err := git.run(ctx, top, "rev-parse", "--verify", "--quiet", ref); err != nil {
+			// Only origin has it so far.
+			if _, err := git.run(ctx, top, "branch", "--track", into, "refs/remotes/origin/"+into); err != nil {
+				return nil, &Error{Code: "merge_nothing"}
+			}
+		}
+		if git.checkedOut(ctx, top, into, "") {
+			return nil, &Error{Code: "merge_elsewhere"}
+		}
+		target = into
+		if at, err = git.run(ctx, top, "rev-parse", "--verify", ref); err != nil {
+			return nil, &Error{Code: "server_failed"}
+		}
+		at = strings.TrimSpace(at)
 	}
-	done := map[string]any{"branch": branch, "merged": true, "into": strings.TrimSpace(target)}
-	if _, err := git.run(ctx, top, "merge-base", "--is-ancestor", branch, "HEAD"); err == nil {
+	done := map[string]any{"branch": branch, "merged": true, "into": target}
+	if _, err := git.run(ctx, top, "merge-base", "--is-ancestor", branch, at); err == nil {
 		return done, nil
 	}
-	if dirty, err := git.run(ctx, top, "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"); err != nil || dirty != "" {
+	if !here {
+	} else if dirty, err := git.run(ctx, top, "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"); err != nil || dirty != "" {
 		return nil, &Error{Code: "merge_dirty"}
 	}
 	trial, err := os.MkdirTemp("", "orbit-merge-*")
@@ -53,7 +77,7 @@ func (r *Runner) merge(ctx context.Context, w Workspace, card string) (map[strin
 		return nil, &Error{Code: "server_failed"}
 	}
 	defer os.RemoveAll(trial)
-	if _, err := git.run(ctx, top, "worktree", "add", "--detach", trial, "HEAD"); err != nil {
+	if _, err := git.run(ctx, top, "worktree", "add", "--detach", trial, at); err != nil {
 		return nil, &Error{Code: "server_failed"}
 	}
 	defer func() { _, _ = git.run(context.WithoutCancel(ctx), top, "worktree", "remove", "--force", trial) }()
@@ -75,6 +99,13 @@ func (r *Runner) merge(ctx context.Context, w Workspace, card string) (map[strin
 	commit, err := git.run(ctx, trial, "rev-parse", "HEAD")
 	if err != nil {
 		return nil, &Error{Code: "server_failed"}
+	}
+	if !here {
+		// With the old value named: if the branch moved on meanwhile, nothing happens.
+		if _, err := git.run(ctx, top, "update-ref", "refs/heads/"+into, strings.TrimSpace(commit), at); err != nil {
+			return nil, &Error{Code: "merge_moved"}
+		}
+		return done, nil
 	}
 	// Only forward: if the folder moved on meanwhile, nothing happens.
 	if _, err := git.run(ctx, top, "merge", "--ff-only", strings.TrimSpace(commit)); err != nil {

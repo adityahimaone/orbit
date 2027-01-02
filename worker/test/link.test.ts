@@ -30,7 +30,7 @@ class FakeSocket {
 /** Just enough of a Durable Object's state. */
 function fakeState() {
   const sockets: FakeSocket[] = []
-  return { sockets, heard: null as Date | null, setWebSocketAutoResponse() {}, acceptWebSocket(ws: FakeSocket) { sockets.push(ws) }, getWebSockets: () => sockets, getWebSocketAutoResponseTimestamp() { return this.heard } }
+  return { sockets, heard: null as Date | null, setWebSocketAutoResponse() {}, waitUntil() {}, acceptWebSocket(ws: FakeSocket) { sockets.push(ws) }, getWebSockets: () => sockets, getWebSocketAutoResponseTimestamp() { return this.heard } }
 }
 
 let h: Awaited<ReturnType<typeof harness>>

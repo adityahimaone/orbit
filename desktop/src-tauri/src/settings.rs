@@ -50,6 +50,10 @@ pub struct Settings {
     pub keep_ready: bool,
     /// Closes listed apps by itself when memory stays short. Off until the owner turns it on.
     pub ram: AutoRam,
+    /// While it is kept awake for a run, also with the lid closed. Needs the helper.
+    pub lid: bool,
+    /// The lid may stay closed on battery too, not only on power.
+    pub lid_battery: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
@@ -296,7 +300,7 @@ impl Default for Settings {
             hidden_tiles: vec![],
             notify: Notify::default(),
             keep_ready: true,
-            ram: AutoRam::default(),
+            lid: false, lid_battery: false, ram: AutoRam::default(),
         }
     }
 }

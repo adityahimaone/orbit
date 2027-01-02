@@ -4,6 +4,7 @@ pub mod clean;
 pub mod fans;
 pub mod guard;
 pub mod helper;
+pub mod lid;
 pub mod sample;
 pub mod smc;
 pub mod tools;

@@ -27,7 +27,8 @@ fn main() {
 mod mac {
     use orbit_care::{
         fans::Governor,
-        helper::{MAX_LINE, Reply, Request, SOCKET, VERSION},
+        helper::{LID_MARK, MAX_LINE, Reply, Request, SOCKET, VERSION},
+        lid,
         mac::smc::Smc,
         smc::{self, Part},
     };
@@ -62,6 +63,21 @@ mod mac {
         sensors: Vec<(String, Part)>,
         fans: Mutex<Governor>,
         start: Instant,
+        /// The lease, and whether sleep is switched off now.
+        lid: Mutex<(lid::Lease, bool)>,
+    }
+
+    /// `pmset disablesleep` is the one way to keep a Mac on with its lid closed and no screen.
+    fn sleepless(on: bool) -> bool {
+        // The mark first: whatever happens next, the way back is known.
+        if on && std::fs::write(LID_MARK, b"").is_err() {
+            return false;
+        }
+        let done = Command::new("/usr/bin/pmset").args(["-a", "disablesleep", if on { "1" } else { "0" }]).env_clear().status().is_ok_and(|s| s.success());
+        if done && !on {
+            let _ = std::fs::remove_file(LID_MARK);
+        }
+        done
     }
 
     impl State {
@@ -71,8 +87,16 @@ mod mac {
         fn temp(&self) -> Option<f32> {
             self.smc.hottest(&self.sensors, Part::Cpu)
         }
+        fn hold_lid(&self, temp: Option<f32>) {
+            let mut l = self.lid.lock().unwrap_or_else(|e| e.into_inner());
+            let want = l.0.holds(self.now(), temp);
+            if want != l.1 && sleepless(want) {
+                l.1 = want;
+            }
+        }
         fn tick(&self) {
             let temp = self.temp();
+            self.hold_lid(temp);
             let mut g = self.fans.lock().unwrap_or_else(|e| e.into_inner());
             g.tick(&self.smc, self.now(), temp, &|| std::thread::sleep(Duration::from_millis(100)));
         }
@@ -82,13 +106,18 @@ mod mac {
 
         fn status(&self) -> Reply {
             let g = self.fans.lock().unwrap_or_else(|e| e.into_inner());
-            Reply { ok: true, version: VERSION, fans: smc::fans(&self.smc), want: g.want.clone(), gave: g.gave, left: g.left(self.now()), temp: self.temp(), ..Default::default() }
+            Reply { ok: true, version: VERSION, fans: smc::fans(&self.smc), want: g.want.clone(), gave: g.gave, left: g.left(self.now()), temp: self.temp(), lid: self.lid.lock().unwrap_or_else(|e| e.into_inner()).1, ..Default::default() }
         }
 
         fn answer(&self, r: Request) -> Reply {
             let run = |program: &str, args: &[&str]| Command::new(program).args(args).env_clear().status().is_ok_and(|s| s.success());
             let done = match r {
                 Request::Status => true,
+                Request::Lid { seconds } => {
+                    self.lid.lock().unwrap_or_else(|e| e.into_inner()).0.hear(self.now(), seconds);
+                    self.hold_lid(self.temp());
+                    true
+                }
                 Request::Fan { want, seconds } => {
                     let heard = self.fans.lock().unwrap_or_else(|e| e.into_inner()).hear(self.now(), want, seconds);
                     if heard {
@@ -130,9 +159,13 @@ mod mac {
     pub fn serve(uid: u32) {
         let Some(smc) = Smc::open() else { std::process::exit(1) };
         let sensors = smc.sensors();
-        let state = Arc::new(State { smc, sensors, fans: Mutex::default(), start: Instant::now() });
+        let state = Arc::new(State { smc, sensors, fans: Mutex::default(), start: Instant::now(), lid: Mutex::default() });
         // Whatever an earlier run left behind, macOS has the fans now.
         state.give_back();
+        // And sleep is as macOS had it, if this program was the one that switched it off.
+        if std::path::Path::new(LID_MARK).exists() {
+            sleepless(false);
+        }
         unsafe {
             for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
                 libc::signal(signal, stop as extern "C" fn(i32) as libc::sighandler_t);
@@ -156,6 +189,9 @@ mod mac {
                 std::thread::sleep(Duration::from_secs(1));
             }
             watch.give_back();
+            if std::path::Path::new(LID_MARK).exists() {
+                sleepless(false);
+            }
             let _ = std::fs::remove_file(SOCKET);
             std::process::exit(0);
         });

@@ -23,7 +23,8 @@ import { Diff, NO_MARKS, type Marks, type Reviewing } from './KanbanDiff'
 import { OnComputer, Review, Shipped } from './KanbanShip'
 import { SkillPick } from './KanbanExtras'
 import { QuestionForm } from './KanbanQuestion'
-import { KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
+import { KanbanFlow } from './KanbanFlow'
+import { fitOptions, KanbanTarget, keepTarget, lastTarget, WorkOptions } from './KanbanTarget'
 
 const base = '/api/m/kanban'
 const base_ = base
@@ -117,7 +118,13 @@ function Asks({ card, events }: { card: string; events: KanbanRunEvent[] }) {
   }
   return (
     <>
-      {open.map((e) => (
+      {open.map((e) => (e.tool === 'Herdr' ? (
+        // Orbit can not answer this one: it is a dialog of the terminal itself.
+        <section key={e.seq} className="runask" role="alert">
+          <p><Icon name="alert" size={16} /><strong>{t('kanban.ask.inHerdr')}</strong></p>
+          <pre className="runlog" tabIndex={0}>{e.text}</pre>
+        </section>
+      ) : (
         <section key={e.seq} className="runask" role="alert">
           <p><Icon name="alert" size={16} /><strong>{t('kanban.ask.title', { tool: e.tool ?? '' })}</strong></p>
           <pre className="runlog" tabIndex={0}>{e.text}</pre>
@@ -127,7 +134,7 @@ function Asks({ card, events }: { card: string; events: KanbanRunEvent[] }) {
             <Button type="button" className="primary" disabled={busy} onClick={() => say(e.ask!, 'once')}>{t('kanban.ask.once')}</Button>
           </div>
         </section>
-      ))}
+      )))}
     </>
   )
 }
@@ -284,6 +291,7 @@ function Start({ card, opinion }: { card: KanbanDetail; opinion: boolean }) {
   const [changing, setChanging] = useState(false)
   const [resume, setResume] = useState(card.status === 'review' && !opinion)
   const [busy, setBusy] = useState(false)
+  const [work, setWork] = useState({ engine: card.engine, branch: card.branch, fallback: card.fallback })
   return (
     <Load q={q}>
       {({ machines }) => {
@@ -296,8 +304,11 @@ function Start({ card, opinion }: { card: KanbanDetail; opinion: boolean }) {
           e.preventDefault()
           setBusy(true)
           keepTarget(target)
+          const how = fitOptions(machines, target, work)
+          // The fallback is the card's, so that it is there for a retry too.
+          if (how.fallback !== card.fallback && !(await send(`${base}/cards/${card.id}`, 'PATCH', { fallback: how.fallback, version: card.version }))) return setBusy(false)
           // A computer that is away keeps its turn: the run is sent when it connects.
-          if (await send(`${base}/cards/${card.id}/run`, 'POST', { ...target, note, skills, resume: can && resume, wait: !auto }, t(online ? 'kanban.run.started' : 'kanban.run.held'))) setNote('')
+          if (await send(`${base}/cards/${card.id}/run`, 'POST', { ...target, engine: how.engine, branch: how.branch, note, skills, resume: can && resume, wait: !auto }, t(online ? 'kanban.run.started' : 'kanban.run.held'))) setNote('')
           setBusy(false)
         }
         return (
@@ -310,6 +321,7 @@ function Start({ card, opinion }: { card: KanbanDetail; opinion: boolean }) {
                 <Button type="button" className="btn small" onClick={() => setChanging(true)}>{t('kanban.run.change')}</Button>
               </div>
             )}
+            <WorkOptions at={target} value={work} onChange={(v) => setWork((w) => ({ ...w, ...v }))} />
             {!(can && resume) && <SkillPick value={skills} onChange={setSkills} />}
             <TextArea label={t('kanban.run.note')} placeholder={t('kanban.run.noteHint')} value={note} onChange={setNote} rows={2} />
             {can && <div className="row"><Check label={t('kanban.run.resume')} checked={resume} onChange={setResume} /><span>{t('kanban.run.resume')}</span></div>}
@@ -352,6 +364,7 @@ export function KanbanRun({ card, readOnly, edit, view }: { card: KanbanDetail; 
         {!managed && <div className="kplace"><p className="m">{t('kanban.run.managed')}</p>{!readOnly && <Button type="button" className="btn small" onClick={edit}>{t('kanban.run.hand')}</Button>}</div>}
         {asked && <section className="kcall"><h3>{t('kanban.ask.questionTitle')}</h3><QuestionForm key={last.id} card={card.id} question={asked} interview={card.interview} /></section>}
         {card.status !== 'review' && start}
+        {!readOnly && managed && <KanbanFlow card={card} />}
       </div>
       {!last && view !== 'history' && view !== 'overview' && <p className="m">{t('kanban.run.noRun')}</p>}
       {last && (

@@ -21,7 +21,7 @@ import { Confirm, Modal, Segmented } from '../ui/kit'
 import { Picker } from '../ui/picker'
 import { BranchPicker } from './KanbanBase'
 import { base64, Chips, cleanName, MAX_ATTACH, SkillPick, WorkspaceFile } from './KanbanExtras'
-import { KanbanTarget, keepTarget, lastTarget } from './KanbanTarget'
+import { fitOptions, KanbanTarget, keepTarget, lastTarget, WorkOptions } from './KanbanTarget'
 
 const at = '/api/m/kanban'
 const levels = ['0', '1', '2', '3'] as const
@@ -29,7 +29,7 @@ const MAX_FILES = 5
 const MODE = 'orbit.kanban.mode'
 const draftKey = (board: string) => `orbit.kanban.draft.${board}`
 
-const EMPTY: Draft = { title: '', prompt: '', acceptance: '', due: '', labels: [], priority: '0', mode: 'tracker', skills: [], interview: false, base: '', machine: '', workspace: '', harness: '', model: '', effort: '' }
+const EMPTY: Draft = { title: '', prompt: '', acceptance: '', due: '', labels: [], priority: '0', mode: 'tracker', skills: [], interview: false, base: '', engine: '', branch: '', fallback: '', machine: '', workspace: '', harness: '', model: '', effort: '' }
 
 /** What was written last time and never saved. */
 function kept(board: string): Draft | null {
@@ -39,7 +39,7 @@ const fresh = (): Draft => {
   const mode = localStorage.getItem(MODE) === 'managed' ? 'managed' : 'tracker'
   return { ...EMPTY, mode, ...(mode === 'managed' ? lastTarget() : {}) }
 }
-const fromCard = (c: KanbanDetail): Draft => ({ title: c.title, prompt: c.prompt, acceptance: c.acceptance, due: c.due, labels: c.labels, priority: String(c.priority), mode: c.mode, skills: c.skills, interview: c.interview, base: c.base, ...targetOf(c) })
+const fromCard = (c: KanbanDetail): Draft => ({ title: c.title, prompt: c.prompt, acceptance: c.acceptance, due: c.due, labels: c.labels, priority: String(c.priority), mode: c.mode, skills: c.skills, interview: c.interview, base: c.base, engine: c.engine, branch: c.branch, fallback: c.fallback, ...targetOf(c) })
 
 /**
  * Writes a card: the task on the left, who works on it and where on the right. A new card that is
@@ -92,7 +92,7 @@ export function CardForm({ board, name = '', card, managed, labels = [], onClose
     if (Object.keys(problems(form, start, machines)).length) { setTried(start ? 'start' : 'save'); return setRound((n) => n + 1) }
     setBusy(true)
     const place = form.mode === 'managed' ? targetOf(form) : { machine: '', workspace: '', harness: '', model: '', effort: '' }
-    const body = { ...form, ...place, base: place.workspace ? form.base : '', title: titleOf(form), priority: Number(form.priority) }
+    const body = { ...form, ...place, ...fitOptions(machines ?? [], place, form), base: place.workspace ? form.base : '', title: titleOf(form), priority: Number(form.priority) }
     let id = ''
     const ok = card
       ? await send(`${at}/cards/${card.id}`, 'PATCH', { ...body, version })
@@ -146,6 +146,7 @@ export function CardForm({ board, name = '', card, managed, labels = [], onClose
                 {/* A branch of one workspace means nothing in another. */}
                 <KanbanTarget optional value={form} onChange={(v) => set(v.workspace === form.workspace ? v : { ...v, base: '' })} />
                 {form.workspace && <BranchPicker machine={form.machine} workspace={form.workspace} value={form.base} onChange={(base) => set({ base })} />}
+                {form.workspace && <WorkOptions at={form} value={form} onChange={set} />}
                 {says('target') && wrong.target !== 'foreign' && <p className="wrong" role="alert"><Icon name="alert" size={14} />{says('target')}</p>}
                 <div className="interview"><Option label={t('kanban.interview.on')} checked={form.interview} onChange={(interview) => set({ interview })} /><p className="m">{t('kanban.interview.note')}</p></div>
               </>

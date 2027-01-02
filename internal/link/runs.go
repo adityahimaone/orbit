@@ -184,6 +184,17 @@ type Spec struct {
 	Budget  float64      `json:"budget,omitempty"`
 	Card    string       `json:"card,omitempty"`
 	Files   []Attachment `json:"files,omitempty"`
+	// Engine is "herdr" for a session in a terminal that the owner can watch and take over.
+	Engine string `json:"engine,omitempty"`
+	Title  string `json:"title,omitempty"`
+	// Branch is the name the work gets when it is kept. Orbit's own when empty.
+	Branch string `json:"branch,omitempty"`
+	// Parent is the card whose worktree this one starts from, and is joined into.
+	Parent string `json:"parent,omitempty"`
+	// Update brings what the card starts from into its worktree first, conflicts included.
+	Update bool `json:"update,omitempty"`
+	// Recheck starts no harness: it runs the checks and reads the changes again.
+	Recheck bool `json:"recheck,omitempty"`
 }
 
 // Event is one thing that happened in a run. They are numbered, so that Orbit gets each once.
@@ -222,6 +233,13 @@ type Usage struct {
 	Out   int     `json:"out,omitempty"`
 	Turns int     `json:"turns,omitempty"`
 	Cost  float64 `json:"cost,omitempty"` // US dollars, as the harness estimates it
+}
+
+// Continue starts what an earlier start of this program left working in Herdr.
+func (r *Runner) Continue() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.next()
 }
 
 const (
@@ -311,9 +329,17 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 			u.seq, u.done = e.Seq, e.Kind == "done"
 		}
 		r.runs[id] = u
-		if !u.done {
-			r.add(u, Event{Kind: "done", Code: "interrupted"})
+		if u.done {
+			continue
 		}
+		// A terminal in Herdr does not end with this program, so its run goes on.
+		if a, ok := r.recall(id); ok && r.refuse(a.Spec) == "" {
+			u.spec = a.Spec
+			u.spec.ID = id
+			r.queue = append(r.queue, id)
+			continue
+		}
+		r.add(u, Event{Kind: "done", Code: "interrupted"})
 	}
 	return r, nil
 }
@@ -321,8 +347,9 @@ func NewRunner(cfg Runs, dir string, strip []string) (*Runner, error) {
 // Offer is what Orbit is told: names, never paths.
 func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
+	herdr := hcHere()
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "merge": w.Merge, "ask": w.Ask, "local": w.local(), "git": true})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "merge": w.Merge, "ask": w.Ask, "local": w.local(), "git": true, "herdr": herdr && !w.local(), "flow": true})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -351,15 +378,19 @@ func (r *Runner) workspace(id string) (Workspace, bool) {
 func (r *Runner) refuse(s Spec) string {
 	w, ok := r.workspace(s.Workspace)
 	switch {
-	case !ok || !slices.Contains(w.Harness, s.Harness):
+	case !ok || !slices.Contains(w.Harness, s.Harness) || (s.Engine == engineHerdr && w.local()):
 		return "not_shared"
 	// Claude Code takes the id of a new session, the others make their own.
-	case (s.Harness == "claude" && !uuidRe.MatchString(s.Session)) || (s.Resume && !sessionRe.MatchString(s.Session)),
+	case (s.Harness == "claude" && !s.Recheck && !uuidRe.MatchString(s.Session)) || (s.Resume && !sessionRe.MatchString(s.Session)),
 		s.Model != "" && !modelRe.MatchString(s.Model),
 		s.Effort != "" && !slices.Contains(efforts[s.Harness], s.Effort),
 		s.Card != "" && !cardRe.MatchString(s.Card),
 		s.Base != "" && !goodBranch(s.Base),
-		strings.TrimSpace(s.Prompt) == "" || len(s.Prompt) > maxPrompt,
+		s.Branch != "" && !goodBranch(s.Branch),
+		s.Parent != "" && (!cardRe.MatchString(s.Parent) || s.Parent == s.Card || s.Card == ""),
+		s.Recheck && s.Card == "",
+		s.Engine != "" && (s.Engine != engineHerdr || s.Harness != "claude" || s.Card == ""),
+		(strings.TrimSpace(s.Prompt) == "" && !s.Recheck) || len(s.Prompt) > maxPrompt,
 		s.Minutes < 0 || s.Turns < 0 || s.Turns > 500 || s.Budget < 0 || s.Budget > 1000,
 		!goodFiles(s.Files):
 		return "bad_request"
@@ -455,6 +486,12 @@ func (r *Runner) work(ctx context.Context, u *run, w Workspace, key string) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, ok := r.recall(u.spec.ID); ok && r.closed && !u.stopped {
+		// It works on in Herdr. The next start of this program finds it there.
+		u.running = false
+		r.active--
+		return
+	}
 	switch {
 	case r.closed:
 		end.OK, end.Code = false, "interrupted"
@@ -476,21 +513,59 @@ func (r *Runner) work(ctx context.Context, u *run, w Workspace, key string) {
 // perform prepares the folder, runs the harness and reports what changed.
 func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat func(Event)) Event {
 	dir, t, isRepo := w.Path, tree{}, false
+	_, again := r.recall(s.ID)
 	if s.Card != "" {
-		var err error
+		if !again && hcHere() {
+			if herdrBusy(ctx, s.Card) {
+				return Event{Code: "herdr_working"}
+			}
+			if s.Engine != engineHerdr && !s.Recheck {
+				herdrEnd(ctx, s.Card)
+			}
+		}
+		base, target, err := s.Base, s.Branch, error(nil)
+		if s.Branch != "" {
+			// A branch that exists is gone on with.
+			if _, err := r.trees.git.tip(ctx, w.Path, s.Branch); err == nil {
+				base = s.Branch
+			}
+		}
+		if s.Parent != "" {
+			s.Base, target = base, "" // only the whole gets the name
+			if base, err = r.parent(ctx, w, s); err != nil {
+				return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
+			}
+		}
 		r.sweep(ctx)
-		if t, isRepo, err = r.trees.open(ctx, w, s.Card, s.Base, s.ID); err != nil {
+		if t, isRepo, err = r.trees.open(ctx, w, s.Card, base, s.ID); err != nil {
 			return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
+		}
+		if isRepo && t.Target != target {
+			t.Target = target
+			if err := r.trees.save(w.ID, s.Card, t); err != nil {
+				return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
+			}
+		}
+		if isRepo && s.Update && !again {
+			if err := r.trees.update(ctx, w, s.Card, base, &t); err != nil {
+				return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
+			}
 		}
 		if isRepo {
 			dir = t.work()
 		}
 	}
-	say(Event{Kind: "started", Text: t.Branch, Base: t.Base})
+	if !again {
+		say(Event{Kind: "started", Text: t.Branch, Base: t.Base})
+	}
 	if isRepo && t.Unready {
 		if end, ok := r.setup(ctx, w, s.Card, t, say, beat); !ok {
 			return end
 		}
+	}
+	if s.Recheck {
+		beat(Event{Kind: "hold"})
+		return r.finish(ctx, s, w, dir, t, isRepo, Event{OK: true}, say)
 	}
 	if len(s.Files) > 0 {
 		names, err := attach(dir, s.Files)
@@ -498,7 +573,20 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 			return Event{Code: "attachment", Text: cut(err.Error(), 2000)}
 		}
 		s.Prompt += "\n\nFiles that belong to this task:\n" + strings.Join(names, "\n")
-		defer os.RemoveAll(filepath.Join(dir, attachDir))
+		// A session in Herdr that outlives this program still needs them.
+		defer func() {
+			if s.Engine != engineHerdr || !r.leaving() {
+				_ = os.RemoveAll(filepath.Join(dir, attachDir))
+			}
+		}()
+	}
+	if s.Engine == engineHerdr && !hcReady(ctx, r.strip) {
+		if again {
+			return Event{Code: "herdr_closed"}
+		}
+		// The work is not held up by it, and the run says so.
+		s.Engine = ""
+		say(Event{Kind: "note", Code: "herdr_away"})
 	}
 	s.Prompt = withAgents(s.Prompt, s.Harness, w.Path, dir)
 	var extra, env []string
@@ -522,10 +610,23 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 			say(Event{Kind: "note", Code: "no_progress_tool"})
 		}
 	}
+	if s.Engine == engineHerdr {
+		end := r.inHerdr(ctx, dir, w, s, say, beat, extra, env)
+		beat(Event{Kind: "hold"})
+		if r.leaving() {
+			return end
+		}
+		return r.finish(ctx, s, w, dir, t, isRepo, end, say)
+	}
 	work := context.WithValue(context.WithValue(ctx, heardKey{}, func() { beat(Event{}) }), envKey{}, env)
 	end := execute(work, dir, w, s, r.strip, say, extra...)
 	// The checks are the owner's own commands and may be long and silent.
 	beat(Event{Kind: "hold"})
+	return r.finish(ctx, s, w, dir, t, isRepo, end, say)
+}
+
+// finish runs the checks and tells what changed, after whatever worked in the folder.
+func (r *Runner) finish(ctx context.Context, s Spec, w Workspace, dir string, t tree, isRepo bool, end Event, say func(Event)) Event {
 	// A harness that asks something is not done yet.
 	if end.OK && end.Question == "" {
 		for _, line := range w.Checks {
@@ -577,12 +678,14 @@ type Verdict struct {
 	Paths   []string // files to keep; all when nil
 	Hunks   []Pick   // files of which only some hunks are kept, with approve-hunks
 	Push    bool     // after an approval
+	Into    string   // the branch to merge into; the one that is checked out when empty
+	Parent  string   // the card to join into
 }
 
 // Review keeps, drops or pushes the work of a card, when the owner has looked at it.
 func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) (map[string]any, error) {
 	w, ok := r.workspace(workspace)
-	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "approve-hunks" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek" && v.Action != "merge" && v.Action != "apply" && v.Action != "pr") {
+	if !ok || !cardRe.MatchString(card) || (v.Action != "approve" && v.Action != "approve-hunks" && v.Action != "discard" && v.Action != "push" && v.Action != "open" && v.Action != "peek" && v.Action != "merge" && v.Action != "apply" && v.Action != "pr" && v.Action != "join") {
 		return nil, &Error{Code: "not_shared"}
 	}
 	r.mu.Lock()
@@ -599,8 +702,16 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 		r.busy[key] = false
 		r.next()
 	}()
+	if v.Action == "approve" || v.Action == "approve-hunks" || v.Action == "join" {
+		if err := r.herdrMoved(ctx, w, card); err != nil {
+			return nil, err
+		}
+	}
 	switch v.Action {
+	case "join":
+		return r.join(ctx, w, card, v)
 	case "discard":
+		herdrEnd(ctx, card)
 		if t, ok := r.trees.load(w.ID, card); ok {
 			// Thrown away, and still in the repository for whoever did it by mistake.
 			if err := r.trees.leave(ctx, t, card); err != nil {
@@ -621,7 +732,7 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 		r.merging.Lock()
 		defer r.merging.Unlock()
 		if v.Action == "merge" {
-			return r.merge(ctx, w, card)
+			return r.merge(ctx, w, card, v.Into)
 		}
 		return r.apply(ctx, w, card)
 	case "open":
@@ -639,6 +750,8 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 	if (v.Action == "approve-hunks") != (len(v.Hunks) > 0) {
 		return nil, &Error{Code: "not_shared"}
 	}
+	// The folder of the terminal goes away with the worktree.
+	defer herdrEnd(context.WithoutCancel(ctx), card)
 	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths, v.Hunks...)
 	if errors.Is(err, errMoved) {
 		return nil, &Error{Code: "changes_moved"}
@@ -912,7 +1025,7 @@ func (r *Runner) Close() {
 	for _, u := range r.runs {
 		if u.running {
 			u.cancel()
-		} else if !u.done {
+		} else if _, ok := r.recall(u.spec.ID); !ok && !u.done {
 			r.add(u, Event{Kind: "done", Code: "interrupted"})
 		}
 	}
