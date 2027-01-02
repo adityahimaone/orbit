@@ -6,10 +6,11 @@ import { herdrSessions } from './herdr.ts'
 import { caps, refusal, saveLimits, type Limits } from './harness-limits.ts'
 import { readSkill } from './skills.ts'
 import type { Harness, RunEvent, RunOffer, Usage } from './link.ts'
-import { addComment, board, card, MAX_SKILLS, moveCard, OWNER } from './modules/kanban.ts'
+import { addComment, addNeed, board, BRANCH, card, createCard, MAX_SKILLS, moveCard, OWNER } from './modules/kanban.ts'
 import type { Read, Registry, Write } from './registry.ts'
 import { answered, ASK, ENOUGH, INTERVIEW, type Question } from './questions.ts'
 import type { Progress } from './run-progress.ts'
+import { extraOf, spawn } from './run-queue.ts'
 import { ACTIVE, finishRun } from './run-state.ts'
 import { body, HttpError, json, token } from './util.ts'
 
@@ -23,7 +24,7 @@ const MAX_FILES = 5
 const MAX_FILE_BYTES = 1024 * 1024
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/
 
-export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number; usage: string; pushed_at: number; compare: string; progress: string; base: string }
+export type Run = { id: string; card_id: string; machine: string; workspace: string; harness: string; model: string; effort: string; permission: string; session: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; code: string; summary: string; denied: string; actor: string; created_at: number; started_at: number; ended_at: number; branch: string; question: string; approved_at: number; prompt: string; resume: number; attempt: number; waiting: number; usage: string; pushed_at: number; compare: string; progress: string; base: string; extra: string }
 
 const link = (reg: Registry, machine: string) => reg.env.LINK?.get(reg.env.LINK.idFromName(machine))
 
@@ -36,7 +37,7 @@ const tell = async (reg: Registry, machine: string, path: string, what: unknown)
 
 const progressed = (s: string) => (s ? (JSON.parse(s) as Progress) : {})
 
-export const shownRun = ({ denied, usage, question, progress, session: _, prompt: __, resume: ___, ...r }: Run) => ({ ...r, denied: JSON.parse(denied) as string[], usage: usage ? (JSON.parse(usage) as Usage) : null, question: question ? (JSON.parse(question) as Question) : null, progress: progressed(progress) })
+export const shownRun = ({ denied, usage, question, progress, session: _, prompt: __, resume: ___, extra, ...r }: Run) => ({ ...r, engine: extraOf(extra).engine ?? '', recheck: !!extraOf(extra).recheck, denied: JSON.parse(denied) as string[], usage: usage ? (JSON.parse(usage) as Usage) : null, question: question ? (JSON.parse(question) as Question) : null, progress: progressed(progress) })
 
 type Prefs = { machine: string; workspace: string; harness: string; model: string; effort: string }
 const workspacePrefs = async (reg: Registry) => (await reg.db.prepare('SELECT * FROM workspace_prefs').all<Prefs>()).results
@@ -202,6 +203,14 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   if (no) throw new HttpError(409, no)
   if (b.wait !== true && !(await online(reg, machine))) throw new HttpError(409, 'machine_offline')
 
+  const engine = string(b.engine ?? c.engine, 10), branch = string(b.branch ?? c.branch, 200)
+  if ((engine && engine !== 'herdr') || (branch && !BRANCH.test(branch))) throw new HttpError(400, 'invalid_input')
+  // Only Claude Code tells a terminal what it does.
+  if (engine && (harness !== 'claude' || !w.herdr)) throw new HttpError(409, 'not_offered')
+  const flow = await reg.db.prepare('SELECT flow FROM flow_tasks WHERE card_id = ?').bind(key).first<{ flow: string }>()
+  const extra = { ...(engine ? { engine } : {}), ...(branch ? { branch } : {}), ...(flow ? { parent: flow.flow } : {}) }
+  const kept = { ...extra, ...(c.fallback ? { fallback: c.fallback } : {}) }
+
   // Going on with a session only works where that session is.
   const last = b.resume === true ? await reg.db.prepare("SELECT session, created_at FROM runs WHERE card_id = ? AND machine = ? AND workspace = ? AND harness = ? AND started_at > 0 AND session <> '' ORDER BY created_at DESC, started_at DESC LIMIT 1")
     .bind(key, machine, workspace, harness).first<{ session: string; created_at: number }>() : null
@@ -213,7 +222,8 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   const skills = last ? '' : await skillText(reg, b.skills ?? JSON.parse(c.skills))
   const task = (last ? [note, comments, note || comments ? '' : 'Go on with the task.'] : [c.title, c.prompt, c.acceptance && `Done when:\n${c.acceptance}`, comments, note]).filter(Boolean).join('\n\n')
   const interview = c.interview && !last ? INTERVIEW : ''
-  const prompt = [task, skills, interview, ASK].filter(Boolean).join('\n\n')
+  const other = last ? null : await reg.db.prepare('SELECT 1 FROM runs WHERE card_id = ? AND started_at > 0 AND harness <> ? AND approved_at = 0 LIMIT 1').bind(key, harness).first()
+  const prompt = [other ? 'Another assistant worked on this before. Its changes are in this folder: look at them first.' : '', task, skills, interview, ASK].filter(Boolean).join('\n\n')
   if (new TextEncoder().encode(prompt).length > MAX_PROMPT) throw new HttpError(400, 'prompt_too_long')
   const { results: files } = await reg.db.prepare('SELECT name, data FROM card_files WHERE card_id = ? ORDER BY id').bind(key).all<{ name: string; data: string }>()
 
@@ -223,7 +233,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
   // One card has one run at a time: an index refuses the second of two that start together.
   try {
     await reg.db.batch([
-      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, effort, permission, session, state, actor, created_at, prompt, resume, base) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?,?,?)").bind(id, key, machine, workspace, harness, model, effort, w.permission, session, actor, now, prompt, last ? 1 : 0, c.base),
+      reg.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, model, effort, permission, session, state, actor, created_at, prompt, resume, base, extra) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?,?,?,?)").bind(id, key, machine, workspace, harness, model, effort, w.permission, session, actor, now, prompt, last ? 1 : 0, c.base, JSON.stringify(kept)),
       reg.db.prepare("UPDATE cards SET status = 'in_progress', version = version + 1, updated_at = ? WHERE id = ?").bind(now, key),
       reg.db.prepare("INSERT INTO card_events (card_id, actor, kind, data, at) VALUES (?, ?, 'moved', json_object('from', ?, 'to', 'in_progress'), ?)").bind(key, actor, c.status, now),
     ])
@@ -231,7 +241,7 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     if (await busy(reg, key)) throw new HttpError(409, 'card_running')
     throw e
   }
-  if (!(await tell(reg, machine, 'run', { id, card: key, workspace, harness, prompt, session, resume: !!last, from: c.base, model, effort, ...(await caps(reg.db, machine, harness)), files }))) {
+  if (!(await tell(reg, machine, 'run', { id, card: key, title: c.title, ...extra, workspace, harness, prompt, session, resume: !!last, from: c.base, model, effort, ...(await caps(reg.db, machine, harness)), files }))) {
     if (b.wait !== true) await finishRun(reg.db, id, { ok: false, code: 'machine_offline', summary: '', denied: [] }, now)
     else {
       await reg.db.prepare('UPDATE runs SET waiting = 1 WHERE id = ?').bind(id).run()
@@ -240,6 +250,90 @@ export async function startRun(reg: Registry, actor: string, key: string, b: Rec
     }
   }
   return id
+}
+
+const MAX_PARTS = 8
+type Task = { title: string; prompt: string; files: string[]; needs: number[] }
+
+const taskList = (v: unknown): Task[] => {
+  if (!Array.isArray(v) || !v.length || v.length > MAX_PARTS) throw new HttpError(400, 'invalid_input')
+  return v.map((t: Record<string, unknown>, i) => {
+    const files = Array.isArray(t?.files) ? t.files.filter((f): f is string => typeof f === 'string' && f.length <= 200).slice(0, 30) : []
+    const needs = Array.isArray(t?.needs) ? t.needs.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < i) : []
+    const title = string(t?.title, 200), prompt = string(t?.prompt, 8000)
+    if (!title || !prompt) throw new HttpError(400, 'invalid_input')
+    return { title, prompt, files, needs }
+  })
+}
+
+/** Makes the parts of a card and starts those that need nothing. Two parts that name the same
+ *  file run one after the other, so that they do not fight over it. */
+export async function startFlow(reg: Registry, actor: string, key: string, b: Record<string, unknown>) {
+  const c = await card(reg, key)
+  if ((await board(reg, c.board_id)).archived_at) throw new HttpError(409, 'board_archived')
+  if (c.mode !== 'managed') throw new HttpError(409, 'card_not_managed')
+  if (await busy(reg, key)) throw new HttpError(409, 'card_running')
+  if (!['backlog', 'todo', 'review', 'failed'].includes(c.status)) throw new HttpError(409, 'move_not_allowed')
+  if (await reg.db.prepare('SELECT 1 FROM flow_tasks WHERE card_id = ?1 UNION ALL SELECT 1 FROM flows WHERE card_id = ?1').bind(key).first()) throw new HttpError(409, 'flow_exists')
+  if (await reg.paused()) throw new HttpError(409, 'agents_paused')
+  if (!(await reg.enabled('tools'))) throw new HttpError(403, 'module_off')
+  const tasks = taskList(b.tasks)
+  const machine = string(b.machine, 40), workspace = string(b.workspace, 40), harness = string(b.harness, 40)
+  const model = string(b.model ?? '', 60), effort = string(b.effort ?? '', 10), engine = string(b.engine ?? '', 10)
+  if ((model && !MODEL.test(model)) || (effort && !/^[a-z]{2,10}$/.test(effort)) || (engine && engine !== 'herdr')) throw new HttpError(400, 'invalid_input')
+  const w = (await targets(reg)).find((x) => x.id === machine)?.workspaces.find((x) => x.id === workspace)
+  if (!w || !w.harness.includes(harness) || (engine && (harness !== 'claude' || !w.herdr))) throw new HttpError(409, 'not_offered')
+  if (!w.flow) throw new HttpError(409, 'link_outdated')
+  const no = await refusal(reg.db, machine, harness, model, reg.now())
+  if (no) throw new HttpError(409, no)
+  if (!(await online(reg, machine))) throw new HttpError(409, 'machine_offline')
+
+  const ids: string[] = []
+  await record(reg.db, reg.now(), actor, 'kanban.run.flow', `${machine}/${workspace} ${harness} ${tasks.length} parts: ${c.title}`)
+  for (const t of tasks) ids.push(await createCard(reg, OWNER, c.board_id, { title: t.title, prompt: t.prompt, status: 'todo', mode: 'managed', parent: key, machine, workspace, harness, model, effort, engine, base: c.base }))
+  for (const [i, t] of tasks.entries()) {
+    const needs = new Set(t.needs)
+    for (let j = i - 1; j >= 0; j--) if (tasks[j].files.some((f) => t.files.includes(f))) { needs.add(j); break }
+    for (const n of needs) await addNeed(reg, OWNER, ids[i], ids[n])
+  }
+  const whole = [c.title, c.prompt, c.acceptance && `Done when:\n${c.acceptance}`].filter(Boolean).join('\n\n').slice(0, 6000)
+  await reg.db.batch([
+    reg.db.prepare("INSERT INTO flows (card_id, machine, workspace, harness, model, effort, engine, state, created_at) VALUES (?,?,?,?,?,?,?,'going',?)").bind(key, machine, workspace, harness, model, effort, engine, reg.now()),
+    ...tasks.map((t, i) => reg.db.prepare('INSERT INTO flow_tasks (card_id, flow, prompt) VALUES (?,?,?)')
+      .bind(ids[i], key, [`You do one part of a larger task. Do only your part.`, `The whole task:\n${whole}`, `Your part: ${t.title}\n${t.prompt}`, t.files.length ? `Files of your part: ${t.files.join(', ')}` : '', ASK].filter(Boolean).join('\n\n'))),
+    reg.db.prepare("UPDATE cards SET status = 'in_progress', version = version + 1, updated_at = ? WHERE id = ?").bind(reg.now(), key),
+    reg.db.prepare("INSERT INTO card_events (card_id, actor, kind, data, at) VALUES (?, ?, 'moved', json_object('from', ?, 'to', 'in_progress'), ?)").bind(key, actor, c.status, reg.now()),
+  ])
+  await tell(reg, machine, 'flow', { card: key, machine })
+  return { parts: ids }
+}
+
+/** Stops a flow and what runs of it. What was done stays. */
+export async function stopFlow(reg: Registry, actor: string, key: string) {
+  const r = await reg.db.prepare("UPDATE flows SET state = 'stopped' WHERE card_id = ? AND state IN ('going', 'stuck')").bind(key).run()
+  if (!r.meta.changes) throw new HttpError(409, 'no_run')
+  await record(reg.db, reg.now(), actor, 'kanban.run.flow_stop', key)
+  const { results } = await reg.db.prepare(`SELECT card_id FROM runs WHERE state IN ${ACTIVE} AND card_id IN (SELECT card_id FROM flow_tasks WHERE flow = ?)`).bind(key).all<{ card_id: string }>()
+  for (const p of results) await stopRun(reg, actor, p.card_id)
+  const c = await card(reg, key)
+  if (c.status === 'in_progress') await moveCard(reg, OWNER, key, { status: 'todo', version: c.version })
+}
+
+/** Checks and changes of a card once more, for work that went on by hand. */
+async function recheck(reg: Registry, key: string) {
+  const c = await card(reg, key)
+  if (await busy(reg, key)) throw new HttpError(409, 'card_running')
+  if (!['review', 'todo', 'failed'].includes(c.status)) throw new HttpError(409, 'move_not_allowed')
+  const r = await lastRun(reg, key, 'started_at > 0 AND approved_at = 0')
+  if (!r) throw new HttpError(409, 'no_run')
+  const w = (await targets(reg)).find((x) => x.id === r.machine)?.workspaces.find((x) => x.id === r.workspace)
+  if (!w?.flow) throw new HttpError(409, 'link_outdated')
+  await record(reg.db, reg.now(), OWNER, 'kanban.run.recheck', `${r.machine}/${r.workspace}: ${c.title}`)
+  const old = extraOf(r.extra)
+  await spawn(reg.db, () => false, { card: key, title: c.title, machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, effort: r.effort, prompt: '',
+    extra: { recheck: true, ...(old.branch ? { branch: old.branch } : {}), ...(old.parent ? { parent: old.parent } : {}) }, after: r.created_at }, reg.now())
+  await tell(reg, r.machine, 'flush', { machine: r.machine })
+  return (await lastRun(reg, key))!.id
 }
 
 /** Of the computers that offer this folder and harness and are there, the one with least to do. */
@@ -360,7 +454,7 @@ async function onComputer(reg: Registry, machine: string, what: Record<string, u
 }
 
 /** Only an address of GitHub is kept: it becomes a link on a page. */
-const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/(sy\/[\w-]+|orbit\/[\w-]+\/[\w-]+)\?expand=1$|^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(k.compare) ? k.compare : '')
+const compareOf = (k: Kept) => (typeof k.compare === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/compare\/[A-Za-z0-9._\/+@-]{1,200}\?expand=1$|^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(k.compare) ? k.compare : '')
 
 async function pushed(reg: Registry, key: string, run: string, k: Kept) {
   const compare = compareOf(k)
@@ -413,16 +507,18 @@ async function review(reg: Registry, key: string, action: 'approve' | 'discard',
   return { push_error: PUSH_ERRORS.includes(kept.push_error ?? '') ? kept.push_error : undefined }
 }
 
-const SHIP_ERRORS = ['merge_off', 'merge_nothing', 'merge_detached', 'merge_dirty', 'merge_conflict', 'merge_checks', 'merge_moved', 'apply_conflict']
+const SHIP_ERRORS = ['merge_off', 'merge_nothing', 'merge_detached', 'merge_dirty', 'merge_conflict', 'merge_checks', 'merge_moved', 'apply_conflict', 'merge_elsewhere', 'herdr_working', 'changed_since']
 
 /** Merges, applies or opens a pull request for the branch of a card that was approved. */
-async function ship(reg: Registry, key: string, action: 'merge' | 'apply' | 'pr') {
+async function ship(reg: Registry, key: string, action: 'merge' | 'apply' | 'pr', b: Record<string, unknown> = {}) {
+  const into = action === 'merge' ? string(b.into ?? '', 200) : ''
+  if (into && !BRANCH.test(into)) throw new HttpError(400, 'invalid_input')
   const c = await card(reg, key)
   if (await busy(reg, key)) throw new HttpError(409, 'card_running')
   const r = await lastRun(reg, key, 'approved_at > 0')
   if (!r || c.status !== 'done') throw new HttpError(409, 'move_not_allowed')
-  await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}: ${c.title}`)
-  const kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title })
+  await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}${into ? ` into ${into}` : ''}: ${c.title}`)
+  const kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title, ...(into ? { into } : {}) })
   if (action === 'pr') return pushed(reg, key, r.id, kept)
   const at = action === 'merge' ? '$.merged' : '$.applied'
   await reg.db.prepare("UPDATE runs SET progress = json_set(CASE progress WHEN '' THEN '{}' ELSE progress END, ?, ?) WHERE id = ?").bind(at, reg.now(), r.id).run()
@@ -473,8 +569,10 @@ export async function stopRun(reg: Registry, actor: string, key: string) {
 async function allow(reg: Registry, key: string, b: Record<string, unknown>) {
   const ask = string(b.ask, 20), decision = string(b.decision, 10)
   if (!/^a_[a-f0-9]{12}$/.test(ask) || !['once', 'run', 'deny'].includes(decision)) throw new HttpError(400, 'invalid_input')
-  const r = await reg.db.prepare("SELECT id, machine, workspace FROM runs WHERE card_id = ? AND state = 'running'").bind(key).first<{ id: string; machine: string; workspace: string }>()
+  const r = await reg.db.prepare("SELECT id, machine, workspace, progress FROM runs WHERE card_id = ? AND state = 'running'").bind(key).first<{ id: string; machine: string; workspace: string; progress: string }>()
   if (!r) throw new HttpError(409, 'no_run')
+  // A dialog of the terminal itself: nothing said here reaches it.
+  if (progressed(r.progress).asks?.some((a) => a.id === ask && a.tool === 'Herdr')) throw new HttpError(409, 'answer_in_herdr')
   if (decision !== 'deny' && (await reg.paused())) throw new HttpError(409, 'agents_paused')
   await record(reg.db, reg.now(), OWNER, 'kanban.run.allow', `${r.machine}/${r.workspace} ${decision}: ${r.id} ${ask}`)
   if (!(await tell(reg, r.machine, 'allow', { id: r.id, ask, decision }))) throw new HttpError(409, 'machine_offline')
@@ -541,8 +639,13 @@ export const runWrites: Write[] = [
   // Sends code off the computer, so it needs the passkey.
   { method: 'POST', path: new RegExp(`^cards/${CARD}/push$`), own: true, lock: 'kanban.push', fresh: true, run: async (reg, [key]) => { await push(reg, key); return json({ ok: true }) } },
   // Writes into the owner's folder, or sends code off the computer.
-  { method: 'POST', path: new RegExp(`^cards/${CARD}/(merge|apply|pr)$`), own: true, lock: 'kanban.ship', fresh: true, run: async (reg, [key, action]) => { await ship(reg, key, action as 'merge' | 'apply' | 'pr'); return json({ ok: true }) } },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/(merge|apply|pr)$`), own: true, lock: 'kanban.ship', fresh: true, run: async (reg, [key, action], req) => { await ship(reg, key, action as 'merge' | 'apply' | 'pr', req.body ? await body(req, 1024) : {}); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/discard$`), own: true, lock: 'kanban.discard', fresh: true, run: async (reg, [key]) => { await review(reg, key, 'discard'); return json({ ok: true }) } },
+  // Each part of a split card runs on a computer, so this needs the passkey like a run does.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/flow$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key], req) => json(await startFlow(reg, OWNER, key, await body(req, 256 * 1024))) },
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/flow/stop$`), own: true, run: async (reg, [key]) => { await stopFlow(reg, OWNER, key); return json({ ok: true }) } },
+  // Runs the folder's checks again and reads the changes, without a harness.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/recheck$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key]) => json({ id: await recheck(reg, key) }) },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/reject$`), own: true, run: async (reg, [key], req) => { await reject(reg, key, await body(req, 16 * 1024)); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/files$`), own: true, run: async (reg, [key], req) => { await addFile(reg, key, await body(req, 1500 * 1024)); return json({ ok: true }) } },
   { method: 'DELETE', path: new RegExp(`^cards/${CARD}/files/(\\d{1,12})$`), own: true, run: async (reg, [key, file]) => {

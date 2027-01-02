@@ -99,6 +99,9 @@ func run(args []string) error {
 	// Claude Code starts this during a run, to ask the owner about a tool.
 	case "approve-prompt":
 		return link.ApprovePrompt(context.Background(), os.Stdin, os.Stdout)
+	// And this in a terminal of Herdr, for the same.
+	case "permission-hook":
+		return link.PermissionHook(context.Background(), os.Stdin, os.Stdout)
 	case "key":
 		return printKey(p)
 	case "check":

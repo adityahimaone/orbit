@@ -462,6 +462,13 @@ impl Core {
         s.awake
     }
 
+    /// Whether the lid may be closed right now. Only while it is kept awake anyway, and on
+    /// battery only when the owner said so and there is enough of it.
+    pub fn lid_awake(&self, battery: Option<(u8, bool)>) -> bool {
+        let s = self.state();
+        s.settings.lid && s.awake && !battery.is_some_and(|(left, draining)| draining && (!s.settings.lid_battery || left < awake::LOW))
+    }
+
     /// Looks which rules hold, with what the computer says now.
     pub fn rule(&self, temp: Option<f32>, free: Option<u64>, battery: bool) {
         let mut s = self.state();
@@ -831,6 +838,21 @@ mod tests {
         c.act("snooze", json!({ "key": "x" })).unwrap();
         assert_eq!(keys(&c), ["card:c_1"]);
         assert_eq!(c.state().view()["snapshot"]["hub"]["needs"], json!([]));
+    }
+
+    #[test]
+    fn the_lid_follows_the_switch_and_the_power() {
+        let (_, c) = setup("lid");
+        c.look();
+        assert!(c.stay_awake(None) && !c.lid_awake(None));
+        c.state().settings.lid = true;
+        assert!(c.lid_awake(None) && c.lid_awake(Some((50, false))));
+        assert!(!c.lid_awake(Some((50, true))));
+        c.state().settings.lid_battery = true;
+        assert!(c.lid_awake(Some((50, true))) && !c.lid_awake(Some((19, true))));
+        c.let_sleep(true);
+        c.stay_awake(None);
+        assert!(!c.lid_awake(None));
     }
 
     #[test]

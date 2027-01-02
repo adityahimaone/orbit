@@ -44,6 +44,9 @@ const str = (description: string) => ({ type: 'string', description })
 const CARD = str('The card id, from kanban_cards.')
 const BOARD = str('The board id, from kanban_boards.')
 const FIELDS = {
+  machine: str('Where it should run, from kanban_run_targets. The owner still starts it.'), workspace: str('The folder id.'), harness: str('One the folder offers.'), model: str('Optional.'), effort: str('Optional.'),
+  engine: { type: 'string', enum: ['', 'herdr'], description: '`herdr` runs Claude Code in a terminal of Herdr.' },
+  base: str('The branch to start from.'), branch: str('The branch that gets the work: an existing one, or a new name.'), fallback: str('`harness` or `harness:model` to try when the first one can not.'),
   title: str('At most 200 characters.'), prompt: str('What has to happen.'), acceptance: str('How to tell it is finished.'),
   mode: { type: 'string', enum: [...modes], description: '`tracker` goes to any column. `managed` follows the steps of a harness run.' },
   priority: { type: 'integer', minimum: 0, maximum: 3, description: '0 none, 3 high.' }, due: str('YYYY-MM-DD, or empty.'),
@@ -144,10 +147,10 @@ export const kanbanTools: Record<string, Tool> = {
   // Every later run of the folder follows these words, so the owner approves every write.
   kanban_agents_write: change('Replace AGENTS.md of a folder. Read it first and pass its hash as rev.', { machine: str('From kanban_run_targets.'), workspace: str('The folder id.'), content: str('The whole new text.'), rev: str('The hash from kanban_agents_read.') }, ['machine', 'workspace', 'content', 'rev'], async (reg, a, who) => saveAgents(reg, actor(who), id(a.machine), id(a.workspace), a), { destroys: true }),
   // Code runs on a computer of the owner, so this is marked like a delete: it always asks.
-  kanban_run_start: change('Let a coding harness work on a managed card. The owner approves every call.', { card: CARD, machine: str('From kanban_run_targets, or `auto`.'), workspace: str('The folder id.'), harness: str('One the folder offers.'), model: str('Optional.'), effort: str('Optional: one of the efforts kanban_run_targets lists for the harness.'), resume: { type: 'boolean', description: 'Go on with the last session of this card there.' } }, ['card', 'machine', 'workspace', 'harness'], async (reg, a, who) => {
+  kanban_run_start: change('Let a coding harness work on a managed card. The owner approves every call.', { card: CARD, machine: str('From kanban_run_targets, or `auto`.'), workspace: str('The folder id.'), harness: str('One the folder offers. Default what the card says.'), model: str('Optional.'), engine: FIELDS.engine, branch: FIELDS.branch, effort: str('Optional: one of the efforts kanban_run_targets lists for the harness.'), resume: { type: 'boolean', description: 'Go on with the last session of this card there.' } }, ['card'], async (reg, a, who) => {
     const c = await open(reg, a.card, true)
     // No note: what an agent wants said goes into the card, where the owner can read it.
-    const run = await startRun(reg, actor(who), c.id, { machine: a.machine, workspace: a.workspace, harness: a.harness, model: a.model, effort: a.effort, resume: a.resume })
+    const run = await startRun(reg, actor(who), c.id, { machine: a.machine ?? c.machine, workspace: a.workspace ?? c.workspace, harness: a.harness ?? c.harness, model: a.model ?? c.model, effort: a.effort ?? c.effort, engine: a.engine, branch: a.branch, resume: a.resume })
     return changed(reg, { run })
   }, { destroys: true }),
   kanban_run_stop: change('Stop the run of a card.', { card: CARD }, ['card'], async (reg, a, who) => {

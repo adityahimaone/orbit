@@ -76,6 +76,7 @@ fn watch(app: AppHandle, core: Arc<Core>) {
     #[allow(clippy::default_constructed_unit_structs)] // it is one only where the tests run
     let mut awake = os::Awake::default();
     let (mut looked, mut before) = (0, clock());
+    let mut lid = false;
     // After an update of the app, Orbit Link follows without a click.
     if core.state().settings.on("link") {
         core.connected(engine::connect());
@@ -101,7 +102,14 @@ fn watch(app: AppHandle, core: Arc<Core>) {
                 core.look();
             }
         }
-        awake.set(core.stay_awake(os::battery()));
+        let battery = os::battery();
+        awake.set(core.stay_awake(battery));
+        // Asked again each time: the helper lets go by itself when this program is gone.
+        let want = core.lid_awake(battery);
+        if want || lid {
+            let _ = helper::ask(&orbit_care::helper::Request::Lid { seconds: if want { 90 } else { 0 } });
+            lid = want;
+        }
         updates::daily(&app);
         show(&app);
         core.keep();

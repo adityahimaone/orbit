@@ -74,10 +74,18 @@ func attachTools(s Spec, w Workspace, g *gate, dir string, command []string) (ar
 		if w.Permission != "full" {
 			args = append(args, "--allowedTools", "mcp__"+runServer+"__progress")
 		}
-		if g.ask {
+		if g.ask && s.Engine == engineHerdr {
+			hook, err := herdrAsks(strings.TrimSuffix(g.config, ".mcp.json")+".settings.json", command)
+			if err != nil {
+				return nil, nil, cleanup, false
+			}
+			args = append(args, hook...)
+		} else if g.ask {
 			args = append(args, "--permission-prompt-tool", "mcp__"+runServer+"__approve")
+		} else {
+			env = nil
 		}
-		return args, nil, cleanup, os.WriteFile(g.config, raw(map[string]any{"mcpServers": map[string]any{runServer: server}}), 0o600) == nil
+		return args, env, cleanup, os.WriteFile(g.config, raw(map[string]any{"mcpServers": map[string]any{runServer: server}}), 0o600) == nil
 	case "agy":
 		plugin := filepath.Join(dir, filepath.FromSlash(agyPlugin))
 		if _, err := os.Lstat(plugin); err == nil {

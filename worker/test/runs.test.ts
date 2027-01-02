@@ -24,7 +24,7 @@ function fakeState() {
   const kept = new Map<string, any>()
   return {
     sockets, kept,
-    setWebSocketAutoResponse() {}, acceptWebSocket(ws: FakeSocket) { sockets.push(ws) }, getWebSockets: () => sockets, getWebSocketAutoResponseTimestamp: () => null,
+    setWebSocketAutoResponse() {}, waitUntil() {}, acceptWebSocket(ws: FakeSocket) { sockets.push(ws) }, getWebSockets: () => sockets, getWebSocketAutoResponseTimestamp: () => null,
     storage: {
       async get(k: string) { return kept.get(k) },
       async put(o: Record<string, unknown>) { for (const [k, v] of Object.entries(o)) kept.set(k, structuredClone(v)) },

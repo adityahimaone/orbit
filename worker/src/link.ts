@@ -10,6 +10,7 @@ import { powerOffer } from './power.ts'
 import { computerScan } from './security/store.ts'
 import { termSocket, Terminals, terminalOffer } from './terminal.ts'
 import type { Env } from './env.ts'
+import { advance } from './flow.ts'
 import { ACTIVE, changed, finishRun } from './run-state.ts'
 import { type Progress, progressOf, urgent } from './run-progress.ts'
 import { flush, retry } from './run-queue.ts'
@@ -17,12 +18,12 @@ import { flush, retry } from './run-queue.ts'
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
-export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; merge?: boolean; ask?: boolean; local?: boolean; git?: boolean }[] }
+export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; merge?: boolean; ask?: boolean; local?: boolean; git?: boolean; herdr?: boolean; flow?: boolean }[] }
 export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
 export type Step = { text: string; state: string }
 export type Usage = { in: number; out: number; turns: number; cost: number }
 export type RunEvent = { base?: string; ask?: string; steps?: Step[]; usage?: Usage; seq: number; kind: string; at: number; text?: string; tool?: string; ok?: boolean; code?: string; denied?: string[]; session?: string; question?: string; options?: string[] }
-export type Job = { id: string; card: string; workspace: string; harness: string; prompt: string; session: string; resume: boolean; from?: string; model: string; effort: string; minutes?: number; turns?: number; budget?: number; files: { name: string; data: string }[] }
+export type Job = { id: string; card: string; title?: string; engine?: string; branch?: string; parent?: string; update?: boolean; recheck?: boolean; workspace: string; harness: string; prompt: string; session: string; resume: boolean; from?: string; model: string; effort: string; minutes?: number; turns?: number; budget?: number; files: { name: string; data: string }[] }
 export type Review = { workspace: string; card: string; action: 'approve' | 'discard' | 'push' | 'open' | 'peek' | 'merge' | 'apply' | 'pr'; title: string; message?: string; paths?: string[]; push?: boolean }
 
 /** The computer sends "ping" every 25 seconds. Longer silence than this means it is gone. */
@@ -66,7 +67,7 @@ export function runOffer(v: unknown): RunOffer | null {
   const workspaces: RunOffer['workspaces'] = []
   for (const w of o.workspaces) {
     if (typeof w?.id !== 'string' || !NAME.test(w.id) || !PERMISSIONS.includes(w.permission) || !Array.isArray(w.harness) || !w.harness.length || w.harness.length > 6 || !w.harness.every((h) => typeof h === 'string' && NAME.test(h)) || workspaces.some((x) => x.id === w.id)) return null
-    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}), ...(w.merge === true ? { merge: true } : {}), ...(w.ask === true ? { ask: true } : {}), ...(w.local === true ? { local: true } : {}), ...(w.git === true ? { git: true } : {}) })
+    workspaces.push({ id: w.id, harness: w.harness, permission: w.permission, ...(Number.isInteger(w.checks) && w.checks! > 0 && w.checks! <= 5 ? { checks: w.checks } : {}), ...(w.push === true ? { push: true } : {}), ...(w.merge === true ? { merge: true } : {}), ...(w.ask === true ? { ask: true } : {}), ...(w.local === true ? { local: true } : {}), ...(w.git === true ? { git: true } : {}), ...(w.herdr === true ? { herdr: true } : {}), ...(w.flow === true ? { flow: true } : {}) })
   }
   return { parallel: o.parallel, workspaces }
 }
@@ -157,6 +158,11 @@ export class LinkHub {
       case '/flush': {
         const { machine } = await req.json<{ machine: string }>()
         if (this.live()) await flush(this.env.DB, machine, this.job, seconds())
+        return Response.json({ ok: true })
+      }
+      case '/flow': {
+        const { card, machine } = await req.json<{ card: string; machine: string }>()
+        this.step(card, machine)
         return Response.json({ ok: true })
       }
       case '/allow': return Response.json({ ok: this.send({ type: 'allow', ...(await req.json<{ id: string; ask: string; decision: string }>()) }) })
@@ -300,6 +306,10 @@ export class LinkHub {
       if (c) await db.batch([noticeStmt(db, seconds(), { category: 'agents', module: 'kanban', level: 'warn', code: 'run_allow', params: { title: c.title }, key: `allow:${c.id}`, href: '/kanban/runs' }), changed(db)])
     }
     if (end && !end.ok) await retry(db, m.id, this.job, seconds())
+    if (end) {
+      const of = await db.prepare('SELECT card_id FROM runs WHERE id = ?').bind(m.id).first<{ card_id: string }>()
+      if (of) this.step(of.card_id, machine)
+    }
 
     const size = seen.size + fresh.reduce((n, e) => n + (e.text?.length ?? 0) + 40, 0)
     const last = fresh.at(-1)!.seq
@@ -417,6 +427,15 @@ export class LinkHub {
     await db.batch([changed(db)])
   }
 
+  /** One step of a flow after the other. It is not awaited: joining asks this same computer,
+   *  whose answer comes in on the connection that brought us here. */
+  private stepping: Promise<unknown> = Promise.resolve()
+  private step(card: string, machine: string) {
+    const on = { send: this.job, join: (what: Record<string, unknown>) => this.ask(what, 200_000) }
+    this.stepping = this.stepping.then(() => advance(this.env.DB, card, on, seconds())).then(() => poke(this.env)).catch((e) => console.error('flow', machine, String(e).slice(0, 200)))
+    this.state.waitUntil(this.stepping)
+  }
+
   private async hello(ws: WebSocket, m: Record<string, unknown>) {
     const list = offers(m.servers)
     if (!list) return ws.close(1008, 'bad hello')
@@ -451,6 +470,8 @@ export class LinkHub {
     const waiting = await db.prepare('SELECT app, proof FROM app_links WHERE machine = ? AND ok_at = 0').bind(machine).all<{ app: string; proof: string }>()
     for (const w of waiting.results) this.send({ type: 'probe', id: crypto.randomUUID(), app: w.app, tool: w.proof })
     await flush(db, machine, this.job, seconds())
+    const going = await db.prepare("SELECT card_id FROM flows WHERE machine = ? AND state IN ('going', 'stuck')").bind(machine).all<{ card_id: string }>()
+    for (const f of going.results) this.step(f.card_id, machine)
     await poke(this.env)
   }
 

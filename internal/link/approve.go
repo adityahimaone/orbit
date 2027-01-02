@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,9 @@ const (
 	// Set to "1" when the server also offers the tool that asks the owner.
 	asksEnv = "ORBIT_APPROVE_ASK"
 )
+
+// noAnswer is said when the question did not get through.
+const noAnswer = "Orbit could not ask the owner."
 
 type decision struct {
 	Allow  bool   `json:"allow"`
@@ -68,11 +72,22 @@ func same(tool string, input map[string]any) string {
 // openGate listens on the loopback address for the tool server of one run. ask lets the
 // server pass the owner a question.
 func (r *Runner) openGate(ctx context.Context, run string, ask bool, say func(Event)) (*gate, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	var l net.Listener
+	var err error
+	token := randomHex()
+	// A session in Herdr that outlived orbit-link still calls the address it was given.
+	if a, ok := r.recall(run); ok && a.Gate != "" {
+		if l, err = net.Listen("tcp", a.Gate); err == nil {
+			token = a.Token
+		}
+	}
+	if l == nil {
+		l, err = net.Listen("tcp", "127.0.0.1:0")
+	}
 	if err != nil {
 		return nil, err
 	}
-	g := &gate{ask: ask, ctx: ctx, say: say, wait: askWait, token: randomHex(), url: "http://" + l.Addr().String(), pending: map[string]chan string{}, always: map[string]bool{}}
+	g := &gate{ask: ask, ctx: ctx, say: say, wait: askWait, token: token, url: "http://" + l.Addr().String(), pending: map[string]chan string{}, always: map[string]bool{}}
 	g.server = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodPost || req.Header.Get("Authorization") != "Bearer "+g.token {
 			w.WriteHeader(http.StatusForbidden)
@@ -100,7 +115,12 @@ func (r *Runner) openGate(ctx context.Context, run string, ask bool, say func(Ev
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(r.decide(req.Context(), g, q.Tool, q.Input))
+		d := r.decide(req.Context(), g, q.Tool, q.Input)
+		// Ending is not a no: without an answer the dialog of the terminal decides.
+		if !d.Allow && r.leaving() {
+			panic(http.ErrAbortHandler)
+		}
+		_ = json.NewEncoder(w).Encode(d)
 	})}
 	go func() { _ = g.server.Serve(l) }()
 	g.config = filepath.Join(r.dir, run+".mcp.json")
@@ -115,6 +135,7 @@ func (r *Runner) closeGate(run string, g *gate) {
 	delete(r.gates, run)
 	r.mu.Unlock()
 	_ = os.Remove(g.config)
+	_ = os.Remove(strings.TrimSuffix(g.config, ".mcp.json") + ".settings.json")
 	_ = g.server.Close()
 }
 
@@ -248,7 +269,7 @@ func report(ctx context.Context, url, token string, args json.RawMessage) string
 // verdict passes the question on and words the answer as Claude Code expects it. Anything that
 // goes wrong is a no.
 func verdict(ctx context.Context, url, token string, args json.RawMessage) map[string]any {
-	no := map[string]any{"behavior": "deny", "message": "Orbit could not ask the owner."}
+	no := map[string]any{"behavior": "deny", "message": noAnswer}
 	var q struct {
 		Input map[string]any `json:"input"`
 	}

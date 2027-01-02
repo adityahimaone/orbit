@@ -4,6 +4,7 @@ import { t, tx } from '../i18n'
 import { useLive } from '../live'
 import { familyOf, type Model } from '../models'
 import type { KanbanTargets } from '../types'
+import { Option } from '../ui/checkbox'
 import { TextField } from '../ui/form'
 import { type Choice, Picker } from '../ui/picker'
 import { HarnessDot } from './HarnessTag'
@@ -27,6 +28,33 @@ export function modelChoices(harness: string, models: Model[]): Choice[] {
     const note = harness === 'claude' && !family ? t('kanban.run.newest', { id: m.id }) : m.label && m.label !== m.id ? m.id : undefined
     return [m.id, m.label || m.id, { note, group: grouped ? family : '' }]
   })]
+}
+
+export type Work = { engine: string; branch: string; fallback: string }
+
+const folder = (machines: KanbanTargets['machines'], at: Target) => machines.find((m) => m.id === at.machine)?.workspaces.find((w) => w.id === at.workspace)
+
+/** Only what the chosen place takes: Herdr is for Claude Code on a computer that has it. */
+export const fitOptions = (machines: KanbanTargets['machines'], at: Target, v: Work): Work => ({
+  engine: at.harness === 'claude' && folder(machines, at)?.herdr ? v.engine : '',
+  branch: v.branch.trim(),
+  fallback: v.fallback.split(':')[0] === at.harness ? '' : v.fallback,
+})
+
+/** How the work is done there: in Herdr or not, on which branch it lands, and what takes over. */
+export function WorkOptions({ at, value, onChange }: { at: Target; value: Work; onChange: (v: Partial<Work>) => void }) {
+  const machines = useLive<KanbanTargets>('/api/m/kanban/targets').data?.machines ?? []
+  const w = folder(machines, at)
+  const others = (w?.harness ?? []).filter((h) => h !== at.harness)
+  return (
+    <div className="runwith">
+      {at.harness === 'claude' && w?.herdr && (
+        <div className="wide"><Option label={t('kanban.work.herdr')} checked={value.engine === 'herdr'} onChange={(on) => onChange({ engine: on ? 'herdr' : '' })} /><p className="m">{t('kanban.work.herdrNote')}</p></div>
+      )}
+      <div className="wide"><TextField label={t('kanban.work.branch')} placeholder={t('kanban.work.branchHint')} value={value.branch} onChange={(branch) => onChange({ branch })} maxLength={200} autoComplete="off" /></div>
+      {!!others.length && <Picker label={t('kanban.work.fallback')} value={value.fallback.split(':')[0]} onChange={(fallback) => onChange({ fallback })} options={[['', t('kanban.work.noFallback')], ...others.map((h): Choice => [h, harnessName(h)])]} />}
+    </div>
+  )
 }
 
 /**

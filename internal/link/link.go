@@ -87,6 +87,7 @@ type call struct {
 	Paths   []string `json:"paths"`
 	Hunks   []Pick   `json:"hunks"`
 	Push    bool     `json:"push"`
+	Into    string   `json:"into"`
 	// For the answer to a question of a run.
 	Ask      string `json:"ask"`
 	Decision string `json:"decision"`
@@ -122,6 +123,9 @@ type offer struct {
 // Run connects, and connects again whenever the connection ends, until ctx is done.
 func (c *Client) Run(ctx context.Context) {
 	defer c.Pool.Close()
+	if c.Runs != nil {
+		c.Runs.Continue()
+	}
 	wait := time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
@@ -342,7 +346,7 @@ func (c *Client) once(ctx context.Context) error {
 			go func() {
 				work, cancel := context.WithTimeout(ctx, 3*time.Minute)
 				defer cancel()
-				res, err := c.Runs.Review(work, m.Workspace, m.Card, Verdict{Action: m.Action, Title: m.Title, Message: m.Message, Paths: m.Paths, Hunks: m.Hunks, Push: m.Push})
+				res, err := c.Runs.Review(work, m.Workspace, m.Card, Verdict{Action: m.Action, Title: m.Title, Message: m.Message, Paths: m.Paths, Hunks: m.Hunks, Push: m.Push, Into: m.Into, Parent: m.Parent})
 				reply := map[string]any{"type": "result", "id": m.ID, "result": res}
 				if err != nil {
 					e := errFailed
@@ -353,7 +357,7 @@ func (c *Client) once(ctx context.Context) error {
 			}()
 		case m.Type == "run":
 			spec := m.Spec
-			spec.ID = m.ID
+			spec.ID, spec.Title = m.ID, m.Title
 			c.Runs.Start(spec)
 		case m.Type == "allow":
 			c.Runs.Answer(m.ID, m.Ask, m.Decision)

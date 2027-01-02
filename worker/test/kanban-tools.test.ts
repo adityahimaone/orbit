@@ -67,11 +67,11 @@ describe('kanban tools', () => {
     expect((await h.call('GET', `${K}/list`)).data.boards[0].agents).toBe('read')
   })
 
-  it('leave where a card runs to the owner', async () => {
+  it('may say where a card should run, and never starts it for that', async () => {
     await allow()
-    const c = (await run('kanban_card_create', { board, title: 'A', machine: 'mac', workspace: 'orbit', harness: 'claude' })).data.card as string
-    await run('kanban_card_update', { card: c, machine: 'vps', workspace: 'other', harness: 'cmd', model: 'x', title: 'B' })
-    expect((await h.call('GET', `${K}/cards/${c}`)).data).toMatchObject({ title: 'B', machine: '', workspace: '', harness: '', model: '' })
+    const c = (await run('kanban_card_create', { board, title: 'A', mode: 'managed', machine: 'mac', workspace: 'orbit', harness: 'claude', engine: 'herdr', branch: 'feature/a' })).data.card as string
+    await run('kanban_card_update', { card: c, harness: 'dsh', engine: '', skills: ['x'] })
+    expect((await h.call('GET', `${K}/cards/${c}`)).data).toMatchObject({ machine: 'mac', workspace: 'orbit', harness: 'dsh', engine: '', branch: 'feature/a', skills: [], status: 'todo', runs: [] })
   })
 
   it('always ask before deleting, whatever a rule for many tools says', async () => {

@@ -104,7 +104,7 @@ export type T3Detail = { thread: T3Thread; earlier: boolean; messages: { id: str
 
 export type KanbanBoard = { id: string; name: string; emoji: string; archived_at: number; agents: 'none' | 'read' | 'write' }
 export type KanbanBoards = { boards: (KanbanBoard & { cards: number; open: number })[] }
-export type KanbanCard = { id: string; board_id: string; parent_id: string | null; title: string; status: CardStatus; mode: CardMode; machine: string; workspace: string; harness: string; model: string; effort: string; base: string; priority: number; due: string; labels: string[]; skills: string[]; interview: boolean; version: number; created_at: number; updated_at: number; needs: string[] }
+export type KanbanCard = { id: string; board_id: string; parent_id: string | null; title: string; status: CardStatus; mode: CardMode; machine: string; workspace: string; harness: string; model: string; effort: string; base: string; engine: string; branch: string; fallback: string; priority: number; due: string; labels: string[]; skills: string[]; interview: boolean; version: number; created_at: number; updated_at: number; needs: string[] }
 export type KanbanAsked = { question: string; options: string[]; recommended?: string; why?: string; multiple?: boolean }
 export type KanbanQuestion = KanbanAsked & { more?: KanbanAsked[] }
 export type KanbanProgress = { now?: string; done?: number; total?: number; tools?: number; add?: number; del?: number; files?: number; passed?: number; failed?: number; asks?: { id: string; tool: string }[]; at?: number; cut?: boolean; omitted?: number; paths?: string[]; merged?: number; applied?: number }
@@ -113,12 +113,12 @@ export type KanbanView = { board: KanbanBoard; cards: (KanbanCard & { comments: 
 export type KanbanOpenQuestion = { id: string; card_id: string; title: string; board_id: string; board: string; emoji: string; machine_name: string; workspace: string; harness: string; interview: boolean; round: number; summary: string; ended_at: number; question: KanbanQuestion }
 export type KanbanQuestions = { questions: KanbanOpenQuestion[] }
 export type KanbanRunState = 'queued' | 'running' | 'done' | 'failed' | 'stopped'
-export type KanbanRunInfo = { id: string; machine: string; workspace: string; harness: string; model: string; effort: string; usage?: KanbanUsage | null; pushed_at: number; compare: string; permission: string; state: KanbanRunState; code: string; summary: string; denied: string[]; created_at: number; started_at: number; ended_at: number; branch: string; approved_at: number; question: KanbanQuestion | null; progress: KanbanProgress; attempt: number; waiting: number }
+export type KanbanRunInfo = { engine?: string; recheck?: boolean; id: string; machine: string; workspace: string; harness: string; model: string; effort: string; usage?: KanbanUsage | null; pushed_at: number; compare: string; permission: string; state: KanbanRunState; code: string; summary: string; denied: string[]; created_at: number; started_at: number; ended_at: number; branch: string; approved_at: number; question: KanbanQuestion | null; progress: KanbanProgress; attempt: number; waiting: number }
 export type KanbanUsage = { in: number; out: number; turns: number; cost: number }
 export type KanbanRunEvent = { base?: string; steps?: { text: string; state: string }[]; usage?: KanbanUsage; seq: number; kind: 'queued' | 'started' | 'text' | 'tool' | 'plan' | 'check' | 'ask' | 'answered' | 'note' | 'diff' | 'done'; at?: number; ok?: boolean; ask?: string; text?: string; tool?: string; code?: string }
 export type KanbanRunLog = { run: KanbanRunInfo; events: KanbanRunEvent[]; online: boolean }
 export type KanbanHarness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
-export type KanbanTargets = { machines: { id: string; name: string; online: boolean; busy?: number; harnesses?: KanbanHarness[]; off?: string[]; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; merge?: boolean; local?: boolean; git?: boolean; defaults?: { harness: string; model: string; effort: string } }[] }[] }
+export type KanbanTargets = { machines: { id: string; name: string; online: boolean; busy?: number; harnesses?: KanbanHarness[]; off?: string[]; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; merge?: boolean; local?: boolean; git?: boolean; herdr?: boolean; flow?: boolean; defaults?: { harness: string; model: string; effort: string } }[] }[] }
 export type KanbanBranches = { branches: { name: string; date: string; local?: boolean }[]; current: string; fetched: boolean }
 export type KanbanAgentsFile = { content: string; exists: boolean; hash: string }
 export type KanbanWorkspaces = KanbanTargets & { recent: { machine: string; workspace: string; runs: number; last: number }[] }
@@ -128,6 +128,8 @@ export type KanbanLimits = { harness: string; enabled: boolean; day: number; at_
 export type KanbanComputers = { machines: (KanbanTargets['machines'][number] & { host?: string; manage: string; version: string; seen_at: number; parallel: number; limits?: KanbanLimits[]; stats: { harness: string; done: number; failed: number; stopped: number; active: number; last_failure: { code: string; at: number } | null }[] })[] }
 export type KanbanDetail = KanbanCard & {
   runs: KanbanRunInfo[]
+  flow?: { state: 'going' | 'stuck' | 'stopped' | 'done' } | null
+  parts?: { id: string; title: string; status: CardStatus; joined: number }[]
   files: { id: number; name: string; size: number }[]
   prompt: string; acceptance: string; comments: { id: number; author: string; body: string; at: number }[]
   events: { id: number; actor: string; kind: string; data: { from?: CardStatus; to?: CardStatus; title?: string; fields?: string[] }; at: number }[]
