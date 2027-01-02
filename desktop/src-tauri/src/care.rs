@@ -517,20 +517,26 @@ pub fn care_access(core: Kept) -> Res {
 }
 
 #[tauri::command(async)]
-pub fn helper_install(core: Kept, machine: State<Machine>) -> Res {
+pub fn helper_install(core: Kept, machine: State<Machine>, asking: State<crate::commands::Asking>) -> Res {
     let module = if core.state().settings.on("fans") { "fans" } else { "care" };
     may(&core, module)?;
     let lang = core.state().settings.lang;
+    // The password dialog takes the focus: the dropdown stays open meanwhile.
+    asking.0.store(true, Ordering::Relaxed);
     let done = helper::install(&say!(lang, "Orbit installs its helper for the fan and the maintenance tools.", "Orbit memasang pembantunya untuk kipas dan alat perawatan."));
+    asking.0.store(false, Ordering::Relaxed);
     std::thread::sleep(std::time::Duration::from_secs(1));
     machine.kick();
     done
 }
 
 #[tauri::command(async)]
-pub fn helper_remove(core: Kept) -> Res {
+pub fn helper_remove(core: Kept, asking: State<crate::commands::Asking>) -> Res {
     let lang = core.state().settings.lang;
-    helper::remove(&say!(lang, "Orbit removes its helper.", "Orbit menghapus pembantunya."))
+    asking.0.store(true, Ordering::Relaxed);
+    let done = helper::remove(&say!(lang, "Orbit removes its helper.", "Orbit menghapus pembantunya."));
+    asking.0.store(false, Ordering::Relaxed);
+    done
 }
 
 #[cfg(test)]

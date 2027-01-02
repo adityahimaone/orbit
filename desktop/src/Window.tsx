@@ -130,14 +130,15 @@ function Lid({ settings: s }: { settings: View['settings'] }) {
   const { busy, error, run } = useDoing()
   const [helper, setHelper] = useState<{ running: boolean; old: boolean } | null>(null)
   const [mac, setMac] = useState(false)
-  const read = () => call<{ os: string }>('about').then((a) => { setMac(a.os === 'macos'); if (a.os === 'macos') return call<{ helper: { running: boolean; old: boolean } }>('care_about').then((c) => setHelper(c.helper)) }).catch(() => {})
+  const [lost, setLost] = useState('')
+  const read = () => call<{ os: string }>('about').then((a) => { setMac(a.os === 'macos'); if (a.os === 'macos') return call<{ helper: { running: boolean; old: boolean } }>('mac_about', { processes: false }).then((c) => setHelper(c.helper)) }).catch((e) => setLost(String(e)))
   useEffect(() => { void read() }, [])
   if (!mac) return null
   const ready = !!helper?.running && !helper.old
   const save = (v: Partial<View['settings']>) => run('lid', () => call('save', { settings: { ...s, ...v } }))
   return (
     <>
-      <Fact label={t.lid} value={s.lid ? (ready ? t.lidOn : t.lidNeedsHelper) : t.stayOff} note={error ? problem(error) : t.lidNote}>
+      <Fact label={t.lid} value={s.lid ? (ready ? t.lidOn : t.lidNeedsHelper) : t.stayOff} note={error || lost ? problem(error || lost) : t.lidNote}>
         {!ready && <Button small busy={busy === 'helper'} onClick={async () => { if (await run('helper', () => call('helper_install'))) await read() }}>{t.lidInstall}</Button>}
         <Switch label={t.lid} on={s.lid} disabled={!ready && !s.lid} onChange={(lid) => void save({ lid })} />
       </Fact>
