@@ -141,6 +141,7 @@ function Lid({ settings: s }: { settings: View['settings'] }) {
         {!ready && <Button small busy={busy === 'helper'} onClick={async () => { if (await run('helper', () => call('helper_install'))) await read() }}>{t.lidInstall}</Button>}
         <Switch label={t.lid} on={s.lid} disabled={!ready && !s.lid} onChange={(lid) => void save({ lid })} />
       </Fact>
+      {s.lid && <Fact label={t.lidReady} value={s.lid_ready ? t.lidOn : t.stayOff} note={t.lidReadyNote}><Switch label={t.lidReady} on={s.lid_ready} onChange={(lid_ready) => void save({ lid_ready })} /></Fact>}
       {s.lid && <Fact label={t.lidBattery} value={s.lid_battery ? t.lidOn : t.stayOff} note={t.lidBatteryNote}><Switch label={t.lidBattery} on={s.lid_battery} onChange={(lid_battery) => void save({ lid_battery })} /></Fact>}
     </>
   )
