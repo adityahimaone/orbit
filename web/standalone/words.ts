@@ -11,8 +11,7 @@ export const en = {
     cards: { fromOrbit: 'Added on this page or from Orbit.' },
     combo: { removeText: 'Tools that ask for this name stop working.' },
     edit: {
-      sign: 'Save', sent: 'Saved.', applied: 'The last change is in effect.', revokeText: 'The tool that uses it stops working once you save.',
-      toMake: 'Save to create: {{list}}.',
+      sent: 'Saved.',
     },
   },
 }
@@ -28,8 +27,7 @@ export const id: typeof en = {
     cards: { fromOrbit: 'Ditambahkan dari halaman ini atau dari Orbit.' },
     combo: { removeText: 'Tool yang meminta nama ini berhenti jalan.' },
     edit: {
-      sign: 'Simpan', sent: 'Tersimpan.', applied: 'Perubahan terakhir sudah berlaku.', revokeText: 'Tool yang memakainya berhenti jalan setelah kamu simpan.',
-      toMake: 'Simpan untuk membuat: {{list}}.',
+      sent: 'Tersimpan.',
     },
   },
 }

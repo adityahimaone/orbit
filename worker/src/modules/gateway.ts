@@ -41,7 +41,7 @@ const overrides = (v: any): Overrides => ({
   providers: map(v?.providers, 100, providerOverride),
   agents: map(v?.agents, 100, (a) => ({ disabled: a?.disabled === true, daily_budget_usd: num(a?.daily_budget_usd), requests_per_minute: count(a.requests_per_minute) })),
   combos: map(v?.combos, 100, (c) => ({ strategy: str(c?.strategy, 20), steps: steps(c.steps), compact: c.compact === undefined ? undefined : c.compact === true })),
-  keys: map(v?.keys, 100, (k) => ({ hash: str(k?.hash, 64), combos: k.combos === undefined ? undefined : list(k.combos, 100).map((x) => str(x)), require_no_training: k.require_no_training === true })),
+  keys: map(v?.keys, 100, (k) => ({ hash: str(k?.hash, 64), combos: k.combos === undefined ? undefined : list(k.combos, 100).map((x) => str(x)), require_no_training: k.require_no_training === true, hint: optional(k.hint, (h) => str(h, 4)), created_at: optional(k.created_at, count) })),
 })
 
 /** Rebuilds the report from known fields only, so nothing else reaches the database. */
@@ -61,7 +61,7 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
         tokens_in: count(r.tokens_in), tokens_out: count(r.tokens_out), cost_usd: num(r.cost_usd), priced: r.priced === true, ttfb_ms: count(r.ttfb_ms), total_ms: count(r.total_ms), attempts: count(r.attempts),
       })),
       combos: list(v.combos, 100).map((c) => ({ name: str(c?.name), strategy: str(c.strategy, 20), steps: steps(c.steps), compact: c.compact === true })),
-      agent_keys: list(v.agent_keys, 100).map((k) => ({ name: str(k?.name), daily_budget_usd: num(k.daily_budget_usd), spent_today_usd: num(k.spent_today_usd), disabled: k.disabled === true, requests_per_minute: count(k.requests_per_minute ?? 0) })),
+      agent_keys: list(v.agent_keys, 100).map((k) => ({ name: str(k?.name), daily_budget_usd: num(k.daily_budget_usd), spent_today_usd: num(k.spent_today_usd), disabled: k.disabled === true, requests_per_minute: count(k.requests_per_minute ?? 0), hint: optional(k.hint, (h) => str(h, 4)), created_at: optional(k.created_at, count) })),
       cooling: list(v.cooling, 200).map((c) => {
         const until = Math.floor(Date.parse(str(c?.until, 40)) / 1000)
         const reason = reasons.find((r) => r === c.reason)
@@ -75,6 +75,7 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
       }),
       gateway_id: str(v.gateway_id ?? '', 64),
       seal_key: optional(v.seal_key, (k) => str(k, 100)),
+      key_meta: v.key_meta === true,
       overrides: overrides(v.overrides),
     },
     // Go sends null when nothing was used.

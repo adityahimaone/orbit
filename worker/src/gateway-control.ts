@@ -1,7 +1,7 @@
 // Changing the gateway's settings from Orbit. The owner allows it on the gateway's machine with
 // "orbit-gateway manage", which keeps the public half of their passkeys there. A change is signed
 // by a passkey over exactly its text, and the gateway checks that itself, so this Worker only
-// carries it. The gateway asks once a minute: the Worker never connects to it.
+// carries it. The gateway asks every few seconds: the Worker never connects to it.
 import type { Asked } from '../../web/src/gateway-requests.ts'
 import { type Change, challengeText, strategies } from '../../web/src/gateway.ts'
 import { authAgent, touch } from './agent.ts'
@@ -34,7 +34,7 @@ function check(text: string) {
     if (p.models !== undefined && (!Array.isArray(p.models) || p.models.some((m: unknown) => !only(m, ['name', 'price_in', 'price_out', 'price_cache_read', 'price_cache_write'])))) throw bad()
   }
   for (const a of Object.values(o.agents ?? {})) if (!only(a, ['disabled', 'daily_budget_usd', 'requests_per_minute'])) throw bad()
-  for (const k of Object.values<any>(o.keys ?? {})) if (!only(k, ['hash', 'combos', 'require_no_training']) || !/^[0-9a-f]{64}$/.test(k.hash)) throw bad()
+  for (const k of Object.values<any>(o.keys ?? {})) if (!only(k, ['hash', 'combos', 'require_no_training', 'hint', 'created_at']) || !/^[0-9a-f]{64}$/.test(k.hash) || (k.hint !== undefined && !/^[\w-]{4}$/.test(k.hint)) || (k.created_at !== undefined && !Number.isInteger(k.created_at))) throw bad()
   for (const c of Object.values<any>(o.combos ?? {})) {
     if (!only(c, ['strategy', 'steps', 'compact']) || !['boolean', 'undefined'].includes(typeof c.compact) || !strategies.includes(c.strategy) || !Array.isArray(c.steps) || !c.steps.length || c.steps.length > 20) throw bad()
     if (c.steps.some((s: unknown) => !only(s, ['provider', 'model']))) throw bad()
@@ -44,8 +44,8 @@ function check(text: string) {
 export async function control(reg: Registry): Promise<{ keys: string[]; last: Change | null; requests: Asked[] }> {
   const keys = (await passkeys(reg).keys()).map((k) => k.id)
   const requests = await waiting(reg)
-  const row = await reg.db.prepare("SELECT id, at, state, error, json_extract(text, '$.at') AS signed FROM gateway_changes ORDER BY id DESC LIMIT 1").first<Change>()
-  if (row?.state === 'pending' && reg.now() - row.at > WAIT) return { keys, requests, last: { ...row, state: 'refused', error: 'expired' } }
+  const row = await reg.db.prepare("SELECT id, at, state, error, json_extract(text, '$.at') AS signed, CASE WHEN state = 'pending' OR (state = 'applied' AND done_at > ?) THEN text END AS text FROM gateway_changes ORDER BY id DESC LIMIT 1").bind(reg.now() - WAIT).first<Change>()
+  if (row?.state === 'pending' && reg.now() - row.at > WAIT) return { keys, requests, last: { ...row, state: 'refused', error: 'expired', text: null } }
   return { keys, requests, last: row ?? null }
 }
 
@@ -85,7 +85,7 @@ export const controlWrites: Write[] = [
   } },
 ]
 
-/** What orbit-gateway asks every minute: what became of the last change, and the next one. */
+/** What orbit-gateway asks every few seconds: what became of the last change, and the next one. */
 export async function pollGateway(reg: Registry, req: Request) {
   const id = await authAgent(reg, req, 'gateway')
   if (!(await reg.enabled('gateway'))) throw new HttpError(403, 'module_off')

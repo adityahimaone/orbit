@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { challengeText, changeText, draftOf, overridesFrom, withAdded, without, totalsBy } from '../../web/src/gateway.ts'
+import { challengeText, changeText, draftOf, overridesFrom, previewed, settled, settling, totalsBy, withAdded, withKey, withSwitch, without, withoutKey } from '../../web/src/gateway.ts'
 import { gatewayReport } from '../src/modules/gateway.ts'
 import { sha256 } from '../src/util.ts'
 import { harness } from './harness.ts'
@@ -82,11 +82,13 @@ describe('gateway', () => {
     const text = changeText(now(), { agents: { mac: { disabled: true, daily_budget_usd: 1, requests_per_minute: 0 } } })
     expect((await send(changeText(now(), { combos: {} }), text)).status).toBe(403)
     expect((await send(JSON.stringify({ at: now(), providers: { p: { disabled: false, endpoints: { chat: 'http://example.com' } } } }))).status).toBe(400)
+    // No more than the end of an agent key is ever taken.
+    expect((await send(JSON.stringify({ at: now(), keys: { mac: { hash: 'a'.repeat(64), hint: 'ogw_whole-key' } } }))).status).toBe(400)
     // A key that is not sealed has nowhere to go.
     expect((await send(JSON.stringify({ at: now(), providers: { p: { disabled: false, keys: [{ label: 'k', sealed: 'sk-plain' }] } } }))).status).toBe(400)
     expect((await send(JSON.stringify({ at: now(), providers: { p: { disabled: false, keys: [{ label: 'k', key: 'sk-plain' }] } } }))).status).toBe(400)
     expect((await send(text)).status).toBe(200)
-    expect((await list()).control.last.state).toBe('pending')
+    expect((await list()).control.last).toMatchObject({ state: 'pending', text })
 
     const poll = (result: unknown) => h.call('POST', '/api/agent/gateway/change', { gateway_id: 'ABCDEFGHIJKLMNOP', result }, { 'Cf-Access-Jwt-Assertion': h.agentJWT, Authorization: `Bearer ${token}`, Origin: '' })
     const got = (await poll(null)).data.change
@@ -99,23 +101,39 @@ describe('gateway', () => {
 
   it('signs only what differs, on top of what was changed before', () => {
     const s = { ...gatewayReport(report()).snapshot, overrides: { providers: { old: { disabled: true } } } }
-    const d = draftOf(s)
-    expect(overridesFrom(s, d)).toBe(false)
-    d.agents[0].budget = '2.5'
-    expect(overridesFrom(s, d)).toMatchObject({ providers: { old: { disabled: true } }, agents: { mac: { daily_budget_usd: 2.5 } }, combos: {} })
-    d.agents[0].budget = '-1'
-    expect(overridesFrom(s, d)).toBeNull()
+    expect(overridesFrom(s, draftOf(s))).toBe(false)
+    expect(withKey(s, { name: 'mac', disabled: false, budget: 2.5, rpm: 0, combos: [] })).toMatchObject({ providers: { old: { disabled: true } }, agents: { mac: { daily_budget_usd: 2.5 } }, keys: {} })
   })
 
-  it('gives a key made here the combos there are, and drops all of a revoked one', () => {
-    const s = { ...gatewayReport(report()).snapshot, overrides: { keys: { old: { hash: 'b'.repeat(64) } }, agents: { old: { disabled: false, daily_budget_usd: 1, requests_per_minute: 0 } } } }
-    const d = draftOf(s)
-    d.made.push({ name: 'laptop', hash: 'a'.repeat(64) })
-    d.revoked.push('old')
-    const next = overridesFrom(s, d)
-    expect(next).toMatchObject({ keys: { laptop: { hash: 'a'.repeat(64), combos: s.combos.map((c) => c.name) } } })
-    expect(next && next.keys).not.toHaveProperty('old')
-    expect(next && next.agents).not.toHaveProperty('old')
+  it('makes, changes and drops an agent key', () => {
+    const at = now(), hash = 'a'.repeat(64)
+    const s = { ...gatewayReport(report()).snapshot, overrides: { keys: { old: { hash: 'b'.repeat(64), combos: ['code'] } }, agents: { old: { disabled: false, daily_budget_usd: 1, requests_per_minute: 0 } } } }
+    const edit = { name: 'laptop', disabled: false, budget: 0, rpm: 0, combos: ['code'], made: { hash, hint: 'c405', at } }
+    // A gateway before 0.4 refuses fields it does not know.
+    expect(withKey(s, edit).keys!.laptop).toEqual({ hash, combos: ['code'] })
+    const meta = { ...s, key_meta: true }
+    expect(withKey(meta, edit).keys!.laptop).toEqual({ hash, combos: ['code'], hint: 'c405', created_at: at })
+    // Off, with the secret it had.
+    expect(withKey(meta, { name: 'old', disabled: true, budget: 1, rpm: 0, combos: ['code'] })).toMatchObject({ keys: { old: { hash: 'b'.repeat(64) } }, agents: { old: { disabled: true } } })
+    const next = withoutKey(s, 'old')
+    expect(next.keys).not.toHaveProperty('old')
+    expect(next.agents).not.toHaveProperty('old')
+  })
+
+  it('shows a signed change before the report does, and stacks the next one on it', () => {
+    const s = gatewayReport(report()).snapshot
+    const at = (s.overrides.at ?? 0) + 10
+    const first = withKey(s, { name: 'laptop', disabled: false, budget: 0, rpm: 0, combos: [], made: { hash: 'a'.repeat(64), hint: 'c405', at } })
+    const last = { id: 1, at, state: 'pending' as const, error: '', signed: at, text: changeText(at, first) }
+    const shown = settled(s, last)
+    expect(shown.agent_keys.map((k) => k.name)).toContain('laptop')
+    expect(settling(shown, last)).toBe(false)
+    const second = withSwitch(shown, s.providers[0].name, false)
+    expect(second && second.keys).toHaveProperty('laptop')
+    // Refused, or too old for the Worker to send its text: only what the gateway said counts.
+    expect(settled(s, { ...last, state: 'refused', text: null })).toBe(s)
+    // Taken away again, it is gone from the preview too.
+    expect(previewed(shown, withoutKey(shown, 'laptop')).agent_keys.map((k) => k.name)).not.toContain('laptop')
   })
 
   it('keeps only the known fields of models and of recent requests', () => {

@@ -11,7 +11,8 @@ export type GatewaySnapshot = {
   /** `web` was made on the Gateway page. A gateway before 0.3 sends no endpoints or labels. */
   providers: { name: string; formats: string[]; keys: number; may_train: boolean; disabled: boolean; models: { name: string; price_in?: number; price_out?: number }[]; endpoints?: Endpoints; key_labels?: string[]; web?: boolean }[]
   combos: { name: string; strategy: string; steps: { provider: string; model: string }[]; compact: boolean }[]
-  agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean; requests_per_minute: number }[]
+  /** `hint` is the end of the key and `created_at` when it was made, for a key made on the Gateway page. */
+  agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean; requests_per_minute: number; hint?: string; created_at?: number }[]
   /** `key` is the label of a provider key, not the key. `until` is a Unix time. */
   cooling: { provider: string; key: string; model: string; reason: (typeof reasons)[number]; until: number }[]
   /** From the providers' own balance APIs, for those the config asks. */
@@ -22,6 +23,8 @@ export type GatewaySnapshot = {
   gateway_id: string
   /** The public key new provider keys are encrypted to. Empty for a gateway that can not take them. */
   seal_key?: string
+  /** The gateway can keep the end of an agent key and when it was made. One before 0.4 refuses them. */
+  key_meta?: boolean
   overrides: Overrides
 }
 
@@ -41,8 +44,9 @@ export type Overrides = {
   agents?: Record<string, { disabled: boolean; daily_budget_usd: number; requests_per_minute: number }>
   combos?: Record<string, { strategy: string; steps: Step[]; compact?: boolean }>
   /** Agent keys made here. The key itself stays in the browser that made it. */
-  keys?: Record<string, { hash: string; combos?: string[]; require_no_training?: boolean }>
+  keys?: Record<string, KeyOverride>
 }
+export type KeyOverride = { hash: string; combos?: string[]; require_no_training?: boolean; hint?: string; created_at?: number }
 /** A provider key, encrypted for the gateway's machine. */
 export type Sealed = { label: string; sealed: string; weight?: number }
 /** A switch or extra keys for a provider; with endpoints, a provider made here. */
@@ -51,23 +55,16 @@ export type ProviderOverride = {
   models?: { name: string; price_in?: number; price_out?: number; price_cache_read?: number; price_cache_write?: number }[]
   may_train?: boolean; balance?: string
 }
-/** `signed`: the time in the text of the change, which the report shows once it is in effect. */
-export type Change = { id: number; at: number; state: 'pending' | 'applied' | 'refused'; error: string; signed?: number }
+/** `signed`: the time in the text of the change, which the report shows once it is in effect. `text`: that text, while it may not be. */
+export type Change = { id: number; at: number; state: 'pending' | 'applied' | 'refused'; error: string; signed?: number; text?: string | null }
 export type Draft = {
   providers: { name: string; disabled: boolean }[]
-  agents: { name: string; disabled: boolean; budget: string; rpm: string }[]
   combos: { name: string; strategy: string; steps: Step[]; compact: boolean }[]
-  /** Keys to make and keys made here to take away. */
-  made: { name: string; hash: string }[]
-  revoked: string[]
 }
 
 export const draftOf = (s: GatewaySnapshot): Draft => ({
   providers: s.providers.map((p) => ({ name: p.name, disabled: p.disabled })),
-  agents: s.agent_keys.map((a) => ({ name: a.name, disabled: a.disabled, budget: String(a.daily_budget_usd), rpm: String(a.requests_per_minute) })),
   combos: s.combos.map((c) => ({ name: c.name, strategy: c.strategy, steps: c.steps.map((x) => ({ ...x })), compact: c.compact })),
-  made: [],
-  revoked: [],
 })
 
 /**
@@ -84,13 +81,6 @@ export function overridesFrom(s: GatewaySnapshot, d: Draft): Overrides | null | 
     out.providers[p.name] = { ...out.providers[p.name], disabled: p.disabled }
     changed = true
   }
-  for (const a of d.agents) {
-    if (same(a, before.agents.find((x) => x.name === a.name))) continue
-    const budget = Number(a.budget || 0), rpm = Number(a.rpm || 0)
-    if (!Number.isFinite(budget) || budget < 0 || !Number.isInteger(rpm) || rpm < 0) return null
-    out.agents[a.name] = { disabled: a.disabled, daily_budget_usd: budget, requests_per_minute: rpm }
-    changed = true
-  }
   for (const c of d.combos) {
     if (same(c, before.combos.find((x) => x.name === c.name))) continue
     const steps = c.steps.map((x) => ({ provider: x.provider, model: x.model.trim() }))
@@ -98,18 +88,21 @@ export function overridesFrom(s: GatewaySnapshot, d: Draft): Overrides | null | 
     out.combos[c.name] = { strategy: c.strategy, steps, compact: c.compact }
     changed = true
   }
-  for (const k of d.made) {
-    // The gateway only takes a budget on a key that lists its combos.
-    out.keys[k.name] = { hash: k.hash, combos: d.combos.map((c) => c.name) }
-    changed = true
-  }
-  for (const name of d.revoked) {
-    delete out.keys[name]
-    delete out.agents[name]
-    changed = true
-  }
   reachNewCombos(s, out)
   return changed ? out : false
+}
+
+/** With this one combo changed or added. */
+export function withCombo(s: GatewaySnapshot, combo: Draft['combos'][number]) {
+  const draft = draftOf(s)
+  const combos = draft.combos.some((c) => c.name === combo.name) ? draft.combos.map((c) => (c.name === combo.name ? combo : c)) : [...draft.combos, combo]
+  return overridesFrom(s, { ...draft, combos })
+}
+
+/** With this provider switched on or off. */
+export const withSwitch = (s: GatewaySnapshot, provider: string, on: boolean) => {
+  const draft = draftOf(s)
+  return overridesFrom(s, { ...draft, providers: draft.providers.map((p) => (p.name === provider ? { ...p, disabled: !on } : p)) })
 }
 
 /** A key made here that could use every combo can use the new ones too, unless it has a budget. */
@@ -172,9 +165,74 @@ export function without(s: GatewaySnapshot, provider: string, label?: string): O
   return out
 }
 
-/** A change is still on its way: another one now would be made without it. */
+export type KeyEdit = { name: string; disabled: boolean; budget: number; rpm: number; combos: string[]; made?: { hash: string; hint: string; at: number } }
+
+/** An agent key made, given a new secret (`made`) or changed. One of the config file only takes its switch and limits. */
+export function withKey(s: GatewaySnapshot, k: KeyEdit): Overrides {
+  const out = copy(s)
+  const had = out.keys[k.name]
+  // The combos are always listed: the gateway only takes a budget on a key that lists them.
+  if (had || k.made) out.keys[k.name] = { ...had, hash: had?.hash ?? '', ...(k.made && { hash: k.made.hash }), combos: k.combos, ...(k.made && s.key_meta && { hint: k.made.hint, created_at: k.made.at }) }
+  if (out.agents[k.name] || k.disabled || k.budget || k.rpm || !k.made) out.agents[k.name] = { disabled: k.disabled, daily_budget_usd: k.budget, requests_per_minute: k.rpm }
+  return out
+}
+
+export function withoutKey(s: GatewaySnapshot, name: string): Overrides {
+  const out = copy(s)
+  delete out.keys[name]
+  delete out.agents[name]
+  return out
+}
+
+/** The first model of these combos without both prices. A budget on a key that reaches it would be refused. */
+export function unpriced(s: GatewaySnapshot, combos: string[]) {
+  for (const c of s.combos) {
+    if (!combos.includes(c.name)) continue
+    const step = c.steps.find((x) => {
+      const m = s.providers.find((p) => p.name === x.provider)?.models.find((y) => y.name === x.model)
+      return m?.price_in === undefined || m.price_out === undefined
+    })
+    if (step) return `${step.provider}/${step.model}`
+  }
+}
+
+/** The report does not show the last change yet, and the change did not fail. */
 export const settling = (s: GatewaySnapshot, last: Change | null) =>
-  last?.state === 'pending' || (last?.state === 'applied' && !!last.signed && (s.overrides.at ?? 0) < last.signed)
+  !!last && last.state !== 'refused' && (last.state === 'pending' || !!last.signed) && (s.overrides.at ?? 0) < (last.signed ?? Infinity)
+
+/**
+ * The report as it will be once `next` is in effect. What was signed shows at once, and the next
+ * change is made on top of it instead of waiting for the gateway.
+ */
+export function previewed(s: GatewaySnapshot, next: Overrides): GatewaySnapshot {
+  const was = s.overrides
+  const gone = (now: object | undefined, before: object | undefined, name: string) => name in (before ?? {}) && !(name in (now ?? {}))
+  const fileLabels = (p: GatewaySnapshot['providers'][number]) => (p.key_labels ?? []).filter((l) => !was.providers?.[p.name]?.keys?.some((k) => k.label === l))
+  const providers = s.providers.filter((p) => !p.web || next.providers?.[p.name]).map((p) => {
+    const o = next.providers?.[p.name]
+    if (!o) return p
+    const key_labels = [...fileLabels(p), ...(o.keys ?? []).map((k) => k.label)]
+    return { ...p, disabled: o.disabled, ...(p.key_labels && { key_labels, keys: key_labels.length }), ...(p.web && { models: o.models ?? [] }) }
+  })
+  for (const [name, o] of Object.entries(next.providers ?? {})) {
+    if (!o.endpoints || providers.some((p) => p.name === name)) continue
+    const key_labels = (o.keys ?? []).map((k) => k.label)
+    providers.push({ name, formats: Object.keys(o.endpoints), keys: key_labels.length, key_labels, may_train: o.may_train !== false, disabled: o.disabled, models: o.models ?? [], endpoints: o.endpoints, web: true })
+  }
+  const combos = s.combos.filter((c) => !gone(next.combos, was.combos, c.name)).map((c) => ({ ...c, ...next.combos?.[c.name], compact: next.combos?.[c.name]?.compact ?? c.compact }))
+  for (const [name, c] of Object.entries(next.combos ?? {})) if (!combos.some((x) => x.name === name)) combos.push({ name, ...c, compact: !!c.compact })
+  const agent_keys = s.agent_keys.filter((a) => !gone(next.keys, was.keys, a.name))
+  for (const name of Object.keys(next.keys ?? {})) if (!agent_keys.some((a) => a.name === name)) agent_keys.push({ name, daily_budget_usd: 0, spent_today_usd: 0, disabled: false, requests_per_minute: 0 })
+  return {
+    ...s, providers, combos, overrides: next,
+    agent_keys: agent_keys.map((a) => ({ ...a, ...next.agents?.[a.name], hint: next.keys?.[a.name]?.hint ?? a.hint, created_at: next.keys?.[a.name]?.created_at ?? a.created_at })),
+  }
+}
+
+/** The report with the last change laid over it when it does not show it yet. */
+export function settled(s: GatewaySnapshot, last: Change | null): GatewaySnapshot {
+  return last?.text && settling(s, last) ? previewed(s, JSON.parse(last.text) as Overrides) : s
+}
 
 export const changeText = (at: number, o: Overrides) => JSON.stringify({ ...o, at })
 /** What the passkey signs, as internal/control in orbit-gateway builds it. */
