@@ -2050,3 +2050,13 @@ html[data-vt=board]::view-transition-group(*){animation-duration:.32s;animation-
   .gwsteps li>:nth-child(3){grid-column:2/-1;grid-row:2}
 }
 @media(prefers-reduced-motion:reduce){.gwspin{animation-duration:3s}.gwcard{transition:none}.gwcard:active{transform:none}}
+
+/* Gateway: testing a provider and picking its models */
+.gwfind{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;justify-content:space-between;margin-bottom:var(--sp-2)}
+.gwfind>:first-child{flex:1 1 220px}
+.gwfound{max-height:min(44vh,420px);overflow-y:auto;border-block:1px solid var(--line)}
+.gwfound .option{min-height:44px;padding:var(--sp-2) 0;gap:var(--sp-3);cursor:pointer}
+.gwfound .option>span:last-child{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.gwfound>p{padding:var(--sp-3) 0}
+.gwfound .check{flex:none}
+.gwcheck li{padding-inline:0}
