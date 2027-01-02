@@ -147,7 +147,7 @@ export function Shipped({ card }: { card: KanbanDetail }) {
           : open && allowed?.push && <Button type="button" className="btn" disabled={busy} onClick={() => does('pr', t('kanban.ship.pushed', { branch: run.branch }))}>{t('kanban.ship.pr')}</Button>}
       </p>
       {open && !landed && allowed && !allowed.merge && <p className="m">{t('kanban.ship.mergeOff')}</p>}
-      {asking && <Confirm title={t(`kanban.ship.${asking}Title`)} text={t(`kanban.ship.${asking}Text`, { branch: run.branch })} action={t(`kanban.ship.${asking}`)} onClose={() => setAsking(null)} onYes={() => { setAsking(null); void does(asking, t(asking === 'merge' ? 'kanban.ship.mergeDone' : 'kanban.ship.applyDone')) }} />}
+      {asking && <Confirm title={t(`kanban.ship.${asking}Title`)} text={asking === 'merge' && into.trim() ? t('kanban.ship.mergeIntoText', { branch: run.branch, into: into.trim() }) : t(`kanban.ship.${asking}Text`, { branch: run.branch })} action={t(`kanban.ship.${asking}`)} onClose={() => setAsking(null)} onYes={() => { setAsking(null); void does(asking, t(asking === 'merge' ? 'kanban.ship.mergeDone' : 'kanban.ship.applyDone')) }} />}
     </>
   )
 }

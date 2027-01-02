@@ -753,6 +753,9 @@ func (r *Runner) Review(ctx context.Context, workspace, card string, v Verdict) 
 	// The folder of the terminal goes away with the worktree.
 	defer herdrEnd(context.WithoutCancel(ctx), card)
 	branch, commit, err := r.trees.keep(ctx, w.ID, card, message, v.Paths, v.Hunks...)
+	if errors.Is(err, errMarks) {
+		return nil, &Error{Code: "conflict_marks"}
+	}
 	if errors.Is(err, errMoved) {
 		return nil, &Error{Code: "changes_moved"}
 	}

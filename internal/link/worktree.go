@@ -322,6 +322,20 @@ func (s trees) leave(ctx context.Context, t tree, card string) error {
 // keep commits what the harness changed to the branch of the card and removes the worktree.
 // With paths, only those files are kept, and with picks only some hunks of a file: the rest is
 // put back to what it was.
+var errMarks = errors.New("conflict marks are left in the files")
+
+// marked says whether a change adds the lines git writes around a conflict.
+func (s trees) marked(ctx context.Context, t tree, what ...string) (bool, error) {
+	out, err := s.git.in(ctx, t, append([]string{"diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv"}, what...)...)
+	if err != nil {
+		return false, err
+	}
+	return markRe.MatchString(out), nil
+}
+
+// Git names a side after its marks, so a line of "=" under a heading is not taken for one.
+var markRe = regexp.MustCompile(`(?m)^\+(<<<<<<<|>>>>>>>) `)
+
 func (s trees) keep(ctx context.Context, workspace, card, message string, paths []string, picks ...Pick) (branch, commit string, err error) {
 	t, ok := s.load(workspace, card)
 	if !ok {
@@ -363,6 +377,11 @@ func (s trees) keep(ctx context.Context, workspace, card, message string, paths 
 				return "", "", err
 			}
 		}
+	}
+	if marked, err := s.marked(ctx, t, "--cached", t.Base); err != nil {
+		return "", "", err
+	} else if marked {
+		return "", "", errMarks
 	}
 	if _, err := s.git.in(ctx, t, "diff", "--cached", "--quiet", "--ignore-submodules=all"); err != nil {
 		if _, err := s.git.in(ctx, t, "commit", "--no-verify", "-m", message); err != nil {

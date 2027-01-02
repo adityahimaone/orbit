@@ -49,11 +49,11 @@ export async function advance(db: D1Database, card: string, on: Computer, now: n
     const a = await on.join({ type: 'review', action: 'join', workspace: f.workspace, card: p.card_id, parent: f.card_id, title: p.title })
     if (a.type === 'result') {
       await db.batch([db.prepare('UPDATE flow_tasks SET joined = 1 WHERE card_id = ?').bind(p.card_id), ...move(db, p.card_id, 'review', 'done', now)])
-    } else if (a.code === 'merge_conflict' && p.tries <= REDO) {
+    } else if ((a.code === 'merge_conflict' || a.code === 'conflict_marks') && p.tries <= REDO) {
       await db.prepare('UPDATE flow_tasks SET tries = tries + 1 WHERE card_id = ?').bind(p.card_id).run()
       await spawn(db, on.send, { ...to, card: p.card_id, title: p.title, extra: { ...engine, parent: f.card_id, update: true },
         prompt: `${p.prompt}\n\nOther parts were finished while you worked, and their changes are now in this folder. Where git left conflict marks, settle them so that both pieces of work stay.` }, now)
-    } else if (a.code === 'merge_conflict') return void await stuck(db, f, p.title, now)
+    } else if (a.code === 'merge_conflict' || a.code === 'conflict_marks') return void await stuck(db, f, p.title, now)
     // Anything else, such as a computer that is away, is tried again at the next step.
   }
 

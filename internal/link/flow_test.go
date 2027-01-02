@@ -341,7 +341,7 @@ func TestBranchesAndJoin(t *testing.T) {
 	t.Setenv("HC_SOCKET", filepath.Join(t.TempDir(), "none"))
 	// The task names the file and the line.
 	fakeClaude(t, `set -- $(cat "$(dirname "$0")/stdin")
-echo "$2" > "$1"
+f="$1"; shift; echo "$*" > "$f"
 printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"ok"}'`)
 	dir := repo(t)
 	r, _ := runner(t, Runs{Parallel: 1, Workspaces: []Workspace{{ID: "app", Path: dir, Harness: []string{"claude"}, Merge: true}}})
@@ -438,6 +438,16 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"o
 	if code != "" || out(t, dir, "show", res["branch"].(string)+":p.txt") != "both" {
 		t.Fatalf("approve the whole %v %s", res, code)
 	}
+
+	// A conflict that was left unsettled is neither joined nor approved.
+	const left, torn = "c_fffffffffff", "c_ggggggggggg"
+	run(Spec{Card: left, Parent: torn}, "c.txt <<<<<<< HEAD")
+	if _, code := review(left, Verdict{Action: "join", Parent: torn}); code != "conflict_marks" {
+		t.Fatalf("joined marks: %s", code)
+	}
+	if _, code := review(left, Verdict{Action: "approve"}); code != "conflict_marks" {
+		t.Fatalf("approved marks: %s", code)
+	}
 }
 
 func TestPermissionHook(t *testing.T) {
@@ -471,5 +481,12 @@ func TestPermissionHook(t *testing.T) {
 	var b strings.Builder
 	if err := PermissionHook(context.Background(), strings.NewReader(`{"tool_name":"Bash","tool_input":{}}`), &b); err != nil || b.Len() != 0 {
 		t.Fatalf("%v %s", err, b.String())
+	}
+}
+
+func TestConflictMarksAreNotKept(t *testing.T) {
+	added := "+<<<<<<< HEAD\n+a\n+=======\n+b\n+>>>>>>> other"
+	if !markRe.MatchString(added) || markRe.MatchString("+Title\n+=======\n <<<<<<< kept") {
+		t.Fatal("marks read wrong")
 	}
 }

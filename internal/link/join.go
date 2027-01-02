@@ -74,6 +74,12 @@ func (r *Runner) join(ctx context.Context, w Workspace, card string, v Verdict) 
 	if err := r.trees.commit(ctx, whole, "orbit: work on the whole"); err != nil {
 		return nil, failed
 	}
+	// A part that left a conflict unsettled is not taken into the whole.
+	if marked, err := r.trees.marked(ctx, whole, "HEAD..."+commit); err != nil {
+		return nil, failed
+	} else if marked {
+		return nil, &Error{Code: "conflict_marks"}
+	}
 	if _, err := git.in(ctx, whole, "merge", "--no-ff", "--no-edit", "--no-verify", "-m", message, commit); err != nil {
 		if _, err := git.in(context.WithoutCancel(ctx), whole, "merge", "--abort"); err != nil {
 			return nil, failed
