@@ -15,6 +15,8 @@ export type Progress = {
   paths?: string[]
   /** When the approved branch was merged, or applied without a commit. */
   merged?: number; applied?: number
+  /** The branch a merge did not fit into, empty for what the folder has checked out. */
+  conflict?: string
   /** Not every changed file is listed. */
   cut?: boolean
   /** When it was last heard of, to the minute, so that it is not written for every line. */

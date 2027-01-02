@@ -193,6 +193,9 @@ type Spec struct {
 	Parent string `json:"parent,omitempty"`
 	// Update brings what the card starts from into its worktree first, conflicts included.
 	Update bool `json:"update,omitempty"`
+	// Settle is an update with the branch a merge refused: Into, or what the folder has checked out.
+	Settle bool   `json:"settle,omitempty"`
+	Into   string `json:"into,omitempty"`
 	// Recheck starts no harness: it runs the checks and reads the changes again.
 	Recheck bool `json:"recheck,omitempty"`
 }
@@ -349,7 +352,7 @@ func (r *Runner) Offer() map[string]any {
 	list := []map[string]any{}
 	herdr := hcHere()
 	for _, w := range r.cfg.Workspaces {
-		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "merge": w.Merge, "ask": w.Ask, "local": w.local(), "git": true, "herdr": herdr && !w.local(), "flow": true})
+		list = append(list, map[string]any{"id": w.ID, "harness": w.Harness, "permission": w.Permission, "checks": len(w.Checks), "push": w.Push, "merge": w.Merge, "ask": w.Ask, "local": w.local(), "git": true, "settle": true, "herdr": herdr && !w.local(), "flow": true})
 	}
 	return map[string]any{"parallel": r.cfg.Parallel, "workspaces": list}
 }
@@ -387,6 +390,7 @@ func (r *Runner) refuse(s Spec) string {
 		s.Card != "" && !cardRe.MatchString(s.Card),
 		s.Base != "" && !goodBranch(s.Base),
 		s.Branch != "" && !goodBranch(s.Branch),
+		s.Into != "" && !goodBranch(s.Into),
 		s.Parent != "" && (!cardRe.MatchString(s.Parent) || s.Parent == s.Card || s.Card == ""),
 		s.Recheck && s.Card == "",
 		s.Engine != "" && (s.Engine != engineHerdr || s.Harness != "claude" || s.Card == ""),
@@ -547,7 +551,11 @@ func (r *Runner) perform(ctx context.Context, s Spec, w Workspace, say, beat fun
 			}
 		}
 		if isRepo && s.Update && !again {
-			if err := r.trees.update(ctx, w, s.Card, base, &t); err != nil {
+			from := base
+			if s.Settle {
+				from = s.Into
+			}
+			if err := r.trees.update(ctx, w, s.Card, from, &t); err != nil {
 				return Event{Code: "worktree", Text: cut(err.Error(), 2000)}
 			}
 		}

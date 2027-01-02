@@ -94,3 +94,14 @@ describe('the fallback of a card', () => {
     expect(sent).toHaveLength(1)
   })
 })
+
+describe('a finished card that no longer fits', () => {
+  it('only settles after a merge was refused, on a computer that knows how', async () => {
+    const id = await card()
+    await h.db.prepare("UPDATE cards SET status = 'done' WHERE id = ?").bind(id).run()
+    await h.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, permission, session, state, actor, created_at, started_at, approved_at, branch, progress) VALUES ('r_1', ?, 'mac', 'app', 'claude', 'accept-edits', '', 'done', 'owner', 1, 1, 1, 'sy/x', '')").bind(id).run()
+    expect((await h.call('POST', `${K}/cards/${id}/settle`, {})).data.error).toBe('move_not_allowed')
+    await h.db.prepare("UPDATE runs SET progress = '{\"conflict\":\"develop\"}' WHERE id = 'r_1'").run()
+    expect((await h.call('POST', `${K}/cards/${id}/settle`, {})).data.error).toBe('link_outdated')
+  })
+})

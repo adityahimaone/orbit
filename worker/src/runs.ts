@@ -518,11 +518,46 @@ async function ship(reg: Registry, key: string, action: 'merge' | 'apply' | 'pr'
   const r = await lastRun(reg, key, 'approved_at > 0')
   if (!r || c.status !== 'done') throw new HttpError(409, 'move_not_allowed')
   await record(reg.db, reg.now(), OWNER, `kanban.run.${action}`, `${r.machine}/${r.workspace} ${r.branch}${into ? ` into ${into}` : ''}: ${c.title}`)
-  const kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title, ...(into ? { into } : {}) })
+  let kept: Kept
+  try {
+    kept = await onComputer(reg, r.machine, { workspace: r.workspace, card: key, action, title: c.title, ...(into ? { into } : {}) })
+  } catch (e) {
+    // Remembered, so that the card offers to settle it.
+    if (action === 'merge' && e instanceof HttpError && (e.message === 'merge_conflict' || e.message === 'merge_checks')) await mark(reg, r.id, '$.conflict', into)
+    throw e
+  }
   if (action === 'pr') return pushed(reg, key, r.id, kept)
   const at = action === 'merge' ? '$.merged' : '$.applied'
-  await reg.db.prepare("UPDATE runs SET progress = json_set(CASE progress WHEN '' THEN '{}' ELSE progress END, ?, ?) WHERE id = ?").bind(at, reg.now(), r.id).run()
+  await mark(reg, r.id, at, reg.now())
   await addComment(reg, 'orbit', key, action === 'merge' ? `Merged into ${String(kept.into ?? '').slice(0, 100)}.` : 'Applied to the folder, not committed.')
+}
+
+const mark = (reg: Registry, run: string, at: string, value: string | number) =>
+  reg.db.prepare("UPDATE runs SET progress = json_set(CASE progress WHEN '' THEN '{}' ELSE progress END, ?, ?) WHERE id = ?").bind(at, value, run).run()
+
+/** A finished card whose branch no longer fits: the branch it should go into is brought into
+ *  its work, a harness settles the conflicts, and the card waits for review again. */
+async function settle(reg: Registry, key: string) {
+  const c = await card(reg, key)
+  if (await busy(reg, key)) throw new HttpError(409, 'card_running')
+  const r = await lastRun(reg, key, 'approved_at > 0')
+  const into = r && progressed(r.progress).conflict
+  if (!r || c.status !== 'done' || into === undefined) throw new HttpError(409, 'move_not_allowed')
+  if (await reg.paused()) throw new HttpError(409, 'agents_paused')
+  if (!(await reg.enabled('tools'))) throw new HttpError(403, 'module_off')
+  const w = (await targets(reg)).find((x) => x.id === r.machine)?.workspaces.find((x) => x.id === r.workspace)
+  if (!w?.settle) throw new HttpError(409, 'link_outdated')
+  const no = await refusal(reg.db, r.machine, r.harness, r.model, reg.now())
+  if (no) throw new HttpError(409, no)
+  if (!(await online(reg, r.machine))) throw new HttpError(409, 'machine_offline')
+  await record(reg.db, reg.now(), OWNER, 'kanban.run.settle', `${r.machine}/${r.workspace} ${r.branch}${into ? ` into ${into}` : ''}: ${c.title}`)
+  const old = extraOf(r.extra)
+  const prompt = [`The work of this task was finished and approved, but it no longer fits ${into || 'the branch checked out in the folder'}. That branch is now merged into this folder. Where git left conflict marks, settle them so that both pieces of work stay, and make sure the checks pass. Change nothing else.`, `The task: ${c.title}\n${c.prompt}`, ASK].join('\n\n')
+  await spawn(reg.db, () => false, { card: key, title: c.title, machine: r.machine, workspace: r.workspace, harness: r.harness, model: r.model, effort: r.effort, prompt,
+    extra: { update: true, settle: true, ...(into ? { into } : {}), ...(old.engine ? { engine: old.engine } : {}), ...(old.branch ? { branch: old.branch } : {}) }, after: r.created_at }, reg.now())
+  if (!(await busy(reg, key))) throw new HttpError(409, 'not_offered')
+  await tell(reg, r.machine, 'flush', { machine: r.machine })
+  return (await lastRun(reg, key))!.id
 }
 
 /** Pushes the branch of a card that was kept before. */
@@ -645,6 +680,7 @@ export const runWrites: Write[] = [
   { method: 'POST', path: new RegExp(`^cards/${CARD}/flow$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key], req) => json(await startFlow(reg, OWNER, key, await body(req, 256 * 1024))) },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/flow/stop$`), own: true, run: async (reg, [key]) => { await stopFlow(reg, OWNER, key); return json({ ok: true }) } },
   // Runs the folder's checks again and reads the changes, without a harness.
+  { method: 'POST', path: new RegExp(`^cards/${CARD}/settle$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key]) => json({ id: await settle(reg, key) }) },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/recheck$`), own: true, lock: 'kanban.run', fresh: true, run: async (reg, [key]) => json({ id: await recheck(reg, key) }) },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/reject$`), own: true, run: async (reg, [key], req) => { await reject(reg, key, await body(req, 16 * 1024)); return json({ ok: true }) } },
   { method: 'POST', path: new RegExp(`^cards/${CARD}/files$`), own: true, run: async (reg, [key], req) => { await addFile(reg, key, await body(req, 1500 * 1024)); return json({ ok: true }) } },

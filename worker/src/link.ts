@@ -18,7 +18,7 @@ import { flush, retry } from './run-queue.ts'
 export type Call = { server: string; hash: string; method: string; params: Record<string, unknown>; ms: number }
 export type Answer = { type: 'result'; result: Record<string, unknown> } | { type: 'error'; code: string; message?: string }
 export type Offer = { name: string; kind: string; hash: string }
-export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; merge?: boolean; ask?: boolean; local?: boolean; git?: boolean; herdr?: boolean; flow?: boolean }[] }
+export type RunOffer = { parallel: number; workspaces: { id: string; harness: string[]; permission: string; checks?: number; push?: boolean; merge?: boolean; ask?: boolean; local?: boolean; git?: boolean; herdr?: boolean; flow?: boolean; settle?: boolean }[] }
 export type Harness = { id: string; version: string; models: { id: string; label: string }[]; efforts: string[] }
 export type Step = { text: string; state: string }
 export type Usage = { in: number; out: number; turns: number; cost: number }
