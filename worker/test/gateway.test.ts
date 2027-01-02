@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { challengeText, changeText, draftOf, overridesFrom, previewed, settled, settling, totalsBy, withAdded, withKey, withSwitch, without, withoutKey } from '../../web/src/gateway.ts'
+import { challengeText, changeText, draftOf, overridesFrom, previewed, settled, settling, totalsBy, withAdded, withKey, withModels, withSwitch, without, withoutKey } from '../../web/src/gateway.ts'
 import { gatewayReport } from '../src/modules/gateway.ts'
 import { sha256 } from '../src/util.ts'
 import { harness } from './harness.ts'
@@ -53,6 +53,44 @@ describe('gateway', () => {
 
   it('raises what needs the owner, not what clears by itself', async () => {
     expect((await open()).map((i) => i.code)).toEqual(['gateway_budget', 'gateway_credit'])
+  })
+
+  it('keeps a key that needs the owner open after its rest, and tells of a combo that is down and a budget that is nearly used', async () => {
+    const more = { cooling: [], days: [], agent_keys: [{ name: 'mac', daily_budget_usd: 1, spent_today_usd: 0.85, disabled: false }], problems: [{ provider: 'deepseek', key: 'a', reason: 'key rejected', since: now() }], down: [{ combo: 'code', since: now() }] }
+    h.advance(1)
+    expect((await push(report(more))).status).toBe(200)
+    expect(await open()).toEqual([{ key: 'gateway:budget:mac', code: 'gateway_budget_near' }, { key: 'gateway:down:code', code: 'gateway_down' }, { key: 'gateway:key:deepseek:a', code: 'gateway_key' }])
+    h.advance(1)
+    expect((await push(report({ ...more, agent_keys: [], problems: [], down: [] }))).status).toBe(200)
+    expect(await open()).toEqual([])
+    h.advance(1)
+    expect((await push(report({ days: [] }))).status).toBe(200)
+  })
+
+  it('carries a test of a provider to the gateway and back, and never more than was asked', async () => {
+    const agent = { 'Cf-Access-Jwt-Assertion': h.agentJWT, Authorization: `Bearer ${token}`, Origin: '' }
+    const poll = async () => (await h.call('POST', '/api/agent/gateway/change', { gateway_id: 'ABCDEFGHIJKLMNOP', result: null }, agent)).data.check
+    const ask = (provider: string) => h.call('POST', '/api/m/gateway/check', { provider })
+    const found = async (provider = 'deepseek') => (await h.call('GET', `/api/m/gateway/check/${provider}`)).data.result
+    const answer = (over: object = {}) => h.call('POST', '/api/agent/gateway/check', { provider: 'deepseek', at: now(), listed: true, keys: [{ key: 'a', result: 'ok', status: 200, ms: 40, secret: 'sk-leak' }], models: [{ name: 'm', price_in: 0.28, price_out: 0.42, context: 128000, note: 'sk-leak' }], ...over }, agent)
+    // A gateway that can not test is not asked.
+    expect((await ask('deepseek')).status).toBe(400)
+    h.advance(1)
+    await push(report({ checks: true, gateway_id: 'ABCDEFGHIJKLMNOP', days: [] }))
+    expect((await ask('nope')).status).toBe(400)
+    expect((await answer()).status).toBe(404)
+    expect((await ask('deepseek')).status).toBe(200)
+    expect(await found()).toBeNull()
+    expect(await poll()).toBe('deepseek')
+    expect((await answer({ keys: [{ key: 'a', result: 'other', status: 0, ms: 0 }] })).status).toBe(400)
+    expect((await answer()).status).toBe(200)
+    expect(await found()).toEqual({ at: now(), listed: true, keys: [{ key: 'a', result: 'ok', status: 200, ms: 40 }], models: [{ name: 'm', price_in: 0.28, price_out: 0.42, context: 128000 }] })
+    expect(await poll()).toBeUndefined()
+    // One nobody answered is not handed out for ever.
+    await ask('deepseek')
+    h.advance(200)
+    expect(await poll()).toBeUndefined()
+    await push(report({ days: [] }))
   })
 
   it('replaces a day and never lets an older report lower it', async () => {
@@ -212,3 +250,25 @@ describe('gateway_models', () => {
     expect(next.keys).toEqual({ a: { hash: 'a'.repeat(64), combos: ['both'] } })
   })
 })
+
+describe('models picked from a test', () => {
+  const s = (over: object = {}) => ({
+    providers: [{ name: 'p', formats: ['chat'], keys: 1, may_train: false, disabled: true, web: true, models: [] }, { name: 'file', formats: ['chat'], keys: 1, may_train: false, disabled: false, models: [{ name: 'x', price_in: 9, price_out: 9 }, { name: 'y' }] }],
+    combos: [], agent_keys: [], overrides: { providers: { p: { disabled: true, endpoints: { chat: 'https://p.example' }, models: [{ name: 'old' }, { name: 'mine', price_in: 1, price_out: 2 }, { name: 'gone' }] } } }, ...over,
+  }) as any
+
+  it('keeps what is not listed and a typed price over a reference, and drops what is not picked', () => {
+    const found = [{ name: 'mine', price_in: 5, price_out: 5, context: 1000, reference: true }, { name: 'gone' }, { name: 'new', price_in: 3, price_out: 4 }]
+    const next = withModels(s(), 'p', found, ['mine', 'new'])
+    expect(next.providers!.p).toEqual({ disabled: true, endpoints: { chat: 'https://p.example' }, models: [{ name: 'old' }, { name: 'mine', price_in: 1, price_out: 2, context: 1000 }, { name: 'new', price_in: 3, price_out: 4 }] })
+    expect(withModels(s(), 'p', [{ name: 'mine', price_in: 5, price_out: 5 }], ['mine']).providers!.p.models).toContainEqual({ name: 'mine', price_in: 5, price_out: 5 })
+  })
+
+  it('gives a provider of the config file prices without touching the rest of it', () => {
+    const v = s()
+    const next = withModels(v, 'file', [{ name: 'x', price_in: 1, price_out: 1, context: 10, reference: true }, { name: 'y', price_in: 3, price_out: 4 }], ['x', 'y'])
+    expect(next.providers!.file).toEqual({ disabled: false, models: [{ name: 'x', price_in: 9, price_out: 9, context: 10 }, { name: 'y', price_in: 3, price_out: 4 }] })
+    expect(previewed(v, next).providers[1].models).toEqual(next.providers!.file.models)
+  })
+})
+

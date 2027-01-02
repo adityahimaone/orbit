@@ -9,7 +9,7 @@ export const reasons = ['key rejected', 'out of credit', 'model not found', 'rat
 export type GatewaySnapshot = {
   version: string
   /** `web` was made on the Gateway page. A gateway before 0.3 sends no endpoints or labels. */
-  providers: { name: string; formats: string[]; keys: number; may_train: boolean; disabled: boolean; models: { name: string; price_in?: number; price_out?: number }[]; endpoints?: Endpoints; key_labels?: string[]; web?: boolean }[]
+  providers: { name: string; formats: string[]; keys: number; may_train: boolean; disabled: boolean; models: { name: string; price_in?: number; price_out?: number; context?: number }[]; endpoints?: Endpoints; key_labels?: string[]; web?: boolean }[]
   combos: { name: string; strategy: string; steps: { provider: string; model: string }[]; compact: boolean }[]
   /** `hint` is the end of the key and `created_at` when it was made, for a key made on the Gateway page. */
   agent_keys: { name: string; daily_budget_usd: number; spent_today_usd: number; disabled: boolean; requests_per_minute: number; hint?: string; created_at?: number }[]
@@ -25,6 +25,12 @@ export type GatewaySnapshot = {
   seal_key?: string
   /** The gateway can keep the end of an agent key and when it was made. One before 0.4 refuses them. */
   key_meta?: boolean
+  /** The gateway can test a provider and keep the context length of a model. One before 0.5 can not. */
+  checks?: boolean
+  /** Keys that need the owner, until they work again. */
+  problems?: { provider: string; key: string; reason: (typeof reasons)[number]; since: number }[]
+  /** Combos of which every step failed for over a minute. */
+  down?: { combo: string; since: number }[]
   overrides: Overrides
 }
 
@@ -47,12 +53,19 @@ export type Overrides = {
   keys?: Record<string, KeyOverride>
 }
 export type KeyOverride = { hash: string; combos?: string[]; require_no_training?: boolean; hint?: string; created_at?: number }
+/** Prices are in USD per million tokens. A longer request than `context` goes to the other steps first. */
+export type Model = { name: string; price_in?: number; price_out?: number; price_cache_read?: number; price_cache_write?: number; context?: number }
+export const checkResults = ['ok', 'rejected', 'no_credit', 'limited', 'unproven', 'no_answer'] as const
+/** A model the provider lists. `reference`: a number in it is not the provider's own but from OpenRouter's public list. */
+export type Found = Model & { reference?: boolean }
+/** What a test of a provider found. `listed` is false when it has no list of models. */
+export type Checked = { at: number; listed: boolean; keys: { key: string; result: (typeof checkResults)[number]; status: number; ms: number }[]; models: Found[] }
 /** A provider key, encrypted for the gateway's machine. */
 export type Sealed = { label: string; sealed: string; weight?: number }
 /** A switch or extra keys for a provider; with endpoints, a provider made here. */
 export type ProviderOverride = {
   disabled: boolean; keys?: Sealed[]; endpoints?: Endpoints; auth?: string; session_header?: string
-  models?: { name: string; price_in?: number; price_out?: number; price_cache_read?: number; price_cache_write?: number }[]
+  models?: Model[]
   may_train?: boolean; balance?: string
 }
 /** `signed`: the time in the text of the change, which the report shows once it is in effect. `text`: that text, while it may not be. */
@@ -135,6 +148,26 @@ export function withAdded(s: GatewaySnapshot, providers: Record<string, Provider
   return out
 }
 
+/**
+ * With the models of a provider as picked from what it lists: those not picked go, and one it does
+ * not list stays. A price typed by hand gives way to the provider's own, not to a reference.
+ */
+export function withModels(s: GatewaySnapshot, provider: string, found: Found[], picked: string[]): Overrides {
+  const out = copy(s)
+  const had = out.providers[provider]
+  const mine = had?.models ?? []
+  const now = s.providers.find((p) => p.name === provider)
+  const models = [
+    ...mine.filter((m) => !found.some((f) => f.name === m.name)),
+    ...found.filter((f) => picked.includes(f.name)).map(({ reference, ...f }) => {
+      const old = [...mine, ...(now?.models ?? [])].find((m) => m.name === f.name)
+      return reference && old ? { ...f, ...old } : { ...old, ...f }
+    }),
+  ]
+  out.providers[provider] = { ...had, disabled: had?.disabled ?? !!now?.disabled, models }
+  return out
+}
+
 /** Takes away a key added here, or a whole provider made here with the steps that used it. */
 export function without(s: GatewaySnapshot, provider: string, label?: string): Overrides {
   const out = copy(s)
@@ -212,7 +245,7 @@ export function previewed(s: GatewaySnapshot, next: Overrides): GatewaySnapshot 
     const o = next.providers?.[p.name]
     if (!o) return p
     const key_labels = [...fileLabels(p), ...(o.keys ?? []).map((k) => k.label)]
-    return { ...p, disabled: o.disabled, ...(p.key_labels && { key_labels, keys: key_labels.length }), ...(p.web && { models: o.models ?? [] }) }
+    return { ...p, disabled: o.disabled, ...(p.key_labels && { key_labels, keys: key_labels.length }), models: p.web ? o.models ?? [] : [...p.models.filter((m) => !o.models?.some((x) => x.name === m.name)), ...(o.models ?? [])] }
   })
   for (const [name, o] of Object.entries(next.providers ?? {})) {
     if (!o.endpoints || providers.some((p) => p.name === name)) continue

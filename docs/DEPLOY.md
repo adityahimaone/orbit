@@ -972,6 +972,14 @@ prints the same), so D1 holds only the encrypted form. The export file is read i
 uploaded; it holds every key in the clear, so delete it afterwards. This needs the orbit-gateway version that
 reports a `seal_key`.
 
+"Test and get models" on a provider asks the gateway to try each key and to read the provider's list of models
+(migration `0069`). The gateway picks it up with its next question, within 20 seconds. Names, prices, context lengths
+and results come back, never a key. Importing models is a change like any other, signed with a passkey.
+
+The bell tells when a provider rejects a key, a key has no credit or a low balance, a key of a tool used 80% or all of
+its daily budget, and when every step of a combo has failed for over a minute. The gateway reports these within a
+minute instead of waiting for its regular report. This needs orbit-gateway with `checks` in its report.
+
 Agents reach the same pages as tools of the Orbit connection (`gateway_status`, `gateway_add_provider`,
 `gateway_set_combo` and the others, migration `0067`). A tool that changes something only files a request:
 it shows on the Gateway page and does nothing until you sign it with a passkey. No API key or agent key is

@@ -69,7 +69,17 @@ export default {
         not_web: 'Provider itu ada di file config gateway.', combo_unknown: 'Combo itu tidak dibuat atau diubah Orbit.', agent_unknown: 'Tidak ada kunci agen itu yang bisa diubah Orbit.', agent_exists: 'Sudah ada kunci agen dengan nama itu.', no_sealing: 'Gateway belum bisa menerima key dari Orbit.',
       },
     },
+    check: {
+      open: 'Tes dan ambil model', title: 'Tes {{name}}', running: 'Gateway sedang mengetes key dan membaca daftar model. Paling lama sekitar setengah menit.', late: 'Gateway tidak menjawab. Pastikan gateway jalan dan versinya terbaru, lalu coba lagi.', again: 'Tes lagi',
+      result: { ok: 'Berfungsi', rejected: 'Ditolak', no_credit: 'Saldo habis', limited: 'Kena limit', unproven: 'Belum pasti', no_answer: 'Tidak menjawab' },
+      why: { ok: '', rejected: 'Provider tidak menerima key ini. Tambah key baru lalu hapus yang ini.', no_credit: 'Key benar, tapi saldonya habis.', limited: 'Key benar, tapi harus menunggu limitnya.', unproven: 'Provider menjawab sama untuk key apa pun. Simpan model yang dipakai, lalu tes lagi.', no_answer: 'Provider tidak bisa dihubungi atau sedang bermasalah.' },
+      empty: 'Belum ada model. Tes provider untuk memilih dari daftarnya.', noList: 'Provider ini tidak punya daftar model. Tambahkan manual yang dipakai.', none: 'Daftar model provider ini kosong.', noMatch: 'Tidak ada model yang cocok.',
+      search: 'Cari model', all_one: 'Pilih {{count}}', all_other: 'Pilih semua {{count}}', more_one: '+{{count}} lagi. Cari untuk menemukannya.', more_other: '+{{count}} lagi. Cari untuk menemukannya.',
+      noPrice: 'Belum ada harga', context: 'konteks {{n}} token', reference: 'angka dari OpenRouter', referenceNote: 'Kalau provider tidak menyebut harga atau konteks, angkanya diambil dari model yang sama di OpenRouter. Cek dulu sebelum mengandalkan batas biaya.',
+      tooMany: 'Pilih paling banyak {{count}} model.', save_one: 'Simpan {{count}} model', save_other: 'Simpan {{count}} model',
+    },
     cards: {
+      context: 'Konteks (token)', contextHint: 'Opsional. Request yang lebih panjang masuk ke langkah lain dulu.',
       origin: 'Diatur di mana', mapRequests_one: '{{n}} request', mapRequests_other: '{{n}} request', connected_one: '{{count}} tersambung', connected_other: '{{count}} tersambung', none: 'Belum tersambung', connect: 'Sambungkan {{name}}', search: 'Cari provider', filter: 'Tampilkan provider', filterConnected: 'Tersambung', noMatch: 'Tidak ada yang cocok dengan pencarian atau filter.',
       custom: 'Provider custom', customNote: 'Alamat apa pun yang kompatibel OpenAI atau Anthropic.', known: 'Provider API key', addOpenAI: 'Tambah OpenAI compatible', addAnthropic: 'Tambah Anthropic compatible',
       back: 'Kembali ke provider', gone: 'Tidak ada provider bernama itu. Bisa jadi masih dalam perjalanan ke gateway.', details: 'Detail', use: 'Pakai provider ini', fromOrbit: 'Ditambahkan dari Orbit.', fromConfig: 'Tertulis di file config gateway.',

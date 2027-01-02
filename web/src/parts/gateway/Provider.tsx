@@ -10,19 +10,21 @@ import { Icon } from '../../ui/icons'
 import { Card, Confirm, Empty, Modal, Status } from '../../ui/kit'
 import { NavLink } from '../../ui/link'
 import { Toggle } from '../../ui/switch'
-import { AddKey } from './adding'
+import { AddKey, Check } from './adding'
 import { type Gateway, useChange } from './change'
 import { ProviderMark } from './mark'
+import { tokens } from './money'
 
 const money = (v: number, currency = 'USD') => new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(v)
 const families: Record<string, string> = { chat: 'OpenAI Chat', messages: 'Anthropic Messages', responses: 'OpenAI Responses' }
 
 export function Provider(props: Gateway & { name: string; go: (to: string) => void }) {
-  const { snapshot, now, live, name, go } = props
+  const { snapshot, reported, now, live, name, go } = props
   const { send, can, sealing } = useChange(props)
   const [adding, setAdding] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [removing, setRemoving] = useState<{ label?: string } | null>(null)
-  const [model, setModel] = useState<{ name: string; in: string; out: string } | null>(null)
+  const [model, setModel] = useState<{ name: string; in: string; out: string; context: string } | null>(null)
   const p = snapshot.providers.find((x) => x.name === name)
   const back = <p className="gwback"><NavLink to="/gateway/providers" go={go}><Icon name="left" size={16} />{t('gateway.cards.back')}</NavLink></p>
   if (!p) return <>{back}<Card><Empty>{t('gateway.cards.gone')}</Empty></Card></>
@@ -31,6 +33,8 @@ export function Provider(props: Gateway & { name: string; go: (to: string) => vo
   const added = snapshot.overrides.providers?.[p.name]
   const mine = added?.keys ?? []
   const labels = p.key_labels ?? []
+  /** The gateway has to know the provider, which takes some seconds after it was added. */
+  const testable = can && reported.providers.some((x) => x.name === p.name)
   const resting = live ? snapshot.cooling.filter((c) => c.provider === p.name && c.until > now) : []
   const balances = live ? (snapshot.balances ?? []).filter((b) => b.provider === p.name) : []
   const toggle = (on: boolean) => {
@@ -42,8 +46,9 @@ export function Provider(props: Gateway & { name: string; go: (to: string) => vo
     ...snapshot.overrides, providers: { ...snapshot.overrides.providers, [p.name]: { ...added!, models } },
   })
   const price = (v: string) => (v.trim() ? Number(v) : undefined)
+  const whole = (v: string) => (v.trim() ? Math.floor(Number(v)) : undefined)
   const modelReady = !!model?.name.trim() && !(p.models ?? []).some((m) => m.name === model!.name.trim())
-    && [model!.in, model!.out].every((v) => !v.trim() || Number(v) >= 0)
+    && [model!.in, model!.out, model!.context].every((v) => !v.trim() || Number(v) >= 0)
 
   return (
     <>
@@ -94,13 +99,16 @@ export function Provider(props: Gateway & { name: string; go: (to: string) => vo
         )}
       </Card>
 
-      <Card title={t('gateway.cards.models')} note={t(p.web ? 'gateway.cards.modelsNote' : 'gateway.cards.modelsConfig')}
-        actions={p.web && added ? <Button type="button" className="btn small" disabled={!can} onClick={() => setModel({ name: '', in: '', out: '' })}><Icon name="plus" size={14} />{t('gateway.cards.addModel')}</Button> : undefined}>
-        {!p.models?.length ? <Empty>{t('gateway.cards.noModels')}</Empty> : (
+      <Card title={t('gateway.cards.models')} note={t(p.web || added?.models ? 'gateway.cards.modelsNote' : 'gateway.cards.modelsConfig')}
+        actions={(p.web && added) || snapshot.checks ? <>
+          {p.web && added && <Button type="button" className="btn small" disabled={!can} onClick={() => setModel({ name: '', in: '', out: '', context: '' })}><Icon name="plus" size={14} />{t('gateway.cards.addModel')}</Button>}
+          {snapshot.checks && <Button type="button" className="btn small" disabled={!testable} onClick={() => setChecking(true)}>{t('gateway.check.open')}</Button>}
+        </> : undefined}>
+        {!p.models?.length ? <Empty>{t(snapshot.checks ? 'gateway.check.empty' : 'gateway.cards.noModels')}</Empty> : (
           <ul className="list">
             {p.models.map((m) => (
               <li key={m.name}>
-                <div><p className="gwmono">{p.name}/{m.name}</p>{m.price_in !== undefined && m.price_out !== undefined && <p className="m">{t('gateway.price', { in: money(m.price_in), out: money(m.price_out) })}</p>}</div>
+                <div><p className="gwmono">{p.name}/{m.name}</p><p className="m">{m.price_in !== undefined && m.price_out !== undefined ? t('gateway.price', { in: money(m.price_in), out: money(m.price_out) }) : t('gateway.check.noPrice')}{m.context ? ` · ${t('gateway.check.context', { n: tokens(m.context) })}` : ''}</p></div>
                 {p.web && added && <Button type="button" className="btn small" disabled={!can} aria-label={t('gateway.cards.removeModel', { name: m.name })} onClick={() => { void setModels((added.models ?? []).filter((x) => x.name !== m.name)) }}>{t('gateway.add.remove')}</Button>}
               </li>
             ))}
@@ -110,12 +118,13 @@ export function Provider(props: Gateway & { name: string; go: (to: string) => vo
 
       {model && added && (
         <Modal title={t('gateway.cards.addModel')} onClose={() => setModel(null)}>
-          <form className="addform" onSubmit={(e) => { e.preventDefault(); if (modelReady && can) void setModels([...(added.models ?? []), { name: model.name.trim(), price_in: price(model.in), price_out: price(model.out) }]).then((ok) => { if (ok) setModel(null) }) }}>
+          <form className="addform" onSubmit={(e) => { e.preventDefault(); if (modelReady && can) void setModels([...(added.models ?? []), { name: model.name.trim(), price_in: price(model.in), price_out: price(model.out), ...(snapshot.checks && { context: whole(model.context) }) }]).then((ok) => { if (ok) setModel(null) }) }}>
             <TextField label={t('gateway.cards.modelId')} value={model.name} onChange={(v) => setModel({ ...model, name: v })} autoComplete="off" autoFocus />
             <div className="gwtwo">
               <TextField label={t('gateway.cards.priceIn')} inputMode="decimal" value={model.in} onChange={(v) => setModel({ ...model, in: v })} />
               <TextField label={t('gateway.cards.priceOut')} inputMode="decimal" value={model.out} onChange={(v) => setModel({ ...model, out: v })} />
             </div>
+            {snapshot.checks && <TextField label={t('gateway.cards.context')} hint={t('gateway.cards.contextHint')} inputMode="numeric" value={model.context} onChange={(v) => setModel({ ...model, context: v })} />}
             <div className="row end">
               <Button type="button" className="btn" onClick={() => setModel(null)}>{t('common.cancel')}</Button>
               <Button type="submit" className="primary" disabled={!modelReady || !can}>{t('gateway.edit.sign')}</Button>
@@ -123,6 +132,7 @@ export function Provider(props: Gateway & { name: string; go: (to: string) => vo
           </form>
         </Modal>
       )}
+      {checking && <Check snapshot={snapshot} provider={p.name} can={can} send={send} onClose={() => setChecking(false)} />}
       {adding && <AddKey snapshot={snapshot} send={send} start={{ provider: p.name }} onClose={() => setAdding(false)} />}
       {removing && <Confirm
         title={removing.label === undefined ? t('gateway.add.removeProvider', { name: p.name }) : t('gateway.add.removeKey', { key: removing.label, name: p.name })}

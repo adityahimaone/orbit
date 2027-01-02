@@ -1,6 +1,7 @@
 // orbit-gateway, the owner's own AI model gateway: what it used, what it spent and which of its
 // keys are resting. It pushes counts and names only; the Worker never calls it.
 import { type GatewayDay, type GatewaySnapshot, type Overrides, reasons } from '../../../web/src/gateway.ts'
+import { checkReads, checkWrites } from '../gateway-checks.ts'
 import { control, controlReads, controlWrites } from '../gateway-control.ts'
 import { requestReads, requestWrites, waiting } from '../gateway-tools.ts'
 import type { Item, Module, Registry } from '../registry.ts'
@@ -33,7 +34,7 @@ const providerOverride = (p: any) => ({
   // Sealed keys only: they are kept so that the next change can carry them on.
   keys: optional(p?.keys, (l) => list(l, 50).map((k) => ({ label: str(k?.label), sealed: str(k.sealed, 4000), weight: optional(k.weight, count) }))),
   endpoints: endpoints(p?.endpoints), auth: optional(p?.auth, (a) => str(a, 20)), session_header: optional(p?.session_header, (h) => str(h)),
-  models: optional(p?.models, (l) => list(l, 200).map((m) => ({ name: str(m?.name), price_in: optional(m.price_in, num), price_out: optional(m.price_out, num), price_cache_read: optional(m.price_cache_read, num), price_cache_write: optional(m.price_cache_write, num) }))),
+  models: optional(p?.models, (l) => list(l, 200).map((m) => ({ name: str(m?.name), price_in: optional(m.price_in, num), price_out: optional(m.price_out, num), price_cache_read: optional(m.price_cache_read, num), price_cache_write: optional(m.price_cache_write, num), context: optional(m.context, count) }))),
   may_train: optional(p?.may_train, (x) => x === true), balance: optional(p?.balance, (x) => str(x, 20)),
 })
 const overrides = (v: any): Overrides => ({
@@ -53,7 +54,7 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
     snapshot: {
       version: str(v.version, 40),
       providers: list(v.providers, 100).map((p) => ({ name: str(p?.name), formats: list(p.formats, 5).map((f) => str(f, 20)), keys: count(p.keys), may_train: p.may_train === true, disabled: p.disabled === true,
-        models: list(p.models ?? [], 200).map((m) => ({ name: str(m?.name), price_in: optional(m.price_in, num), price_out: optional(m.price_out, num) })),
+        models: list(p.models ?? [], 200).map((m) => ({ name: str(m?.name), price_in: optional(m.price_in, num), price_out: optional(m.price_out, num), context: optional(m.context, count) })),
         endpoints: endpoints(p.endpoints), key_labels: optional(p.key_labels, (l) => list(l, 100).map((x) => str(x))), web: p.web === true,
       })),
       recent: list(v.recent ?? [], 100).map((r) => ({
@@ -76,6 +77,13 @@ export function gatewayReport(v: Record<string, unknown>): { at: number; snapsho
       gateway_id: str(v.gateway_id ?? '', 64),
       seal_key: optional(v.seal_key, (k) => str(k, 100)),
       key_meta: v.key_meta === true,
+      checks: v.checks === true,
+      problems: optional(v.problems, (l) => list(l, 200).map((p) => {
+        const reason = reasons.find((r) => r === p?.reason)
+        if (!reason) throw bad()
+        return { provider: str(p.provider), key: str(p.key), reason, since: count(p.since) }
+      })),
+      down: optional(v.down, (l) => list(l, 100).map((d) => ({ combo: str(d?.combo), since: count(d.since) }))),
       overrides: overrides(v.overrides),
     },
     // Go sends null when nothing was used.
@@ -120,6 +128,9 @@ async function read(reg: Registry) {
 /** Little enough that it will run out soon. */
 const LOW: Record<string, number> = { USD: 1, CNY: 7 }
 
+/** This much of a daily budget is worth a word before it is gone. */
+const NEAR = 0.8
+
 async function attention(reg: Registry) {
   const s = await state(reg)
   const item = (key: string, severity: Item['severity'], code: string, params: Item['params'], detail = '') => ({ key: `gateway:${key}`, module: 'gateway', severity, code, params, detail })
@@ -132,11 +143,13 @@ async function attention(reg: Registry) {
   const v = s.payload as GatewaySnapshot
   return [
     ...asks,
-    // A rate limit or a provider fault clears by itself. These two need the owner.
-    ...v.cooling.filter((c) => c.until > reg.now() && (c.reason === 'key rejected' || c.reason === 'out of credit'))
+    ...(v.down ?? []).map((d) => item(`down:${d.combo}`, 'danger', 'gateway_down', { name: d.combo })),
+    // A rate limit or a provider fault clears by itself. These two need the owner. A gateway before
+    // 0.5 only tells of them while the key rests.
+    ...(v.problems ?? v.cooling.filter((c) => c.until > reg.now())).filter((c) => c.reason === 'key rejected' || c.reason === 'out of credit')
       .map((c) => item(`key:${c.provider}:${c.key}`, 'warn', c.reason === 'out of credit' ? 'gateway_credit' : 'gateway_key', { name: c.provider, key: c.key })),
-    ...v.agent_keys.filter((k) => !k.disabled && k.daily_budget_usd > 0 && k.spent_today_usd >= k.daily_budget_usd)
-      .map((k) => item(`budget:${k.name}`, 'warn', 'gateway_budget', { name: k.name })),
+    ...v.agent_keys.filter((k) => !k.disabled && k.daily_budget_usd > 0 && k.spent_today_usd >= k.daily_budget_usd * NEAR)
+      .map((k) => item(`budget:${k.name}`, 'warn', k.spent_today_usd >= k.daily_budget_usd ? 'gateway_budget' : 'gateway_budget_near', { name: k.name })),
     ...(v.balances ?? []).filter((b) => b.remaining < (LOW[b.currency] ?? 0))
       .map((b) => item(`balance:${b.provider}:${b.key}:${b.currency}`, 'warn', 'gateway_low', { name: b.provider, key: b.key })),
   ]
@@ -147,7 +160,7 @@ export const gateway: Module = {
   // Pushed by the gateway every fifteen minutes, and hidden until it has reported once.
   sources: () => [{ name: SOURCE, interval: 900, staleAfter: 2700, optional: true, dormant: true }],
   read,
-  reads: [...controlReads, ...requestReads],
-  writes: [...controlWrites, ...requestWrites],
+  reads: [...controlReads, ...checkReads, ...requestReads],
+  writes: [...controlWrites, ...checkWrites, ...requestWrites],
   attention,
 }

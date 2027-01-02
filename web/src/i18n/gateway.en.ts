@@ -69,7 +69,17 @@ export default {
         not_web: 'That provider is in the config file of the gateway.', combo_unknown: 'Orbit did not make or change that combo.', agent_unknown: 'There is no such agent key that Orbit can change.', agent_exists: 'An agent key with that name exists.', no_sealing: 'The gateway can not take keys from Orbit yet.',
       },
     },
+    check: {
+      open: 'Test and get models', title: 'Test {{name}}', running: 'The gateway is testing the keys and reading the list of models. This takes up to half a minute.', late: 'The gateway did not answer. Check that it runs and is up to date, then try again.', again: 'Test again',
+      result: { ok: 'Works', rejected: 'Rejected', no_credit: 'Out of credit', limited: 'Rate limited', unproven: 'Not sure', no_answer: 'No answer' },
+      why: { ok: '', rejected: 'The provider does not accept this key. Add a new one and remove this one.', no_credit: 'The key is right, but its balance is used up.', limited: 'The key is right, but it has to wait for its limit.', unproven: 'The provider answers the same with any key. Save a model you use, then test again.', no_answer: 'The provider could not be reached or had a fault.' },
+      empty: 'No model yet. Test the provider to pick from its list.', noList: 'This provider has no list of models. Add the ones you use by hand.', none: 'The list of this provider is empty.', noMatch: 'No model matches the search.',
+      search: 'Search models', all_one: 'Pick {{count}}', all_other: 'Pick all {{count}}', more_one: '+{{count}} more. Search to find it.', more_other: '+{{count}} more. Search to find them.',
+      noPrice: 'No price', context: '{{n}} tokens of context', reference: 'numbers from OpenRouter', referenceNote: 'Where the provider names no price or context, the numbers are those of the same model on OpenRouter. Check them before you rely on a budget.',
+      tooMany: 'Pick at most {{count}} models.', save_one: 'Save {{count}} model', save_other: 'Save {{count}} models',
+    },
     cards: {
+      context: 'Context (tokens)', contextHint: 'Optional. A longer request goes to the other steps first.',
       origin: 'Where it is set up', mapRequests_one: '{{n}} request', mapRequests_other: '{{n}} requests', connected_one: '{{count}} connected', connected_other: '{{count}} connected', none: 'No connections', connect: 'Connect {{name}}', search: 'Search providers', filter: 'Show providers', filterConnected: 'Connected', noMatch: 'Nothing matches the search or filter.',
       custom: 'Custom providers', customNote: 'Any OpenAI or Anthropic compatible address.', known: 'API key providers', addOpenAI: 'Add OpenAI compatible', addAnthropic: 'Add Anthropic compatible',
       back: 'Back to providers', gone: 'There is no provider with that name. It may still be on its way to the gateway.', details: 'Details', use: 'Use this provider', fromOrbit: 'Added from Orbit.', fromConfig: 'Written in the config file of the gateway.',
