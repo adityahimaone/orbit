@@ -19,6 +19,7 @@ names, never commands.
   say **Answer this one in Herdr**.
 - A run in Herdr goes on when orbit-link restarts. Without a running core it works headless and says so.
 - Stuck or wrong: stop it, change harness or model, and start again. The new run is told to look at what is there.
+- A merge that conflicts or fails its checks: **Settle the conflict** on the finished card brings the target branch into its work, a harness settles it, and the card comes back for review.
 - Work with conflict marks left in it is not joined and can not be approved.
 - Files changed after a run ended, with or without Herdr, are never approved unseen: **Run checks again** first.
 

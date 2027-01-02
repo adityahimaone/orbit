@@ -68,6 +68,14 @@ type Client struct {
 	Desk      *Desk    // nil: no desktop app asks here
 }
 
+// run is the run a message asks for. "into" is also a word of the review, whose field hides
+// the one of the Spec.
+func (m call) run() Spec {
+	s := m.Spec
+	s.Into = m.Into
+	return s
+}
+
 type call struct {
 	Type   string          `json:"type"`
 	ID     string          `json:"id"`
@@ -356,7 +364,7 @@ func (c *Client) once(ctx context.Context) error {
 				_ = conn.Write(ctx, websocket.MessageText, raw(reply))
 			}()
 		case m.Type == "run":
-			spec := m.Spec
+			spec := m.run()
 			spec.ID, spec.Title = m.ID, m.Title
 			c.Runs.Start(spec)
 		case m.Type == "allow":

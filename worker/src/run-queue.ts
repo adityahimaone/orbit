@@ -21,7 +21,7 @@ type Kept = { id: string; card_id: string; machine: string; workspace: string; h
 const ELSEWHERE = new Set(['auth', 'not_installed'])
 const HANDOFF = 'Another assistant started on this and could not finish. Its work is in this folder: look at it first, and go on from there.'
 
-export const extraOf = (s: string) => (s ? (JSON.parse(s) as { engine?: string; branch?: string; parent?: string; update?: boolean; recheck?: boolean; fallback?: string }) : {})
+export const extraOf = (s: string) => (s ? (JSON.parse(s) as { engine?: string; branch?: string; parent?: string; update?: boolean; settle?: boolean; into?: string; recheck?: boolean; fallback?: string }) : {})
 
 /** The global pause and the switch of the module hold here too. */
 const halted = async (db: D1Database) =>

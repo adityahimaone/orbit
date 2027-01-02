@@ -16,7 +16,8 @@ export const json = (v: unknown, status = 200, headers: Record<string, string> =
   new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 
 /** Reads a JSON object no larger than max bytes. */
-export async function body(req: Request, max = 4096): Promise<Record<string, unknown>> {
+/** `optional`: a request that sends nothing means {}. A browser that posts no body still has a stream here. */
+export async function body(req: Request, max = 4096, optional = false): Promise<Record<string, unknown>> {
   const bad = new HttpError(400, 'bad_request')
   if (Number(req.headers.get('Content-Length') ?? 0) > max) throw bad
   const chunks: Uint8Array[] = []
@@ -26,6 +27,7 @@ export async function body(req: Request, max = 4096): Promise<Record<string, unk
     if (size > max) throw bad
     chunks.push(c as Uint8Array)
   }
+  if (optional && !size) return {}
   try {
     const v = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     if (v && typeof v === 'object' && !Array.isArray(v)) return v

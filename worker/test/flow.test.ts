@@ -1,3 +1,5 @@
+import { runOffer } from '../src/link.ts'
+import { body } from '../src/util.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { advance, type Computer } from '../src/flow.ts'
 import type { Job } from '../src/link.ts'
@@ -92,5 +94,27 @@ describe('the fallback of a card', () => {
     await finishRun(h.db, sent[0].id, { ok: false, code: 'auth', summary: '', denied: [] }, now)
     await retry(h.db, sent[0].id, computer.send, now)
     expect(sent).toHaveLength(1)
+  })
+})
+
+describe('a finished card that no longer fits', () => {
+  it('only settles after a merge was refused, on a computer that knows how', async () => {
+    const id = await card()
+    await h.db.prepare("UPDATE cards SET status = 'done' WHERE id = ?").bind(id).run()
+    await h.db.prepare("INSERT INTO runs (id, card_id, machine, workspace, harness, permission, session, state, actor, created_at, started_at, approved_at, branch, progress) VALUES ('r_1', ?, 'mac', 'app', 'claude', 'accept-edits', '', 'done', 'owner', 1, 1, 1, 'sy/x', '')").bind(id).run()
+    expect((await h.call('POST', `${K}/cards/${id}/settle`, {})).data.error).toBe('move_not_allowed')
+    await h.db.prepare("UPDATE runs SET progress = '{\"conflict\":\"develop\"}' WHERE id = 'r_1'").run()
+    expect((await h.call('POST', `${K}/cards/${id}/settle`, {})).data.error).toBe('link_outdated')
+  })
+})
+
+describe('what a computer and a browser send', () => {
+  it('keeps that the computer can settle', () => {
+    expect(runOffer({ parallel: 1, workspaces: [{ id: 'app', harness: ['claude'], permission: 'accept-edits', settle: true }] })?.workspaces[0].settle).toBe(true)
+  })
+  it('takes an empty body where one is optional', async () => {
+    const empty = () => new Request('https://x', { method: 'POST', body: '' })
+    expect(await body(empty(), 64, true)).toEqual({})
+    await expect(body(empty(), 64)).rejects.toThrow('bad_request')
   })
 })

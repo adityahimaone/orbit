@@ -140,6 +140,10 @@ export function Shipped({ card }: { card: KanbanDetail }) {
       {!!run.progress.applied && <p className="kstate ok">{t('kanban.ship.applied', { branch: run.branch })}</p>}
       {!!run.pushed_at && <p className="m">{t('kanban.ship.pushed', { branch: run.branch })}</p>}
       {open && !landed && allowed?.merge && allowed.flow && <TextField label={t('kanban.ship.into')} placeholder={t('kanban.ship.intoHint')} value={into} onChange={setInto} maxLength={200} autoComplete="off" />}
+      {open && !landed && allowed?.settle && run.progress.conflict !== undefined && <>
+        <p className="kstate bad">{t('kanban.ship.conflict', { into: run.progress.conflict || t('kanban.ship.folderBranch') })}</p>
+        <p className="row"><Button type="button" className="btn" disabled={busy} onClick={() => does('settle', t('kanban.ship.settling'))}>{t('kanban.ship.settle')}</Button></p>
+      </>}
       <p className="row">
         {open && !landed && allowed?.merge && <Button type="button" className="primary" disabled={busy} onClick={() => setAsking('merge')}>{t('kanban.ship.merge')}</Button>}
         {open && !landed && allowed?.merge && <Button type="button" className="btn" disabled={busy} onClick={() => setAsking('apply')}>{t('kanban.ship.apply')}</Button>}

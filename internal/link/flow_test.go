@@ -448,6 +448,32 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"o
 	if _, code := review(left, Verdict{Action: "approve"}); code != "conflict_marks" {
 		t.Fatalf("approved marks: %s", code)
 	}
+
+	// A card that no longer fits gets the other branch, marks and all, and settles it.
+	const late = "c_hhhhhhhhhhh"
+	git("branch", "feature/into")
+	run(Spec{Card: late}, "d.txt mine")
+	if _, code := review(late, Verdict{Action: "approve"}); code != "" {
+		t.Fatal(code)
+	}
+	git("checkout", "-q", "feature/into")
+	_ = os.WriteFile(filepath.Join(dir, "d.txt"), []byte("theirs\n"), 0o600)
+	git("add", "d.txt")
+	git("commit", "-qm", "theirs")
+	git("checkout", "-q", "-")
+	if _, code := review(late, Verdict{Action: "merge", Into: "feature/into"}); code != "merge_conflict" {
+		t.Fatalf("no conflict: %s", code)
+	}
+	run(Spec{Card: late, Update: true, Settle: true, Into: "feature/into"}, "d.txt both")
+	if _, code := review(late, Verdict{Action: "approve"}); code != "" {
+		t.Fatal(code)
+	}
+	if res, code := review(late, Verdict{Action: "merge", Into: "feature/into"}); code != "" {
+		t.Fatalf("still conflicts: %v %s", res, code)
+	}
+	if got := out(t, dir, "show", "feature/into:d.txt"); !strings.Contains(got, "both") {
+		t.Fatalf("settled to %q", got)
+	}
 }
 
 func TestPermissionHook(t *testing.T) {
@@ -488,5 +514,16 @@ func TestConflictMarksAreNotKept(t *testing.T) {
 	added := "+<<<<<<< HEAD\n+a\n+=======\n+b\n+>>>>>>> other"
 	if !markRe.MatchString(added) || markRe.MatchString("+Title\n+=======\n <<<<<<< kept") {
 		t.Fatal("marks read wrong")
+	}
+}
+
+// What the server sends has to arrive in the run.
+func TestRunMessageKeepsInto(t *testing.T) {
+	var m call
+	if err := json.Unmarshal([]byte(`{"type":"run","id":"r_1","update":true,"settle":true,"into":"develop"}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	if s := m.run(); s.Into != "develop" || !s.Settle || !s.Update {
+		t.Fatalf("%+v", s)
 	}
 }
